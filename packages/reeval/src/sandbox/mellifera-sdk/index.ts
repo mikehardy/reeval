@@ -1,0 +1,389 @@
+// Mellifera's pool HTTP API, as its own directory so a provider can import it
+// as the `@mellifera/sdk` boundary. This directory imports nothing from reeval.
+// The bearer key is an argument to `fromKey` and is never read from the environment.
+
+/** How long a waiting check-in is repeated when the caller set no admission deadline. */
+const CHECK_IN_BUDGET_MS = 180_000
+const CHECK_IN_MARGIN_MS = 5_000
+const CHECK_IN_PAUSE_MS = 200
+/** Claim answers 409 until the grant is committed; each miss checks in and tries again. */
+const CLAIM_ATTEMPTS = 25
+
+const PLACEMENTS = ['slot', 'host', 'pool'] as const
+
+export type Placement = (typeof PLACEMENTS)[number]
+
+/** A client from `fromKey`. The bearer key is not a field of this object. */
+export type MelliferaClient = {
+  readonly baseUrl: string
+}
+
+export type MelliferaClientOptions = {
+  /** Core origin the caller passes in. This module has no default. */
+  baseUrl: string
+  /** Replaces global `fetch`. Tests pass a mock. */
+  fetch?: typeof fetch
+  /**
+   * Called after each successful renew. A provider writes its debug line from
+   * this; this module writes no debug log.
+   */
+  onRenew?: (renewed: Renewed) => void
+}
+
+export type ReserveInput = {
+  kinds: readonly string[]
+  ttlMs: number
+  requesterKeyFingerprint: string
+  /**
+   * Admission deadline, sent as `waitMs` only when set. A short one fail-fasts
+   * while admission still expects the default window, so the default omits it.
+   */
+  waitMs?: number
+}
+
+export type Reservation = {
+  grantId: string
+  connectUrl: string | null
+  expiresAt?: string
+  holderTtlMs: number
+  placement?: Placement
+  /** Stops the renew heartbeat for this grant without releasing it. */
+  stop: () => void
+}
+
+export type Extension = {
+  grantId: string
+  expiresAt: string
+  capped: boolean
+}
+
+export type Renewed = {
+  grantId: string
+  renewedAt: string
+  renewBy: string
+  holderTtlMs: number
+  expiresAt?: string
+}
+
+export type UsageRelease = {
+  grantId?: string
+  holder?: string
+  reason?: string
+  effect?: string
+  path?: string
+  caller?: { principal?: string; role?: string }
+}
+
+export type Usage = {
+  releases: UsageRelease[]
+}
+
+type ClientState = {
+  key: string
+  baseUrl: string
+  fetch: typeof fetch
+  onRenew?: (renewed: Renewed) => void
+  claims: Map<string, StoredClaim>
+  beats: Map<string, Heartbeat>
+}
+
+type StoredClaim = {
+  grantId: string
+  connectUrl: string | null
+  expiresAt?: string
+  holderTtlMs: number
+  placement?: Placement
+}
+
+type Heartbeat = {
+  stopped: boolean
+  timer?: ReturnType<typeof setInterval>
+}
+
+class MelliferaRequestError extends Error {
+  readonly status: number
+  constructor(status: number, code: string, detail: string) {
+    super(`${status} ${code}: ${detail}`)
+    this.name = 'MelliferaRequestError'
+    this.status = status
+  }
+}
+
+const CLIENTS = new WeakMap<MelliferaClient, ClientState>()
+
+/** A client that sends `key` as the bearer on every pool call. */
+export function fromKey(key: string, options: MelliferaClientOptions): MelliferaClient {
+  if (typeof key !== 'string' || key.trim() === '') {
+    throw new Error('a bearer key is required')
+  }
+  if (options.baseUrl.trim() === '') throw new Error('a base URL is required')
+  const client: MelliferaClient = { baseUrl: options.baseUrl }
+  CLIENTS.set(client, {
+    key,
+    baseUrl: options.baseUrl,
+    fetch: options.fetch ?? globalThis.fetch,
+    onRenew: options.onRenew,
+    claims: new Map(),
+    beats: new Map(),
+  })
+  return client
+}
+
+/**
+ * Socketless pool wait: enqueue, check in, then claim. Starts a renew heartbeat
+ * at `holderTtlMs / 3` from the claim response.
+ */
+export async function reserve(client: MelliferaClient, input: ReserveInput): Promise<Reservation> {
+  const state = stateOf(client)
+  const body: Record<string, unknown> = {
+    kinds: [...input.kinds],
+    ttlMs: input.ttlMs,
+    requesterKeyFingerprint: input.requesterKeyFingerprint,
+  }
+  if (typeof input.waitMs === 'number') body.waitMs = input.waitMs
+  const enqueued = asRecord(await send(state, 'POST', '/v1/pool/waits', body))
+  const waitId = stringField(enqueued, 'waitId')
+  if (!waitId) throw new Error('enqueue returned no wait id')
+  const budget = typeof input.waitMs === 'number' ? input.waitMs : CHECK_IN_BUDGET_MS
+  const deadlineMs = Date.now() + budget + CHECK_IN_MARGIN_MS
+  let claimed: unknown
+  try {
+    await checkInUntilReady(state, waitId, deadlineMs)
+    claimed = await claimWhenReady(state, waitId)
+  } catch (error) {
+    await cancelWait(state, waitId)
+    throw error
+  }
+  return acceptClaim(state, claimed)
+}
+
+/** `POST /v1/pool/grants/:grantId/extend`. */
+export async function extend(
+  client: MelliferaClient,
+  grantId: string,
+  input: { ttlMs: number },
+): Promise<Extension> {
+  const body = asRecord(
+    await send(stateOf(client), 'POST', grantPath(grantId, 'extend'), { ttlMs: input.ttlMs }),
+  )
+  const expiresAt = stringField(body, 'expiresAt')
+  if (!expiresAt || typeof body.capped !== 'boolean') {
+    throw new Error(`extend ${grantId} returned no expiry`)
+  }
+  return {
+    grantId: stringField(body, 'grantId') ?? grantId,
+    expiresAt,
+    capped: body.capped,
+  }
+}
+
+/** `POST /v1/pool/grants/:grantId/release`, then stops that grant's heartbeat. */
+export async function release(client: MelliferaClient, grantId: string): Promise<{ ok: boolean }> {
+  const state = stateOf(client)
+  const body = asRecord(await send(state, 'POST', grantPath(grantId, 'release')))
+  stopBeat(state, grantId)
+  state.claims.delete(grantId)
+  return { ok: body.ok === true }
+}
+
+/** The claim's SSH `connectUrl` and grant id. Opens no socket. */
+export function connect(
+  client: MelliferaClient,
+  grantId: string,
+): { grantId: string; connectUrl: string | null } {
+  const claim = stateOf(client).claims.get(grantId)
+  if (!claim) throw new Error(`unknown grant ${grantId}`)
+  return { grantId: claim.grantId, connectUrl: claim.connectUrl }
+}
+
+/** `GET /v1/status/releases` for this key. The core scopes the rows. */
+export async function usage(client: MelliferaClient): Promise<Usage> {
+  const body = asRecord(await send(stateOf(client), 'GET', '/v1/status/releases'))
+  if (!Array.isArray(body.releases)) throw new Error('usage response has no releases')
+  return { releases: body.releases as UsageRelease[] }
+}
+
+function stateOf(client: MelliferaClient): ClientState {
+  const state = CLIENTS.get(client)
+  if (!state) throw new Error('unknown client')
+  return state
+}
+
+function acceptClaim(state: ClientState, claimed: unknown): Reservation {
+  const body = asRecord(claimed)
+  const grantId = stringField(body, 'grantId')
+  if (!grantId) throw new Error('claim returned no grant id')
+  const holderTtlMs = body.holderTtlMs
+  // The claim response carries the window the global is using.
+  if (typeof holderTtlMs !== 'number' || !Number.isFinite(holderTtlMs) || holderTtlMs <= 0) {
+    throw new Error(`claim ${grantId} omitted holderTtlMs`)
+  }
+  const connectUrl =
+    body.connectUrl === null || typeof body.connectUrl === 'string' ? body.connectUrl : null
+  const placement = PLACEMENTS.find((item) => item === body.placement)
+  const stored: StoredClaim = {
+    grantId,
+    connectUrl,
+    holderTtlMs,
+    ...(typeof body.expiresAt === 'string' ? { expiresAt: body.expiresAt } : {}),
+    ...(placement ? { placement } : {}),
+  }
+  state.claims.set(grantId, stored)
+  startHeartbeat(state, grantId, holderTtlMs)
+  return {
+    ...stored,
+    stop: () => stopBeat(state, grantId),
+  }
+}
+
+function startHeartbeat(state: ClientState, grantId: string, holderTtlMs: number): void {
+  stopBeat(state, grantId)
+  // A third of the claim's holder window, so a running heartbeat refreshes the
+  // grant three times before the global would release a silent holder.
+  const intervalMs = holderTtlMs / 3
+  const beat: Heartbeat = { stopped: false }
+  const timer = setInterval(() => {
+    if (beat.stopped) return
+    void renewOnce(state, beat, grantId)
+  }, intervalMs)
+  if (typeof timer.unref === 'function') timer.unref()
+  beat.timer = timer
+  state.beats.set(grantId, beat)
+}
+
+async function renewOnce(state: ClientState, beat: Heartbeat, grantId: string): Promise<void> {
+  if (beat.stopped) return
+  try {
+    // An empty body records the heartbeat and leaves expiresAt unchanged.
+    const body = await send(state, 'POST', grantPath(grantId, 'renew'))
+    if (beat.stopped) return
+    state.onRenew?.(readRenewed(grantId, body))
+  } catch {
+    // The next interval tries the renew again.
+  }
+}
+
+function readRenewed(grantId: string, body: unknown): Renewed {
+  const record = asRecord(body)
+  return {
+    grantId: stringField(record, 'grantId') ?? grantId,
+    renewedAt: stringField(record, 'renewedAt') ?? '',
+    renewBy: stringField(record, 'renewBy') ?? '',
+    holderTtlMs: typeof record.holderTtlMs === 'number' ? record.holderTtlMs : 0,
+    ...(typeof record.expiresAt === 'string' ? { expiresAt: record.expiresAt } : {}),
+  }
+}
+
+function stopBeat(state: ClientState, grantId: string): void {
+  const beat = state.beats.get(grantId)
+  if (!beat) return
+  beat.stopped = true
+  if (beat.timer) clearInterval(beat.timer)
+  state.beats.delete(grantId)
+}
+
+async function checkInUntilReady(
+  state: ClientState,
+  waitId: string,
+  deadlineMs: number,
+): Promise<void> {
+  const path = `/v1/pool/waits/${encodeURIComponent(waitId)}/check-in`
+  while (Date.now() < deadlineMs) {
+    const body = asRecord(await send(state, 'POST', path))
+    if (body.state === 'granted' || body.state === 'placed' || typeof body.grantId === 'string') {
+      return
+    }
+    if (body.state === 'failed' || typeof body.error === 'string') {
+      const message = typeof body.message === 'string' ? body.message : `wait ${waitId} failed`
+      throw new Error(message)
+    }
+    await pause(CHECK_IN_PAUSE_MS)
+  }
+}
+
+async function claimWhenReady(state: ClientState, waitId: string): Promise<unknown> {
+  const claimPath = `/v1/pool/waits/${encodeURIComponent(waitId)}/claim`
+  const checkPath = `/v1/pool/waits/${encodeURIComponent(waitId)}/check-in`
+  try {
+    return await send(state, 'POST', claimPath)
+  } catch (error) {
+    if (!(error instanceof MelliferaRequestError) || error.status !== 409) throw error
+    let last: MelliferaRequestError = error
+    for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt += 1) {
+      await pause(CHECK_IN_PAUSE_MS)
+      await send(state, 'POST', checkPath)
+      try {
+        return await send(state, 'POST', claimPath)
+      } catch (inner) {
+        if (!(inner instanceof MelliferaRequestError) || inner.status !== 409) throw inner
+        last = inner
+      }
+    }
+    throw last
+  }
+}
+
+async function cancelWait(state: ClientState, waitId: string): Promise<void> {
+  try {
+    await send(state, 'DELETE', `/v1/pool/waits/${encodeURIComponent(waitId)}`)
+  } catch {
+    // Canceling the wait is best-effort; the caller sees the original error.
+  }
+}
+
+async function send(
+  state: ClientState,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<unknown> {
+  const headers: Record<string, string> = { authorization: `Bearer ${state.key}` }
+  let payload: string | undefined
+  if (body !== undefined) {
+    headers['content-type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
+  const response = await state.fetch(joinUrl(state.baseUrl, path), {
+    method,
+    headers,
+    body: payload,
+  })
+  let parsed: unknown
+  try {
+    parsed = await response.json()
+  } catch {
+    parsed = undefined
+  }
+  if (!response.ok) {
+    const record = asRecord(parsed)
+    const code = typeof record.error === 'string' ? record.error : 'request-failed'
+    const detail = typeof record.message === 'string' ? record.message : code
+    throw new MelliferaRequestError(response.status, code, detail)
+  }
+  return parsed
+}
+
+function grantPath(grantId: string, action: 'extend' | 'renew' | 'release'): string {
+  return `/v1/pool/grants/${encodeURIComponent(grantId)}/${action}`
+}
+
+function joinUrl(baseUrl: string, path: string): string {
+  const base = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl
+  return `${base}${path}`
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return value as Record<string, unknown>
+}
+
+function stringField(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key]
+  return typeof value === 'string' && value ? value : undefined
+}

@@ -1,0 +1,365 @@
+// The Mellifera pool client against a mocked core: reserve, claim, the renew
+// heartbeat, and the grant routes. No network.
+import assert from 'node:assert/strict'
+import { describe, type TestContext, test } from 'node:test'
+import {
+  connect,
+  extend,
+  fromKey,
+  type Renewed,
+  type Reservation,
+  release,
+  reserve,
+  usage,
+} from '../src/sandbox/mellifera-sdk/index.ts'
+
+const KEY = 'test-bearer'
+const BASE = 'core'
+const GRANT = 'grant-1'
+const WAIT = 'wait-1'
+const CONNECT = 'session-connect'
+const EXPIRES = '2026-11-10T00:00:00.000Z'
+const HOLDER_TTL_MS = 3_000
+
+type Call = {
+  method: string
+  url: string
+  path: string
+  body?: unknown
+  authorization: string | null
+}
+
+type CoreOptions = {
+  holderTtlMs?: number
+  checkIns?: unknown[]
+  /** How many claim calls answer 409 before one succeeds. */
+  failClaims?: number
+  releases?: unknown[]
+}
+
+function mockCore(options: CoreOptions = {}) {
+  const calls: Call[] = []
+  const holderTtlMs = options.holderTtlMs ?? HOLDER_TTL_MS
+  const checkIns = options.checkIns ?? [{ state: 'granted', grantId: GRANT }]
+  const failClaims = options.failClaims ?? 0
+  const releases = options.releases ?? [
+    {
+      grantId: GRANT,
+      holder: 'holder-a',
+      reason: 'holder-release',
+      effect: 'released',
+      caller: { principal: 'holder-a' },
+    },
+  ]
+  let checks = 0
+  let claims = 0
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const path = url.slice(BASE.length)
+    const method = init?.method ?? 'GET'
+    const headers = new Headers(init?.headers)
+    let body: unknown
+    if (typeof init?.body === 'string') body = JSON.parse(init.body) as unknown
+    calls.push({
+      method,
+      url,
+      path,
+      body,
+      authorization: headers.get('authorization'),
+    })
+    if (method === 'POST' && path === '/v1/pool/waits') {
+      return Response.json({ waitId: WAIT, estimate: { reason: 'placed' } }, { status: 201 })
+    }
+    if (method === 'POST' && path === `/v1/pool/waits/${WAIT}/check-in`) {
+      const answer = checkIns[Math.min(checks, checkIns.length - 1)] ?? { state: 'waiting' }
+      checks += 1
+      return Response.json(answer)
+    }
+    if (method === 'POST' && path === `/v1/pool/waits/${WAIT}/claim`) {
+      claims += 1
+      if (claims <= failClaims) {
+        return Response.json({ error: 'unavailable', state: 'waiting' }, { status: 409 })
+      }
+      return Response.json({
+        grantId: GRANT,
+        connectUrl: CONNECT,
+        token: 'claim-token',
+        expiresAt: EXPIRES,
+        holderTtlMs,
+        placement: 'host',
+      })
+    }
+    if (method === 'DELETE' && path === `/v1/pool/waits/${WAIT}`) {
+      return Response.json({ ok: true })
+    }
+    if (method === 'POST' && path === `/v1/pool/grants/${GRANT}/extend`) {
+      return Response.json({
+        grantId: GRANT,
+        expiresAt: '2026-11-10T02:00:00.000Z',
+        capped: false,
+      })
+    }
+    if (method === 'POST' && path === `/v1/pool/grants/${GRANT}/renew`) {
+      return Response.json({
+        grantId: GRANT,
+        renewedAt: '2026-11-10T00:01:00.000Z',
+        renewBy: '2026-11-10T00:31:00.000Z',
+        holderTtlMs,
+        expiresAt: EXPIRES,
+      })
+    }
+    if (method === 'POST' && path === `/v1/pool/grants/${GRANT}/release`) {
+      return Response.json({ ok: true })
+    }
+    if (method === 'GET' && path === '/v1/status/releases') {
+      return Response.json({ releases })
+    }
+    return Response.json({ error: 'not-found' }, { status: 404 })
+  }
+  return { calls, fetch: fetchImpl }
+}
+
+function assertAuth(calls: Call[]): void {
+  assert.ok(calls.length > 0)
+  for (const call of calls) {
+    assert.equal(call.authorization, `Bearer ${KEY}`)
+    assert.equal(call.url, `${BASE}${call.path}`)
+    assert.equal(call.url.includes(KEY), false)
+    assert.equal(JSON.stringify(call.body ?? '').includes(KEY), false)
+  }
+}
+
+function countRenews(calls: Call[]): number {
+  return calls.filter((call) => call.method === 'POST' && call.path.endsWith('/renew')).length
+}
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve()
+}
+
+/** Advances fake timers until `ready`, flushing the promises each pause wakes. */
+async function tickUntil(t: TestContext, ready: () => boolean): Promise<void> {
+  for (let i = 0; i < 30; i += 1) {
+    await flush()
+    if (ready()) return
+    t.mock.timers.tick(200)
+  }
+  throw new Error('the core did not advance')
+}
+
+function boot(t: TestContext, options?: CoreOptions) {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const core = mockCore(options)
+  const renewed: Renewed[] = []
+  const client = fromKey(KEY, {
+    baseUrl: BASE,
+    fetch: core.fetch,
+    onRenew: (event) => renewed.push(event),
+  })
+  let stop = () => {}
+  t.after(() => stop())
+  return {
+    ...core,
+    renewed,
+    client,
+    hold(reservation: Reservation) {
+      const previous = stop
+      stop = () => {
+        reservation.stop()
+        previous()
+      }
+    },
+  }
+}
+
+const reserveInput = {
+  kinds: ['linux-self-hosted'],
+  ttlMs: 60_000,
+  requesterKeyFingerprint: 'requester-fp',
+}
+
+describe('mellifera pool client', () => {
+  test('reserve claims a grant and omits waitMs unless a deadline is passed', async (t) => {
+    const harness = boot(t)
+    const reservation = await reserve(harness.client, reserveInput)
+    harness.hold(reservation)
+    assert.deepEqual(harness.calls[0]?.body, {
+      kinds: ['linux-self-hosted'],
+      ttlMs: 60_000,
+      requesterKeyFingerprint: 'requester-fp',
+    })
+    assert.equal(Object.hasOwn(harness.calls[0]?.body ?? {}, 'waitMs'), false)
+    assert.deepEqual(
+      harness.calls.map((call) => `${call.method} ${call.path}`),
+      [
+        'POST /v1/pool/waits',
+        `POST /v1/pool/waits/${WAIT}/check-in`,
+        `POST /v1/pool/waits/${WAIT}/claim`,
+      ],
+    )
+    assert.equal(harness.calls[2]?.body, undefined)
+    assert.equal(reservation.grantId, GRANT)
+    assert.equal(reservation.connectUrl, CONNECT)
+    assert.equal(reservation.holderTtlMs, HOLDER_TTL_MS)
+    assert.equal(reservation.expiresAt, EXPIRES)
+    assert.equal(reservation.placement, 'host')
+    assert.equal('token' in reservation, false)
+    const beforeConnect = harness.calls.length
+    assert.deepEqual(connect(harness.client, reservation.grantId), {
+      grantId: GRANT,
+      connectUrl: CONNECT,
+    })
+    assert.equal(harness.calls.length, beforeConnect)
+    assertAuth(harness.calls)
+  })
+
+  test('an explicit deadline is sent as waitMs', async (t) => {
+    const harness = boot(t)
+    const reservation = await reserve(harness.client, { ...reserveInput, waitMs: 600_000 })
+    harness.hold(reservation)
+    assert.deepEqual(harness.calls[0]?.body, {
+      kinds: ['linux-self-hosted'],
+      ttlMs: 60_000,
+      requesterKeyFingerprint: 'requester-fp',
+      waitMs: 600_000,
+    })
+  })
+
+  test('reserve checks in until the grant is placed, then claims', async (t) => {
+    const harness = boot(t, {
+      checkIns: [
+        { state: 'waiting', estimate: { reason: 'queued' } },
+        { state: 'granted', grantId: GRANT },
+      ],
+    })
+    const pending = reserve(harness.client, reserveInput)
+    await tickUntil(t, () => harness.calls.some((call) => call.path.endsWith('/claim')))
+    const reservation = await pending
+    harness.hold(reservation)
+    assert.deepEqual(
+      harness.calls.map((call) => `${call.method} ${call.path}`),
+      [
+        'POST /v1/pool/waits',
+        `POST /v1/pool/waits/${WAIT}/check-in`,
+        `POST /v1/pool/waits/${WAIT}/check-in`,
+        `POST /v1/pool/waits/${WAIT}/claim`,
+      ],
+    )
+    assert.equal(Object.hasOwn(harness.calls[0]?.body ?? {}, 'waitMs'), false)
+    assert.equal(reservation.grantId, GRANT)
+  })
+
+  test('reserve retries a claim that is not committed yet', async (t) => {
+    const harness = boot(t, { failClaims: 1, holderTtlMs: 30_000 })
+    const pending = reserve(harness.client, reserveInput)
+    await tickUntil(
+      t,
+      () => harness.calls.filter((call) => call.path.endsWith('/claim')).length >= 2,
+    )
+    const reservation = await pending
+    harness.hold(reservation)
+    assert.deepEqual(
+      harness.calls.map((call) => `${call.method} ${call.path}`),
+      [
+        'POST /v1/pool/waits',
+        `POST /v1/pool/waits/${WAIT}/check-in`,
+        `POST /v1/pool/waits/${WAIT}/claim`,
+        `POST /v1/pool/waits/${WAIT}/check-in`,
+        `POST /v1/pool/waits/${WAIT}/claim`,
+      ],
+    )
+    assert.equal(reservation.connectUrl, CONNECT)
+  })
+
+  test('a failed check-in cancels the wait and does not claim', async (t) => {
+    const harness = boot(t, {
+      checkIns: [{ state: 'failed', error: 'unavailable', message: 'no supply' }],
+    })
+    await assert.rejects(reserve(harness.client, reserveInput), { message: 'no supply' })
+    assert.equal(
+      harness.calls.some((call) => call.path.endsWith('/claim')),
+      false,
+    )
+    assert.ok(
+      harness.calls.some(
+        (call) => call.method === 'DELETE' && call.path === `/v1/pool/waits/${WAIT}`,
+      ),
+    )
+    assertAuth(harness.calls)
+  })
+
+  test('extend, usage, and release call the grant routes and release stops renew', async (t) => {
+    const harness = boot(t)
+    const reservation = await reserve(harness.client, reserveInput)
+    harness.hold(reservation)
+    const extended = await extend(harness.client, reservation.grantId, { ttlMs: 120_000 })
+    assert.deepEqual(extended, {
+      grantId: GRANT,
+      expiresAt: '2026-11-10T02:00:00.000Z',
+      capped: false,
+    })
+    const extendCall = harness.calls.find((call) => call.path.endsWith('/extend'))
+    assert.deepEqual(extendCall?.body, { ttlMs: 120_000 })
+    const seen = await usage(harness.client)
+    assert.deepEqual(seen.releases, [
+      {
+        grantId: GRANT,
+        holder: 'holder-a',
+        reason: 'holder-release',
+        effect: 'released',
+        caller: { principal: 'holder-a' },
+      },
+    ])
+    assert.equal(
+      harness.calls.some((call) => call.method === 'GET' && call.path === '/v1/status/releases'),
+      true,
+    )
+    const released = await release(harness.client, reservation.grantId)
+    assert.deepEqual(released, { ok: true })
+    t.mock.timers.tick(HOLDER_TTL_MS)
+    await flush()
+    assert.equal(countRenews(harness.calls), 0)
+    assertAuth(harness.calls)
+  })
+
+  test('renews every holderTtlMs / 3 and a stopped heartbeat does not renew again', async (t) => {
+    const harness = boot(t)
+    const reservation = await reserve(harness.client, reserveInput)
+    harness.hold(reservation)
+    // 3000 / 3 is 1000: nothing is due at 999, and the first renew lands on 1000.
+    t.mock.timers.tick(999)
+    assert.equal(countRenews(harness.calls), 0)
+    t.mock.timers.tick(1)
+    assert.equal(countRenews(harness.calls), 1)
+    await flush()
+    t.mock.timers.tick(1000)
+    assert.equal(countRenews(harness.calls), 2)
+    await flush()
+    assert.deepEqual(harness.renewed, [
+      {
+        grantId: GRANT,
+        renewedAt: '2026-11-10T00:01:00.000Z',
+        renewBy: '2026-11-10T00:31:00.000Z',
+        holderTtlMs: HOLDER_TTL_MS,
+        expiresAt: EXPIRES,
+      },
+      {
+        grantId: GRANT,
+        renewedAt: '2026-11-10T00:01:00.000Z',
+        renewBy: '2026-11-10T00:31:00.000Z',
+        holderTtlMs: HOLDER_TTL_MS,
+        expiresAt: EXPIRES,
+      },
+    ])
+    const renewCalls = harness.calls.filter((call) => call.path.endsWith('/renew'))
+    assert.deepEqual(
+      renewCalls.map((call) => call.body),
+      [undefined, undefined],
+    )
+    reservation.stop()
+    t.mock.timers.tick(HOLDER_TTL_MS * 3)
+    await flush()
+    assert.equal(countRenews(harness.calls), 2)
+    assert.equal(harness.renewed.length, 2)
+  })
+})
