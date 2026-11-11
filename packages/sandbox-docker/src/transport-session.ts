@@ -141,15 +141,20 @@ export function transportSession(o: TransportSessionOptions): DockerSession {
     abortSignal?: AbortSignal
   }) => {
     const target = at(w.path)
+    // SSH can lose the EOF of a stdin that is already empty (as `docker exec -i` can), and leave
+    // `cat` waiting forever: an empty file is truncated without piping stdin.
+    const empty = w.content.byteLength === 0
     const r = await shell.run(
       shell.direct([
         '/bin/sh',
         '-c',
-        'umask 022 && mkdir -p "$(dirname "$1")" && cat > "$1"',
+        empty
+          ? 'umask 022 && mkdir -p "$(dirname "$1")" && : > "$1"'
+          : 'umask 022 && mkdir -p "$(dirname "$1")" && cat > "$1"',
         'sh',
         target,
       ]),
-      { input: w.content, signal: w.abortSignal },
+      { ...(empty ? {} : { input: w.content }), signal: w.abortSignal },
     )
     if (r.exitCode !== 0) {
       throw new Error(`Couldn't write ${target} in ${o.name ?? description}: ${r.stderr.trim()}`)

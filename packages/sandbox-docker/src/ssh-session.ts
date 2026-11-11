@@ -235,6 +235,16 @@ export async function connectSsh(options: SshSessionOptions): Promise<SshMachine
   const { user } = layout
   const addUser = (name: string) =>
     `{ id -u ${name} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --user-group ${name}; }`
+  // Boat/mellifera guest images bake the harness under the placer login's home (`admin`); the
+  // agent runs as {@link SANDBOX_USER}. Copy that tree in so probeHarness finds it and skips the
+  // npm install.
+  const seedBakedHarness = [
+    `{ [ -e ${q(layout.home)}/.ai-sdk-harness ] || for src in /home/*/.ai-sdk-harness /Users/*/.ai-sdk-harness; do`,
+    `case $src in ${q(layout.home)}/.ai-sdk-harness) continue ;; esac;`,
+    `[ -d "$src" ] || continue;`,
+    `cp -a "$src" ${q(layout.home)}/.ai-sdk-harness && chown -R -h ${q(user)}:${q(user)} ${q(layout.home)}/.ai-sdk-harness && break;`,
+    'done; true; }',
+  ].join(' ')
   const setup = [
     EXEC_UMASK,
     ...(options.reset ? [`{ ${resetSlot(layout)}\n}`] : []),
@@ -248,6 +258,7 @@ export async function connectSsh(options: SshSessionOptions): Promise<SshMachine
           `{ id -u ${user} >/dev/null 2>&1 || useradd --no-create-home --home-dir ${SANDBOX_HOME} --shell /bin/bash --user-group ${user}; }`,
           `{ [ -d ${layout.home} ] || { cp -a /etc/skel ${layout.home} && chown -R ${user}:${user} ${layout.home}; }; }`,
         ]),
+    seedBakedHarness,
     `mkdir -p ${layout.root} && chown ${user}:${user} ${layout.root}`,
     // Slots sharing a machine are users of one host: neither reads the other's work.
     `chmod 700 ${layout.root} ${layout.home}`,

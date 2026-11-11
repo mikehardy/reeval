@@ -157,6 +157,20 @@ describe('transportSession', () => {
     assert.equal(calls[0]?.input, 'x')
   })
 
+  test('an empty write truncates without piping stdin, so SSH cannot lose an immediate EOF', async () => {
+    const { calls, run } = recorder(async () => ok())
+    await session(namedShell(run)).writeTextFile({ path: 'marker.ok', content: '' })
+    assert.deepEqual(calls[0]?.argv, [
+      'direct',
+      '/bin/sh',
+      '-c',
+      'umask 022 && mkdir -p "$(dirname "$1")" && : > "$1"',
+      'sh',
+      '/w/marker.ok',
+    ])
+    assert.equal(calls[0]?.input, '')
+  })
+
   test("a spawned process whose host program can't start exits 127", async () => {
     const shell = namedShell(recorder().run)
     const s = session({
