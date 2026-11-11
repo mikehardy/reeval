@@ -1,8 +1,8 @@
 // A sandbox on a pooled Linux VM a provider starts in the run's main process (machine-service.ts)
-// and a trial reaches over SSH: `daytona()`'s, started from its image. The provider's pool hands
-// out slots; this sets up the trial's slot over SSH and starts it through the shared sequence
-// (start.ts). The SSH helpers here are also `boat()`'s and `cloud()`'s, whose trials run in a
-// container on the VM (vm-container.ts).
+// and a trial reaches over SSH: `daytona()`'s, started from its image, and `mellifera()`'s grant.
+// The provider's pool hands out slots; this sets up the trial's slot over SSH and starts it
+// through the shared sequence (start.ts). The SSH helpers here are also `boat()`'s and
+// `cloud()`'s, whose trials run in a container on the VM (vm-container.ts).
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,7 @@ import { run } from '@reeval/sandbox-docker/process'
 import { trialDebug } from '../debug/trial.ts'
 import { egressLabel } from '../egress.ts'
 import { registerSecret } from '../redact.ts'
-import type { DaytonaSandboxDescriptor } from '../types.ts'
+import type { DaytonaSandboxDescriptor, MelliferaSandboxDescriptor } from '../types.ts'
 import { harnessBake } from './harness-install.ts'
 import type { SandboxOptions } from './index.ts'
 import { leaseMachine } from './machine-service.ts'
@@ -115,7 +115,17 @@ export type PooledSshOptions = {
   image?: unknown
   /** The harness install whose home the machine's image keeps, so its slots and resets copy it. */
   homeLabel?: string
+  /** Guest OS for Mellifera grants that may be macOS. */
+  guestOs?: 'linux' | 'darwin'
+  /** A macOS guest, which has no `/proc` to read usage from. */
+  darwin?: boolean
+  /** Called once the lease's machine facts are known, before SSH setup. */
+  onLeased?(info: PooledSshMachine): void
+  /** Called as the trial's destroy begins, before the SSH session closes. */
+  onReleased?(): void
 }
+
+type PooledDescriptor = DaytonaSandboxDescriptor | MelliferaSandboxDescriptor
 
 /**
  * One trial on a slot of `descriptor`'s pool: leases it, sets it up over SSH as its own user
@@ -123,14 +133,17 @@ export type PooledSshOptions = {
  * starts it. A reused slot that fails to set up is dropped and another leased, up to 3 times.
  */
 export async function createPooledSshSandbox(
-  descriptor: DaytonaSandboxDescriptor,
+  descriptor: PooledDescriptor,
   options: SandboxOptions,
   o: PooledSshOptions,
 ): Promise<NetworkSandbox> {
   const debug = trialDebug()
+  const reuse =
+    'reuse' in descriptor && Boolean((descriptor as { reuse?: boolean }).reuse)
   return startSandbox(options, {
     helper: o.helper,
     machine: { sandbox: o.sandbox, size: o.size },
+    ...(o.darwin && { darwin: true }),
     networkNote: `network policy ${egressLabel(options.egress) || 'allow-all'} · the VM keeps its own network, so traffic that ignores the proxy goes out directly, unrecorded`,
     async boot() {
       for (let tries = 1; ; tries++) {
@@ -151,9 +164,10 @@ export async function createPooledSshSandbox(
         })
         const info = lease.info as PooledSshMachine
         if (info.secretUser) registerSecret(info.user)
+        o.onLeased?.(info)
         const shared = (info.trialsPerMachine ?? descriptor.trialsPerMachine ?? 1) > 1
         // A machine of its own that's never reused has the image's home as it is.
-        const slotHome = shared || (info.reuse ?? descriptor.reuse)
+        const slotHome = shared || (info.reuse ?? reuse)
         const label = slotHome ? o.homeLabel : undefined
         debug?.log(
           'container',
@@ -179,14 +193,19 @@ export async function createPooledSshSandbox(
               user: info.user,
               identityFile: info.identityFile,
               knownHostsFile: info.knownHostsFile,
-              hostKeyAlias: info.id,
+              // Mellifera's known_hosts pins the bastion host:port from connectUrl; an alias of
+              // the grant id would miss that entry.
+              ...(o.sandbox !== 'mellifera' && { hostKeyAlias: info.id }),
               ...(info.loginRoot && { loginRoot: true }),
               controlPath: join(dir, 'cm'),
             },
             description: o.description(info),
             env: options.env,
-            path: [`${AGENT_NODE}/bin`],
-            prepare: nodeForAgent(layout.user, info.loginRoot === true),
+            path: o.guestOs === 'darwin' ? ['/opt/homebrew/bin'] : [`${AGENT_NODE}/bin`],
+            ...(o.guestOs !== 'darwin' && {
+              prepare: nodeForAgent(layout.user, info.loginRoot === true),
+            }),
+            guestOs: o.guestOs,
             abortSignal: options.signal,
             ...(shared && { layout }),
             ...(lease.reused && { reset: true }),
@@ -198,6 +217,7 @@ export async function createPooledSshSandbox(
             throw error instanceof InfraError ? error : new InfraError((error as Error).message)
           })
         } catch (error) {
+          o.onReleased?.()
           await rm(dir, { recursive: true, force: true })
           await lease.release(true)
           if (options.signal.aborted || !lease.reused || tries >= SETUP_TRIES) throw error
@@ -216,6 +236,7 @@ export async function createPooledSshSandbox(
           ...(shared && { proxyPort: layout.proxyPort, stateDir: layout.state }),
           session: (s) => machine.session(s),
           async destroy() {
+            o.onReleased?.()
             await machine.close()
             await rm(dir, { recursive: true, force: true })
             await lease.release(!healthy)

@@ -8,6 +8,7 @@ import type {
   BoatSandboxDescriptor,
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
+  MelliferaSandboxDescriptor,
   TartSandboxDescriptor,
   VercelSandboxDescriptor,
 } from '../types.ts'
@@ -131,6 +132,59 @@ export const BOAT_MACHINE: MachineProvider<BoatSandboxDescriptor> = {
  * tiers can set), so only `allow-all` plans on it. The gateway brokers and records.
  */
 const DAYTONA_EGRESS: EgressCapabilities = { enforce: 'none', record: true, switches: false }
+
+const MELLIFERA_EGRESS: EgressCapabilities = { enforce: 'none', record: true, switches: false }
+
+export const MELLIFERA_MACHINE: MachineProvider<MelliferaSandboxDescriptor> = {
+  kind: 'mellifera',
+  helpers: ['mellifera'],
+  os: 'linux',
+  platform: (s) => (s.size === 'macos-self-hosted' ? 'darwin' : 'linux'),
+  capabilities: { egress: MELLIFERA_EGRESS, processTable: true, listeners: 'proc' },
+  sandboxCapabilities: (s) =>
+    s.size === 'macos-self-hosted'
+      ? { egress: MELLIFERA_EGRESS, processTable: false, listeners: 'lsof' }
+      : { egress: MELLIFERA_EGRESS, processTable: true, listeners: 'proc' },
+  id: () => 'mellifera',
+  hostPaths: { knownHosts: 'file', requesterKey: 'file' },
+  async create(sandbox, options) {
+    const { createMelliferaSandbox } = await import('./mellifera.ts')
+    return createMelliferaSandbox(sandbox, options)
+  },
+  pool: {
+    key: (s) =>
+      JSON.stringify([
+        s.apiKey.from,
+        s.baseUrl.from,
+        s.size,
+        s.knownHosts.path,
+        s.requesterKey.path,
+        Boolean((s as { reuse?: boolean }).reuse),
+        s.trialsPerMachine ?? 1,
+        s.maxConcurrent ?? null,
+      ]),
+    account: (s) => s.apiKey.from,
+    async open(sandbox, o) {
+      const { openMelliferaPool } = await import('./mellifera.ts')
+      return openMelliferaPool(sandbox, o)
+    },
+  },
+  async cleanupRun(runId, sandboxes) {
+    if (!sandboxes?.length) return
+    const { removeRunGrants } = await import('./mellifera.ts')
+    await removeRunGrants(runId, sandboxes)
+  },
+  cleanupScope: (s) => ({ key: JSON.stringify(s), atStart: true }),
+  credentials: (s) => [
+    { names: [s.apiKey.from], line: `${s.apiKey.from} (for mellifera())` },
+    { names: [s.baseUrl.from], line: `${s.baseUrl.from} (for mellifera())` },
+  ],
+  slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
+  async doctor(sandboxes, ctx) {
+    const { melliferaDoctor } = await import('./mellifera.ts')
+    return melliferaDoctor(sandboxes, ctx)
+  },
+}
 
 export const DAYTONA_MACHINE: MachineProvider<DaytonaSandboxDescriptor> = {
   kind: 'daytona',
@@ -312,6 +366,7 @@ export const VERCEL_MACHINE: MachineProvider<VercelSandboxDescriptor> = {
 export const MACHINE_PROVIDERS = [
   TART_MACHINE,
   BOAT_MACHINE,
+  MELLIFERA_MACHINE,
   DAYTONA_MACHINE,
   VERCEL_MACHINE,
   CLOUD_MACHINE,

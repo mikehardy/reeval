@@ -21,6 +21,7 @@ import type {
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
   HostSandboxDescriptor,
+  MelliferaSandboxDescriptor,
   PluginSource,
   SandboxBase,
   TartSandboxDescriptor,
@@ -772,6 +773,35 @@ export const daytonaProvider = (): SandboxProvider<DaytonaSandboxDescriptor> => 
   },
 })
 
+export const melliferaProvider = (): SandboxProvider<MelliferaSandboxDescriptor> => ({
+  kind: 'mellifera',
+  check: async () => {},
+  key: (sandbox) =>
+    JSON.stringify({
+      apiKey: sandbox.apiKey.from,
+      baseUrl: sandbox.baseUrl.from,
+      size: sandbox.size,
+      knownHosts: sandbox.knownHosts.path,
+      requesterKey: sandbox.requesterKey.path,
+    }),
+  async prepare(sandbox, _harness, ctx) {
+    const { checkMellifera } = await import('./mellifera.ts')
+    await checkMellifera(sandbox, ctx.root)
+    return null
+  },
+  classify: (error) => {
+    const message = error instanceof Error ? error.message : String(error)
+    return {
+      class: 'config',
+      stage: 'mellifera',
+      ref: null,
+      cause: null,
+      log: null,
+      message,
+    }
+  },
+})
+
 /**
  * cloud()'s VMs build nothing before the run, each preparing a recipe's image as it starts:
  * `prepare` checks the service, per size, and that the registry answers for the `image` or `from`
@@ -896,6 +926,7 @@ const machineProviders = (options: {
 }): Record<(typeof MACHINE_PROVIDERS)[number]['kind'], SandboxProvider> => ({
   tart: tartProvider(options),
   boat: boatProvider(),
+  mellifera: melliferaProvider(),
   daytona: daytonaProvider(),
   vercel: vercelProvider(),
   cloud: cloudProvider(),

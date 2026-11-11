@@ -66,6 +66,7 @@ import {
 } from './harness.ts'
 import { hostSandboxSchema } from './host.ts'
 import { configJudgeDataSchema, fakeJudgeDataSchema } from './judge.ts'
+import { melliferaSandboxSchema } from './mellifera.ts'
 import {
   egressPolicySchema,
   egressSchema,
@@ -107,6 +108,7 @@ export const CONTRACT_SCHEMAS: Record<string, z.ZodType> = {
   HostSandboxDescriptor: hostSandboxSchema,
   TartSandboxDescriptor: tartSandboxSchema,
   BoatSandboxDescriptor: boatSandboxSchema,
+  MelliferaSandboxDescriptor: melliferaSandboxSchema,
   DaytonaSandboxDescriptor: daytonaSandboxSchema,
   VercelSandboxDescriptor: vercelSandboxSchema,
   CloudSandboxDescriptor: cloudSandboxSchema,

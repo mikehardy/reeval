@@ -16,6 +16,7 @@ import { cloudSandboxSchema } from './cloud.ts'
 import { daytonaSandboxSchema } from './daytona.ts'
 import { dockerSandboxSchema, fakeSandboxSchema } from './docker.ts'
 import { hostSandboxSchema } from './host.ts'
+import { melliferaSandboxSchema } from './mellifera.ts'
 import {
   egressSchema,
   envVarsSchema,
@@ -47,6 +48,7 @@ export const sandboxDescriptorSchema = z.union([
   tartSandboxSchema,
   cloudSandboxSchema,
   boatSandboxSchema,
+  melliferaSandboxSchema,
   daytonaSandboxSchema,
   vercelSandboxSchema,
 ])

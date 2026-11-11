@@ -138,8 +138,8 @@ async function flush(): Promise<void> {
 }
 
 /** Advances fake timers until `ready`, flushing the promises each pause wakes. */
-async function tickUntil(t: TestContext, ready: () => boolean): Promise<void> {
-  for (let i = 0; i < 30; i += 1) {
+async function tickUntil(t: TestContext, ready: () => boolean, attempts = 30): Promise<void> {
+  for (let i = 0; i < attempts; i += 1) {
     await flush()
     if (ready()) return
     t.mock.timers.tick(200)
@@ -148,7 +148,7 @@ async function tickUntil(t: TestContext, ready: () => boolean): Promise<void> {
 }
 
 function boot(t: TestContext, options?: CoreOptions) {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] })
   const core = mockCore(options)
   const renewed: Renewed[] = []
   const client = fromKey(KEY, {
@@ -247,6 +247,48 @@ describe('mellifera pool client', () => {
     )
     assert.equal(Object.hasOwn(harness.calls[0]?.body ?? {}, 'waitMs'), false)
     assert.equal(reservation.grantId, GRANT)
+  })
+
+  test('without a deadline, queued check-ins continue past three minutes until granted', async (t) => {
+    // 200ms pause × 1000 = 200s of waiting, past the old 180s budget, then granted.
+    const checkIns: unknown[] = Array.from({ length: 1000 }, () => ({
+      state: 'waiting',
+      estimate: { reason: 'queued' },
+    }))
+    checkIns.push({ state: 'granted', grantId: GRANT })
+    const harness = boot(t, { checkIns })
+    const pending = reserve(harness.client, reserveInput)
+    await tickUntil(t, () => harness.calls.some((call) => call.path.endsWith('/claim')), 1_200)
+    const reservation = await pending
+    harness.hold(reservation)
+    assert.equal(reservation.grantId, GRANT)
+    assert.equal(
+      harness.calls.some(
+        (call) => call.method === 'DELETE' && call.path === `/v1/pool/waits/${WAIT}`,
+      ),
+      false,
+    )
+  })
+
+  test('a caller-supplied deadline stops checking in and cancels the wait', async (t) => {
+    const harness = boot(t, {
+      checkIns: [{ state: 'waiting', estimate: { reason: 'queued' } }],
+    })
+    const pending = reserve(harness.client, { ...reserveInput, waitMs: 1_000 })
+    const rejection = pending.then(
+      () => 'resolved',
+      (error: unknown) => (error as Error).message,
+    )
+    for (let i = 0; i < 40; i += 1) {
+      await flush()
+      t.mock.timers.tick(200)
+    }
+    assert.match(await rejection, /timed out/)
+    assert.ok(
+      harness.calls.some(
+        (call) => call.method === 'DELETE' && call.path === `/v1/pool/waits/${WAIT}`,
+      ),
+    )
   })
 
   test('reserve retries a claim that is not committed yet', async (t) => {

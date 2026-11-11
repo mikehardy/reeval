@@ -25,6 +25,7 @@ import {
 } from '../src/sandbox/kinds.ts'
 import { kindOf, type MachineProvider } from '../src/sandbox/machine.ts'
 import { MACHINE_PROVIDERS } from '../src/sandbox/machines.ts'
+import { melliferaPoolMachines } from '../src/sandbox/mellifera.ts'
 import { classifyTart, createProviders, tartHostProblem } from '../src/sandbox/providers.ts'
 import { docker, fakeSandbox, host, podman, tart } from '../src/sandbox.ts'
 import { setupAllowance } from '../src/trial/index.ts'
@@ -47,6 +48,7 @@ describe('sandbox kinds', () => {
       'docker',
       'fake',
       'host',
+      'mellifera',
       'tart',
       'vercel',
     ])
@@ -59,7 +61,7 @@ describe('sandbox kinds', () => {
   })
 
   test('each kind names its helpers, and messages list every one but the internal kinds', () => {
-    assert.equal(sandboxHelpers(), 'docker(), podman(), fakeSandbox(), host() or tart()')
+    assert.equal(sandboxHelpers(), 'docker(), podman(), fakeSandbox(), host(), tart() or mellifera()')
     assert.equal(SANDBOX_KINDS.cloud.internal, true)
     assert.equal(SANDBOX_KINDS.boat.internal, true, 'boat() is a provider')
     assert.equal(SANDBOX_KINDS.daytona.internal, true, 'daytona() is a provider')
@@ -212,7 +214,7 @@ describe('which sandbox a real harness runs in', () => {
   test('the fake sandbox names what it lacks and the sandbox that has it', () => {
     assert.equal(
       agentSandboxProblem(AGENTS.cursor, fakeSandbox()),
-      "The Cursor harness can't run in the fake sandbox, which has no harness session and can't keep CURSOR_API_KEY out of it: set sandbox: docker() or tart() (or host() without key brokering) for this eval, or use fakeAgent() with fakeSandbox()",
+      "The Cursor harness can't run in the fake sandbox, which has no harness session and can't keep CURSOR_API_KEY out of it: set sandbox: docker(), tart() or mellifera() (or host() without key brokering) for this eval, or use fakeAgent() with fakeSandbox()",
     )
   })
 
@@ -303,6 +305,24 @@ describe('how many sandboxes run at once', () => {
     assert.equal(providerLimit(fakeSandbox()), undefined)
     assert.equal(providerLimit(docker({ maxConcurrent: 8 })), 8)
     assert.equal(maxConcurrentProblem(docker({ maxConcurrent: 64 }), 'e'), undefined)
+  })
+
+  test("mellifera's pool machines follow maxConcurrent and stay uncapped when it is unset", () => {
+    assert.equal(melliferaPoolMachines({ maxConcurrent: 6 }), 6)
+    assert.equal(melliferaPoolMachines({ maxConcurrent: 6, trialsPerMachine: 2 }), 3)
+    assert.equal(melliferaPoolMachines({}), 1_000)
+    assert.equal(
+      providerLimit({
+        kind: 'mellifera',
+        maxConcurrent: 6,
+        size: 'linux-self-hosted',
+        apiKey: { kind: 'secret', from: 'K' },
+        baseUrl: { kind: 'secret', from: 'U' },
+        knownHosts: { kind: 'file', path: '/dev/null' },
+        requesterKey: { kind: 'file', path: '/dev/null' },
+      }),
+      6,
+    )
   })
 })
 

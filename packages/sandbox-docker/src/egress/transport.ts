@@ -204,10 +204,16 @@ export type SshTarget = {
   loginRoot?: boolean
   /** The private key `ssh -i` takes. */
   identityFile: string
-  /** A known_hosts file whose one line names {@link hostKeyAlias}. */
+  /**
+   * A known_hosts file. With {@link hostKeyAlias}, its line names that alias; without one, SSH
+   * looks up the connect host and port.
+   */
   knownHostsFile: string
-  /** The name the host key is pinned under, since several VMs share one NAT host. */
-  hostKeyAlias: string
+  /**
+   * The name the host key is pinned under when several VMs share one NAT host. Omit it when the
+   * known_hosts file records the connect host and port (a Mellifera bastion).
+   */
+  hostKeyAlias?: string
   /**
    * Where the connection's control socket lives, so every command shares one connection: in a
    * directory only this user can enter, or the commands don't share one.
@@ -238,8 +244,7 @@ export function sshArgv(target: SshTarget, remote: string): string[] {
     `UserKnownHostsFile=${target.knownHostsFile}`,
     '-o',
     'GlobalKnownHostsFile=none',
-    '-o',
-    `HostKeyAlias=${target.hostKeyAlias}`,
+    ...(target.hostKeyAlias ? (['-o', `HostKeyAlias=${target.hostKeyAlias}`] as const) : []),
     '-o',
     'ConnectTimeout=20',
     ...controlOptions(target.controlPath, 300),

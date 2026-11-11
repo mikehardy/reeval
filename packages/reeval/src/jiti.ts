@@ -135,6 +135,7 @@ export const OWN_EXPORTS: Record<string, () => Promise<unknown>> = {
   '/provider/boat': () => import('./provider-boat.ts'),
   '/provider/daytona': () => import('./provider-daytona.ts'),
   '/provider/vercel': () => import('./provider-vercel.ts'),
+  '/sandbox/mellifera': () => import('./sandbox-mellifera.ts'),
   '/store/local': () => import('./store-local.ts'),
   '/store/s3': () => import('./store-s3.ts'),
   '/judge': () => import('./judge.ts'),

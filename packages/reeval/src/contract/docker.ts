@@ -14,6 +14,7 @@ import type {
 import { cloudProblem } from './cloud.ts'
 import { containerFieldMessage, containerFields } from './container.ts'
 import { hostProblem } from './host.ts'
+import { melliferaProblem } from './mellifera.ts'
 import {
   installMessage,
   type installStepSchema,
@@ -198,6 +199,7 @@ export function sandboxProblem(value: SandboxDescriptor) {
   if (value.kind === 'boat' || value.kind === 'daytona' || value.kind === 'vercel') {
     return providerAsSandbox(value.kind)
   }
+  if (value.kind === 'mellifera') return melliferaProblem(value)
   if (value.kind === 'cloud') return cloudProblem(value)
   return value.kind === 'docker'
     ? named(

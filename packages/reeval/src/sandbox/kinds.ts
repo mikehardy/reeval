@@ -21,6 +21,7 @@ import {
   BOAT_MACHINE,
   CLOUD_MACHINE,
   DAYTONA_MACHINE,
+  MELLIFERA_MACHINE,
   TART_MACHINE,
   VERCEL_MACHINE,
 } from './machines.ts'
@@ -118,6 +119,8 @@ export type SandboxKind<D extends SandboxDescriptor = SandboxDescriptor> = Sandb
   /** Left out of the helpers messages and the docs list: no public helper makes it as a sandbox. */
   internal?: true
   capabilities: SandboxCapabilities
+  /** What `sandbox` can do instead, when its options change the kind's capabilities. */
+  capabilitiesFor?(sandbox: D): SandboxCapabilities
   /** The provider that prepares and runs it, which keys preflight and `maxConcurrent`. */
   provider(sandbox: D): string
   /** The cell id when `id` is unset. */
@@ -261,6 +264,7 @@ export const SANDBOX_KINDS: Kinds = {
   host: HOST,
   tart: kindOf(TART_MACHINE),
   boat: kindOf(BOAT_MACHINE),
+  mellifera: kindOf(MELLIFERA_MACHINE),
   daytona: kindOf(DAYTONA_MACHINE),
   vercel: kindOf(VERCEL_MACHINE),
   cloud: kindOf(CLOUD_MACHINE),
@@ -276,8 +280,10 @@ export const sandboxKind = <D extends SandboxDescriptor>(sandbox: D): SandboxKin
   SANDBOX_KINDS[sandbox.kind] as unknown as SandboxKind<D>
 
 /** What `sandbox`'s kind can do. */
-export const capabilitiesOf = (sandbox: SandboxDescriptor): SandboxCapabilities =>
-  sandboxKind(sandbox).capabilities
+export const capabilitiesOf = (sandbox: SandboxDescriptor): SandboxCapabilities => {
+  const kind = sandboxKind(sandbox)
+  return kind.capabilitiesFor?.(sandbox) ?? kind.capabilities
+}
 
 /** Every helper that makes a sandbox, as a list a message reads: `docker(), podman() or fakeSandbox()`. */
 export function sandboxHelpers(

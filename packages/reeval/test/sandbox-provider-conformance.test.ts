@@ -20,6 +20,7 @@ import type { SandboxOptions } from '../src/sandbox/index.ts'
 import { SANDBOX_KINDS } from '../src/sandbox/kinds.ts'
 import type { MachineDescriptor, MachineProvider } from '../src/sandbox/machine.ts'
 import { MACHINE_PROVIDERS } from '../src/sandbox/machines.ts'
+import { liveRunGrants } from '../src/sandbox/mellifera.ts'
 import { type PrepareTarget, removePrepared, writePrepared } from '../src/sandbox/preflight.ts'
 import type { PrepareContext, PreparedHandle } from '../src/sandbox/provider.ts'
 import { boatProvider, daytonaProvider, sandboxBase } from '../src/sandbox/providers.ts'
@@ -31,6 +32,7 @@ import {
   setVercelFetch,
   vercelRunPrefix,
 } from '../src/sandbox/vercel.ts'
+import { mellifera } from '../src/sandbox-mellifera.ts'
 import { openSpan, type SpanInput, setLocalSpanSink, withTrialSpan } from '../src/trace/spans.ts'
 import { parseProbe, probeScript } from '../src/trial/serve.ts'
 import { type FakeBoat, fakeBoat } from './support/boat.ts'
@@ -41,6 +43,7 @@ import {
   daytonaSandbox as daytona,
   vercelSandbox as vercel,
 } from './support/machines.ts'
+import { type FakeMellifera, fakeMellifera } from './support/mellifera.ts'
 import {
   buildSshVmImage,
   SSH_VM_IMAGE,
@@ -112,6 +115,13 @@ const savedVercelEnv = {
   token: process.env.VERCEL_TOKEN,
   teamId: process.env.VERCEL_TEAM_ID,
   projectId: process.env.VERCEL_PROJECT_ID,
+}
+let melliferaApi: FakeMellifera | undefined
+const savedMelliferaEnv = {
+  key: process.env.MELLIFERA_API_KEY,
+  url: process.env.MELLIFERA_BASE_URL,
+  knownHosts: process.env.MELLIFERA_KNOWN_HOSTS,
+  requesterKey: process.env.MELLIFERA_REQUESTER_KEY,
 }
 const sshVmSkip =
   !requireDocker &&
@@ -218,6 +228,37 @@ const BACKENDS: Record<MachineKind, Backend> = {
     slowBoot: () => () => {},
     inMachine: inSshVm,
     prepared: () => ({ harness: FAKE }),
+  },
+  mellifera: {
+    skip: sshVmSkip,
+    async start() {
+      buildSshVmImage()
+      melliferaApi = await fakeMellifera()
+      process.env.MELLIFERA_API_KEY = melliferaApi.key
+      process.env.MELLIFERA_BASE_URL = melliferaApi.url
+      process.env.MELLIFERA_KNOWN_HOSTS = melliferaApi.knownHosts
+      process.env.MELLIFERA_REQUESTER_KEY = melliferaApi.requesterKey
+    },
+    async stop() {
+      await melliferaApi?.close()
+      for (const [name, value] of [
+        ['MELLIFERA_API_KEY', savedMelliferaEnv.key],
+        ['MELLIFERA_BASE_URL', savedMelliferaEnv.url],
+        ['MELLIFERA_KNOWN_HOSTS', savedMelliferaEnv.knownHosts],
+        ['MELLIFERA_REQUESTER_KEY', savedMelliferaEnv.requesterKey],
+      ] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    },
+    descriptor: () => mellifera({ size: 'linux-self-hosted' }),
+    machines: (runId) => {
+      const tracked = new Set(liveRunGrants(runId))
+      return (melliferaApi?.live() ?? []).filter((id) => tracked.has(id))
+    },
+    asked: (runId) => BACKENDS.mellifera.machines(runId).length > 0,
+    slowBoot: () => () => {},
+    inMachine: inSshVm,
   },
   daytona: {
     skip: sshVmSkip,

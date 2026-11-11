@@ -7,6 +7,7 @@ import type {
   BoatSandboxDescriptor,
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
+  MelliferaSandboxDescriptor,
   TartSandboxDescriptor,
   VercelSandboxDescriptor,
 } from '../types.ts'
@@ -20,6 +21,7 @@ export type MachineDescriptor =
   | TartSandboxDescriptor
   | BoatSandboxDescriptor
   | DaytonaSandboxDescriptor
+  | MelliferaSandboxDescriptor
   | VercelSandboxDescriptor
   | CloudSandboxDescriptor
 
@@ -31,6 +33,8 @@ export interface MachineProvider<D extends MachineDescriptor> extends SandboxHoo
   internal?: true
   /** The OS its machines run, which picks the harness builds their bootstraps install. */
   os: 'linux' | 'darwin'
+  /** When a descriptor's platform differs, as Mellifera's kinds do. */
+  platform?(sandbox: D): NodeJS.Platform
   capabilities: {
     /** The egress policies it can enforce, and whether the gateway records the hosts contacted. */
     egress: EgressCapabilities
@@ -39,6 +43,8 @@ export interface MachineProvider<D extends MachineDescriptor> extends SandboxHoo
     /** How `c.serve` lists what listens in the machine. */
     listeners: ListenerSource
   }
+  /** What `sandbox` can do instead, when its options change it; null for {@link capabilities}. */
+  sandboxCapabilities?(sandbox: D): MachineProvider<D>['capabilities'] | null
   /** The cell id when `id` is unset. */
   id(sandbox: D): string
   /** The descriptor's host paths, which a declaration written as data makes absolute. */
@@ -78,21 +84,35 @@ export interface MachineProvider<D extends MachineDescriptor> extends SandboxHoo
  * `build`, on the machine.
  */
 export function kindOf<D extends MachineDescriptor>(machine: MachineProvider<D>): SandboxKind<D> {
-  const { capacity } = machine
-  const capabilities = {
-    platform: machine.os,
-    ...machine.capabilities,
+  const { capacity, sandboxCapabilities, platform } = machine
+  const full = (own: MachineProvider<D>['capabilities'], os: NodeJS.Platform) => ({
+    platform: os,
+    ...own,
     brokers: true,
     harnessSession: true,
     isolated: true,
     images: false,
     preflight: true,
     pluginBuilds: machine.pluginBuilds ?? false,
-  }
+  })
+  const capabilities = full(machine.capabilities, machine.os)
   return {
     helpers: machine.helpers,
     ...(machine.internal && { internal: true as const }),
     capabilities,
+    ...(sandboxCapabilities && {
+      capabilitiesFor(sandbox: D) {
+        const own = sandboxCapabilities.call(machine, sandbox)
+        const os = platform?.call(machine, sandbox) ?? machine.os
+        return own ? full(own, os) : full(machine.capabilities, os)
+      },
+    }),
+    ...(!sandboxCapabilities &&
+      platform && {
+        capabilitiesFor(sandbox: D) {
+          return full(machine.capabilities, platform.call(machine, sandbox))
+        },
+      }),
     provider: () => machine.kind,
     id: (s) => machine.id(s),
     hostPaths: machine.hostPaths,

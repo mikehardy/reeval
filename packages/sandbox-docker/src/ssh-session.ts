@@ -8,10 +8,10 @@ import {
   sshArgv,
   sshTransport,
 } from './egress/transport.ts'
-import { SANDBOX_HOME, SANDBOX_USER, type SlotLayout, slotLayout } from './image.ts'
+import { SANDBOX_HOME, SANDBOX_USER, type SlotLayout, slotLayout, WORKSPACE_DIR } from './image.ts'
 import { shellQuote as q, run as runHost } from './process.ts'
 import type { DockerSession } from './session.ts'
-import { EXEC_UMASK, linuxShell, SYSTEM_PATH } from './shells.ts'
+import { darwinShell, EXEC_UMASK, linuxShell, SYSTEM_PATH } from './shells.ts'
 import { traceDocker } from './trace.ts'
 import { type SessionShell, transportSession } from './transport-session.ts'
 
@@ -43,6 +43,8 @@ export type SshSessionOptions = {
   reset?: boolean
   /** The label of the home the machine's image kept ({@link keepHomeCopy}), which {@link SshMachine.home} copies in. */
   home?: string
+  /** `darwin` skips `useradd` and runs every command as the login user. */
+  guestOs?: 'linux' | 'darwin'
 }
 
 /** A Linux VM reeval set up over SSH, before its session: what the egress gateway starts on. */
@@ -177,6 +179,7 @@ function slotHome(layout: SlotLayout, label: string): string {
  * egress gateway's tunnel. When setting up fails, the connection is closed.
  */
 export async function connectSsh(options: SshSessionOptions): Promise<SshMachine> {
+  if (options.guestOs === 'darwin') return connectSshDarwin(options)
   const { target, abortSignal: signal } = options
   const layout = options.layout ?? slotLayout(0)
   const userEnv = {
@@ -273,7 +276,7 @@ export async function connectSsh(options: SshSessionOptions): Promise<SshMachine
     run: hostRun,
     remote: (command) => sshArgv(target, command),
     // Slots on one machine number their commands alike, so the marker kill finds names the slot.
-    id: `${target.hostKeyAlias}-${layout.user}`,
+    id: `${target.hostKeyAlias ?? `${target.host}:${target.port}`}-${layout.user}`,
     user: baseEnv,
     signal,
     layout,
@@ -298,11 +301,113 @@ export async function connectSsh(options: SshSessionOptions): Promise<SshMachine
     },
     session: ({ gateway, noGateway, destroy }) =>
       transportSession({
-        id: target.hostKeyAlias,
+        id: target.hostKeyAlias ?? `${target.host}:${target.port}`,
         description: options.description,
         defaultWorkingDirectory: layout.root,
         shell,
         env: (env) => ({ ...userEnv, ...gateway?.env, ...env }),
+        gateway,
+        egress: gateway ? { active: true } : { active: false, reason: noGateway ?? '' },
+        async portWithoutGateway(port) {
+          throw new Error(
+            `Port ${port} of ${options.description} isn't reachable: the egress gateway ${gateway?.stopped ? `stopped: ${gateway.stopped}` : "isn't running"}`,
+          )
+        },
+        destroy,
+      }),
+  }
+}
+
+/**
+ * Sets up a macOS guest over SSH: no `useradd`, the login user runs the agent and reeval's own
+ * commands, and {@link darwinShell} keeps variables off argv.
+ */
+async function connectSshDarwin(options: SshSessionOptions): Promise<SshMachine> {
+  const { target, abortSignal: signal } = options
+  const guestPath = [
+    ...(options.path ?? []),
+    '/opt/homebrew/bin',
+    '/opt/homebrew/sbin',
+    '/usr/local/bin',
+  ]
+    .filter(Boolean)
+    .join(':')
+  const hostRun: SessionShell['run'] = async (argv, o) => {
+    const [bin = 'ssh', ...args] = argv
+    const startedAt = Date.now()
+    try {
+      const r = await runHost(bin, args, { input: o.input ?? '', signal: o.signal, binary: true })
+      traceDocker(args, startedAt, { ...r, stdin: o.input?.length ?? 0 }, 'ssh')
+      return r
+    } catch (error) {
+      traceDocker(args, startedAt, { error }, 'ssh')
+      throw error
+    }
+  }
+  const ssh = (remote: string) => hostRun(sshArgv(target, remote), { input: '', signal })
+  const closeConnection = async () => {
+    if (!controlOptions(target.controlPath, 0).length) return
+    const [bin = 'ssh', ...args] = sshArgv(target, '')
+    await runHost(bin, ['-O', 'exit', ...args.slice(0, -1)]).catch(() => {})
+  }
+  const fail = async (error: unknown): Promise<never> => {
+    await closeConnection()
+    throw signal?.aborted ? signal.reason : error
+  }
+  const sudo = asRootPrefix(target)
+  const setup = [
+    EXEC_UMASK,
+    ...(options.prepare ? [options.prepare] : []),
+    `h=$HOME; mkdir -p "$h/${WORKSPACE_DIR}" "$h/.reeval-state" && chmod 700 "$h/.reeval-state"`,
+  ].join(' && ')
+  const deadline = Date.now() + (options.connectTimeoutMs ?? 60_000)
+  for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
+    const made = await ssh(`${sudo}/bin/sh -c ${q(setup)} sh "$PATH"`).catch(fail)
+    if (made.exitCode === 0) break
+    if (made.exitCode !== SSH_FAILED || Date.now() + wait > deadline) {
+      const why = made.stderr.trim() || made.stdout.toString('utf8').trim()
+      return fail(new Error(`Couldn't set up ${options.description}: ${why.slice(-500)}`))
+    }
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    if (signal?.aborted) return fail(signal.reason)
+  }
+  const home = (await ssh('printf %s "$HOME"').catch(fail)).stdout.toString('utf8').trim()
+  const workdir = posix.join(home, WORKSPACE_DIR)
+  const stateDir = posix.join(home, '.reeval-state')
+  const shell = darwinShell({
+    run: hostRun,
+    guest: (argv) => sshArgv(target, argv.map(q).join(' ')),
+    stateDir,
+    path: guestPath,
+  })
+  const baseEnv = {
+    PATH: guestPath,
+    HOME: home,
+    USER: target.user,
+    SHELL: '/bin/bash',
+    LANG: 'C.UTF-8',
+  }
+  const userEnv = {
+    NPM_CONFIG_UPDATE_NOTIFIER: 'false',
+    NPM_CONFIG_PREFIX: `${home}/.local`,
+    ...options.env,
+  }
+  return {
+    root: sshTransport(target),
+    async home() {
+      return { restored: false, waitedMs: 0 }
+    },
+    async snapshotHome() {},
+    async close() {
+      await closeConnection()
+    },
+    session: ({ gateway, noGateway, destroy }) =>
+      transportSession({
+        id: target.hostKeyAlias ?? `${target.host}:${target.port}`,
+        description: options.description,
+        defaultWorkingDirectory: workdir,
+        shell,
+        env: (env) => ({ ...baseEnv, ...userEnv, ...gateway?.env, ...env }),
         gateway,
         egress: gateway ? { active: true } : { active: false, reason: noGateway ?? '' },
         async portWithoutGateway(port) {

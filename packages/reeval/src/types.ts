@@ -1623,6 +1623,36 @@ export type CloudMachineSize = 'small' | 'medium' | 'large' | 'xlarge'
  *
  * @internal Not part of reeval's public API.
  */
+/** A Mellifera pool machine kind, as `resources.machine.size` names it. */
+export type MelliferaMachineKind =
+  | 'macos-self-hosted'
+  | 'linux-self-hosted'
+  | 'linux-nested-virt-self-hosted'
+/** The host variable holding a Mellifera bearer key, made by `secret.fromEnv`. */
+export type MelliferaApiKey = { kind: 'secret'; from: string }
+/** A self-hosted Mellifera grant per trial, made by `mellifera()` from `reeval/sandbox/mellifera`. */
+export type MelliferaSandboxDescriptor = {
+  kind: 'mellifera'
+  /** Cell id; defaults to `mellifera`. */
+  id?: string
+  /** The host variable with the Mellifera bearer key, read on the host only. */
+  apiKey: MelliferaApiKey
+  /** The host variable with the Mellifera core origin, read on the host only. */
+  baseUrl: MelliferaApiKey
+  /** The bastion host key file `ssh` checks for the grant's `connectUrl`. */
+  knownHosts: HostFile
+  /** The requester private key file the bastion accepts for the grant. */
+  requesterKey: HostFile
+  /** The pool kind for the grant. */
+  size: MelliferaMachineKind
+  /** The most trials on Mellifera at once, across the run. */
+  maxConcurrent?: number
+  /**
+   * The trials one machine runs at once. Default 1; Mellifera grants one trial per machine
+   * today.
+   */
+  trialsPerMachine?: number
+}
 export type CloudSandboxDescriptor = {
   kind: 'cloud'
   /**
@@ -1679,6 +1709,7 @@ export type DeclaredSandbox =
   | HostSandboxDescriptor
   | DockerSandboxDescriptor
   | TartSandboxDescriptor
+  | MelliferaSandboxDescriptor
   | CloudSandboxDescriptor
 
 /** Where a trial runs: its declared sandbox, or the one `place()` made of it on the run's provider. */

@@ -58,6 +58,10 @@
       "types": "./dist/provider/vercel.d.ts",
       "default": "./dist/provider/vercel.js"
     },
+    "./sandbox/mellifera": {
+      "types": "./dist/sandbox/mellifera.d.ts",
+      "default": "./dist/sandbox/mellifera.js"
+    },
     "./store/local": {
       "types": "./dist/store/local.d.ts",
       "default": "./dist/store/local.js"

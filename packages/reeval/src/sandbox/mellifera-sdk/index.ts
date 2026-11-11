@@ -2,8 +2,6 @@
 // as the `@mellifera/sdk` boundary. This directory imports nothing from reeval.
 // The bearer key is an argument to `fromKey` and is never read from the environment.
 
-/** How long a waiting check-in is repeated when the caller set no admission deadline. */
-const CHECK_IN_BUDGET_MS = 180_000
 const CHECK_IN_MARGIN_MS = 5_000
 const CHECK_IN_PAUSE_MS = 200
 /** Claim answers 409 until the grant is committed; each miss checks in and tries again. */
@@ -37,8 +35,14 @@ export type ReserveInput = {
   /**
    * Admission deadline, sent as `waitMs` only when set. A short one fail-fasts
    * while admission still expects the default window, so the default omits it.
+   * Without one, check-ins continue until the grant is ready, the wait fails, or
+   * {@link signal} aborts.
    */
   waitMs?: number
+  /** Stops the wait when aborted; the wait is canceled best-effort. */
+  signal?: AbortSignal
+  /** When false, a claim does not start the renew heartbeat until `resumeHolderHeartbeat`. */
+  heartbeat?: boolean
 }
 
 export type Reservation = {
@@ -135,6 +139,7 @@ export function fromKey(key: string, options: MelliferaClientOptions): Mellifera
  */
 export async function reserve(client: MelliferaClient, input: ReserveInput): Promise<Reservation> {
   const state = stateOf(client)
+  input.signal?.throwIfAborted()
   const body: Record<string, unknown> = {
     kinds: [...input.kinds],
     ttlMs: input.ttlMs,
@@ -144,17 +149,17 @@ export async function reserve(client: MelliferaClient, input: ReserveInput): Pro
   const enqueued = asRecord(await send(state, 'POST', '/v1/pool/waits', body))
   const waitId = stringField(enqueued, 'waitId')
   if (!waitId) throw new Error('enqueue returned no wait id')
-  const budget = typeof input.waitMs === 'number' ? input.waitMs : CHECK_IN_BUDGET_MS
-  const deadlineMs = Date.now() + budget + CHECK_IN_MARGIN_MS
+  const deadlineMs =
+    typeof input.waitMs === 'number' ? Date.now() + input.waitMs + CHECK_IN_MARGIN_MS : null
   let claimed: unknown
   try {
-    await checkInUntilReady(state, waitId, deadlineMs)
-    claimed = await claimWhenReady(state, waitId)
+    await checkInUntilReady(state, waitId, deadlineMs, input.signal)
+    claimed = await claimWhenReady(state, waitId, input.signal)
   } catch (error) {
     await cancelWait(state, waitId)
     throw error
   }
-  return acceptClaim(state, claimed)
+  return acceptClaim(state, claimed, input.heartbeat !== false)
 }
 
 /** `POST /v1/pool/grants/:grantId/extend`. */
@@ -203,13 +208,42 @@ export async function usage(client: MelliferaClient): Promise<Usage> {
   return { releases: body.releases as UsageRelease[] }
 }
 
+/** Registers a claim this process did not reserve, so the worker can renew it. */
+export function adoptClaim(
+  client: MelliferaClient,
+  claim: {
+    grantId: string
+    connectUrl: string | null
+    holderTtlMs: number
+    expiresAt?: string
+    placement?: Placement
+  },
+): void {
+  stateOf(client).claims.set(claim.grantId, { ...claim })
+}
+
+/**
+ * Starts the renew heartbeat for a grant this client already claimed. The pool
+ * may claim with `{ heartbeat: false }` and the attempt's worker resumes it.
+ */
+export function resumeHolderHeartbeat(client: MelliferaClient, grantId: string): void {
+  const claim = stateOf(client).claims.get(grantId)
+  if (!claim) throw new Error(`unknown grant ${grantId}`)
+  startHeartbeat(stateOf(client), grantId, claim.holderTtlMs)
+}
+
+/** Stops this process's renew heartbeat without releasing the grant. */
+export function stopHolderHeartbeat(client: MelliferaClient, grantId: string): void {
+  stopBeat(stateOf(client), grantId)
+}
+
 function stateOf(client: MelliferaClient): ClientState {
   const state = CLIENTS.get(client)
   if (!state) throw new Error('unknown client')
   return state
 }
 
-function acceptClaim(state: ClientState, claimed: unknown): Reservation {
+function acceptClaim(state: ClientState, claimed: unknown, heartbeat = true): Reservation {
   const body = asRecord(claimed)
   const grantId = stringField(body, 'grantId')
   if (!grantId) throw new Error('claim returned no grant id')
@@ -229,7 +263,7 @@ function acceptClaim(state: ClientState, claimed: unknown): Reservation {
     ...(placement ? { placement } : {}),
   }
   state.claims.set(grantId, stored)
-  startHeartbeat(state, grantId, holderTtlMs)
+  if (heartbeat) startHeartbeat(state, grantId, holderTtlMs)
   return {
     ...stored,
     stop: () => stopBeat(state, grantId),
@@ -285,10 +319,15 @@ function stopBeat(state: ClientState, grantId: string): void {
 async function checkInUntilReady(
   state: ClientState,
   waitId: string,
-  deadlineMs: number,
+  deadlineMs: number | null,
+  signal?: AbortSignal,
 ): Promise<void> {
   const path = `/v1/pool/waits/${encodeURIComponent(waitId)}/check-in`
-  while (Date.now() < deadlineMs) {
+  for (;;) {
+    signal?.throwIfAborted()
+    if (deadlineMs !== null && Date.now() >= deadlineMs) {
+      throw new Error(`wait ${waitId} timed out`)
+    }
     const body = asRecord(await send(state, 'POST', path))
     if (body.state === 'granted' || body.state === 'placed' || typeof body.grantId === 'string') {
       return
@@ -297,11 +336,15 @@ async function checkInUntilReady(
       const message = typeof body.message === 'string' ? body.message : `wait ${waitId} failed`
       throw new Error(message)
     }
-    await pause(CHECK_IN_PAUSE_MS)
+    await pause(CHECK_IN_PAUSE_MS, signal)
   }
 }
 
-async function claimWhenReady(state: ClientState, waitId: string): Promise<unknown> {
+async function claimWhenReady(
+  state: ClientState,
+  waitId: string,
+  signal?: AbortSignal,
+): Promise<unknown> {
   const claimPath = `/v1/pool/waits/${encodeURIComponent(waitId)}/claim`
   const checkPath = `/v1/pool/waits/${encodeURIComponent(waitId)}/check-in`
   try {
@@ -310,7 +353,8 @@ async function claimWhenReady(state: ClientState, waitId: string): Promise<unkno
     if (!(error instanceof MelliferaRequestError) || error.status !== 409) throw error
     let last: MelliferaRequestError = error
     for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt += 1) {
-      await pause(CHECK_IN_PAUSE_MS)
+      signal?.throwIfAborted()
+      await pause(CHECK_IN_PAUSE_MS, signal)
       await send(state, 'POST', checkPath)
       try {
         return await send(state, 'POST', claimPath)
@@ -372,9 +416,21 @@ function joinUrl(baseUrl: string, path: string): string {
   return `${base}${path}`
 }
 
-function pause(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
 }
 
