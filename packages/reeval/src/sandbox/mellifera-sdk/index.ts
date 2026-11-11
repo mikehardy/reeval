@@ -2,6 +2,8 @@
 // as the `@mellifera/sdk` boundary. This directory imports nothing from reeval.
 // The bearer key is an argument to `fromKey` and is never read from the environment.
 
+import { heldRequestTimeoutMs, type MelliferaRequestInit } from './pinned-tls.ts'
+
 const CHECK_IN_MARGIN_MS = 5_000
 const CHECK_IN_PAUSE_MS = 200
 /** Limit-wait backoff: first retry step, doubling per attempt up to the cap. */
@@ -9,6 +11,16 @@ const LIMIT_WAIT_FIRST_STEP_MS = 2_000
 const LIMIT_WAIT_MAX_STEP_MS = 30_000
 /** A server `Retry-After` replaces the step, clamped to [1 s, the cap]. */
 const LIMIT_WAIT_MIN_RETRY_AFTER_MS = 1_000
+
+/**
+ * Socket timeout for enqueue / check-in / claim. `deadlineMs` is the absolute
+ * admission cutoff (waitMs + check-in margin); the held bound uses the remaining
+ * waitMs the way Mellifera's CLI does.
+ */
+function heldSocketTimeoutMs(deadlineMs: number | null): number {
+  if (deadlineMs === null) return heldRequestTimeoutMs(undefined)
+  return heldRequestTimeoutMs(Math.max(0, deadlineMs - CHECK_IN_MARGIN_MS - Date.now()))
+}
 
 const PLACEMENTS = ['slot', 'host', 'pool'] as const
 
@@ -353,7 +365,12 @@ async function enqueueUntilAdmitted(
       body.waitMs = Math.max(0, deadlineMs - CHECK_IN_MARGIN_MS - Date.now())
     }
     try {
-      return asRecord(await send(state, 'POST', '/v1/pool/waits', body))
+      return asRecord(
+        await send(state, 'POST', '/v1/pool/waits', body, {
+          timeoutMs: heldSocketTimeoutMs(deadlineMs),
+          signal,
+        }),
+      )
     } catch (error) {
       if (
         !(error instanceof MelliferaRequestError) ||
@@ -406,7 +423,12 @@ async function checkInUntilReady(
     if (deadlineMs !== null && Date.now() >= deadlineMs) {
       throw new Error(`wait ${waitId} timed out`)
     }
-    const body = asRecord(await send(state, 'POST', path))
+    const body = asRecord(
+      await send(state, 'POST', path, undefined, {
+        timeoutMs: heldSocketTimeoutMs(deadlineMs),
+        signal,
+      }),
+    )
     if (body.state === 'granted' || body.state === 'placed' || typeof body.grantId === 'string') {
       return
     }
@@ -437,12 +459,13 @@ async function claimWhenReady(
     if (deadlineMs !== null && Date.now() >= deadlineMs) {
       throw new Error(`wait ${waitId} timed out`)
     }
+    const heldOpts = { timeoutMs: heldSocketTimeoutMs(deadlineMs), signal }
     try {
-      return await send(state, 'POST', claimPath)
+      return await send(state, 'POST', claimPath, undefined, heldOpts)
     } catch (error) {
       if (!(error instanceof MelliferaRequestError) || error.status !== 409) throw error
       await pause(CHECK_IN_PAUSE_MS, signal)
-      const body = asRecord(await send(state, 'POST', checkPath))
+      const body = asRecord(await send(state, 'POST', checkPath, undefined, heldOpts))
       if (body.state === 'failed' || typeof body.error === 'string') {
         const message = typeof body.message === 'string' ? body.message : `wait ${waitId} failed`
         throw new Error(message)
@@ -464,6 +487,7 @@ async function send(
   method: string,
   path: string,
   body?: unknown,
+  options?: { timeoutMs?: number; signal?: AbortSignal },
 ): Promise<unknown> {
   const headers: Record<string, string> = { authorization: `Bearer ${state.key}` }
   let payload: string | undefined
@@ -471,11 +495,14 @@ async function send(
     headers['content-type'] = 'application/json'
     payload = JSON.stringify(body)
   }
-  const response = await state.fetch(joinUrl(state.baseUrl, path), {
+  const init: MelliferaRequestInit = {
     method,
     headers,
     body: payload,
-  })
+    ...(options?.timeoutMs !== undefined ? { melliferaTimeoutMs: options.timeoutMs } : {}),
+    ...(options?.signal ? { signal: options.signal } : {}),
+  }
+  const response = await state.fetch(joinUrl(state.baseUrl, path), init)
   let parsed: unknown
   try {
     parsed = await response.json()

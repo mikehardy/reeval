@@ -1,6 +1,8 @@
 // The Mellifera pool client against a mocked core: reserve, claim, the renew
 // heartbeat, and the grant routes. No network.
 import assert from 'node:assert/strict'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { describe, type TestContext, test } from 'node:test'
 import {
   connect,
@@ -12,6 +14,13 @@ import {
   reserve,
   usage,
 } from '../src/sandbox/mellifera-sdk/index.ts'
+import {
+  DIAL_TIMEOUT_MS,
+  HELD_REQUEST_MARGIN_MS,
+  heldRequestTimeoutMs,
+  type MelliferaRequestInit,
+  pinnedFetch,
+} from '../src/sandbox/mellifera-sdk/pinned-tls.ts'
 
 const KEY = 'test-bearer'
 const BASE = 'core'
@@ -27,11 +36,11 @@ type Call = {
   path: string
   body?: unknown
   authorization: string | null
+  melliferaTimeoutMs?: number
+  hasSignal?: boolean
 }
 
-type EnqueueReply =
-  | { ok: true }
-  | { status: number; error: string; message?: string }
+type EnqueueReply = { ok: true } | { status: number; error: string; message?: string }
 
 type CoreOptions = {
   holderTtlMs?: number
@@ -66,6 +75,8 @@ function mockCore(options: CoreOptions = {}) {
     const path = url.slice(BASE.length)
     const method = init?.method ?? 'GET'
     const headers = new Headers(init?.headers)
+    const melliferaInit = init as MelliferaRequestInit | undefined
+    const melliferaTimeoutMs = melliferaInit?.melliferaTimeoutMs
     let body: unknown
     if (typeof init?.body === 'string') body = JSON.parse(init.body) as unknown
     calls.push({
@@ -74,6 +85,8 @@ function mockCore(options: CoreOptions = {}) {
       path,
       body,
       authorization: headers.get('authorization'),
+      ...(typeof melliferaTimeoutMs === 'number' ? { melliferaTimeoutMs } : {}),
+      ...(melliferaInit?.signal ? { hasSignal: true } : {}),
     })
     if (method === 'POST' && path === '/v1/pool/waits') {
       const reply = enqueueReplies[enqueues]
@@ -202,11 +215,15 @@ describe('mellifera pool client', () => {
     const refused = mockCore({
       enqueueReplies: [{ status: 429, error: 'rate-limited', message: 'slow down' }],
     })
-    await assert.rejects(reserve(fromKey(KEY, { baseUrl: BASE, fetch: refused.fetch }), reserveInput), {
-      message: '429 rate-limited: slow down',
-    })
+    await assert.rejects(
+      reserve(fromKey(KEY, { baseUrl: BASE, fetch: refused.fetch }), reserveInput),
+      {
+        message: '429 rate-limited: slow down',
+      },
+    )
     assert.equal(
-      refused.calls.filter((call) => call.method === 'POST' && call.path === '/v1/pool/waits').length,
+      refused.calls.filter((call) => call.method === 'POST' && call.path === '/v1/pool/waits')
+        .length,
       1,
     )
 
@@ -287,6 +304,15 @@ describe('mellifera pool client', () => {
         `POST /v1/pool/waits/${WAIT}/claim`,
       ],
     )
+    // Held wait calls: no admission deadline → no socket timeout (CLI heldRequestTimeoutMs).
+    assert.deepEqual(
+      harness.calls.map((call) => call.melliferaTimeoutMs),
+      [0, 0, 0],
+    )
+    assert.deepEqual(
+      harness.calls.map((call) => call.hasSignal),
+      [undefined, undefined, undefined],
+    )
     assert.equal(harness.calls[2]?.body, undefined)
     assert.equal(reservation.grantId, GRANT)
     assert.equal(reservation.connectUrl, CONNECT)
@@ -313,6 +339,36 @@ describe('mellifera pool client', () => {
       requesterKeyFingerprint: 'requester-fp',
       waitMs: 600_000,
     })
+    // Held socket timeout is remaining waitMs + HELD_REQUEST_MARGIN_MS (fake timers at t0).
+    assert.deepEqual(
+      harness.calls.map((call) => call.melliferaTimeoutMs),
+      [
+        600_000 + HELD_REQUEST_MARGIN_MS,
+        600_000 + HELD_REQUEST_MARGIN_MS,
+        600_000 + HELD_REQUEST_MARGIN_MS,
+      ],
+    )
+  })
+
+  test('release and renew omit the held socket timeout', async (t) => {
+    const harness = boot(t)
+    const reservation = await reserve(harness.client, reserveInput)
+    harness.hold(reservation)
+    await release(harness.client, reservation.grantId)
+    const releaseCall = harness.calls.find((call) => call.path.endsWith('/release'))
+    assert.ok(releaseCall)
+    assert.equal(releaseCall.melliferaTimeoutMs, undefined)
+  })
+
+  test('reserve forwards the attempt signal on held wait calls', async (t) => {
+    const harness = boot(t)
+    const ac = new AbortController()
+    const reservation = await reserve(harness.client, { ...reserveInput, signal: ac.signal })
+    harness.hold(reservation)
+    assert.deepEqual(
+      harness.calls.map((call) => call.hasSignal),
+      [true, true, true],
+    )
   })
 
   test('reserve checks in until the grant is placed, then claims', async (t) => {
@@ -544,5 +600,174 @@ describe('mellifera pool client', () => {
     await flush()
     assert.equal(countRenews(harness.calls), 2)
     assert.equal(harness.renewed.length, 2)
+  })
+})
+
+describe('pinned Mellifera fetch timeouts', () => {
+  test('heldRequestTimeoutMs matches the CLI bound', () => {
+    assert.equal(DIAL_TIMEOUT_MS, 15_000)
+    assert.equal(HELD_REQUEST_MARGIN_MS, 120_000)
+    assert.equal(heldRequestTimeoutMs(undefined), 0)
+    assert.equal(heldRequestTimeoutMs(900_000), 900_000 + HELD_REQUEST_MARGIN_MS)
+  })
+
+  test('a held wait call outlives the dial timeout; a non-held call does not', async () => {
+    // Short dial stands in for DIAL_TIMEOUT_MS so the test does not wait 15 s.
+    const dialMs = 80
+    const holdMs = 220
+    let server: Server | undefined
+    try {
+      server = createServer((_req, res) => {
+        setTimeout(() => {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end('{}')
+        }, holdMs)
+      })
+      await new Promise<void>((resolve) => {
+        server?.listen(0, '127.0.0.1', () => resolve())
+      })
+      const { port } = server.address() as AddressInfo
+      const origin = `http://127.0.0.1:${port}`
+      const fetchImpl = pinnedFetch('unused-for-http', undefined, { dialTimeoutMs: dialMs })
+
+      await assert.rejects(
+        () => fetchImpl(`${origin}/v1/status/releases`),
+        (error: unknown) => {
+          assert.ok(error instanceof Error)
+          assert.match(error.message, /Mellifera request timed out/)
+          return true
+        },
+      )
+
+      const heldInit: MelliferaRequestInit = { method: 'POST', melliferaTimeoutMs: 0 }
+      const held = await fetchImpl(`${origin}/v1/pool/waits`, heldInit)
+      assert.equal(held.status, 200)
+      assert.equal(await held.text(), '{}')
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        if (!server) {
+          resolve()
+          return
+        }
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  })
+
+  test('aborting a held call with no deadline rejects promptly and destroys the socket', async () => {
+    let hits = 0
+    let closedEarly = false
+    let server: Server | undefined
+    try {
+      server = createServer((req, res) => {
+        hits += 1
+        const markClosedEarly = () => {
+          if (!res.writableEnded) closedEarly = true
+        }
+        res.on('close', markClosedEarly)
+        req.on('close', markClosedEarly)
+        // Hold forever: only abort tears the socket down.
+        req.resume()
+      })
+      await new Promise<void>((resolve) => {
+        server?.listen(0, '127.0.0.1', () => resolve())
+      })
+      const { port } = server.address() as AddressInfo
+      const fetchImpl = pinnedFetch('unused-for-http')
+      const ac = new AbortController()
+      const pending = fetchImpl(`http://127.0.0.1:${port}/v1/pool/waits`, {
+        method: 'POST',
+        melliferaTimeoutMs: 0,
+        signal: ac.signal,
+      })
+      await new Promise<void>((resolve, reject) => {
+        const started = Date.now()
+        const tick = () => {
+          if (hits >= 1) {
+            resolve()
+            return
+          }
+          if (Date.now() - started > 2_000) {
+            reject(new Error('server never saw the held request'))
+            return
+          }
+          setTimeout(tick, 5)
+        }
+        tick()
+      })
+      const abortedAt = Date.now()
+      ac.abort()
+      await assert.rejects(pending, (error: unknown) => {
+        assert.ok(error instanceof Error)
+        assert.equal(error.name, 'AbortError')
+        return true
+      })
+      assert.ok(Date.now() - abortedAt < 500, 'abort should reject promptly')
+      await new Promise<void>((resolve, reject) => {
+        const started = Date.now()
+        const tick = () => {
+          if (closedEarly) {
+            resolve()
+            return
+          }
+          if (Date.now() - started > 1_000) {
+            reject(new Error('server never saw the aborted socket close'))
+            return
+          }
+          setTimeout(tick, 5)
+        }
+        tick()
+      })
+      assert.equal(closedEarly, true)
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        if (!server) {
+          resolve()
+          return
+        }
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
+  })
+
+  test('an already-aborted signal never opens a request', async () => {
+    let hits = 0
+    let server: Server | undefined
+    try {
+      server = createServer((_req, res) => {
+        hits += 1
+        res.end('{}')
+      })
+      await new Promise<void>((resolve) => {
+        server?.listen(0, '127.0.0.1', () => resolve())
+      })
+      const { port } = server.address() as AddressInfo
+      const fetchImpl = pinnedFetch('unused-for-http')
+      const ac = new AbortController()
+      ac.abort()
+      await assert.rejects(
+        () =>
+          fetchImpl(`http://127.0.0.1:${port}/v1/pool/waits`, {
+            method: 'POST',
+            melliferaTimeoutMs: 0,
+            signal: ac.signal,
+          }),
+        (error: unknown) => {
+          assert.ok(error instanceof Error)
+          assert.equal(error.name, 'AbortError')
+          return true
+        },
+      )
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      assert.equal(hits, 0)
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        if (!server) {
+          resolve()
+          return
+        }
+        server.close((error) => (error ? reject(error) : resolve()))
+      })
+    }
   })
 })

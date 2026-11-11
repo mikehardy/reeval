@@ -6,8 +6,35 @@ import { isIP } from 'node:net'
 import tls from 'node:tls'
 import { spkiPinFromCertificate } from './key-envelope.ts'
 
-const DIAL_TIMEOUT_MS = 15_000
+/** Short socket timeout for dials and requests that return immediately. */
+export const DIAL_TIMEOUT_MS = 15_000
+/**
+ * Slack past the caller's admission deadline before a held wait request gives up.
+ * Matches Mellifera's CLI (`HELD_REQUEST_MARGIN_MS`).
+ */
+export const HELD_REQUEST_MARGIN_MS = 120_000
 const CHAIN_MAX_STEPS = 8
+
+/**
+ * Socket idle timeout for a request the global may hold open (enqueue, check-in, claim):
+ * the caller's remaining deadline plus {@link HELD_REQUEST_MARGIN_MS}, or `0` (no client
+ * timeout) when there is no deadline. Matches Mellifera's `heldRequestTimeoutMs`.
+ */
+export function heldRequestTimeoutMs(deadlineMs: number | undefined): number {
+  if (deadlineMs === undefined || !Number.isFinite(deadlineMs) || deadlineMs < 0) {
+    return 0
+  }
+  return Math.floor(deadlineMs) + HELD_REQUEST_MARGIN_MS
+}
+
+/** `fetch` init that can override the socket idle timeout for one Mellifera call. */
+export type MelliferaRequestInit = RequestInit & {
+  /**
+   * Socket idle timeout in ms. `0` means none. When omitted, {@link pinnedFetch} uses the
+   * short dial timeout.
+   */
+  melliferaTimeoutMs?: number
+}
 
 export type PinnedCa = {
   /** PEM of the pinned CA and any intermediates above it, leaf-side first among the kept chain. */
@@ -129,13 +156,22 @@ export async function resolvePinnedCa(origin: string, pins: readonly string[]): 
 }
 
 /** A `fetch` that trusts only `caPem` (no system roots). */
-export function pinnedFetch(caPem: string, servername?: string): typeof fetch {
+export function pinnedFetch(
+  caPem: string,
+  servername?: string,
+  options?: { dialTimeoutMs?: number },
+): typeof fetch {
+  const dialTimeoutMs = options?.dialTimeoutMs ?? DIAL_TIMEOUT_MS
   const agent = new https.Agent({
     ca: [caPem],
     ...(servername ? { servername } : {}),
     rejectUnauthorized: true,
   })
-  return async (input, init = {}) => {
+  return async (input, init: MelliferaRequestInit = {}) => {
+    const signal = init.signal
+    if (signal?.aborted) {
+      throw abortError(signal)
+    }
     const url =
       typeof input === 'string' ? new URL(input) : input instanceof URL ? input : new URL(input.url)
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -149,8 +185,18 @@ export function pinnedFetch(caPem: string, servername?: string): typeof fetch {
         : typeof init.body === 'string' || Buffer.isBuffer(init.body)
           ? init.body
           : Buffer.from(await new Response(init.body).arrayBuffer())
+    const timeoutMs =
+      typeof init.melliferaTimeoutMs === 'number' ? init.melliferaTimeoutMs : dialTimeoutMs
 
     return await new Promise<Response>((resolve, reject) => {
+      let settled = false
+      let onAbort: (() => void) | undefined
+      const finish = (fn: () => void) => {
+        if (settled) return
+        settled = true
+        if (onAbort) signal?.removeEventListener('abort', onAbort)
+        fn()
+      }
       const lib = url.protocol === 'http:' ? http : https
       const req = lib.request(
         {
@@ -175,16 +221,36 @@ export function pinnedFetch(caPem: string, servername?: string): typeof fetch {
               if (Array.isArray(v)) for (const item of v) out.append(k, item)
               else out.set(k, v)
             }
-            resolve(new Response(Buffer.concat(chunks), { status, headers: out }))
+            finish(() => resolve(new Response(Buffer.concat(chunks), { status, headers: out })))
           })
         },
       )
-      req.setTimeout(DIAL_TIMEOUT_MS, () => {
-        req.destroy(new Error('Mellifera request timed out'))
-      })
-      req.on('error', reject)
+      onAbort = () => {
+        const err = abortError(signal)
+        req.destroy(err)
+        finish(() => reject(err))
+      }
+      // `0` disables the idle timeout so a held wait can stay open for the schedule pass.
+      if (timeoutMs > 0) {
+        req.setTimeout(timeoutMs, () => {
+          req.destroy(new Error('Mellifera request timed out'))
+        })
+      }
+      req.on('error', (error) => finish(() => reject(error)))
+      if (signal) {
+        signal.addEventListener('abort', onAbort, { once: true })
+        if (signal.aborted) {
+          onAbort()
+          return
+        }
+      }
       if (body !== undefined) req.write(body)
       req.end()
     })
   }
+}
+
+function abortError(signal: AbortSignal | undefined): Error {
+  if (signal?.reason instanceof Error) return signal.reason
+  return new DOMException('This operation was aborted', 'AbortError')
 }
