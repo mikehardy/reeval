@@ -4,8 +4,6 @@
 
 const CHECK_IN_MARGIN_MS = 5_000
 const CHECK_IN_PAUSE_MS = 200
-/** Claim answers 409 until the grant is committed; each miss checks in and tries again. */
-const CLAIM_ATTEMPTS = 25
 
 const PLACEMENTS = ['slot', 'host', 'pool'] as const
 
@@ -154,7 +152,7 @@ export async function reserve(client: MelliferaClient, input: ReserveInput): Pro
   let claimed: unknown
   try {
     await checkInUntilReady(state, waitId, deadlineMs, input.signal)
-    claimed = await claimWhenReady(state, waitId, input.signal)
+    claimed = await claimWhenReady(state, waitId, deadlineMs, input.signal)
   } catch (error) {
     await cancelWait(state, waitId)
     throw error
@@ -340,30 +338,36 @@ async function checkInUntilReady(
   }
 }
 
+/**
+ * Claims once the wait is ready. The core answers 409 until the grant is committed; each miss
+ * checks in and tries again while the wait is still in progress. Stops when the claim succeeds,
+ * the wait fails, {@link signal} aborts, or {@link deadlineMs} is hit — never on a short attempt
+ * budget of its own.
+ */
 async function claimWhenReady(
   state: ClientState,
   waitId: string,
+  deadlineMs: number | null,
   signal?: AbortSignal,
 ): Promise<unknown> {
   const claimPath = `/v1/pool/waits/${encodeURIComponent(waitId)}/claim`
   const checkPath = `/v1/pool/waits/${encodeURIComponent(waitId)}/check-in`
-  try {
-    return await send(state, 'POST', claimPath)
-  } catch (error) {
-    if (!(error instanceof MelliferaRequestError) || error.status !== 409) throw error
-    let last: MelliferaRequestError = error
-    for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt += 1) {
-      signal?.throwIfAborted()
+  for (;;) {
+    signal?.throwIfAborted()
+    if (deadlineMs !== null && Date.now() >= deadlineMs) {
+      throw new Error(`wait ${waitId} timed out`)
+    }
+    try {
+      return await send(state, 'POST', claimPath)
+    } catch (error) {
+      if (!(error instanceof MelliferaRequestError) || error.status !== 409) throw error
       await pause(CHECK_IN_PAUSE_MS, signal)
-      await send(state, 'POST', checkPath)
-      try {
-        return await send(state, 'POST', claimPath)
-      } catch (inner) {
-        if (!(inner instanceof MelliferaRequestError) || inner.status !== 409) throw inner
-        last = inner
+      const body = asRecord(await send(state, 'POST', checkPath))
+      if (body.state === 'failed' || typeof body.error === 'string') {
+        const message = typeof body.message === 'string' ? body.message : `wait ${waitId} failed`
+        throw new Error(message)
       }
     }
-    throw last
   }
 }
 

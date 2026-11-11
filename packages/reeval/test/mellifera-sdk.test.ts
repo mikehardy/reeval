@@ -313,6 +313,57 @@ describe('mellifera pool client', () => {
     assert.equal(reservation.connectUrl, CONNECT)
   })
 
+  test('a claim that stays 409 past five seconds still succeeds once it commits', async (t) => {
+    // 200ms pause × 30 claim misses ≈ 6s, past the old 25-attempt budget.
+    const harness = boot(t, {
+      failClaims: 30,
+      holderTtlMs: 30_000,
+      checkIns: Array.from({ length: 31 }, () => ({ state: 'granted', grantId: GRANT })),
+    })
+    const pending = reserve(harness.client, reserveInput)
+    await tickUntil(
+      t,
+      () => harness.calls.filter((call) => call.path.endsWith('/claim')).length >= 31,
+      80,
+    )
+    const reservation = await pending
+    harness.hold(reservation)
+    assert.equal(reservation.grantId, GRANT)
+    assert.equal(harness.calls.filter((call) => call.path.endsWith('/claim')).length, 31)
+    assert.equal(
+      harness.calls.some(
+        (call) => call.method === 'DELETE' && call.path === `/v1/pool/waits/${WAIT}`,
+      ),
+      false,
+    )
+  })
+
+  test('a failed wait during claim retries cancels and throws', async (t) => {
+    const harness = boot(t, {
+      failClaims: 100,
+      holderTtlMs: 30_000,
+      checkIns: [
+        { state: 'granted', grantId: GRANT },
+        { state: 'failed', error: 'unavailable', message: 'grant commit failed' },
+      ],
+    })
+    const pending = reserve(harness.client, reserveInput)
+    const rejection = pending.then(
+      () => 'resolved',
+      (error: unknown) => (error as Error).message,
+    )
+    await tickUntil(
+      t,
+      () =>
+        harness.calls.some(
+          (call) => call.method === 'DELETE' && call.path === `/v1/pool/waits/${WAIT}`,
+        ),
+      40,
+    )
+    assert.equal(await rejection, 'grant commit failed')
+    assert.ok(harness.calls.filter((call) => call.path.endsWith('/claim')).length >= 1)
+  })
+
   test('a failed check-in cancels the wait and does not claim', async (t) => {
     const harness = boot(t, {
       checkIns: [{ state: 'failed', error: 'unavailable', message: 'no supply' }],

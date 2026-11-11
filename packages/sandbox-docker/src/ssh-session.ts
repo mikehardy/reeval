@@ -356,7 +356,8 @@ async function connectSshDarwin(options: SshSessionOptions): Promise<SshMachine>
     await closeConnection()
     throw signal?.aborted ? signal.reason : error
   }
-  const sudo = asRootPrefix(target)
+  // As the login user: darwin guests do not need passwordless sudo, and a root-owned
+  // `.reeval-state` mode 700 blocks the pid files darwinShell writes there.
   const setup = [
     EXEC_UMASK,
     ...(options.prepare ? [options.prepare] : []),
@@ -364,7 +365,7 @@ async function connectSshDarwin(options: SshSessionOptions): Promise<SshMachine>
   ].join(' && ')
   const deadline = Date.now() + (options.connectTimeoutMs ?? 60_000)
   for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
-    const made = await ssh(`${sudo}/bin/sh -c ${q(setup)} sh "$PATH"`).catch(fail)
+    const made = await ssh(`/bin/sh -c ${q(setup)} sh "$PATH"`).catch(fail)
     if (made.exitCode === 0) break
     if (made.exitCode !== SSH_FAILED || Date.now() + wait > deadline) {
       const why = made.stderr.trim() || made.stdout.toString('utf8').trim()
