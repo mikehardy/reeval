@@ -1,15 +1,20 @@
 // `reeval/sandbox/mellifera`: Mellifera pool grants as sandboxes.
-import { existsSync } from 'node:fs'
 import {
   type CreateMelliferaOptions,
   checkCreateMelliferaOptions,
   checkMelliferaOptions,
   type MelliferaOptions,
 } from './contract/mellifera.ts'
-import { callerDir, toPath } from './environment.ts'
+import { callerDir } from './environment.ts'
 import { UsageError } from './errors.ts'
+import {
+  MELLIFERA_CACHE_KNOWN_HOSTS,
+  MELLIFERA_CACHE_REQUESTER_KEY,
+  resolveMelliferaHostFile,
+  resolveMelliferaKeyMaterial,
+} from './sandbox/mellifera-host.ts'
 import { hostEnv } from './secrets-file.ts'
-import type { HostFile, MelliferaSandboxDescriptor } from './types.ts'
+import type { MelliferaSandboxDescriptor } from './types.ts'
 
 export type { CreateMelliferaOptions, MelliferaOptions } from './contract/mellifera.ts'
 export type {
@@ -26,22 +31,14 @@ export const MELLIFERA_REQUESTER_KEY = 'MELLIFERA_REQUESTER_KEY'
 const isOptions = (value: unknown) =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const pathEnv = (name: string, where: string): HostFile => {
-  const path = hostEnv()[name]?.trim()
-  if (!path) {
-    throw new UsageError(`mellifera() needs ${name} set to the ${where} path on the host`)
-  }
-  const full = toPath(path, callerDir() ?? process.cwd())
-  if (!existsSync(full)) {
-    throw new UsageError(`mellifera() needs ${name} (${full}) to exist on the host`)
-  }
-  return { kind: 'file', path: full }
-}
-
 /**
  * A `mellifera()` for one Mellifera key and core: `apiKey` and `baseUrl` name the host variables
  * with the bearer key and core origin, and `knownHosts` / `requesterKey` name the bastion
  * known-hosts file and requester private key the grant's `connectUrl` expects.
+ *
+ * An `mlf1` envelope in `apiKey` supplies the core origin and CA pins when `baseUrl` is unset.
+ * When `knownHosts` / `requesterKey` (and their env defaults) are unset, reeval caches trust's
+ * bastion known hosts and a generated ed25519 requester key under the host cache.
  */
 export function createMellifera(
   options: CreateMelliferaOptions = {},
@@ -59,13 +56,40 @@ export function createMellifera(
       throw new UsageError(`mellifera() takes an options object (got ${JSON.stringify(sandbox)})`)
     }
     checkMelliferaOptions(sandbox)
+    const env = hostEnv()
+    const keyRaw = env[apiKey.from]?.trim()
+    const knownFromEnv = Boolean(env[MELLIFERA_KNOWN_HOSTS]?.trim())
+    const requesterFromEnv = Boolean(env[MELLIFERA_REQUESTER_KEY]?.trim())
+    const needsAutoKnown = !options.knownHosts && !knownFromEnv
+    const needsAutoRequester = !options.requesterKey && !requesterFromEnv
+    let cacheKey = 'unused'
+    if (needsAutoKnown || needsAutoRequester) {
+      if (!keyRaw) {
+        throw new UsageError(
+          `mellifera() needs ${apiKey.from} set to an mlf1 envelope (or a bearer with ${baseUrl.from}), or set ${MELLIFERA_KNOWN_HOSTS} and ${MELLIFERA_REQUESTER_KEY}`,
+        )
+      }
+      cacheKey = resolveMelliferaKeyMaterial(keyRaw, env[baseUrl.from]).cacheKey
+    }
+    const baseDir = callerDir() ?? process.cwd()
     return {
       kind: 'mellifera',
       apiKey,
       baseUrl,
-      knownHosts: options.knownHosts ?? pathEnv(MELLIFERA_KNOWN_HOSTS, 'bastion known-hosts file'),
-      requesterKey:
-        options.requesterKey ?? pathEnv(MELLIFERA_REQUESTER_KEY, 'requester private key file'),
+      knownHosts: resolveMelliferaHostFile({
+        option: options.knownHosts,
+        envName: MELLIFERA_KNOWN_HOSTS,
+        cacheKey,
+        fileName: MELLIFERA_CACHE_KNOWN_HOSTS,
+        baseDir,
+      }),
+      requesterKey: resolveMelliferaHostFile({
+        option: options.requesterKey,
+        envName: MELLIFERA_REQUESTER_KEY,
+        cacheKey,
+        fileName: MELLIFERA_CACHE_REQUESTER_KEY,
+        baseDir,
+      }),
       trialsPerMachine: 1,
       ...structuredClone(sandbox),
     }

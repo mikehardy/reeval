@@ -14,6 +14,7 @@ import type {
 } from '../types.ts'
 import { idPart, recipeId } from './id-part.ts'
 import type { MachineProvider } from './machine.ts'
+import { looksLikeKeyEnvelope } from './mellifera-sdk/key-envelope.ts'
 import type { TartTarget } from './tart-cli.ts'
 import { tartTagWarning } from './tart-ref.ts'
 
@@ -175,10 +176,15 @@ export const MELLIFERA_MACHINE: MachineProvider<MelliferaSandboxDescriptor> = {
     await removeRunGrants(runId, sandboxes)
   },
   cleanupScope: (s) => ({ key: JSON.stringify(s), atStart: true }),
-  credentials: (s) => [
-    { names: [s.apiKey.from], line: `${s.apiKey.from} (for mellifera())` },
-    { names: [s.baseUrl.from], line: `${s.baseUrl.from} (for mellifera())` },
-  ],
+  credentials: (s) => {
+    const rows = [{ names: [s.apiKey.from], line: `${s.apiKey.from} (for mellifera())` }]
+    // An mlf1 envelope carries the core origin; a raw bearer still needs baseUrl.
+    const key = process.env[s.apiKey.from]
+    if (!key || !looksLikeKeyEnvelope(key)) {
+      rows.push({ names: [s.baseUrl.from], line: `${s.baseUrl.from} (for mellifera())` })
+    }
+    return rows
+  },
   slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
   async doctor(sandboxes, ctx) {
     const { melliferaDoctor } = await import('./mellifera.ts')

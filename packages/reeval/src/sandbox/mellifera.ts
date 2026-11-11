@@ -4,12 +4,14 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { trialDebug } from '../debug/trial.ts'
 import type { Check } from '../doctor.ts'
+import { UsageError } from '../errors.ts'
 import { registerSecret } from '../redact.ts'
 import { hostEnv } from '../secrets-file.ts'
 import type { MelliferaSandboxDescriptor } from '../types.ts'
 import type { SandboxOptions } from './index.ts'
 import type { DoctorContext } from './kinds.ts'
 import type { OpenPool } from './machine-service.ts'
+import { fetchForCaFile, openMelliferaSession } from './mellifera-host.ts'
 import {
   adoptClaim,
   connect,
@@ -21,6 +23,7 @@ import {
   resumeHolderHeartbeat,
   stopHolderHeartbeat,
 } from './mellifera-sdk/index.ts'
+import { looksLikeKeyEnvelope } from './mellifera-sdk/key-envelope.ts'
 import type { PoolProvider } from './pool.ts'
 import { PrepareError } from './provider.ts'
 import { createPooledSshSandbox, type PooledSshMachine, TTL_MARGIN_S } from './ssh-pool.ts'
@@ -40,6 +43,8 @@ export type MelliferaMachine = PooledSshMachine & {
     holderTtlMs: number
     apiKey: string
     baseUrl: string
+    /** Cached CA PEM for pinned renews when the key was an mlf1 envelope. */
+    caFile: string | null
   }
 }
 
@@ -78,6 +83,13 @@ export function melliferaConfigProblem(
   if (/\s/.test(env[key] ?? '')) {
     return `${key} has whitespace or a line break in it; set it to the key alone`
   }
+  const raw = env[key] ?? ''
+  if (looksLikeKeyEnvelope(raw)) {
+    if (env[url] !== undefined && /\s/.test(env[url] ?? '')) {
+      return `${url} has whitespace or a line break in it; set it to the origin alone`
+    }
+    return null
+  }
   if (!env[url]) return `mellifera() needs the Mellifera core origin in ${url}, which isn't set`
   if (/\s/.test(env[url] ?? '')) {
     return `${url} has whitespace or a line break in it; set it to the origin alone`
@@ -108,7 +120,7 @@ function parseConnectUrl(connectUrl: string): { user: string; host: string; port
   }
 }
 
-function clientFor(sandbox: MelliferaSandboxDescriptor) {
+async function clientFor(sandbox: MelliferaSandboxDescriptor) {
   const problem = melliferaConfigProblem(sandbox)
   if (problem)
     throw new PrepareError({
@@ -120,21 +132,32 @@ function clientFor(sandbox: MelliferaSandboxDescriptor) {
       usage: true,
       message: `${problem}.`,
     })
-  const env = hostEnv()
-  const key = env[sandbox.apiKey.from]
-  const baseUrl = env[sandbox.baseUrl.from]
-  if (!key || !baseUrl)
-    throw new PrepareError({
-      class: 'config',
-      stage: 'mellifera',
-      ref: null,
-      cause: null,
-      log: null,
-      usage: true,
-      message: 'mellifera() is missing its key or core origin.',
-    })
-  registerSecret(key)
-  return { client: fromKey(key, { baseUrl }), key, baseUrl }
+  try {
+    const session = await openMelliferaSession(sandbox)
+    registerSecret(session.bearer)
+    if (looksLikeKeyEnvelope(hostEnv()[sandbox.apiKey.from] ?? '')) {
+      registerSecret(hostEnv()[sandbox.apiKey.from] ?? '')
+    }
+    return {
+      client: fromKey(session.bearer, { baseUrl: session.baseUrl, fetch: session.fetch }),
+      key: session.bearer,
+      baseUrl: session.baseUrl,
+      caFile: session.caFile,
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      throw new PrepareError({
+        class: 'config',
+        stage: 'mellifera',
+        ref: null,
+        cause: null,
+        log: null,
+        usage: true,
+        message: error.message.endsWith('.') ? error.message : `${error.message}.`,
+      })
+    }
+    throw error
+  }
 }
 
 /** One machine per trial up to `maxConcurrent`; uncapped when that option is unset. */
@@ -146,7 +169,7 @@ export function melliferaPoolMachines(
 }
 
 export const openMelliferaPool: OpenPool<MelliferaSandboxDescriptor> = async (sandbox, o) => {
-  const { client, key, baseUrl } = clientFor(sandbox)
+  const { client, key, baseUrl, caFile } = await clientFor(sandbox)
   const fingerprint = await requesterFingerprint(sandbox.requesterKey.path)
   const provider: PoolProvider<MelliferaMachine> = {
     helper: 'mellifera()',
@@ -211,6 +234,7 @@ export const openMelliferaPool: OpenPool<MelliferaSandboxDescriptor> = async (sa
             holderTtlMs: reservation.holderTtlMs,
             apiKey: key,
             baseUrl,
+            caFile,
           },
         },
       }
@@ -252,8 +276,10 @@ export async function createMelliferaSandbox(
     onLeased(info) {
       const machine = info as MelliferaMachine
       heldGrant = machine.claim.grantId
+      const pinned = fetchForCaFile(machine.claim.caFile)
       workerClient = fromKey(machine.claim.apiKey, {
         baseUrl: machine.claim.baseUrl,
+        ...(pinned ? { fetch: pinned } : {}),
         onRenew: (renewed) => trialDebug()?.log('container', renewLine(renewed)),
       })
       adoptClaim(workerClient, {
@@ -286,7 +312,7 @@ export async function removeRunGrants(
     const key = `${sandbox.apiKey.from}\0${sandbox.baseUrl.from}`
     if (seen.has(key) || melliferaConfigProblem(sandbox)) continue
     seen.add(key)
-    const { client } = clientFor(sandbox)
+    const { client } = await clientFor(sandbox)
     attempted = true
     await Promise.all(ids.map((grantId) => release(client, grantId).catch(() => {})))
   }
@@ -297,18 +323,7 @@ export const checkMellifera = async (
   sandbox: MelliferaSandboxDescriptor,
   _root: string,
 ): Promise<void> => {
-  const problem = melliferaConfigProblem(sandbox)
-  if (problem) {
-    throw new PrepareError({
-      class: 'config',
-      stage: 'mellifera',
-      ref: null,
-      cause: null,
-      log: null,
-      usage: true,
-      message: `${problem}.`,
-    })
-  }
+  await clientFor(sandbox)
 }
 
 export const melliferaDoctor = async (
@@ -322,18 +337,24 @@ export const melliferaDoctor = async (
     if (seen.has(key)) continue
     seen.add(key)
     const problem = melliferaConfigProblem(sandbox)
+    const keyRaw = hostEnv()[sandbox.apiKey.from] ?? ''
+    const envelope = Boolean(keyRaw && looksLikeKeyEnvelope(keyRaw))
     checks.push(
       problem
         ? {
             id: 'mellifera',
             status: 'fail',
             summary: problem,
-            fix: `set ${sandbox.apiKey.from} and ${sandbox.baseUrl.from} in ${ctx.envFile}`,
+            fix: envelope
+              ? `set ${sandbox.apiKey.from} to an mlf1 envelope in ${ctx.envFile}`
+              : `set ${sandbox.apiKey.from} and ${sandbox.baseUrl.from} in ${ctx.envFile}`,
           }
         : {
             id: 'mellifera',
             status: 'ok',
-            summary: `Mellifera takes the key in ${sandbox.apiKey.from} and the core in ${sandbox.baseUrl.from}`,
+            summary: envelope
+              ? `Mellifera takes the mlf1 key in ${sandbox.apiKey.from} (core origin from the envelope when ${sandbox.baseUrl.from} is unset)`
+              : `Mellifera takes the key in ${sandbox.apiKey.from} and the core in ${sandbox.baseUrl.from}`,
           },
     )
   }

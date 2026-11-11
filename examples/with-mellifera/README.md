@@ -6,9 +6,9 @@ run six trials (`--concurrency 6`). Separate `heartbeat-*` profiles sleep 240s b
 prompt so grant renewals can be checked.
 
 **Needs:** nothing for the fake agent; in this repo, run `pnpm install && pnpm build` at the root
-first. Live Mellifera profiles need `MELLIFERA_API_KEY`, `MELLIFERA_BASE_URL`,
-`MELLIFERA_KNOWN_HOSTS`, `MELLIFERA_REQUESTER_KEY`, and `OPENROUTER_API_KEY` in `.env.local` (no
-hosts or key bytes in the repo).
+first. Live Mellifera profiles need an `mlf1` `MELLIFERA_API_KEY` and `OPENROUTER_API_KEY` in
+`.env.local` (no hosts or key bytes in the repo). A raw bearer still needs `MELLIFERA_BASE_URL`;
+`MELLIFERA_KNOWN_HOSTS` and `MELLIFERA_REQUESTER_KEY` override the host-cache defaults when set.
 
 **Run:**
 
@@ -20,7 +20,7 @@ pnpm reeval run --concurrency 6 --profile linux-nested-virt-self-hosted --record
 ```
 
 **Real or fake agent:** `pnpm eval` runs a fake agent with no keys or Docker. The Mellifera
-profiles appear once the Mellifera path variables are set; each kind is its own profile so three
+profiles appear once `MELLIFERA_API_KEY` is set; each kind is its own profile so three
 concurrent demo runs are three commands. Heartbeat is `pnpm reeval run --profile heartbeat-<kind>
 --record` (one trial, 240s setup sleep).
 

@@ -13,11 +13,9 @@ const KINDS = ['macos-self-hosted', 'linux-self-hosted', 'linux-nested-virt-self
 const piOpenRouter = pi({ model: MODEL })
 
 export default defineConfig(({ hostEnv }) => {
-  // mellifera() reads the bastion known-hosts and requester key paths from the host environment
-  // at load time, so these profiles exist only when those are set (live Mellifera runs).
-  const melliferaReady =
-    Boolean(hostEnv.MELLIFERA_KNOWN_HOSTS?.trim()) &&
-    Boolean(hostEnv.MELLIFERA_REQUESTER_KEY?.trim())
+  // An mlf1 MELLIFERA_API_KEY carries the core origin and CA pins; known hosts and the requester
+  // key are fetched or generated into the host cache when unset. Profiles exist once the key is set.
+  const melliferaReady = Boolean(hostEnv.MELLIFERA_API_KEY?.trim())
 
   const melliferaProfiles = melliferaReady
     ? Object.fromEntries(
