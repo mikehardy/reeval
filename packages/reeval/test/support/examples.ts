@@ -196,6 +196,7 @@ export const EXAMPLES: Record<string, Example> = {
     },
   },
   'with-podman': { run: { needs: 'Podman' }, ...ownSandbox('podman') },
+  'with-mellifera': { run: { 'fake/-/fake': pass(1) } },
   'with-resource-limits': {
     run: { 'fake/small/docker': pass(1) },
     docker: true,

@@ -77,6 +77,8 @@
   "cursor on boat()": null,
   "boat() with egress phases": null,
   "boat() under egress 'deny-all'": null,
+  "mellifera() under egress 'proxy'": "UsageError: evaluate(\"e\") runs under egress 'proxy', where the egress gateway is the only way out, but the mellifera sandbox enforces no egress policy: its traffic that ignores the proxy goes out directly. Set egress: 'allow-all' to run it there, or run it in docker().",
+  "mellifera() under deny-all": "UsageError: evaluate(\"e\") runs under egress 'deny-all', which needs a host allowlist for its automatic hosts (api2.cursor.sh, *.cursor.sh), but the mellifera sandbox enforces no egress policy.",
   "boat() reuse not a boolean": "UsageError: boat({ reuse }) is true or false (got \"yes\")",
   "boat() trialsPerMachine over 8": "UsageError: boat({ trialsPerMachine }) is a whole number from 1 to 8 (got 9)",
   "boat() trialsPerMachine not whole": "UsageError: boat({ trialsPerMachine }) is a whole number from 1 to 8 (got 1.5)",

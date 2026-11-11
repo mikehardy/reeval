@@ -70,6 +70,7 @@ import { vercel } from '../../src/provider-vercel.ts'
 import { PrepareError } from '../../src/sandbox/provider.ts'
 import { missingImagesMessage, pullSpaceMessage } from '../../src/sandbox/tart-images.ts'
 import { docker, fakeSandbox, podman, tart } from '../../src/sandbox.ts'
+import { createMellifera } from '../../src/sandbox-mellifera.ts'
 import { readSecretsFile } from '../../src/secrets-file.ts'
 import { defineSuite } from '../../src/suite.ts'
 import { checkTraitKeys, traitFilters, traitFlags } from '../../src/traits.ts'
@@ -939,6 +940,33 @@ export const CASES: Record<string, Case[]> = {
     [
       "boat() under egress 'deny-all'",
       onProvider(boat(), { agents: cursor({ model: 'composer-2.5' }), egress: 'deny-all' }),
+    ],
+    [
+      "mellifera() under egress 'proxy'",
+      planned(
+        {},
+        {
+          harnesses: cursor({ model: 'composer-2.5' }),
+          sandbox: createMellifera({
+            knownHosts: { kind: 'file', path: '/dev/null' },
+            requesterKey: { kind: 'file', path: '/dev/null' },
+          })({ size: 'linux-self-hosted' }),
+        },
+      ),
+    ],
+    [
+      'mellifera() under deny-all',
+      planned(
+        {},
+        {
+          harnesses: cursor({ model: 'composer-2.5' }),
+          sandbox: createMellifera({
+            knownHosts: { kind: 'file', path: '/dev/null' },
+            requesterKey: { kind: 'file', path: '/dev/null' },
+          })({ size: 'linux-self-hosted' }),
+          egress: 'deny-all',
+        },
+      ),
     ],
     ['boat() reuse not a boolean', any(boat, { reuse: 'yes' })],
     ['boat() trialsPerMachine over 8', any(boat, { trialsPerMachine: 9 })],

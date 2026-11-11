@@ -74,6 +74,7 @@ Every example takes the real agents in [`profiles.ts`](./profiles.ts) by name: `
 | [`with-dockerfile`](./with-dockerfile) | A sandbox from your own Dockerfile |
 | [`with-python-image`](./with-python-image) | An official toolchain image as the sandbox |
 | [`with-dart`](./with-dart) | An official toolchain image on Boat's and Daytona's cloud VMs |
+| [`with-mellifera`](./with-mellifera) | pi on OpenRouter through Mellifera pool grants |
 | [`with-podman`](./with-podman) | The same sandbox on Podman |
 | [`with-resource-limits`](./with-resource-limits) | Memory, CPU and process limits |
 

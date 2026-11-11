@@ -1281,6 +1281,18 @@ export const inventory: InventoryFeature[] = [
     ],
   },
   {
+    id: 'mellifera.sandbox',
+    area: 'Sandbox',
+    name: '`mellifera()` and `createMellifera({ apiKey, baseUrl, knownHosts, requesterKey })`: one Mellifera pool grant per trial over the bastion `connectUrl`, under `allow-all`, with `size` one of `macos-self-hosted`, `linux-self-hosted` or `linux-nested-virt-self-hosted`, `trialsPerMachine` 1, and deny-all or proxy refused at plan time',
+    plan: ['environments/mellifera'],
+    unit: [
+      'reeval/test/sandbox-kinds.test.ts',
+      'reeval/test/sandbox-provider-conformance.test.ts',
+      'reeval/test/mellifera-sdk.test.ts',
+      'reeval/test/refusals.test.ts',
+    ],
+  },
+  {
     id: 'daytona.sandbox',
     area: 'Sandbox',
     name: "`daytona()` and `createDaytona({ apiKey, prefix })`: a Daytona sandbox of `size` per trial, started from a snapshot of reeval's image for the harness, over Daytona's SSH gateway with a token per machine, under `allow-all`, labeled with the run and deleted when it ends, with a TTL past the trial in case it never is; its machine pool is `boat()`'s (`reuse`, `trialsPerMachine`, a 429 holding every start for its `Retry-After`), capped by `maxConcurrent` alone",
