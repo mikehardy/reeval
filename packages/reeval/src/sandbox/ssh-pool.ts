@@ -32,7 +32,10 @@ export type PooledSshMachine = {
   knownHostsFile: string
   /** How the debug trace names the route: `198.51.100.7:19036 (public endpoint)`. */
   route: string
-  /** The login user is a credential (a token), which every trace masks. */
+  /**
+   * The login user is a credential (a token), which every trace masks.
+   * Daytona sets this; Mellifera must not — its bastion user is the grant id.
+   */
   secretUser?: true
   /** The login user is root, with no `sudo`: a machine started from a built image. */
   loginRoot?: true

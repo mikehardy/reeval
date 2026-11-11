@@ -199,7 +199,9 @@ export const openMelliferaPool: OpenPool<MelliferaSandboxDescriptor> = async (sa
           identityFile: sandbox.requesterKey.path,
           knownHostsFile: sandbox.knownHosts.path,
           route: `${route.host}:${route.port}`,
-          secretUser: true,
+          // Do not set secretUser: the bastion SSH user is the grant id, and history must keep
+          // that id so attempts bind to mellifera-cli releases. Daytona sets secretUser because
+          // its SSH user is a token; here the API key is already registered above.
           grantId: reservation.grantId,
           holderTtlMs: reservation.holderTtlMs,
           guestOs: melliferaPlatform(sandbox),
