@@ -8,6 +8,7 @@ import {
   CA_PATH,
   type DockerSession,
   darwinShell,
+  darwinStateDir,
   type ExecTransport,
   type Gateway,
   SYSTEM_PATH,
@@ -455,7 +456,7 @@ async function bootTart(
     return removed
   }
   const workdir = posix.join(home, WORKSPACE_DIR)
-  const stateDir = posix.join(home, '.reeval-state')
+  const stateDir = darwinStateDir(home)
   const made = await runIn(guest, [
     '/bin/sh',
     '-c',

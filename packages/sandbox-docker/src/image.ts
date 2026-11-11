@@ -133,6 +133,11 @@ export const SANDBOX_ROOT = '/reeval'
 /** The agent's working directory, relative to {@link SANDBOX_ROOT}. */
 export const WORKSPACE_DIR = 'workspace'
 /**
+ * Darwin guests have no `/var/lib/reeval`: the login user owns reeval's state under its home
+ * (Tart and mellifera macOS).
+ */
+export const darwinStateDir = (home: string) => `${home.replace(/\/+$/, '')}/.reeval-state`
+/**
  * reeval's own state in the container, root's and mode 0700: outside {@link SANDBOX_ROOT}, which
  * {@link SANDBOX_USER} owns and so could rename it away and put its own in its place.
  */

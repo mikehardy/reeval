@@ -8,6 +8,8 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -72,9 +74,11 @@ import {
 } from '../src/engine.ts'
 import {
   DEFAULT_IMAGE,
+  darwinStateDir,
   HARNESS_PACKAGES,
   harnessLabel,
   imageFor,
+  SANDBOX_STATE,
   SANDBOX_USER,
 } from '../src/image.ts'
 import { pullLayer, registryRef } from '../src/registry.ts'
@@ -1805,4 +1809,45 @@ describe('docker command traces', () => {
     assert.equal(c?.stdout, `${'.'.repeat(4092)}[RED… (${10_000_000 + 6} more)`)
     assert.equal(c?.stderr, `${'z'.repeat(4096)}… (904 more)`)
   })
+})
+
+test('darwinStateDir is under the login home, not SANDBOX_STATE', () => {
+  assert.equal(darwinStateDir('/Users/admin'), '/Users/admin/.reeval-state')
+  assert.equal(darwinStateDir('/Users/admin/'), '/Users/admin/.reeval-state')
+  assert.notEqual(darwinStateDir('/Users/admin'), SANDBOX_STATE)
+})
+
+test('git init through a /var→/private/var symlink fails when /var/lib/reeval is missing', {
+  skip: process.platform === 'win32' ? 'symlinks' : false,
+}, () => {
+  // Mellifera darwin snapshot: GIT_DIR under SANDBOX_STATE while that directory does not exist;
+  // macOS git resolves /var to /private/var and reports Invalid path '/private/var/lib/reeval'.
+  const root = mkdtempSync(join(tmpdir(), 'reeval-darwin-git-'))
+  try {
+    mkdirSync(join(root, 'private', 'var', 'lib'), { recursive: true })
+    mkdirSync(join(root, 'Users', 'admin', 'workspace'), { recursive: true })
+    const stateOk = darwinStateDir(join(root, 'Users', 'admin'))
+    mkdirSync(stateOk, { recursive: true })
+    symlinkSync('private/var', join(root, 'var'))
+    const workTree = join(root, 'Users', 'admin', 'workspace')
+    const envBase = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_SYSTEM: '/dev/null',
+      GIT_WORK_TREE: workTree,
+    }
+    const bad = spawnSync('git', ['init', '-q'], {
+      env: { ...envBase, GIT_DIR: join(root, 'var', 'lib', 'reeval', 'workspace.git') },
+      encoding: 'utf8',
+    })
+    assert.notEqual(bad.status, 0)
+    assert.match(bad.stderr, /Invalid path|No such file/)
+    const good = spawnSync('git', ['init', '-q'], {
+      env: { ...envBase, GIT_DIR: join(stateOk, 'workspace.git') },
+      encoding: 'utf8',
+    })
+    assert.equal(good.status, 0, good.stderr)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

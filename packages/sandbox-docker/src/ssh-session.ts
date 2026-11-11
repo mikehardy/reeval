@@ -8,7 +8,14 @@ import {
   sshArgv,
   sshTransport,
 } from './egress/transport.ts'
-import { SANDBOX_HOME, SANDBOX_USER, type SlotLayout, slotLayout, WORKSPACE_DIR } from './image.ts'
+import {
+  darwinStateDir,
+  SANDBOX_HOME,
+  SANDBOX_USER,
+  type SlotLayout,
+  slotLayout,
+  WORKSPACE_DIR,
+} from './image.ts'
 import { shellQuote as q, run as runHost } from './process.ts'
 import type { DockerSession } from './session.ts'
 import { darwinShell, EXEC_UMASK, linuxShell, SYSTEM_PATH } from './shells.ts'
@@ -51,8 +58,22 @@ export type SshSessionOptions = {
 export type SshMachine = {
   /** Runs the gateway's forwarder as root, over the session's connection. */
   root: ExecTransport
-  /** Gives the sandbox user the home the machine's image kept under `home`, when it kept one. */
-  home(): Promise<void>
+  /**
+   * Where reeval's own privileged commands run on a darwin guest (`$HOME/.reeval-state`). Linux
+   * leaves this unset: the pool passes {@link SlotLayout.state} when the machine is shared, else
+   * the session defaults to {@link SANDBOX_STATE}.
+   */
+  stateDir?: string
+  /**
+   * Gives the sandbox user the home the machine's image kept under `home`, when it kept one.
+   * Darwin guests that have no machine home copy resolve immediately with `restored: false`.
+   */
+  home(): Promise<void | { restored: boolean; waitedMs: number; copyFailed?: string }>
+  /**
+   * Keeps the sandbox user's home as it is now as the machine's copy under `home`, for its other
+   * slots and later resets. No-op when the guest keeps no copy.
+   */
+  snapshotHome?(): Promise<void>
   /**
    * The VM as a harness session, on `gateway` when it started (or with why it didn't). Its
    * `destroy` is the caller's: close the gateway, then {@link SshMachine.close}, then the VM.
@@ -376,7 +397,7 @@ async function connectSshDarwin(options: SshSessionOptions): Promise<SshMachine>
   }
   const home = (await ssh('printf %s "$HOME"').catch(fail)).stdout.toString('utf8').trim()
   const workdir = posix.join(home, WORKSPACE_DIR)
-  const stateDir = posix.join(home, '.reeval-state')
+  const stateDir = darwinStateDir(home)
   const shell = darwinShell({
     run: hostRun,
     guest: (argv) => sshArgv(target, argv.map(q).join(' ')),
@@ -397,6 +418,9 @@ async function connectSshDarwin(options: SshSessionOptions): Promise<SshMachine>
   }
   return {
     root: sshTransport(target),
+    // Snapshot GIT_DIR and privileged cwd: not SANDBOX_STATE (/var/lib/reeval), which darwin
+    // guests do not create (and /var → /private/var makes git report that path as missing).
+    stateDir,
     async home() {
       return { restored: false, waitedMs: 0 }
     },

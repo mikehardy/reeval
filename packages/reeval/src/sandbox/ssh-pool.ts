@@ -238,7 +238,14 @@ export async function createPooledSshSandbox(
           vm: { id: info.id, name: info.name, size: info.size },
           ...(shared && { shared: true }),
           root: machine.root,
-          ...(shared && { proxyPort: layout.proxyPort, stateDir: layout.state }),
+          ...(shared && { proxyPort: layout.proxyPort }),
+          // Darwin SSH sets stateDir to $HOME/.reeval-state; prefer it over the Linux layout's
+          // /var/lib/reeval, which does not exist on macOS guests (git resolves /var → /private/var).
+          ...(machine.stateDir
+            ? { stateDir: machine.stateDir }
+            : shared
+              ? { stateDir: layout.state }
+              : {}),
           session: (s) => machine.session(s),
           async destroy() {
             o.onReleased?.()

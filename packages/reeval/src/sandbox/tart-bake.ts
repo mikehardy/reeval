@@ -4,7 +4,7 @@
 // bootstrap's marker is in that image, so a trial's harness finds its CLI and skips the install.
 import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
-import { bakeKey, PNPM_VERSION } from '@reeval/sandbox-docker'
+import { bakeKey, darwinStateDir, PNPM_VERSION } from '@reeval/sandbox-docker'
 import { shellQuote as q } from '@reeval/sandbox-docker/process'
 import type { Agent, TartSandboxDescriptor } from '../types.ts'
 import { type HarnessBake, harnessBake, installHarness } from './harness-install.ts'
@@ -122,7 +122,7 @@ export async function bakeTartImage(
   o.log(`Baking ${bake.name} onto ${sandbox.image} as ${image}`)
   const { guest, home, halt } = await bootTartVm(sandbox, sandbox.image, vm, o.signal, on)
   try {
-    const stateDir = posix.join(home, '.reeval-state')
+    const stateDir = darwinStateDir(home)
     const session = tartSession({
       vm,
       guest,

@@ -165,6 +165,7 @@ export {
   type BakedHarness,
   BRIDGE_PORT,
   DEFAULT_IMAGE,
+  darwinStateDir,
   HARNESS_PACKAGES,
   type HarnessBootstrap,
   harnessLabel,
