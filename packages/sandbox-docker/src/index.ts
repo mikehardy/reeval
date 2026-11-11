@@ -218,7 +218,7 @@ export {
   type Spawned,
   sizeBytes,
 } from './session.ts'
-export { darwinShell } from './shells.ts'
+export { darwinShell, SYSTEM_PATH } from './shells.ts'
 export {
   connectSsh,
   keepHomeCopy,

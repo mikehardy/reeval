@@ -324,11 +324,13 @@ export async function connectSsh(options: SshSessionOptions): Promise<SshMachine
  */
 async function connectSshDarwin(options: SshSessionOptions): Promise<SshMachine> {
   const { target, abortSignal: signal } = options
+  // baseEnv.PATH is absolute; execScript exports it after prepending, so keep SYSTEM_PATH or `/bin` drops.
   const guestPath = [
     ...(options.path ?? []),
     '/opt/homebrew/bin',
     '/opt/homebrew/sbin',
     '/usr/local/bin',
+    SYSTEM_PATH,
   ]
     .filter(Boolean)
     .join(':')

@@ -27,6 +27,7 @@ import { kindOf, type MachineProvider } from '../src/sandbox/machine.ts'
 import { MACHINE_PROVIDERS } from '../src/sandbox/machines.ts'
 import { melliferaPoolMachines } from '../src/sandbox/mellifera.ts'
 import { classifyTart, createProviders, tartHostProblem } from '../src/sandbox/providers.ts'
+import { GUEST_PATH } from '../src/sandbox/tart.ts'
 import { docker, fakeSandbox, host, podman, tart } from '../src/sandbox.ts'
 import { setupAllowance } from '../src/trial/index.ts'
 import type {
@@ -327,6 +328,13 @@ describe('how many sandboxes run at once', () => {
 })
 
 describe('the Tart provider', () => {
+  test('darwin guest PATH keeps Homebrew ahead of system bins', () => {
+    assert.equal(
+      GUEST_PATH,
+      '/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    )
+  })
+
   test('runs on Apple Silicon Macs only', () => {
     assert.equal(tartHostProblem('darwin', 'arm64'), null)
     assert.match(tartHostProblem('darwin', 'x64') ?? '', /this machine is darwin-x64/)

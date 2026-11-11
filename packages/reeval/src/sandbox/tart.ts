@@ -10,6 +10,7 @@ import {
   darwinShell,
   type ExecTransport,
   type Gateway,
+  SYSTEM_PATH,
   transportSession,
   WORKSPACE_DIR,
 } from '@reeval/sandbox-docker'
@@ -54,8 +55,8 @@ export const PROBE_TIMEOUT_MS = 15_000
 export const EXEC_PROBE_WITH_SSH_MS = 5_000
 /** The user an SSH image is reached as when `ssh.user` is unset: Cirrus Labs' images'. */
 export const DEFAULT_SSH_USER = 'admin'
-/** Before the image's own PATH in every command, so Homebrew's tools (Node among them) are found. */
-export const GUEST_PATH = '/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin'
+/** Homebrew first, then {@link SYSTEM_PATH}, so absolute PATH assignment still finds `/bin`. */
+export const GUEST_PATH = `/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:${SYSTEM_PATH}`
 /** Where a baked image has reeval's pinned pnpm, relative to the image user's home; first on PATH. */
 export const PNPM_DIR = '.reeval-state/pnpm'
 const SSH_OPTIONS = [
