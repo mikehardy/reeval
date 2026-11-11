@@ -29,11 +29,17 @@ type Call = {
   authorization: string | null
 }
 
+type EnqueueReply =
+  | { ok: true }
+  | { status: number; error: string; message?: string }
+
 type CoreOptions = {
   holderTtlMs?: number
   checkIns?: unknown[]
   /** How many claim calls answer 409 before one succeeds. */
   failClaims?: number
+  /** Enqueue answers in order; after the list, every call succeeds. */
+  enqueueReplies?: EnqueueReply[]
   releases?: unknown[]
 }
 
@@ -42,6 +48,7 @@ function mockCore(options: CoreOptions = {}) {
   const holderTtlMs = options.holderTtlMs ?? HOLDER_TTL_MS
   const checkIns = options.checkIns ?? [{ state: 'granted', grantId: GRANT }]
   const failClaims = options.failClaims ?? 0
+  const enqueueReplies = options.enqueueReplies ?? []
   const releases = options.releases ?? [
     {
       grantId: GRANT,
@@ -53,6 +60,7 @@ function mockCore(options: CoreOptions = {}) {
   ]
   let checks = 0
   let claims = 0
+  let enqueues = 0
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
     const path = url.slice(BASE.length)
@@ -68,6 +76,17 @@ function mockCore(options: CoreOptions = {}) {
       authorization: headers.get('authorization'),
     })
     if (method === 'POST' && path === '/v1/pool/waits') {
+      const reply = enqueueReplies[enqueues]
+      enqueues += 1
+      if (reply && !('ok' in reply && reply.ok)) {
+        return Response.json(
+          {
+            error: reply.error,
+            ...(typeof reply.message === 'string' ? { message: reply.message } : {}),
+          },
+          { status: reply.status },
+        )
+      }
       return Response.json({ waitId: WAIT, estimate: { reason: 'placed' } }, { status: 201 })
     }
     if (method === 'POST' && path === `/v1/pool/waits/${WAIT}/check-in`) {
@@ -179,6 +198,41 @@ const reserveInput = {
 }
 
 describe('mellifera pool client', () => {
+  test('enqueue retries 429 limit-exceeded then admits; other 429s fail', async (t) => {
+    const refused = mockCore({
+      enqueueReplies: [{ status: 429, error: 'rate-limited', message: 'slow down' }],
+    })
+    await assert.rejects(reserve(fromKey(KEY, { baseUrl: BASE, fetch: refused.fetch }), reserveInput), {
+      message: '429 rate-limited: slow down',
+    })
+    assert.equal(
+      refused.calls.filter((call) => call.method === 'POST' && call.path === '/v1/pool/waits').length,
+      1,
+    )
+
+    const harness = boot(t, {
+      enqueueReplies: [
+        { status: 429, error: 'limit-exceeded', message: 'limit-exceeded' },
+        { ok: true },
+      ],
+    })
+    const pending = reserve(harness.client, reserveInput)
+    // First step is 2 s jittered to [1 s, 2 s]; tick until the second enqueue lands.
+    await tickUntil(
+      t,
+      () => harness.calls.filter((call) => call.path === '/v1/pool/waits').length >= 2,
+      20,
+    )
+    const reservation = await pending
+    harness.hold(reservation)
+    assert.equal(
+      harness.calls.filter((call) => call.method === 'POST' && call.path === '/v1/pool/waits')
+        .length,
+      2,
+    )
+    assert.equal(reservation.grantId, GRANT)
+  })
+
   test('reserve claims a grant and omits waitMs unless a deadline is passed', async (t) => {
     const harness = boot(t)
     const reservation = await reserve(harness.client, reserveInput)

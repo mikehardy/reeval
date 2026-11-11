@@ -4,6 +4,11 @@
 
 const CHECK_IN_MARGIN_MS = 5_000
 const CHECK_IN_PAUSE_MS = 200
+/** Limit-wait backoff: first retry step, doubling per attempt up to the cap. */
+const LIMIT_WAIT_FIRST_STEP_MS = 2_000
+const LIMIT_WAIT_MAX_STEP_MS = 30_000
+/** A server `Retry-After` replaces the step, clamped to [1 s, the cap]. */
+const LIMIT_WAIT_MIN_RETRY_AFTER_MS = 1_000
 
 const PLACEMENTS = ['slot', 'host', 'pool'] as const
 
@@ -104,10 +109,14 @@ type Heartbeat = {
 
 class MelliferaRequestError extends Error {
   readonly status: number
-  constructor(status: number, code: string, detail: string) {
+  readonly code: string
+  readonly retryAfterMs?: number
+  constructor(status: number, code: string, detail: string, retryAfterMs?: number) {
     super(`${status} ${code}: ${detail}`)
     this.name = 'MelliferaRequestError'
     this.status = status
+    this.code = code
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs
   }
 }
 
@@ -144,11 +153,12 @@ export async function reserve(client: MelliferaClient, input: ReserveInput): Pro
     requesterKeyFingerprint: input.requesterKeyFingerprint,
   }
   if (typeof input.waitMs === 'number') body.waitMs = input.waitMs
-  const enqueued = asRecord(await send(state, 'POST', '/v1/pool/waits', body))
-  const waitId = stringField(enqueued, 'waitId')
-  if (!waitId) throw new Error('enqueue returned no wait id')
+  // Shared with check-in and claim so a waitMs deadline covers the limit wait too.
   const deadlineMs =
     typeof input.waitMs === 'number' ? Date.now() + input.waitMs + CHECK_IN_MARGIN_MS : null
+  const enqueued = await enqueueUntilAdmitted(state, body, deadlineMs, input.signal)
+  const waitId = stringField(enqueued, 'waitId')
+  if (!waitId) throw new Error('enqueue returned no wait id')
   let claimed: unknown
   try {
     await checkInUntilReady(state, waitId, deadlineMs, input.signal)
@@ -314,6 +324,66 @@ function stopBeat(state: ClientState, grantId: string): void {
   state.beats.delete(grantId)
 }
 
+/**
+ * Enqueues a wait. Only HTTP 429 with code `limit-exceeded` is retried: backoff from
+ * 2 s doubling to 30 s with half-to-full jitter (or `Retry-After` clamped to 1–30 s).
+ * Without {@link deadlineMs}, retries continue until a wait is admitted, another error
+ * arrives, or {@link signal} aborts; with one, the same deadline as check-in stops them.
+ */
+async function enqueueUntilAdmitted(
+  state: ClientState,
+  body: Record<string, unknown>,
+  deadlineMs: number | null,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  let attempt = 0
+  for (;;) {
+    signal?.throwIfAborted()
+    if (deadlineMs !== null) {
+      body.waitMs = Math.max(0, deadlineMs - CHECK_IN_MARGIN_MS - Date.now())
+    }
+    try {
+      return asRecord(await send(state, 'POST', '/v1/pool/waits', body))
+    } catch (error) {
+      if (
+        !(error instanceof MelliferaRequestError) ||
+        error.status !== 429 ||
+        error.code !== 'limit-exceeded'
+      ) {
+        throw error
+      }
+      attempt += 1
+      const remainingMs =
+        deadlineMs === null ? Number.POSITIVE_INFINITY : Math.max(0, deadlineMs - Date.now())
+      if (remainingMs <= 0) throw error
+      await pause(limitWaitDelayMs(attempt, remainingMs, Math.random, error.retryAfterMs), signal)
+    }
+  }
+}
+
+/**
+ * Sleep before the next enqueue after `attempt` enqueues were refused `limit-exceeded`.
+ * The step is `Retry-After` when present, else 2 s doubling per attempt; both are capped at 30 s.
+ * Full jitter: uniform in [50 %, 100 %] of the step. Trimmed to `remainingMs` so the last
+ * attempt lands at the deadline.
+ */
+function limitWaitDelayMs(
+  attempt: number,
+  remainingMs: number,
+  random: () => number,
+  retryAfterMs?: number,
+): number {
+  const step =
+    retryAfterMs !== undefined && Number.isFinite(retryAfterMs)
+      ? Math.min(LIMIT_WAIT_MAX_STEP_MS, Math.max(LIMIT_WAIT_MIN_RETRY_AFTER_MS, retryAfterMs))
+      : Math.min(
+          LIMIT_WAIT_MAX_STEP_MS,
+          LIMIT_WAIT_FIRST_STEP_MS * 2 ** Math.min(Math.max(attempt, 1) - 1, 16),
+        )
+  const jittered = Math.round(step * (0.5 + 0.5 * Math.min(1, Math.max(0, random()))))
+  return Math.max(0, Math.min(jittered, remainingMs))
+}
+
 async function checkInUntilReady(
   state: ClientState,
   waitId: string,
@@ -406,9 +476,23 @@ async function send(
     const record = asRecord(parsed)
     const code = typeof record.error === 'string' ? record.error : 'request-failed'
     const detail = typeof record.message === 'string' ? record.message : code
-    throw new MelliferaRequestError(response.status, code, detail)
+    throw new MelliferaRequestError(
+      response.status,
+      code,
+      detail,
+      parseRetryAfterMs(response.headers.get('retry-after')),
+    )
   }
   return parsed
+}
+
+/** `Retry-After` as delay-seconds or an HTTP date, in ms from now; undefined when absent or unreadable. */
+function parseRetryAfterMs(raw: string | null): number | undefined {
+  const value = raw?.trim()
+  if (!value) return undefined
+  if (/^\d+$/.test(value)) return Number(value) * 1000
+  const at = Date.parse(value)
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : undefined
 }
 
 function grantPath(grantId: string, action: 'extend' | 'renew' | 'release'): string {
