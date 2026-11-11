@@ -1,7 +1,19 @@
 // Host-side Mellifera auth: envelope → origin/pins, trust → known_hosts cache, ed25519 requester key.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { mkdtemp, unlink, writeFile } from 'node:fs/promises'
+import { hostname } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { run } from '@reeval/sandbox-docker/process'
 import { toPath } from '../environment.ts'
 import { UsageError } from '../errors.ts'
 import { cacheDir } from '../root.ts'
@@ -239,8 +251,159 @@ export async function ensureMelliferaKnownHosts(
   writeFileSync(knownHostsPath, body.bastion.knownHosts, { mode: 0o600 })
 }
 
+/** OpenSSH public line identity: key type and key material (comment ignored). */
+function openSshPubIdentity(line: string): string {
+  const parts = line.trim().split(/\s+/)
+  if (parts.length < 2) return line.trim()
+  return `${parts[0]} ${parts[1]}`
+}
+
+/**
+ * True when `ssh-keygen -y -P '' -f private` yields the same type and material as the `.pub` file.
+ * Only the private path is passed on the command line.
+ */
+async function melliferaRequesterKeyPairMatches(
+  privatePath: string,
+  pubPath: string,
+): Promise<boolean> {
+  const derived = await run('ssh-keygen', ['-y', '-P', '', '-f', privatePath])
+  if (derived.exitCode !== 0) return false
+  const onDisk = readFileSync(pubPath, 'utf8')
+  return openSshPubIdentity(derived.stdout) === openSshPubIdentity(onDisk)
+}
+
+const REQUESTER_KEY_LOCK_POLL_MS = 25
+/** Empty or invalid lock bodies are left alone this long so a concurrent create is not broken. */
+const REQUESTER_KEY_LOCK_GRACE_MS = 250
+/** Waiters give up after this; a lock this old is stale even if its pid still looks live. */
+const REQUESTER_KEY_LOCK_WAIT_MS = 30_000
+
+/** Test-only overrides for the requester-key lock wait and grace. */
+export type MelliferaRequesterKeyLockOptions = {
+  waitMs?: number
+  graceMs?: number
+}
+
+type RequesterKeyLockOwner = { host: string; pid: number }
+
+function requesterKeyLockBody(): string {
+  return `${hostname()}\n${process.pid}\n`
+}
+
+/** Parse `hostname\\npid\\n`; empty, unparsable, or non-positive pid is null. */
+function parseRequesterKeyLockOwner(text: string): RequesterKeyLockOwner | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const lines = trimmed.split(/\n/)
+  if (lines.length < 2) return null
+  const host = lines[0]?.trim() ?? ''
+  const pid = Number(lines[1]?.trim())
+  if (!host || !Number.isInteger(pid) || pid <= 0) return null
+  return { host, pid }
+}
+
+/**
+ * Remove a requester-key lock that is safe to break: empty/invalid past grace, dead local pid,
+ * or older than the wait deadline (foreign host or pid reuse).
+ */
+function breakStaleRequesterKeyLock(
+  lockPath: string,
+  opts: { graceMs: number; waitMs: number; now: number },
+): void {
+  let ageMs: number
+  try {
+    ageMs = opts.now - statSync(lockPath).mtimeMs
+  } catch {
+    return
+  }
+  let text: string
+  try {
+    text = readFileSync(lockPath, 'utf8')
+  } catch {
+    return
+  }
+  const owner = parseRequesterKeyLockOwner(text)
+  if (!owner) {
+    if (ageMs < opts.graceMs) return
+  } else if (ageMs < opts.waitMs) {
+    if (owner.host !== hostname()) return
+    try {
+      process.kill(owner.pid, 0)
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return
+    }
+  }
+  try {
+    unlinkSync(lockPath)
+  } catch {
+    // Another waiter removed it.
+  }
+}
+
+/**
+ * Exclusive cross-process lock on a sibling lock file (`id_ed25519.lock`): one O_EXCL write of
+ * hostname+pid, wait and retry while another process holds it, unlink on release. Never hangs:
+ * a wait past `waitMs` throws naming the lock path.
+ */
+async function withMelliferaRequesterKeyLock<T>(
+  dir: string,
+  body: () => Promise<T>,
+  options?: MelliferaRequesterKeyLockOptions,
+): Promise<T> {
+  const waitMs = options?.waitMs ?? REQUESTER_KEY_LOCK_WAIT_MS
+  const graceMs = options?.graceMs ?? REQUESTER_KEY_LOCK_GRACE_MS
+  const lockPath = join(dir, `${MELLIFERA_CACHE_REQUESTER_KEY}.lock`)
+  const deadline = Date.now() + waitMs
+  for (;;) {
+    try {
+      await writeFile(lockPath, requesterKeyLockBody(), { flag: 'wx', mode: 0o600 })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      const now = Date.now()
+      if (now >= deadline) {
+        throw new UsageError(
+          `mellifera() could not acquire the requester key lock at ${lockPath}; remove it and retry`,
+        )
+      }
+      breakStaleRequesterKeyLock(lockPath, { graceMs, waitMs, now })
+      await new Promise<void>((resolve) => setTimeout(resolve, REQUESTER_KEY_LOCK_POLL_MS))
+      continue
+    }
+    try {
+      return await body()
+    } finally {
+      await unlink(lockPath).catch(() => {})
+    }
+  }
+}
+
+async function createMelliferaRequesterKeyPair(
+  requesterKeyPath: string,
+  pubPath: string,
+  dir: string,
+): Promise<void> {
+  // Orphan .pub without a private half would make private+pub look like a torn pair after the
+  // private rename; drop it only when the private file is absent.
+  if (!existsSync(requesterKeyPath) && existsSync(pubPath)) {
+    unlinkSync(pubPath)
+  }
+  const staging = await mkdtemp(join(dir, `.${MELLIFERA_CACHE_REQUESTER_KEY}-`))
+  try {
+    const made = await newKey(staging, 'mellifera')
+    // Private half first, then public: a reader never sees a private file paired with another key's .pub.
+    renameSync(made.file, requesterKeyPath)
+    renameSync(`${made.file}.pub`, pubPath)
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
+}
+
 /** Generate an ed25519 key pair once in the cache (or at an auto path) and reuse it. */
-export async function ensureMelliferaRequesterKey(requesterKeyPath: string): Promise<void> {
+export async function ensureMelliferaRequesterKey(
+  requesterKeyPath: string,
+  lockOptions?: MelliferaRequesterKeyLockOptions,
+): Promise<void> {
   if (!isMelliferaCachePath(requesterKeyPath)) {
     if (!existsSync(requesterKeyPath)) {
       throw new UsageError(
@@ -250,18 +413,32 @@ export async function ensureMelliferaRequesterKey(requesterKeyPath: string): Pro
     return
   }
   const pub = `${requesterKeyPath}.pub`
-  if (existsSync(requesterKeyPath) && existsSync(pub)) return
-  if (existsSync(requesterKeyPath) && !existsSync(pub)) {
-    throw new UsageError(
-      `mellifera() requester key ${requesterKeyPath} exists without ${pub}; remove it or add the public half`,
-    )
-  }
   const dir = join(requesterKeyPath, '..')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // newKey writes id_ed25519 under dir; when the path is already …/id_ed25519, use that dir.
-  const made = await newKey(dir, 'mellifera')
-  if (made.file !== requesterKeyPath) {
-    // newKey always uses id_ed25519 in dir, which matches MELLIFERA_CACHE_REQUESTER_KEY.
-    throw new UsageError(`mellifera() could not create the requester key at ${requesterKeyPath}`)
+
+  if (existsSync(requesterKeyPath) && existsSync(pub)) {
+    if (await melliferaRequesterKeyPairMatches(requesterKeyPath, pub)) return
+    throw new UsageError(
+      `mellifera() requester key ${requesterKeyPath} and ${pub} do not match; remove them`,
+    )
   }
+
+  await withMelliferaRequesterKeyLock(
+    dir,
+    async () => {
+      if (existsSync(requesterKeyPath) && existsSync(pub)) {
+        if (await melliferaRequesterKeyPairMatches(requesterKeyPath, pub)) return
+        throw new UsageError(
+          `mellifera() requester key ${requesterKeyPath} and ${pub} do not match; remove them`,
+        )
+      }
+      if (existsSync(requesterKeyPath) && !existsSync(pub)) {
+        throw new UsageError(
+          `mellifera() requester key ${requesterKeyPath} exists without ${pub}; remove it or add the public half`,
+        )
+      }
+      await createMelliferaRequesterKeyPair(requesterKeyPath, pub, dir)
+    },
+    lockOptions,
+  )
 }
