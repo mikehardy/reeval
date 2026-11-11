@@ -233,6 +233,42 @@ describe('mellifera pool client', () => {
     assert.equal(reservation.grantId, GRANT)
   })
 
+  test('limit-exceeded without a message includes maxConcurrentGrants', async () => {
+    // Core's grant-cap body: error code + numeric cap, no message field.
+    const fetchImpl: typeof fetch = async () =>
+      Response.json({ error: 'limit-exceeded', maxConcurrentGrants: 64 }, { status: 429 })
+    await assert.rejects(
+      extend(fromKey(KEY, { baseUrl: BASE, fetch: fetchImpl }), GRANT, { ttlMs: 1 }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error)
+        assert.equal(error.message, '429 limit-exceeded: limit-exceeded (maxConcurrentGrants=64)')
+        assert.equal((error as { maxConcurrentGrants?: number }).maxConcurrentGrants, 64)
+        return true
+      },
+    )
+  })
+
+  test('error with a message appends maxConcurrentGrants', async () => {
+    const fetchImpl: typeof fetch = async () =>
+      Response.json(
+        {
+          error: 'busy',
+          message: 'pool is busy',
+          maxConcurrentGrants: 32,
+        },
+        { status: 429 },
+      )
+    await assert.rejects(
+      extend(fromKey(KEY, { baseUrl: BASE, fetch: fetchImpl }), GRANT, { ttlMs: 1 }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error)
+        assert.equal(error.message, '429 busy: pool is busy (maxConcurrentGrants=32)')
+        assert.equal((error as { maxConcurrentGrants?: number }).maxConcurrentGrants, 32)
+        return true
+      },
+    )
+  })
+
   test('reserve claims a grant and omits waitMs unless a deadline is passed', async (t) => {
     const harness = boot(t)
     const reservation = await reserve(harness.client, reserveInput)

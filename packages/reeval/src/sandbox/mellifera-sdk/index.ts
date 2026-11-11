@@ -111,12 +111,22 @@ class MelliferaRequestError extends Error {
   readonly status: number
   readonly code: string
   readonly retryAfterMs?: number
-  constructor(status: number, code: string, detail: string, retryAfterMs?: number) {
+  /** Principal grant cap from the error body, when the core sent a finite one. */
+  readonly maxConcurrentGrants?: number
+  constructor(
+    status: number,
+    code: string,
+    detail: string,
+    extras?: { retryAfterMs?: number; maxConcurrentGrants?: number },
+  ) {
     super(`${status} ${code}: ${detail}`)
     this.name = 'MelliferaRequestError'
     this.status = status
     this.code = code
-    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs
+    if (extras?.retryAfterMs !== undefined) this.retryAfterMs = extras.retryAfterMs
+    if (extras?.maxConcurrentGrants !== undefined) {
+      this.maxConcurrentGrants = extras.maxConcurrentGrants
+    }
   }
 }
 
@@ -475,13 +485,20 @@ async function send(
   if (!response.ok) {
     const record = asRecord(parsed)
     const code = typeof record.error === 'string' ? record.error : 'request-failed'
-    const detail = typeof record.message === 'string' ? record.message : code
-    throw new MelliferaRequestError(
-      response.status,
-      code,
-      detail,
-      parseRetryAfterMs(response.headers.get('retry-after')),
-    )
+    const maxConcurrentGrants =
+      typeof record.maxConcurrentGrants === 'number' && Number.isFinite(record.maxConcurrentGrants)
+        ? record.maxConcurrentGrants
+        : undefined
+    // Keep body message (or the error code) as the detail; append a finite
+    // maxConcurrentGrants so InfraError(message) wrappers still show the cap.
+    let detail = typeof record.message === 'string' ? record.message : code
+    if (maxConcurrentGrants !== undefined) {
+      detail = `${detail} (maxConcurrentGrants=${maxConcurrentGrants})`
+    }
+    throw new MelliferaRequestError(response.status, code, detail, {
+      retryAfterMs: parseRetryAfterMs(response.headers.get('retry-after')),
+      ...(maxConcurrentGrants !== undefined ? { maxConcurrentGrants } : {}),
+    })
   }
   return parsed
 }
