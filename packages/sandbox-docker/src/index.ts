@@ -226,6 +226,7 @@ export {
   keepHomeCopy,
   keepImageEnv,
   resetSlot,
+  seedBakedHarness,
   type SshMachine,
   type SshSessionOptions,
 } from './ssh-session.ts'

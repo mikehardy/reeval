@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -81,8 +82,10 @@ import {
   SANDBOX_STATE,
   SANDBOX_USER,
 } from '../src/image.ts'
+import { shellQuote } from '../src/process.ts'
 import { pullLayer, registryRef } from '../src/registry.ts'
 import { memorySwap } from '../src/session.ts'
+import { seedBakedHarness } from '../src/ssh-session.ts'
 import { type DockerCommand, onDockerCommand, traceDocker } from '../src/trace.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -1850,4 +1853,45 @@ test('git init through a /var→/private/var symlink fails when /var/lib/reeval 
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+describe('seedBakedHarness', () => {
+  test('chown runs after cp even when cp fails, and a chown failure fails setup', () => {
+    const cmd = seedBakedHarness('/home/reeval', 'reeval')
+    assert.match(
+      cmd,
+      /cp -a "\$src" '\/home\/reeval'\/\.ai-sdk-harness; _cp=\$\?; chown -R -h 'reeval':'reeval' '\/home\/reeval'\/\.ai-sdk-harness \|\| exit \$\?; \[ \$_cp -eq 0 \] && break; exit \$_cp;/,
+    )
+    assert.doesNotMatch(cmd, /cp -a "\$src"[^;]*&& chown/)
+  })
+
+  test(
+    'a failed cp still chowns, then returns the cp status',
+    { skip: process.platform === 'win32' && 'needs /bin/sh and chown' },
+    () => {
+      const root = mkdtempSync(join(tmpdir(), 'reeval-seed-bake-'))
+      try {
+        const src = join(root, 'admin-harness')
+        const dest = join(root, 'reeval-home', '.ai-sdk-harness')
+        mkdirSync(src, { recursive: true })
+        mkdirSync(join(root, 'reeval-home'), { recursive: true })
+        writeFileSync(join(src, 'marker'), 'baked')
+        // Force a non-zero status after a real copy, as `cp` does when a file is replaced mid-copy.
+        const script = [
+          `cp -a ${shellQuote(src)} ${shellQuote(dest)}`,
+          '_cp=1',
+          `chown -R -h "$(id -un):$(id -gn)" ${shellQuote(dest)} || exit $?`,
+          '[ $_cp -eq 0 ] && exit 0',
+          'exit $_cp',
+        ].join('; ')
+        const ran = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
+        assert.equal(ran.status, 1, ran.stderr)
+        assert.equal(readFileSync(join(dest, 'marker'), 'utf8'), 'baked')
+        const uid = process.getuid?.()
+        if (uid !== undefined) assert.equal(statSync(dest).uid, uid)
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    },
+  )
 })
