@@ -147,6 +147,8 @@ export async function createPooledSshSandbox(
     helper: o.helper,
     machine: { sandbox: o.sandbox, size: o.size },
     ...(o.darwin && { darwin: true }),
+    // Mellifera grants have no baked image: install the harness on the guest as the trial starts.
+    ...(o.sandbox === 'mellifera' && { install: true }),
     networkNote: `network policy ${egressLabel(options.egress) || 'allow-all'} · the VM keeps its own network, so traffic that ignores the proxy goes out directly, unrecorded`,
     async boot() {
       for (let tries = 1; ; tries++) {

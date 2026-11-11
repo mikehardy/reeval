@@ -20,6 +20,7 @@ export {
   baseImageFor,
   baseImageKey,
   buildBaseImage,
+  probeHarness,
   buildDockerfile,
   buildImage,
   buildInstallLayer,

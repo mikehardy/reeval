@@ -129,4 +129,59 @@ describe('startSandbox', () => {
       "Can't keep A, B out of the docker() sandbox: credential brokering could not start (no node)",
     )
   })
+
+  test('skips the harness npm install when the guest already has the CLI', async () => {
+    const commands: string[] = []
+    const { booted, seen } = machine({
+      session: () =>
+        ({
+          id: 'm-warm',
+          defaultWorkingDirectory: '/w',
+          egress: { active: false, reason: 'test' },
+          async run(o: { command: string }) {
+            commands.push(o.command)
+            if (o.command.includes('find') && o.command.includes('.ai-sdk-harness')) {
+              return {
+                exitCode: 0,
+                stdout: '/home/agent/.ai-sdk-harness/.harness-bootstrap/pi/node_modules/.bin/pi\n',
+                stderr: '',
+              }
+            }
+            if (o.command.includes('--version')) {
+              return { exitCode: 0, stdout: '1.4.0\n', stderr: '' }
+            }
+            if (o.command.includes('npm install') || o.command.includes('pnpm install')) {
+              throw new Error(`warm guest must not reinstall: ${o.command}`)
+            }
+            return { exitCode: 0, stdout: '/home/agent', stderr: '' }
+          },
+          destroy: async () => {},
+        }) as unknown as DockerSession,
+    })
+    const box = await startSandbox(
+      options({
+        harness: {
+          kind: 'pi',
+          model: 'google/gemini-2.5-flash-lite',
+        } as SandboxOptions['harness'],
+      }),
+      {
+        helper: 'mellifera()',
+        machine: { sandbox: 'mellifera' },
+        install: true,
+        boot: async () => booted,
+      },
+    )
+    assert.equal(seen.sessions, 1)
+    assert.ok(
+      commands.some((c) => c.includes('find') && c.includes('.ai-sdk-harness')),
+      'probes for an existing CLI',
+    )
+    assert.equal(
+      commands.some((c) => c.includes('npm install') || c.includes('pnpm install')),
+      false,
+      'does not download pnpm or the CLI',
+    )
+    await box.destroy()
+  })
 })

@@ -644,6 +644,31 @@ export const bakeHarness = (session: DockerSession, bootstrap: HarnessBootstrap)
   bake(session, bootstrap)
 
 /**
+ * The CLI version already under `~/.ai-sdk-harness` in `session`, or null when the bootstrap
+ * hasn't left a working binary. Used so a warm guest (baked image, or a reused disk) skips the
+ * pnpm download that `bakeHarness` would repeat.
+ */
+export async function probeHarness(
+  session: DockerSession,
+  harness: BakedHarness,
+): Promise<string | null> {
+  const bootstrap = HARNESS_PACKAGES[harness].bootstrap
+  let probe = bootstrap.probe
+  if (!probe) {
+    const found = await session.run({
+      command: `find "$HOME/.ai-sdk-harness" -name ${bootstrap.cli} \\( -type f -o -type l \\) -perm -u+x | head -1`,
+    })
+    const bin = found.stdout.trim()
+    if (!bin) return null
+    probe = `'${bin}' --version`
+  }
+  const version = await session.run({ command: probe })
+  if (version.exitCode !== 0) return null
+  const label = versionLabel(version.stdout.trim())
+  return label === 'unknown' ? null : label
+}
+
+/**
  * A hash of what `bootstrap`'s adapter applies (its files and commands): it changes whenever
  * what the bootstrap installs does, version bump or not.
  */
