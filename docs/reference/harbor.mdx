@@ -14,7 +14,7 @@ description: "How reeval differs from Harbor, a Python benchmark harness, and ho
 | How a trial is graded | [Graders](/reference/glossary#grader): built-ins from `reeval/graders` such as `hasFile` and `succeeded`, `c.exec` checks, and a model grader. A `defineGrader` with `env: docker()` runs in a sandbox of its own. | A verifier script that writes a reward, in a verifier sandbox of its own |
 | Grading again | [`reeval regrade`](/reference/cli#reeval-regrade) grades recorded trials with today's graders | Regrades existing trials |
 | Metrics | Pass rate, and `target` as [pass^k](/reference/authoring-api#regression) with `regression()` or [pass@k](/reference/authoring-api#capability) with `capability()`; tokens, tool calls, cost, and time | Mean reward and custom metric scripts |
-| Trajectories | `trajectory.jsonl`, and an ATIF export per trial | ATIF |
+| Trajectories | `trajectory.jsonl`, and an [ATIF](/results/inspection/atif) export per trial | ATIF |
 | Sandboxes | Docker, Podman, and Tart, and `boat()` or `daytona()` as a provider | Docker, Podman, Daytona, Modal, and E2B |
 | Solvability check | No built-in solver. A profile whose fake agent solves the task stands in. | An oracle that runs the solution in the sandbox |
 | Over time | [`reeval compare --fail-on-regression`](/recipes/gate-pull-requests) against earlier runs | The job's exit code |
@@ -22,4 +22,4 @@ description: "How reeval differs from Harbor, a Python benchmark harness, and ho
 
 ## ATIF
 
-reeval writes each trial's agent trajectory in ATIF, the format Harbor uses, so tools that read ATIF can read reeval's runs. reeval doesn't load Harbor jobs or trajectories.
+reeval writes each trial's agent trajectory in ATIF, the format Harbor uses, so tools that read ATIF can read reeval's runs. reeval doesn't load Harbor jobs or trajectories. For the file itself, see [ATIF trajectories](/results/inspection/atif).

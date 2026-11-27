@@ -1,0 +1,104 @@
+---
+title: "ATIF trajectory export"
+description: "Export each reeval trial's agent trajectory as an ATIF-v1.7 file, the Agent Trajectory Interchange Format that Harbor uses."
+---
+
+ATIF, the Agent Trajectory Interchange Format, is the format Harbor uses for agent trajectories. reeval writes each trial's agent steps as an `atif.json` file in ATIF-v1.7, so a tool that reads ATIF can read a reeval trial.
+
+## Export a recorded run
+
+Run `reeval export` with `--format atif` on a run in your history. It writes one `atif.json` for each trial that kept its trajectory.
+
+```bash
+npx reeval export <run id> --format atif
+```
+
+```text
+Wrote 7 atif.json to …/<run id>.atif
+```
+
+The files sit beside each trial's path under the folder, such as `<run id>.atif/<evaluation>/<cell>/<n>/atif.json`. Pass `--out <path>` to choose another folder. For every flag, see [`reeval export`](/reference/cli#reeval-export).
+
+## Export as each run ends
+
+Set `exports` in `reeval.config.ts` to write the file during the run, beside the trial's `trajectory.jsonl`.
+
+```ts title="reeval.config.ts"
+import { defineConfig } from '{{ pkg }}'
+
+export default defineConfig({
+  exports: ['atif'],
+})
+```
+
+The run record lists each file as `files.atif`. For the field, see the [run record](/reference/run-record).
+
+<Warning>
+A trial keeps its trajectory only at the default `evidence` level when it fails or hits an infra error. A passing trial keeps neither the trajectory nor the `atif.json`, so `reeval export` skips it. Set [`history.artifacts`](/reference/options#history) to `'all'` to keep every trial's trajectory.
+</Warning>
+
+## What the file holds
+
+An ATIF file is one trajectory for one trial. Each step is a user prompt or an agent turn, and the agent's tool calls sit on the step where they happened.
+
+```json
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "<run id>",
+  "agent": { "name": "claude-code", "model_name": "claude-haiku-4-5" },
+  "steps": [
+    { "step_id": 1, "source": "user", "message": "Run this exact shell command…" },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "model_name": "claude-haiku-4-5",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_01Hs2eVgW4sZcszAA4ADaEAW",
+          "function_name": "bash",
+          "arguments": { "command": "curl -sS -m 20 …" }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_01Hs2eVgW4sZcszAA4ADaEAW",
+            "content": "Error: Exit code 56…",
+            "extra": { "ok": false, "durationMs": 120 }
+          }
+        ]
+      },
+      "metrics": { "prompt_tokens": 43222, "completion_tokens": 525, "cached_tokens": 39883 }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 43222,
+    "total_completion_tokens": 525,
+    "total_cached_tokens": 39883,
+    "total_steps": 3
+  },
+  "extra": { "outcome": "pass" }
+}
+```
+
+The example is a trimmed capture of a real Claude Code trial. A turn's tokens and cost go on its last agent step. A subagent's events go in `subagent_trajectories`.
+
+Grades, checks and the diff aren't in the file. They stay in the run record. ATIF has no field for a tool call's `ok` or duration, so reeval writes those under `extra`.
+
+A nightly check runs Harbor's own trajectory validator on reeval's ATIF goldens, so a change that breaks the format fails the check.
+
+## Limits
+
+reeval writes ATIF files but doesn't read them. The `c.decide()` calls aren't the agent's, so they're left out.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Debug a failing trial" href="/results/inspection/debugging">
+    Read the phase trace and the reeval trajectory, `trajectory.jsonl`.
+  </Card>
+  <Card title="Run record" href="/reference/run-record">
+    Every field of a recorded run, including `files.atif`.
+  </Card>
+</CardGroup>
