@@ -61,7 +61,6 @@
     "/getting-started/the-space": "/overview",
     "/getting-started/how-you-use-it": "/overview",
     "/getting-started/works-with": "/configuration/agents",
-    "/competitors/harbor-and-hurdle": "/competitors/harbor",
     "/evals/evaluate": "/evaluations/evaluate",
     "/evals/turns": "/evaluations/task/turns",
     "/evals/checks": "/evaluations/grading/assertions",
@@ -596,28 +595,10 @@
               "title": "Queries",
               "href": "/results/inspection/queries"
             },
-            {
-              "title": "OpenTelemetry",
-              "href": "/results/inspection/opentelemetry"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "tab": "documentation",
-      "pages": [
         {
-          "group": "Competitors",
-          "pages": [
-            {
-              "title": "Harbor",
-              "href": "/competitors/harbor"
-            },
-            {
-              "title": "Hurdle",
-              "href": "/competitors/hurdle"
-            }
+          "title": "OpenTelemetry",
+          "href": "/results/inspection/opentelemetry"
+        }
           ]
         }
       ]
@@ -677,6 +658,10 @@
         {
           "title": "Statistics",
           "href": "/reference/statistics"
+        },
+        {
+          "title": "Harbor",
+          "href": "/reference/harbor"
         }
       ]
     }
