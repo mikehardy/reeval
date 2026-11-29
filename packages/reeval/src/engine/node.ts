@@ -19,6 +19,7 @@ import {
   matchesCell,
   matchesFilter,
 } from './files.ts'
+import { inProcessWorker, isOwnEntry, SINGLE_PROCESS } from './in-process.ts'
 import {
   describeExit,
   eachLimited,
@@ -108,8 +109,10 @@ export async function runEngine(
 
   // A file's worker holds its lane until all of its trials finish, so `concurrency` trials in
   // flight need that many workers.
-  const workers = Math.max(1, Math.min(concurrency, specs.length))
   const entry = workerEntry(root, WORKER_PACKAGE_NAMES)
+  const inProcess = SINGLE_PROCESS && spawn === forkWorker && isOwnEntry(entry)
+  if (inProcess) spawn = inProcessWorker
+  const workers = inProcess ? 1 : Math.max(1, Math.min(concurrency, specs.length))
   const hide = [...reevalFrames(PACKAGE_DIR), ...reevalFrames(join(entry, '..', '..'))]
   const cells = options.cells ?? []
   const matchesFilters = (e: Named) =>

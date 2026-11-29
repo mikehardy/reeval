@@ -12,6 +12,7 @@ import { reevalJiti } from '../jiti.ts'
 import { importTs } from '../native-import.ts'
 import { asOwnReads } from '../own-reads.ts'
 import { codeFrame } from './errors.ts'
+import { SINGLE_PROCESS } from './in-process.ts'
 
 export class TsconfigError extends Error {
   override name = 'TsconfigError'
@@ -30,11 +31,11 @@ const INLINE_MAP =
 /** Imports `file` and whatever it imports. */
 export async function loadEvalFile(file: string, root: string): Promise<unknown> {
   asOwnReads(() => checkTsconfig(dirname(file), root))
-  return importTs(file, () => loadWithJiti(file, root))
+  return importTs(file, () => loadWithJiti(file, root), SINGLE_PROCESS)
 }
 
 async function loadWithJiti(file: string, root: string): Promise<unknown> {
-  const options = { moduleCache: true, fsCache: false, sourceMaps: true }
+  const options = { moduleCache: !SINGLE_PROCESS, fsCache: false, sourceMaps: true }
   const base = await reevalJiti(file, options)
   const jiti = await reevalJiti(file, {
     ...options,
