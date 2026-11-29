@@ -151,7 +151,7 @@ export const OWN_EXPORTS: Record<string, () => Promise<unknown>> = {
   '/testing': () => import('./testing.ts'),
 }
 
-async function ownModules(): Promise<Record<string, unknown>> {
+export async function ownModules(): Promise<Record<string, unknown>> {
   const modules: Record<string, unknown> = {}
   for (const [subpath, load] of Object.entries(OWN_EXPORTS)) {
     const module = await load()

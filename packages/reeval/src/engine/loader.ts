@@ -9,6 +9,7 @@ import { DecodedMap, getOriginalPosition } from '@vitest/utils/source-map'
 import { getTsconfig } from 'get-tsconfig'
 import { relativeFile } from '../ids.ts'
 import { reevalJiti } from '../jiti.ts'
+import { importTs } from '../native-import.ts'
 import { asOwnReads } from '../own-reads.ts'
 import { codeFrame } from './errors.ts'
 
@@ -29,6 +30,10 @@ const INLINE_MAP =
 /** Imports `file` and whatever it imports. */
 export async function loadEvalFile(file: string, root: string): Promise<unknown> {
   asOwnReads(() => checkTsconfig(dirname(file), root))
+  return importTs(file, () => loadWithJiti(file, root))
+}
+
+async function loadWithJiti(file: string, root: string): Promise<unknown> {
   const options = { moduleCache: true, fsCache: false, sourceMaps: true }
   const base = await reevalJiti(file, options)
   const jiti = await reevalJiti(file, {

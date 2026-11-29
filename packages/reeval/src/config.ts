@@ -44,6 +44,7 @@ import {
   RECOMMENDED_JUDGE_MODEL,
 } from './judge/index.ts'
 import { defaultIncludeGlobs } from './language-runner/adapter.ts'
+import { importTs } from './native-import.ts'
 import { isObjectLike } from './object.ts'
 import { checkHarnesses, checkOptions, mergeSnapshot, profileJudge } from './options.ts'
 import { badCharacterAt } from './redact.ts'
@@ -233,8 +234,12 @@ export async function loadConfig(
       configPath,
     )
   }
-  const jiti = await reevalJiti(ownFileURL('dist/cli.js').href, { moduleCache: false })
-  const module = (await jiti.import(path)) as Record<string, unknown>
+  const module = (await importTs(
+    path,
+    async () =>
+      (await reevalJiti(ownFileURL('dist/cli.js').href, { moduleCache: false })).import(path),
+    true,
+  )) as Record<string, unknown>
   // Without this, a config that forgets `export default` would run the default harness for real.
   if (!module || typeof module !== 'object' || !('default' in module)) {
     const names = module && typeof module === 'object' ? Object.keys(module) : []
