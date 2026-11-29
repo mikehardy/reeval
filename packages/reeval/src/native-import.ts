@@ -2,7 +2,7 @@
 // falling back to jiti for what it can't load: syntax that needs a transform, extensionless
 // imports, CommonJS globals, TypeScript under node_modules.
 
-import { registerHooks } from 'node:module'
+import * as nodeModule from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { ownModules } from './jiti.ts'
 import { COMPILED, PREVIEW } from './root.ts'
@@ -56,7 +56,7 @@ function hookOwnModules(): Promise<void> {
       return
     }
     ;(globalThis as Record<string, unknown>).__reevalOwnModules = modules
-    registerHooks({
+    nodeModule.registerHooks({
       resolve(specifier, context, next) {
         if (specifier in modules) return { url: SCHEME + specifier, shortCircuit: true }
         return next(specifier, context)
