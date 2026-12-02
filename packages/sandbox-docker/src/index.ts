@@ -226,9 +226,9 @@ export {
   keepHomeCopy,
   keepImageEnv,
   resetSlot,
-  seedBakedHarness,
   type SshMachine,
   type SshSessionOptions,
+  seedBakedHarness,
 } from './ssh-session.ts'
 export {
   extractTar,

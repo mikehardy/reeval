@@ -650,9 +650,8 @@ export const bakeHarness = (session: DockerSession, bootstrap: HarnessBootstrap)
  */
 export async function probeHarness(
   session: DockerSession,
-  harness: BakedHarness,
+  bootstrap: Pick<HarnessBootstrap, 'cli' | 'probe'>,
 ): Promise<string | null> {
-  const bootstrap = HARNESS_PACKAGES[harness].bootstrap
   let probe = bootstrap.probe
   if (!probe) {
     const found = await session.run({

@@ -9,6 +9,7 @@ import {
   type DockerSession,
   isBakedHarness,
   PNPM_VERSION,
+  probeHarness,
 } from '@reeval/sandbox-docker'
 import { shellQuote as q } from '@reeval/sandbox-docker/process'
 import { fakeBootstrapId, fakeBootstrapScript } from '../harness/fake-bootstrap.ts'
@@ -66,6 +67,18 @@ export function harnessBake(harness: Agent): HarnessBake | null {
     recipe: () => bakedRecipe(setup),
     install: (session) => bakeHarness(session, setup),
   }
+}
+
+/**
+ * The CLI version already on `session` for `bake`, or null when nothing usable is there. Skips
+ * the fake agent's bootstrap (no binary under `~/.ai-sdk-harness`).
+ */
+export async function probeInstalledHarness(
+  session: DockerSession,
+  bake: HarnessBake,
+): Promise<string | null> {
+  if (!isBakedHarness(bake.kind)) return null
+  return probeHarness(session, setupOf(bake.kind))
 }
 
 /**

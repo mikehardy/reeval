@@ -474,7 +474,7 @@ export const cases: PlanCase[] = [
     args: ['node-22', 'node-24', 'same-image-other-env', 'install-on-22'],
   },
   { dir: 'environments', name: 'podman', args: ['podman*'] },
-  { dir: 'environments', name: 'mellifera', args: ['evals/mellifera.eval.ts'] },
+  { dir: 'environments', name: 'mellifera', args: ['mellifera*'] },
   {
     dir: 'providers',
     name: 'none',

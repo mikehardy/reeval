@@ -250,7 +250,7 @@ export function pinnedFetch(
   }
 }
 
-function abortError(signal: AbortSignal | undefined): Error {
+function abortError(signal: AbortSignal | null | undefined): Error {
   if (signal?.reason instanceof Error) return signal.reason
   return new DOMException('This operation was aborted', 'AbortError')
 }

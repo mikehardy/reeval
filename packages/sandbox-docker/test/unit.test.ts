@@ -1865,33 +1865,31 @@ describe('seedBakedHarness', () => {
     assert.doesNotMatch(cmd, /cp -a "\$src"[^;]*&& chown/)
   })
 
-  test(
-    'a failed cp still chowns, then returns the cp status',
-    { skip: process.platform === 'win32' && 'needs /bin/sh and chown' },
-    () => {
-      const root = mkdtempSync(join(tmpdir(), 'reeval-seed-bake-'))
-      try {
-        const src = join(root, 'admin-harness')
-        const dest = join(root, 'reeval-home', '.ai-sdk-harness')
-        mkdirSync(src, { recursive: true })
-        mkdirSync(join(root, 'reeval-home'), { recursive: true })
-        writeFileSync(join(src, 'marker'), 'baked')
-        // Force a non-zero status after a real copy, as `cp` does when a file is replaced mid-copy.
-        const script = [
-          `cp -a ${shellQuote(src)} ${shellQuote(dest)}`,
-          '_cp=1',
-          `chown -R -h "$(id -un):$(id -gn)" ${shellQuote(dest)} || exit $?`,
-          '[ $_cp -eq 0 ] && exit 0',
-          'exit $_cp',
-        ].join('; ')
-        const ran = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
-        assert.equal(ran.status, 1, ran.stderr)
-        assert.equal(readFileSync(join(dest, 'marker'), 'utf8'), 'baked')
-        const uid = process.getuid?.()
-        if (uid !== undefined) assert.equal(statSync(dest).uid, uid)
-      } finally {
-        rmSync(root, { recursive: true, force: true })
-      }
-    },
-  )
+  test('a failed cp still chowns, then returns the cp status', {
+    skip: process.platform === 'win32' && 'needs /bin/sh and chown',
+  }, () => {
+    const root = mkdtempSync(join(tmpdir(), 'reeval-seed-bake-'))
+    try {
+      const src = join(root, 'admin-harness')
+      const dest = join(root, 'reeval-home', '.ai-sdk-harness')
+      mkdirSync(src, { recursive: true })
+      mkdirSync(join(root, 'reeval-home'), { recursive: true })
+      writeFileSync(join(src, 'marker'), 'baked')
+      // Force a non-zero status after a real copy, as `cp` does when a file is replaced mid-copy.
+      const script = [
+        `cp -a ${shellQuote(src)} ${shellQuote(dest)}`,
+        '_cp=1',
+        `chown -R -h "$(id -un):$(id -gn)" ${shellQuote(dest)} || exit $?`,
+        '[ $_cp -eq 0 ] && exit 0',
+        'exit $_cp',
+      ].join('; ')
+      const ran = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
+      assert.equal(ran.status, 1, ran.stderr)
+      assert.equal(readFileSync(join(dest, 'marker'), 'utf8'), 'baked')
+      const uid = process.getuid?.()
+      if (uid !== undefined) assert.equal(statSync(dest).uid, uid)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

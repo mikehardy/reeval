@@ -38,6 +38,7 @@ export const declaredSandboxSchema = z.union([
   hostSandboxSchema,
   dockerSandboxSchema,
   tartSandboxSchema,
+  melliferaSandboxSchema,
   cloudSandboxSchema,
 ])
 
@@ -46,9 +47,9 @@ export const sandboxDescriptorSchema = z.union([
   hostSandboxSchema,
   dockerSandboxSchema,
   tartSandboxSchema,
+  melliferaSandboxSchema,
   cloudSandboxSchema,
   boatSandboxSchema,
-  melliferaSandboxSchema,
   daytonaSandboxSchema,
   vercelSandboxSchema,
 ])

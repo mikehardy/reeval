@@ -946,7 +946,7 @@ export const CASES: Record<string, Case[]> = {
       planned(
         {},
         {
-          harnesses: cursor({ model: 'composer-2.5' }),
+          agents: cursor({ model: 'composer-2.5' }),
           sandbox: createMellifera({
             knownHosts: { kind: 'file', path: '/dev/null' },
             requesterKey: { kind: 'file', path: '/dev/null' },
@@ -959,7 +959,7 @@ export const CASES: Record<string, Case[]> = {
       planned(
         {},
         {
-          harnesses: cursor({ model: 'composer-2.5' }),
+          agents: cursor({ model: 'composer-2.5' }),
           sandbox: createMellifera({
             knownHosts: { kind: 'file', path: '/dev/null' },
             requesterKey: { kind: 'file', path: '/dev/null' },

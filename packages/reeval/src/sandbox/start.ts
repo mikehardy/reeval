@@ -3,15 +3,13 @@ import {
   type EgressStatus,
   type ExecTransport,
   type Gateway,
-  isBakedHarness,
-  probeHarness,
   startGateway,
   type WsTunnelOptions,
 } from '@reeval/sandbox-docker'
 import type { TrialDebug } from '../debug/trial.ts'
 import { egressLabel, isRestricted, setupEgress } from '../egress.ts'
 import { gatewayGlue, sessionSandbox } from './docker.ts'
-import { harnessBake, installHarness } from './harness-install.ts'
+import { harnessBake, installHarness, probeInstalledHarness } from './harness-install.ts'
 import type { SandboxOptions } from './index.ts'
 import { InfraError, type NetworkSandbox } from './types.ts'
 
@@ -177,13 +175,12 @@ export async function startSandbox(
     if (bake) {
       // A warm guest (baked image, or a disk that still has the CLI) must not repeat the npm
       // install: probe first, and only download when nothing usable is there.
-      const already =
-        isBakedHarness(bake.kind) && !signal.aborted
-          ? await Promise.race([
-              probeHarness(network, bake.kind),
-              new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000)),
-            ]).catch(() => null)
-          : null
+      const already = !signal.aborted
+        ? await Promise.race([
+            probeInstalledHarness(network, bake),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000)),
+          ]).catch(() => null)
+        : null
       if (already) {
         debug?.log('container', `using already-installed ${bake.name} ${already}`)
         await machine.onInstalled?.()

@@ -141,8 +141,7 @@ export async function createPooledSshSandbox(
   o: PooledSshOptions,
 ): Promise<NetworkSandbox> {
   const debug = trialDebug()
-  const reuse =
-    'reuse' in descriptor && Boolean((descriptor as { reuse?: boolean }).reuse)
+  const reuse = 'reuse' in descriptor && Boolean((descriptor as { reuse?: boolean }).reuse)
   return startSandbox(options, {
     helper: o.helper,
     machine: { sandbox: o.sandbox, size: o.size },

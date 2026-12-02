@@ -1,6 +1,6 @@
 import { defineConfig, defineEnvironment } from 'reeval'
+import { fakeAgent, pi } from 'reeval/agent'
 import { openrouter } from 'reeval/gateway'
-import { fakeHarness, pi } from 'reeval/harness'
 import { fakeSandbox } from 'reeval/sandbox'
 import { mellifera } from 'reeval/sandbox/mellifera'
 import { profiles } from '../profiles.ts'
@@ -25,7 +25,7 @@ export default defineConfig(({ hostEnv }) => {
             {
               tags: ['demo'],
               defaults: {
-                harnesses: piOpenRouter,
+                agents: piOpenRouter,
                 sandbox: mellifera({ size }),
                 egress: 'allow-all' as const,
                 runs: 6,
@@ -38,7 +38,7 @@ export default defineConfig(({ hostEnv }) => {
             {
               tags: ['heartbeat'],
               defaults: {
-                harnesses: piOpenRouter,
+                agents: piOpenRouter,
                 environments: defineEnvironment(size, {
                   sandbox: mellifera({ size }),
                   egress: 'allow-all',
@@ -56,7 +56,7 @@ export default defineConfig(({ hostEnv }) => {
   return {
     include: ['*.eval.ts'],
     // A scripted reply so the fake run needs no key, Docker, or sleep.
-    harnesses: fakeHarness({
+    agents: fakeAgent({
       text: `My model name is ${MODEL}.`,
     }),
     sandbox: fakeSandbox(),
