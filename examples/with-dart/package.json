@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@boatdev/sdk": "1.13.2",
-    "@daytona/sdk": "0.231.0",
+    "@daytona/sdk": "2.3.0",
     "reeval": "workspace:*"
   }
 }
