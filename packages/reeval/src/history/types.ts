@@ -627,7 +627,7 @@ export type TrialRecord = {
   /**
    * In [0, 1]: the scored grades' mean, weighted by `weight`; 0 when the task threw, an older
    * reeval's `expect` failed or a required grader scored under 1; 1 when the task returned and nothing scored.
-   * `outcome` is `pass` when it reaches the eval's target's threshold (1 without one). Unset on a
+   * `outcome` is `pass` when it reaches the eval's `minScore` (1 by default). Unset on a
    * timeout, a cancel or an infra error. Records from before it read 1 for a pass, 0 for a fail.
    */
   score?: number
@@ -938,8 +938,7 @@ export type FingerprintParts = {
    */
   gate?: string
   /**
-   * The score each trial passes at under a `regression()` or `capability()` target; unset at 1
-   * and under an older record's `metric`, whose threshold is its gate's.
+   * The score each trial passes at, from the eval's `minScore`; unset at 1.
    */
   threshold?: string
 }
@@ -1186,7 +1185,7 @@ export type RunRecord = {
   budget: { trials?: number; duration?: string | number } | null
   /**
    * The run's settings. `sandbox` is the id of each sandbox the planned trials ran on, after the
-   * profile's defaults, joined with `, `.
+   * config's defaults, joined with `, `.
    */
   config: {
     sandbox: string
@@ -1354,7 +1353,7 @@ export type Stack = {
     resolvedEffort: string[]
   }>
   /**
-   * The run's judge: the config's, with what the profile's `judge` and `defaults.judge` set over it.
+   * The run's judge: the config's `judge`, with an eval's own `judge` set over it.
    * `config.judgeModel` and `config.threshold` name the same one.
    */
   judge: {

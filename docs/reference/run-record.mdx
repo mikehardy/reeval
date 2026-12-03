@@ -32,7 +32,7 @@ For more information about which hosts a sandbox can reach, see [Egress](/config
 
 `kind` is `reeval-run`, and `schemaVersion` is `1`. `git` is null outside a Git repository, or when that repository has no commits. `author` is `ci` on a CI run, and otherwise a slug of the Git user name. `config.concurrency` is how many trials run together, and `config.configHash` omits it.
 
-For more information about the keys on `stack.judge.state`, see [Judgments](/evaluations/grading/judgments).
+For more information about the keys on `stack.judge.state`, see [Graders](/evaluations/grading/graders).
 
 [//]: # (generated:record-types)
 
@@ -99,7 +99,7 @@ For more information about the keys on `stack.judge.state`, see [Judgments](/eva
 <Property name="budget" type="{trials?: number; duration?: string | number} | null"></Property>
 
 <Property name="config" type="{sandbox: string; environment: string | null; trials: number; bestOf?: number; judgeModel: string | null; threshold: number; timeoutMs: number; concurrency: number; configHash: string}">
-  The run's settings. `sandbox` is the id of each sandbox the planned trials ran on, after the profile's defaults, joined with `, `.
+  The run's settings. `sandbox` is the id of each sandbox the planned trials ran on, after the config's defaults, joined with `, `.
 </Property>
 
 <Property name="cost" type="Cost"></Property>
@@ -203,7 +203,7 @@ These fields describe what ran and graded the agents: the machine, images, harne
 </Property>
 
 <Property name="judge" type="{model: string | null; resolvedModels: string[]; threshold: number; version: string; state?: ResolvedJudgeStateOptions}">
-  The run's judge: the config's, with what the profile's `judge` and `defaults.judge` set over it. `config.judgeModel` and `config.threshold` name the same one.
+  The run's judge: the config's `judge`, with an eval's own `judge` set over it. `config.judgeModel` and `config.threshold` name the same one.
 </Property>
 
 <Property name="context" type="ContextFile[]">
@@ -735,7 +735,7 @@ Each input of a cell fingerprint, hashed on its own, so a change can be named.
 </Property>
 
 <Property name="threshold" type="string" optional>
-  The score each trial passes at under a `regression()` or `capability()` target; unset at 1 and under an older record's `metric`, whose threshold is its gate's.
+  The score each trial passes at, from the eval's `minScore`; unset at 1.
 </Property>
 
 ### `TrialRecord`
@@ -925,7 +925,7 @@ Each input of a cell fingerprint, hashed on its own, so a change can be named.
 </Property>
 
 <Property name="score" type="number" optional>
-  In [0, 1]: the scored grades' mean, weighted by `weight`; 0 when the task threw, an older reeval's `expect` failed or a required grader scored under 1; 1 when the task returned and nothing scored. `outcome` is `pass` when it reaches the eval's target's threshold (1 without one). Unset on a timeout, a cancel or an infra error. Records from before it read 1 for a pass, 0 for a fail.
+  In [0, 1]: the scored grades' mean, weighted by `weight`; 0 when the task threw, an older reeval's `expect` failed or a required grader scored under 1; 1 when the task returned and nothing scored. `outcome` is `pass` when it reaches the eval's `minScore` (1 by default). Unset on a timeout, a cancel or an infra error. Records from before it read 1 for a pass, 0 for a fail.
 </Property>
 
 <Property name="oracleCheck" type="OracleCheckRecord" optional>
