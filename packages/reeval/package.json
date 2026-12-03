@@ -230,7 +230,7 @@
     "@reeval/harness-codex": "workspace:0.1.15",
     "@reeval/harness-cursor-sdk": "workspace:0.1.10",
     "@reeval/harness-fx": "workspace:0.1.14",
-    "@reeval/harness-goose": "workspace:0.1.17",
+    "@reeval/harness-goose": "workspace:0.1.18",
     "@reeval/harness-grok-build": "workspace:0.1.13",
     "@reeval/harness-opencode": "workspace:0.2.16",
     "@reeval/harness-pi": "workspace:0.2.10",

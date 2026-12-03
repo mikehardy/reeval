@@ -22,7 +22,7 @@ image docker · antigravity · 1 evals
 image docker · opencode · 1 evals
   base  reeval-sandbox:opencode-0.2.16  (reeval's image: pulled or built when missing or when its key changed)
 image docker · goose · 1 evals
-  base  reeval-sandbox:goose-0.1.17  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:goose-0.1.18  (reeval's image: pulled or built when missing or when its key changed)
 image docker · pi · 1 evals
   base  reeval-sandbox:pi-0.2.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker · grok-build · 1 evals

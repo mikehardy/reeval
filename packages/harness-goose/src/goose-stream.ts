@@ -72,14 +72,14 @@ export class GooseStreamTranslator {
       if (
         update.sessionUpdate === 'tool_call' &&
         typeof update.toolCallId === 'string' &&
-        typeof call.toolName === 'string' &&
-        typeof call.extensionName === 'string'
+        typeof call.toolName === 'string'
       ) {
-        const ext = call.extensionName
-        const tool = call.toolName.startsWith(`${ext}__`)
-          ? call.toolName.slice(ext.length + 2)
-          : call.toolName
-        const server = this.servers.get(gooseExtensionKey(ext))
+        const ext = typeof call.extensionName === 'string' ? call.extensionName : undefined
+        const tool =
+          ext && call.toolName.startsWith(`${ext}__`)
+            ? call.toolName.slice(ext.length + 2)
+            : call.toolName
+        const server = ext ? this.servers.get(gooseExtensionKey(ext)) : undefined
         this.names.set(update.toolCallId, server ? `mcp__${server}__${tool}` : call.toolName)
       }
       return part
