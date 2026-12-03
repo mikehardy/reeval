@@ -110,7 +110,7 @@
   "yaml: environment without layers": "UsageError: environment.layers in reeval.yaml is missing",
   "yaml: environment layer with a typo": "UsageError: Unknown field \"file\" in layer \"base\" of environment \"base\" in environment in reeval.yaml. Did you mean \"files\"?",
   "yaml: environment as data": null,
-  "yaml: a suite with an unknown key": "UsageError: Unknown option \"limits\" in suites.pr in reeval.yaml. Use kind, name, files, tags, evals, trials, maxTrials, compare, agents, budget, record, history, graders, gate.",
+  "yaml: a suite with an unknown key": "UsageError: Unknown option \"limits\" in suites.pr in reeval.yaml. Use kind, name, files, tags, evals, trials, maxTrials, compare, agents, budget, record, history, graders, gate, oracle.",
   "yaml: a suite with sandbox": "UsageError: Option \"sandbox\" is not allowed in suites.pr in reeval.yaml. sandbox does not belong on a suite; configure infra and routing at top-level defineConfig or via CLI flags.",
   "yaml: a suite trials 0": "UsageError: trials in suites.pr.trials in reeval.yaml must be a whole number of at least 1 (got 0)",
   "yaml: a suite null": "UsageError: suites[0] in reeval.yaml must be a suite from defineSuite(name, spec) (got null)",

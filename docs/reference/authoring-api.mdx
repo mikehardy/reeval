@@ -195,6 +195,16 @@ Each command line gives one entry per segment, read the way the `ran` grader rea
   The turn's index in the subject. For a single turn, it's `0`.
 </Property>
 
+## `defineOracle()`
+
+<Property name="name" type="string" required>
+  Oracle name (e.g. `'reference'`, `'noop'`).
+</Property>
+
+<Property name="spec" type="OracleSpec<T>" required>
+  `onTurn` callback returning the turn's reply string, with optional `expect` and `timeout`.
+</Property>
+
 ## `DEFAULT_EGRESS_ALLOW`
 
 `DEFAULT_EGRESS_ALLOW` is a `readonly string[]` of the package registries and GitHub: `registry.npmjs.org`, `registry.yarnpkg.com`, `github.com`, `*.github.com`, `*.githubusercontent.com`, `pypi.org`, and `files.pythonhosted.org`. Spread it into an `egress.allow` list that still installs packages, as in `egress: { allow: [...DEFAULT_EGRESS_ALLOW, 'example.com'] }`.

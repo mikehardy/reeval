@@ -36,6 +36,7 @@ import { evalId, relativeFile } from './ids.ts'
 import { environmentInputs } from './inputs.ts'
 import { isObjectLike } from './object.ts'
 import { checkOptions, matchesTags, refuseIllegalCompare, sandboxProvider } from './options.ts'
+import { type OracleDef, oracleList, oracleMeta } from './oracle/define.ts'
 import { type PlannedEval, planEval } from './plan-eval.ts'
 import { maskedVariables, redactSecrets } from './redact.ts'
 import { sandboxKind } from './sandbox/kinds.ts'
@@ -349,8 +350,21 @@ function register(
   givenFamily?: DeclaredFamily,
   named: Named = {},
   grading?: Grading,
+  oracles?: OracleDef[],
 ): void {
-  prepare(mode, given, own, fn, source, hint, givenFamily, undefined, named, grading).commit()
+  prepare(
+    mode,
+    given,
+    own,
+    fn,
+    source,
+    hint,
+    givenFamily,
+    undefined,
+    named,
+    grading,
+    oracles,
+  ).commit()
 }
 
 /** How a one-eval file's eval is named in messages, and why it's skipped. */
@@ -395,6 +409,7 @@ function prepare(
   where?: CaseWhere,
   named: Named = {},
   grading?: Grading,
+  oracles?: OracleDef[],
 ): Prepared {
   const name = shownName(
     'eval',
@@ -428,6 +443,22 @@ function prepare(
   const run = getRunContext()
   const graders = withDefaultGraders(grading?.graders ?? [], run)
   const graded = graders.length ? { graders, item: grading?.item ?? { key: '' } } : undefined
+  if (oracles?.length) {
+    const graderNames = new Set(graders.map((g) => g.name))
+    const label = named.label ?? `evaluate("${[...groups, name].join(' › ')}")`
+    for (const o of oracles) {
+      if (o.expect === 'pass') continue
+      const missing = o.expect.fail.filter((g) => !graderNames.has(g))
+      if (missing.length) {
+        const have = graders.length
+          ? ` (this eval has: ${graders.map((g) => g.name).join(', ')})`
+          : ' (this eval has no graders)'
+        throw new UsageError(
+          `oracle "${o.name}" in ${label}: expect.fail names "${missing[0]}", which isn't one of this eval's graders${have}.`,
+        )
+      }
+    }
+  }
   refuseOffMachineGraders(
     graded,
     run,
@@ -444,6 +475,14 @@ function prepare(
       ...(where ? { where } : {}),
       ...(named.label ? { label: named.label } : {}),
       ...(named.skipReason ? { skipReason: named.skipReason } : {}),
+      ...(oracles?.length
+        ? {
+            oracles: oracles.map((o) => ({
+              ...oracleMeta(o),
+              ...(o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}),
+            })),
+          }
+        : {}),
     },
     {
       ...run,
@@ -511,10 +550,13 @@ function prepare(
           return before ? before() : true
         }
       }
+      const oracleDef =
+        spec?.oracle && oracles ? oracles.find((o) => o.name === spec.oracle?.name) : undefined
+      const oracleRun = oracleDef ? { def: oracleDef, item: grading?.item } : undefined
       registerTest(
         testName,
         test,
-        spec ? (handle) => runTrial(spec, fn, handle, graded) : async () => {},
+        spec ? (handle) => runTrial(spec, fn, handle, graded, oracleRun) : async () => {},
       )
     }
   }
@@ -593,6 +635,7 @@ function registerCases(
   base?: string,
   legacyCaseNames = false,
   graders?: GraderDef[],
+  oracles?: OracleDef[],
 ): void {
   const { cases, where: pick, ...rest } = written
   if (!Array.isArray(cases)) {
@@ -631,7 +674,7 @@ function registerCases(
       : caseEvalName(name, keys[i] as string)
     const named = { ...(label ? { label: label(key) } : {}), ...(skipReason ? { skipReason } : {}) }
     const grading = { graders: graders ?? [], item }
-    return prepare(mode, member, own, run, source, '', family, picks, named, grading)
+    return prepare(mode, member, own, run, source, '', family, picks, named, grading, oracles)
   })
   if (pick) applyWhere(where, shownKeys, prepared)
   for (const p of prepared) p.commit()
@@ -703,6 +746,7 @@ type SpecOnly = {
   environment?: unknown
   environments?: unknown
   graders?: unknown
+  oracles?: unknown
 }
 
 /**
@@ -751,9 +795,10 @@ export function declareDefault(file: string, module: unknown): void {
   const id = fileEvalId(config.include, rel)
   const bad = badEvalId(id)
   if (bad) throw new UsageError(bad)
-  const { task, skip, environment, environments, graders, ...rest } = value as SpecOnly &
+  const { task, skip, environment, environments, graders, oracles, ...rest } = value as SpecOnly &
     EvalOptions
   const defs = graders === undefined ? undefined : graderList(graders, rel)
+  const oracleDefs = oracles === undefined ? undefined : oracleList(oracles, rel)
   if (typeof task !== 'function') {
     throw new UsageError(
       `its eval has no task. Give defineEval the eval's body, e.g. task: async (c) => { … }.`,
@@ -780,7 +825,7 @@ export function declareDefault(file: string, module: unknown): void {
     const label = (key: string) => `${rel} case "${key}"`
     const fn = task as CaseFn<unknown>
     const written = options as EvalOptions & CaseOptions<unknown>
-    registerCases(mode, id, written, fn, rel, label, skipReason, base, false, defs)
+    registerCases(mode, id, written, fn, rel, label, skipReason, base, false, defs, oracleDefs)
     return
   }
   if ('where' in options) {
@@ -792,7 +837,18 @@ export function declareDefault(file: string, module: unknown): void {
   const source = { body: bodyHash(fn, rel, file) }
   const named = { label: rel, ...(skipReason ? { skipReason } : {}) }
   const grading = defs && { graders: defs, item: { key: '' } }
-  register(mode, id, withPaths(options, rel, base), fn, source, '', undefined, named, grading)
+  register(
+    mode,
+    id,
+    withPaths(options, rel, base),
+    fn,
+    source,
+    '',
+    undefined,
+    named,
+    grading,
+    oracleDefs,
+  )
 }
 
 /**

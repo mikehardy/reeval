@@ -99,6 +99,7 @@ export const FLAGS = {
   original: { type: 'boolean' },
   regrades: { type: 'boolean' },
   questions: { type: 'boolean' },
+  oracle: { type: 'string', optional: true },
 } as const satisfies Record<string, FlagSpec>
 
 export type FlagName = keyof typeof FLAGS
@@ -164,6 +165,7 @@ export const RUN_FLAGS: FlagName[] = [
   'tag',
   'trait',
   'cell',
+  'oracle',
   'record',
   'ui',
   'log-order',
@@ -257,6 +259,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       { flags: '--tag <tag>', help: 'Only evals with this tag; !tag excludes; repeatable' },
       { flags: '--trait <key=value>', help: 'Only cells with this environment trait; repeatable' },
       { flags: '--cell <key>', help: 'Only this cell key or cell#n trial id; repeatable' },
+      { flags: '--oracle [name]', help: 'Run oracles instead of agents (all, or one by name)' },
       { flags: '--record', help: 'Also record the run to the history folder' },
       { flags: '--resume [ref]', help: 'Resume a stopped or interrupted run (default: newest)' },
       {

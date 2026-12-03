@@ -325,7 +325,7 @@ export function deriveFacts(db: DatabaseSync): void {
   for (const table of DERIVED) db.exec(`DELETE FROM ${table}`)
   const cells = rowsOf<Cell>(
     db.prepare(
-      'SELECT c.*, r.started_at FROM cells c JOIN runs r USING (run_id) ORDER BY c.run_id, c.rowid',
+      'SELECT c.*, r.started_at FROM cells c JOIN runs r USING (run_id) WHERE COALESCE(r.oracle, 0) = 0 ORDER BY c.run_id, c.rowid',
     ),
   )
   const trials = rowsOf<Trial>(
@@ -983,7 +983,7 @@ function checkStreaks(db: DatabaseSync): Row[] {
         k.fail, k.error, k.verdict
        FROM cell_checks k JOIN runs r USING (run_id)
        JOIN cells c ON c.run_id = k.run_id AND c.eval_key = k.eval_key AND c.key = k.cell_key
-       WHERE r.recorded = 1 ORDER BY k.run_id`,
+       WHERE r.recorded = 1 AND COALESCE(r.oracle, 0) = 0 ORDER BY k.run_id`,
     ),
   )
   const series = new Map<string, StreakCheck[]>()

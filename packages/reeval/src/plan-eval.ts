@@ -54,6 +54,7 @@ import {
   unbrokered,
   unbrokeredError,
 } from './options.ts'
+import type { OracleCellMeta } from './oracle/types.ts'
 import { providerLimit, sandboxKind } from './sandbox/kinds.ts'
 import { place, type Target } from './sandbox/place.ts'
 import type { Limits } from './scheduler/core.ts'
@@ -94,12 +95,22 @@ export type EvalDeclaration = {
   label?: string
   /** Why the eval is skipped, as its `skip` says; with mode `skip`. */
   skipReason?: string
+  /** Oracles declared on the eval (`defineOracle`), used only when `ctx.oracle` is set. */
+  oracles?: ReadonlyArray<OracleCellMeta & { timeoutMs?: number }>
 }
 
 /** Where the eval is planned: the run, the eval file, and how many evals the file planned before it. */
 export type PlanContext = Pick<
   RunContext,
-  'config' | 'suite' | 'trials' | 'tags' | 'traits' | 'concurrency' | 'completed' | 'cursorEfforts'
+  | 'config'
+  | 'suite'
+  | 'trials'
+  | 'tags'
+  | 'traits'
+  | 'concurrency'
+  | 'completed'
+  | 'cursorEfforts'
+  | 'oracle'
 > & {
   /** The eval file's path, absolute. */
   file: string | undefined
@@ -175,11 +186,11 @@ export function planEval(declaration: EvalDeclaration, ctx: PlanContext): Planne
     skipped: declaration.mode === 'skip' || declaration.mode === 'todo',
     pooled: (declaration.family?.cases ?? 0) >= 2,
   })
-  const resolvedEval =
+  const resolvedBase =
     declaration.skipReason && !cascaded.skip
       ? { ...cascaded, skip: declaration.skipReason }
       : cascaded
-  const { agents: harnesses } = resolvedEval
+  const { agents: harnesses } = resolvedBase
   if (
     ctx.suite?.files?.length &&
     ctx.file &&
@@ -195,8 +206,46 @@ export function planEval(declaration: EvalDeclaration, ctx: PlanContext): Planne
   ) {
     return { tests: null, harnesses, traits: [] }
   }
-  if (!matchesTags(resolvedEval.resolved.tags, ctx.tags)) {
+  if (!matchesTags(resolvedBase.resolved.tags, ctx.tags)) {
     return { tests: null, harnesses, traits: [] }
+  }
+  let resolvedEval = resolvedBase
+  let oracleByHarness: Map<string, OracleCellMeta & { timeoutMs?: number }> | undefined
+  if (ctx.oracle && !resolvedEval.skip) {
+    const allOracles = declaration.oracles ?? []
+    const selected =
+      ctx.oracle === true
+        ? allOracles
+        : allOracles.filter((o) => Array.isArray(ctx.oracle) && ctx.oracle.includes(o.name))
+    if (allOracles.length === 0) {
+      resolvedEval = { ...resolvedEval, skip: 'no oracle' }
+    } else if (selected.length === 0) {
+      const wanted = Array.isArray(ctx.oracle) ? ctx.oracle.join(', ') : ''
+      resolvedEval = { ...resolvedEval, skip: `no oracle "${wanted}"` }
+    } else {
+      oracleByHarness = new Map(selected.map((o) => [`oracle:${o.name}`, o]))
+      const base = resolvedEval.resolved
+      const envs = base.compare
+        ? [base.compare.baseline, ...base.compare.variants]
+        : base.environment
+      resolvedEval = {
+        ...resolvedEval,
+        resolved: {
+          ...base,
+          agents: selected.map((o) => ({ harness: 'fake' as const, id: `oracle:${o.name}` })),
+          trials:
+            ctx.trials ??
+            (typeof ctx.suite?.trials === 'number' ? ctx.suite.trials : undefined) ??
+            1,
+          bestOf: undefined,
+          gated: true,
+          gates: [{ kind: 'all-pass', source: 'eval' }],
+          compare: undefined,
+          environment: envs,
+          questions: [],
+        },
+      }
+    }
   }
   const { resolved } = resolvedEval
   const declared = expand({
@@ -228,12 +277,12 @@ export function planEval(declaration: EvalDeclaration, ctx: PlanContext): Planne
   }
   const leftOut = () =>
     `${filtersLabel(filters)} ${filters.length === 1 ? 'leaves' : 'leave'} out ${traitExcluded.join(', ')}`
-  let tests = planTests(declaration, ctx, where, narrowed, pick)
+  let tests = planTests(declaration, ctx, where, narrowed, pick, oracleByHarness)
   const allLeftOut = !tests.length && traitExcluded.length > 0
   // `where` kept this case only where the filters leave it out.
   if (allLeftOut) {
     const skip = `no cell left: ${leftOut()}`
-    tests = planTests(declaration, ctx, where, { ...narrowed, skip }, pick)
+    tests = planTests(declaration, ctx, where, { ...narrowed, skip }, pick, oracleByHarness)
   }
   if (traitExcluded.length) {
     // A completed trial's plan is a copy that shares its notes.
@@ -261,6 +310,7 @@ function planTests(
   where: string,
   resolvedEval: ResolvedEval,
   pick: (trials: PlannedTrial[]) => PlannedTrial[],
+  oracleByHarness?: Map<string, OracleCellMeta & { timeoutMs?: number }>,
 ): PlannedTest[] {
   const { name, mode, groups: enclosing } = declaration
   const groups = enclosing.map((g) => g.name)
@@ -464,6 +514,12 @@ function planTests(
     const key = trialKey(id, planned.cell.key, planned.n)
     const done = ctx.completed?.includes(key)
     const skip = done ? 'already completed in this run' : undefined
+    const foundOracle = oracleByHarness?.get(planned.cell.harness)
+    const oracle: OracleCellMeta | undefined = foundOracle
+      ? { name: foundOracle.name, digest: foundOracle.digest, expect: foundOracle.expect }
+      : undefined
+    const trialTimeoutMs =
+      foundOracle?.timeoutMs !== undefined ? Math.max(timeoutMs, foundOracle.timeoutMs) : timeoutMs
     const trial: TrialMeta = {
       name,
       groups,
@@ -494,6 +550,7 @@ function planTests(
         ? { gateway: routes.get(harnessId(planned.agent)) }
         : {}),
       ...(judge ? { judge } : {}),
+      ...(oracle ? { oracle } : {}),
     }
     return {
       name: `${name} [${trialId(planned.cell.key, planned.n)}]`,
@@ -502,7 +559,7 @@ function planTests(
       timeout: skip
         ? undefined
         : // A longer backstop would fire at once.
-          Math.min(timeoutMs + setupAllowance(planned) + GRACE_MS, MAX_TIMER_MS),
+          Math.min(trialTimeoutMs + setupAllowance(planned) + GRACE_MS, MAX_TIMER_MS),
       gate: skip
         ? undefined
         : {
@@ -521,13 +578,14 @@ function planTests(
             ...planned,
             name,
             groups,
-            timeoutMs,
+            timeoutMs: trialTimeoutMs,
             env: resolved.env,
             judge: resolved.judge,
             capture: resolved.capture,
             snapshot: resolved.snapshot,
             sources: { ...resolved.sources, sandbox: setBy.sandbox },
             notes: resolvedEval.notes,
+            ...(oracle ? { oracle } : {}),
           },
     }
   })

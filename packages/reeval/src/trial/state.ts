@@ -2,6 +2,7 @@ import type { HarnessSession } from '@reeval/agents'
 import { parseDuration } from '../config.ts'
 import type { ResolvedEnvironment } from '../environment/resolve.ts'
 import type { PlannedTrial } from '../options.ts'
+import type { OracleCellMeta } from '../oracle/types.ts'
 import { redactFields } from '../redact.ts'
 import type { Sandbox } from '../sandbox/index.ts'
 import { sandboxKind } from '../sandbox/kinds.ts'
@@ -42,6 +43,8 @@ export type TrialSpec = PlannedTrial & {
   sources: Partial<Record<string, string>>
   /** What the profile's limit changed. */
   notes: string[]
+  /** Oracle metadata when this trial runs an oracle (`defineOracle`). */
+  oracle?: OracleCellMeta
 }
 
 /**

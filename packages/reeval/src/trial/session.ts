@@ -31,6 +31,8 @@ import { createHarness, layoutOf, workspaceSkillDir } from '../harness/index.ts'
 import type { Harness, Treatments } from '../harness/types.ts'
 import { unpackPlugins } from '../harness/unpack.ts'
 import { harnessId } from '../options.ts'
+import type { OracleDef } from '../oracle/define.ts'
+import { createOracleHarness } from '../oracle/harness.ts'
 import { redactSecrets } from '../redact.ts'
 import { createSandbox, InfraError, type Sandbox } from '../sandbox/index.ts'
 import { capabilitiesOf, sandboxKind } from '../sandbox/kinds.ts'
@@ -573,6 +575,7 @@ export async function startSession(
   a: Trial,
   runId: string,
   trial: string,
+  oracle?: { def: OracleDef; item?: import('../types.ts').Case },
 ): Promise<[Sandbox, HarnessSession]> {
   const startedAt = performance.now()
   const { spec } = a
@@ -713,7 +716,9 @@ export async function startSession(
   if (layout.pluginPlacement === 'namespaced') {
     await writePluginMcp(box, env, plugins, timed.servers)
   }
-  const harness = await createHarness(spec.agent, spec.sandbox, spec.vertex)
+  const harness = oracle
+    ? createOracleHarness(oracle.def, oracle.item)
+    : await createHarness(spec.agent, spec.sandbox, spec.vertex)
   const harnessStart = performance.now()
   debugLog('harness', `starting ${harnessId(spec.agent)}: bootstrap and session`)
   const session = await startHarness(a, harness, box, {

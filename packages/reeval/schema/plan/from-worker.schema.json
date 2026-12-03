@@ -2141,6 +2141,45 @@
       "required": ["harness", "model"],
       "additionalProperties": false
     },
+    "OracleCellMeta": {
+      "description": "Metadata about an oracle recorded on its cell (`cell.oracle`).",
+      "type": "object",
+      "properties": {
+        "digest": {
+          "description": "Content digest of the oracle's `onTurn`, `expect`, and `timeout`.",
+          "type": "string"
+        },
+        "expect": {
+          "description": "What the oracle expects: `'pass'` for a reference, `{ fail }` for a canary.",
+          "$ref": "#/$defs/OracleExpectData"
+        },
+        "name": {
+          "description": "The oracle's name from `defineOracle(name, ...)`.",
+          "type": "string"
+        }
+      },
+      "required": ["digest", "expect", "name"]
+    },
+    "OracleExpectData": {
+      "description": "Serialized `expect` stored on plan metadata and run records.",
+      "anyOf": [
+        {
+          "const": "pass"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fail": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["fail"]
+        }
+      ]
+    },
     "PiAgent": {
       "description": "pi through `@reeval/harness-pi` (`pi --mode json` in the sandbox), made by `pi()`. It runs a model on its provider's key and reports each model call's tokens. It takes stdio and HTTP MCP servers, not SSE ones.",
       "type": "object",
@@ -3471,6 +3510,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "oracle": {
+          "description": "Oracle metadata when this trial runs an oracle (`defineOracle`).",
+          "$ref": "#/$defs/OracleCellMeta"
         },
         "plan": {
           "$ref": "#/$defs/EvalPlan"

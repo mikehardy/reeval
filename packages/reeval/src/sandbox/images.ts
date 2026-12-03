@@ -1,7 +1,10 @@
 // `reeval image build`: every image the planned trials' Docker sandboxes need, built or listed,
 // and the images their `tart()` sandboxes clone, pulled.
 import {
+  BASE_IMAGE,
   type BakedHarness,
+  baseImageFor,
+  baseImageKey,
   dockerfileBases,
   dockerfileTag,
   type Engine,
@@ -40,7 +43,13 @@ import type {
 } from '../types.ts'
 import { type HarnessBake, harnessBake } from './harness-install.ts'
 import { prepareAll } from './preflight.ts'
-import { imageHarness, pluginBuildSpec, projectPath, usesReevalBase } from './prepare.ts'
+import {
+  pluginBuildSpec,
+  projectPath,
+  type TargetHarness,
+  targetHarness,
+  usesReevalBase,
+} from './prepare.ts'
 import type { PrepareFailure } from './provider.ts'
 import {
   bakedImage,
@@ -60,7 +69,7 @@ import type { MissingImage } from './tart-images.ts'
  */
 export type ImageTarget = {
   id: string
-  harness: BakedHarness
+  harness: TargetHarness
   sandbox: DockerSandboxDescriptor
   /** The plugins with a `build`, each a layer on top. */
   plugins: readonly PluginSource[]
@@ -126,7 +135,7 @@ export function imageTargets(uses: ImageUse[]) {
   const targets = new Map<string, ImageTarget & { seen: Set<string> }>()
   for (const { id, sandbox, plugins = [], ...use } of uses) {
     if (sandbox.kind !== 'docker') continue
-    const harness = imageHarness(use.harness)
+    const harness = targetHarness(use.harness)
     // What's in the image, not the limits or user the container runs with.
     const { engine, image, from, dockerfile, install } = sandbox
     const key = JSON.stringify({
@@ -246,12 +255,15 @@ export async function imageStages(target: ImageTarget, root: string): Promise<St
       detail: info ? `built (${short(info.id)})` : 'not built yet',
     }
   }
-  const recipe = await harnessRecipe(harness)
+  const isOracle = harness === 'oracle'
+  const recipe = isOracle ? '' : await harnessRecipe(harness)
+  const baseRef = isOracle ? BASE_IMAGE : imageFor(harness)
+  const expectedBaseKey = isOracle ? baseImageKey() : reevalImageKey(harness, recipe)
   const reevalBase = async (): Promise<Probe> => {
-    const { info, error } = await look(imageFor(harness), engine)
+    const { info, error } = await look(baseRef, engine)
     if (error) return { info, status: 'unknown', detail: error }
     if (!info) return { info, status: 'build', detail: 'not built yet' }
-    return info.labels[LABEL.key] === reevalImageKey(harness, recipe)
+    return info.labels[LABEL.key] === expectedBaseKey
       ? { info, status: 'ready', detail: `built (${short(info.id)})` }
       : {
           info,
@@ -278,21 +290,24 @@ export async function imageStages(target: ImageTarget, root: string): Promise<St
           : { status: 'missing', detail: 'not found: pull or build it yourself' }),
     })
   } else if (sandbox.from) {
-    const ref = harnessImageFor(harness, sandbox.from)
+    const ref = isOracle ? baseImageFor(sandbox.from) : harnessImageFor(harness, sandbox.from)
     const { key, ...status } = await fromStatus(sandbox.from, ref, engine)
     parent = key
     if (status.status === 'unknown') unanswered = status.detail
     stages.push({
       what: `from ${sandbox.from}`,
       ref,
-      action:
-        'Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag',
+      action: isOracle
+        ? 'Node and git toolchain layer on top; reeval image build refreshes a moved tag'
+        : 'Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag',
       ...status,
     })
   } else if (sandbox.dockerfile) {
     const onReeval = usesReevalBase(sandbox.dockerfile)
     const base = onReeval ? await reevalBase() : null
-    const { tag } = dockerfileTag(sandbox.dockerfile, harness, recipe)
+    const { tag } = isOracle
+      ? dockerfileTag(sandbox.dockerfile, 'cursor', '', baseImageKey())
+      : dockerfileTag(sandbox.dockerfile, harness, recipe)
     const built = await exists(tag)
     // Its key, from the built image, or else the tag when no base of it can move before the build.
     const moving = dockerfileBases(sandbox.dockerfile)
@@ -312,36 +327,38 @@ export async function imageStages(target: ImageTarget, root: string): Promise<St
       parent = key
       if (built.status === 'unknown') unanswered = built.detail
       stages.push({
-        what: 'harness',
+        what: isOracle ? 'base' : 'harness',
         ref: tag,
-        action: `inherited: FROM \${${REEVAL_BASE_ARG}}, which is ${imageFor(harness)}`,
+        action: `inherited: FROM \${${REEVAL_BASE_ARG}}, which is ${baseRef}`,
         status: base?.status ?? 'build',
         detail:
-          base?.status === 'unknown'
-            ? base.detail
-            : `${imageFor(harness)} ${base?.detail ?? ''}`.trim(),
+          base?.status === 'unknown' ? base.detail : `${baseRef} ${base?.detail ?? ''}`.trim(),
       })
     } else {
-      const ref = harnessImageFor(harness, tag)
+      const ref = isOracle ? baseImageFor(tag) : harnessImageFor(harness, tag)
       const baked = await exists(ref)
       parent = key ? fromImageKey(ref, key) : null
       if (baked.status === 'unknown') unanswered = baked.detail
       stages.push({
-        what: 'harness',
+        what: isOracle ? 'toolchain' : 'harness',
         ref,
-        action: 'Node, git and the harness bootstrap on top',
+        action: isOracle
+          ? 'Node and git toolchain layer on top'
+          : 'Node, git and the harness bootstrap on top',
         status: baked.status,
         detail: baked.detail,
       })
     }
   } else {
     const base = await reevalBase()
-    parent = reevalImageKey(harness, recipe)
+    parent = expectedBaseKey
     if (base.status === 'unknown') unanswered = base.detail
     stages.push({
       what: 'base',
-      ref: imageFor(harness),
-      action: "reeval's image: pulled or built when missing or when its key changed",
+      ref: baseRef,
+      action: isOracle
+        ? "reeval's bare base image: built when missing or when its key changed"
+        : "reeval's image: pulled or built when missing or when its key changed",
       status: base.status,
       detail: base.detail,
     })
@@ -405,7 +422,8 @@ export const reevalImages = (targets: ImageTarget[]): BakedHarness[] => [
         ({ sandbox: s }) =>
           (!s.image && !s.from && !s.dockerfile) || (s.dockerfile && usesReevalBase(s.dockerfile)),
       )
-      .map((t) => t.harness),
+      .map((t) => t.harness)
+      .filter((h): h is BakedHarness => h !== 'oracle'),
   ),
 ]
 
@@ -667,5 +685,8 @@ export async function pullTartImages(
   })
 }
 
-/** A harness descriptor for a baked harness: the fake one in its layout. */
-const harnessFor = (harness: BakedHarness): Agent => ({ harness: 'fake', layout: harness })
+/** A harness descriptor for a target harness: oracle fake, or fake in its layout. */
+const harnessFor = (harness: TargetHarness): Agent =>
+  harness === 'oracle'
+    ? { harness: 'fake', id: 'oracle:base' }
+    : { harness: 'fake', layout: harness }

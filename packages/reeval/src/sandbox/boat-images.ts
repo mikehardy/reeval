@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  baseImageKey,
   docker,
   dockerfileTag,
   isTransient,
@@ -30,7 +31,7 @@ import {
   withPolicyHint,
 } from './boat.ts'
 import { sandboxLabels } from './labels.ts'
-import { createBuilds, imageHarness, pluginBuildSpec, prepareImage } from './prepare.ts'
+import { createBuilds, pluginBuildSpec, prepareImage, targetHarness } from './prepare.ts'
 import { type PrepareContext, PrepareError } from './provider.ts'
 import {
   harnessRecipe,
@@ -113,7 +114,7 @@ export async function vmImageKey(
   const resolve = o.resolve ?? registryResolver()
   const plugins = o.plugins ?? []
   const specs = await Promise.all(plugins.map((p) => pluginBuildSpec(o.root, p)))
-  const baked = imageHarness(harness)
+  const baked = targetHarness(harness)
   const r = await imageRecipeKey(recipe, baked, { resolve, plugins: specs, signal: o.signal })
   let base: string
   let pinned = true
@@ -151,7 +152,10 @@ export async function vmImageKey(
       plugins: plugins.map(pluginBuildId),
       unresolved: r.unresolved.ref,
       ...(recipe.dockerfile && {
-        context: dockerfileTag(recipe.dockerfile, baked, await harnessRecipe(baked)).sha256,
+        context:
+          baked === 'oracle'
+            ? dockerfileTag(recipe.dockerfile, 'cursor', '', baseImageKey()).sha256
+            : dockerfileTag(recipe.dockerfile, baked, await harnessRecipe(baked)).sha256,
       }),
     })
   }
@@ -320,7 +324,7 @@ export async function boatImage(
     }
     const prepared = await prepareImage(
       { kind: 'docker', ...recipe } as DockerSandboxDescriptor,
-      imageHarness(harness),
+      targetHarness(harness),
       ctx.root,
       signal,
       builds,

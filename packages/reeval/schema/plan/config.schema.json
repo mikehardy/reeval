@@ -3430,6 +3430,22 @@
           "type": "string",
           "minLength": 1
         },
+        "oracle": {
+          "description": "Run oracles instead of agents: `true` for all oracles, or a list of oracle names.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+              }
+            }
+          ]
+        },
         "record": {
           "description": "When this suite's runs are copied into the history folder.",
           "type": "string",

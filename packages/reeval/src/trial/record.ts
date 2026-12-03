@@ -38,6 +38,7 @@ import type { Trial } from './state.ts'
  */
 export function reclassifyTurnErrors(a: Trial): void {
   const { record } = a
+  if (a.spec?.oracle) return
   if (record.outcome !== 'pass' && record.outcome !== 'fail') return
   const index = record.turns.findIndex((t) => t.status === 'error')
   if (index < 0) return
@@ -70,6 +71,7 @@ function classify(error: unknown, signal: AbortSignal): { kind: ErrorKind; messa
   }
   if (error instanceof RunStopped) return { kind: 'aborted', message }
   if (error instanceof AgentError) return { kind: 'infra', message }
+  if (isTimeout(error)) return { kind: 'timeout', message }
   return { kind: 'assertion', message }
 }
 

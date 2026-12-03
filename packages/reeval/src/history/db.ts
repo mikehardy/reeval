@@ -21,7 +21,7 @@ import type { ToolClass } from './tool-class.ts'
 import type { CellRecord, RunRecord, TrialRecord } from './types.ts'
 
 /** Bump when the tables or views change: a database from another version is rebuilt. */
-const DB_VERSION = 29
+const DB_VERSION = 30
 /** This build of reeval, like the header cache: another reeval re-derives every row. */
 const BUILD = BUILD_ID
 const PART_KEYS = Object.keys(PART_COLUMNS) as Array<keyof typeof PART_COLUMNS>
@@ -66,7 +66,7 @@ CREATE TABLE runs (
   duration_ms INTEGER, author TEXT, git_sha TEXT, branch TEXT, dirty INTEGER, runner TEXT,
   ci_provider TEXT, ci_url TEXT, pr_number INTEGER, pr_base TEXT, reeval TEXT, judge_model TEXT,
   judge_version TEXT, suite TEXT, evals INTEGER, trials INTEGER, pass INTEGER, fail INTEGER,
-  not_gated INTEGER, infra_error INTEGER, skipped INTEGER
+  not_gated INTEGER, infra_error INTEGER, skipped INTEGER, oracle INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE evals (
   run_id TEXT NOT NULL, key TEXT NOT NULL, id TEXT, slug TEXT, file TEXT, groups TEXT, name TEXT,
@@ -279,19 +279,21 @@ CREATE VIEW lift AS
     c.lift_lo AS lo, c.lift_hi AS hi, c.within_noise, c.min_lift, c.outcome, c.fingerprint
   FROM cells c JOIN runs r USING (run_id)
   JOIN cells k ON k.run_id = c.run_id AND k.eval_key = c.eval_key AND k.key = c.lift_vs
-  WHERE c.role = 'variant';
+  WHERE c.role = 'variant' AND COALESCE(r.oracle, 0) = 0;
 
 -- Each variant against its baseline over an eval's cases, paired by case, per run.
 CREATE VIEW case_lift AS
   SELECT f.*, r.started_at, r.branch
-  FROM case_lift_m f JOIN runs r USING (run_id);
+  FROM case_lift_m f JOIN runs r USING (run_id)
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Each variant against its baseline on every measure, one row per measure, per eval (pooled = 1:
 -- over its cases, on an eval with several) per run: verdict better or worse when the measure's own test holds,
 -- same at no difference, leans at a difference it doesn't hold; needed the runs (unit) to hold it.
 CREATE VIEW measure_effects AS
   SELECT m.*, r.started_at, r.branch
-  FROM measure_effects_m m JOIN runs r USING (run_id);
+  FROM measure_effects_m m JOIN runs r USING (run_id)
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Cells with mixed outcomes, pooled over runs whose fingerprints match once agent runtime state is
 -- left out; 'flaky' needs FLAKY_MIN_TRIALS counted trials, else 'mixed'.
@@ -318,14 +320,16 @@ CREATE VIEW contrasts AS SELECT * FROM contrasts_m;
 -- Every eval-level question answer (freeform or blinded pairwise), with its run timestamp and branch.
 CREATE VIEW eval_answers AS
   SELECT q.*, r.started_at, r.branch
-  FROM eval_answers_m q JOIN runs r USING (run_id);
+  FROM eval_answers_m q JOIN runs r USING (run_id)
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Each value a trial observed with c.observe, with the trial's outcome and cell: tally text
 -- with GROUP BY name, text, summarize num, or read an array's items with json_each(value).
 CREATE VIEW trial_values AS
   SELECT v.*, c.agent_id AS agent, c.environment, c.role, c.variant, r.started_at, r.branch
   FROM trial_values_m v JOIN runs r USING (run_id)
-  JOIN cells c ON c.run_id = v.run_id AND c.eval_key = v.eval_key AND c.key = v.cell_key;
+  JOIN cells c ON c.run_id = v.run_id AND c.eval_key = v.eval_key AND c.key = v.cell_key
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Each key of the meta a trial's EvalError carried, with the trial's outcome and cell, its
 -- reason beside it, and the turn the task threw after.
@@ -333,12 +337,14 @@ CREATE VIEW failure_meta AS
   SELECT m.*, a.reason, c.agent_id AS agent, c.environment, c.role, c.variant, r.started_at, r.branch
   FROM failure_meta_m m JOIN runs r USING (run_id)
   JOIN trials a ON a.run_id = m.run_id AND a.key = m.trial_key
-  JOIN cells c ON c.run_id = m.run_id AND c.eval_key = m.eval_key AND c.key = m.cell_key;
+  JOIN cells c ON c.run_id = m.run_id AND c.eval_key = m.eval_key AND c.key = m.cell_key
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Every reconciled pair from a blinded pairwise question (swapped A/B + B/A passes).
 CREATE VIEW pairwise_results AS
   SELECT p.*, r.started_at, r.branch
-  FROM pairwise_results_m p JOIN runs r USING (run_id);
+  FROM pairwise_results_m p JOIN runs r USING (run_id)
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Per-(agent, baseline, variant) tally for each blinded pairwise question.
 CREATE VIEW question_pairs AS SELECT * FROM question_pairs_m;
@@ -372,10 +378,11 @@ CREATE VIEW skill_reads AS
     (SELECT COUNT(*) FROM skill_uses u WHERE u.run_id = a.run_id AND u.trial_key = a.key
       AND u.skill = s.skill) AS reads
   FROM trials a
+  JOIN runs r ON r.run_id = a.run_id
   JOIN cells c ON c.run_id = a.run_id AND c.eval_key = a.eval_key AND c.key = a.cell_key
   JOIN skills s ON s.run_id = a.run_id AND s.eval_key = a.eval_key AND s.cell_key = a.cell_key
-  WHERE a.tools = 0
-    OR EXISTS (SELECT 1 FROM tool_calls t WHERE t.run_id = a.run_id AND t.trial_key = a.key);
+  WHERE COALESCE(r.oracle, 0) = 0 AND (a.tools = 0
+    OR EXISTS (SELECT 1 FROM tool_calls t WHERE t.run_id = a.run_id AND t.trial_key = a.key));
 
 -- Tool calls per trial by class: context (a skill, placed or found, a rules file or other
 -- placed file, an MCP tool of the environment), dependency (node_modules, site-packages, vendor,
@@ -388,7 +395,9 @@ CREATE VIEW context_use AS
       AND x.class = t.class ORDER BY x.line LIMIT 1) AS example
   FROM tool_calls t
   JOIN trials a ON a.run_id = t.run_id AND a.key = t.trial_key
+  JOIN runs r ON r.run_id = a.run_id
   JOIN cells c ON c.run_id = a.run_id AND c.eval_key = a.eval_key AND c.key = a.cell_key
+  WHERE COALESCE(r.oracle, 0) = 0
   GROUP BY a.run_id, a.key, t.class;
 
 -- Each file the environment declared (its skills' files, rules), per trial: how many tool calls
@@ -403,8 +412,9 @@ CREATE VIEW skill_files AS
       AND r.path = x.path) AS first_line
   FROM trial_context x
   JOIN trials a ON a.run_id = x.run_id AND a.key = x.trial_key
+  JOIN runs run ON run.run_id = a.run_id
   JOIN cells c ON c.run_id = a.run_id AND c.eval_key = a.eval_key AND c.key = a.cell_key
-  WHERE x.declared = 1 AND (a.tools = 0
+  WHERE COALESCE(run.oracle, 0) = 0 AND x.declared = 1 AND (a.tools = 0
     OR EXISTS (SELECT 1 FROM tool_calls t WHERE t.run_id = a.run_id AND t.trial_key = a.key));
 
 -- Failed trials and infra errors (an OOM kill among them) with the cell's harness, model, each
@@ -420,7 +430,7 @@ CREATE VIEW failing_trials AS
   JOIN cells c ON c.run_id = a.run_id AND c.eval_key = a.eval_key AND c.key = a.cell_key
   LEFT JOIN env_skills s ON s.run_id = c.run_id AND s.environment = c.environment
     AND s.digest = c.environment_digest
-  WHERE a.outcome IN ('fail', 'infra_error');
+  WHERE a.outcome IN ('fail', 'infra_error') AND COALESCE(r.oracle, 0) = 0;
 
 -- Each trial's machine (its sandbox's provider and size, and the vCPUs and memory it gave) and
 -- what the trial used there: CPU seconds, average, 95th percentile and peak cores, peak memory,
@@ -441,7 +451,7 @@ CREATE VIEW trial_resources AS
     CAST(a.throttled_periods AS REAL) / NULLIF(a.cpu_periods, 0) AS throttled_share
   FROM trials a JOIN runs r USING (run_id)
   JOIN cells c ON c.run_id = a.run_id AND c.eval_key = a.eval_key AND c.key = a.cell_key
-  WHERE a.resource_scope IS NOT NULL;
+  WHERE a.resource_scope IS NOT NULL AND COALESCE(r.oracle, 0) = 0;
 
 -- Each check of a variant cell beside its baseline's: whether it tells them apart.
 CREATE VIEW check_discrimination AS
@@ -449,8 +459,9 @@ CREATE VIEW check_discrimination AS
     k.pass AS variant_pass, k.fail AS variant_fail, k.not_run AS variant_not_run,
     k.baseline_pass, k.baseline_fail, k.baseline_not_run, k.verdict
   FROM cell_checks k
+  JOIN runs r ON r.run_id = k.run_id
   JOIN cells c ON c.run_id = k.run_id AND c.eval_key = k.eval_key AND c.key = k.cell_key
-  WHERE c.role = 'variant' AND k.verdict IS NOT NULL;
+  WHERE c.role = 'variant' AND k.verdict IS NOT NULL AND COALESCE(r.oracle, 0) = 0;
 
 -- Each check (an older reeval's expect label) per cell per run, on every cell (baseline and variant alike), over the
 -- cell's counted trials. rate = pass / (pass + fail): an error (the matcher couldn't answer) and
@@ -459,14 +470,17 @@ CREATE VIEW check_rates AS
   SELECT k.run_id, k.eval_key, k.cell_key, c.agent_id AS agent, c.environment, c.role, k.label, k.pass,
     k.fail, k.error, k.not_run, CAST(k.pass AS REAL) / NULLIF(k.pass + k.fail, 0) AS rate
   FROM cell_checks k
-  JOIN cells c ON c.run_id = k.run_id AND c.eval_key = k.eval_key AND c.key = k.cell_key;
+  JOIN runs r ON r.run_id = k.run_id
+  JOIN cells c ON c.run_id = k.run_id AND c.eval_key = k.eval_key AND c.key = k.cell_key
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- One eval per run: outcome, gates, pass rate, with the branch and pull request.
 -- An eval with cases is one row; its cases are in cases.
 CREATE VIEW eval_trend AS
   SELECT e.eval_key, r.run_id, r.started_at, r.branch, r.pr_number, r.recorded, e.outcome,
     e.cases, e.pass_rate, e.fingerprint, e.min_score, e.gated, e.gates
-  FROM (SELECT key AS eval_key, * FROM evals) e JOIN runs r USING (run_id);
+  FROM (SELECT key AS eval_key, * FROM evals) e JOIN runs r USING (run_id)
+  WHERE COALESCE(r.oracle, 0) = 0;
 
 -- Each judge question's pass rate per cell per run, where it differs from that cell's last run.
 CREATE VIEW verdict_flips AS
@@ -474,6 +488,8 @@ CREATE VIEW verdict_flips AS
     SELECT j.run_id, a.eval_key, a.cell_key, j.key AS judgment_key, j.question,
       AVG(j.verdict = 'pass') AS pass_rate, COUNT(*) AS n
     FROM judgements j JOIN trials a ON a.run_id = j.run_id AND a.key = j.trial_key
+    JOIN runs r ON r.run_id = j.run_id
+    WHERE COALESCE(r.oracle, 0) = 0
     GROUP BY j.run_id, a.eval_key, a.cell_key, j.key
   ), ordered AS (
     SELECT *, LAG(pass_rate) OVER w AS prev_pass_rate, LAG(run_id) OVER w AS prev_run_id
@@ -543,7 +559,7 @@ function insertRun(
   const run = (sql: string, ...values: SQLInputValue[]) => db.prepare(sql).run(...values)
   const { runner, summary, git } = record
   run(
-    `INSERT INTO runs VALUES (${Array(26).fill('?').join(', ')})`,
+    `INSERT INTO runs VALUES (${Array(27).fill('?').join(', ')})`,
     record.runId,
     recorded ? 1 : 0,
     record.status,
@@ -570,6 +586,7 @@ function insertRun(
     summary.notGated,
     summary.infraError,
     summary.skipped,
+    record.oracle ? 1 : 0,
   )
   for (const env of record.environments) {
     run(

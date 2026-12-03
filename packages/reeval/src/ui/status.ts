@@ -91,6 +91,8 @@ export type StatusRow = {
   compare: boolean
   /** An eval whose target doesn't block, with answers (questions, `c.observe`), which a list printed once shows. */
   answers?: boolean
+  /** An oracle-mode eval row: shows per-oracle pass/fail details even when all oracles pass. */
+  oracle?: boolean
 }
 
 export type StatusFile = { path: string; rows: StatusRow[] }
@@ -294,6 +296,35 @@ function iconOf(e: EvalResult): StatusIcon {
   return s === 'report' || s === 'infra' ? 'observe' : s
 }
 
+/** Per-oracle verification lines for an oracle-mode eval. */
+function oracleLines(cells: CellResult[]): DetailLine[] {
+  const envs = new Set(cells.map((c) => c.environment)).size > 1
+  return cells.flatMap((c): DetailLine[] => {
+    const o = c.oracle
+    if (!o) return []
+    const label =
+      envs && c.environment !== '-' ? `oracle:${o.name} (${c.environment})` : `oracle:${o.name}`
+    const checks = c.oracleChecks ?? []
+    const failed = checks.find((x) => !x.passed)
+    if (c.outcome === 'pass') {
+      const note =
+        o.expect === 'pass' ? 'passed' : `failed as expected, caught by ${o.expect.fail.join(', ')}`
+      return [{ depth: 0, mark: 'pass', text: label, note }]
+    }
+    if (c.outcome === 'infra_error') {
+      return [{ depth: 0, mark: 'error', text: label, note: 'infra error', tone: 'red' }]
+    }
+    const reason =
+      c.errors[0]?.message.split('\n')[0] ??
+      (failed?.missedBy?.length
+        ? `not caught by ${failed.missedBy.join(', ')}`
+        : o.expect === 'pass'
+          ? 'failed'
+          : 'did not fail as expected')
+    return [{ depth: 0, mark: 'fail', text: label, note: reason, tone: 'red' }]
+  })
+}
+
 export function evalRow(
   record: RunRecord,
   e: EvalResult,
@@ -304,6 +335,59 @@ export function evalRow(
   const cells = cellsOf(e)
   const decide = deciding(cells)
   const ran = decide.reduce((n, c) => n + c.passed + c.failed + c.infraError, 0)
+  const oracleCells = cells.filter((c) => c.oracle)
+  const isOracleRow = Boolean(record.oracle) || oracleCells.length > 0
+  if (isOracleRow) {
+    if (!oracleCells.length && !e.todo && !e.notRun && e.outcome === 'skipped') {
+      return {
+        id: e.id,
+        name: nameOf(e),
+        icon: 'skipped',
+        summary: 'no oracle',
+        detail: remarkLines(remarks, []),
+        remarks: remarks.length,
+        compare: false,
+      }
+    }
+    const oracleWarnings = [
+      ...new Set(
+        oracleCells.flatMap((c) => (c.oracleChecks ?? []).flatMap((x) => x.warnings ?? [])),
+      ),
+    ]
+    const notes = ran
+      ? [
+          ...oracleWarnings,
+          ...retriedLines(decide),
+          ...pageErrorNotes(decide),
+          ...new Set(cells.flatMap((c) => c.workspaceNotes ?? [])),
+          ...upstreamTexts(cells),
+        ]
+      : []
+    const failedOracleCells = oracleCells.filter((c) => c.outcome !== 'pass')
+    const passedCount = oracleCells.filter((c) => c.outcome === 'pass').length
+    const failedEval = iconOf(e) === 'fail'
+    const detail = ran
+      ? [
+          ...oracleLines(oracleCells),
+          ...(failedOracleCells.length ? errorLines(failedOracleCells, failedEval) : []),
+          ...(failedEval ? snapshotLines(failedOracleCells, host) : []),
+          ...remarkLines(remarks, notes),
+        ]
+      : remarkLines(remarks, [])
+    return {
+      id: e.id,
+      name: nameOf(e),
+      icon: iconOf(e),
+      summary: oracleCells.length
+        ? `${passedCount}/${plural(oracleCells.length, 'oracle')} as expected`
+        : gateSummary(e),
+      ...(failedOracleCells.length ? { missed: true } : {}),
+      detail,
+      remarks: remarks.length + notes.length,
+      compare: false,
+      oracle: oracleCells.length > 0,
+    }
+  }
   const compare = cells.some((c) => c.baseline)
   const multiCell = new Set(cells.map((c) => c.key)).size > 1
   const failedEval = iconOf(e) === 'fail'
@@ -478,6 +562,24 @@ export type ListInput = {
   host?: string
 }
 
+/** `Oracles: 3 of 4 as expected · 1 without oracle`, from the suite's oracle cells. */
+function oracleTallyText(suite: SuiteResult): string {
+  const evals = suite.files.flatMap((f) => f.evals)
+  const oracleCells = evals.flatMap((e) => cellsOf(e).filter((c) => c.oracle))
+  const withoutOracle = evals.filter(
+    (e) => cellsOf(e).every((c) => !c.oracle) && e.outcome === 'skipped' && !e.todo && !e.notRun,
+  ).length
+  const parts: string[] = []
+  if (oracleCells.length) {
+    const passed = oracleCells.filter((c) => c.outcome === 'pass').length
+    parts.push(`Oracles: ${passed} of ${oracleCells.length} as expected`)
+  }
+  if (withoutOracle) {
+    parts.push(`${withoutOracle} without oracle`)
+  }
+  return parts.join(' · ')
+}
+
 export function statusList(input: ListInput): StatusList {
   const { record, suite } = input
   const { shown, hidden } = shownRemarks(input.remarks?.remarks ?? [], suite.runId, input.verbose)
@@ -494,9 +596,10 @@ export function statusList(input: ListInput): StatusList {
     ),
   }))
   const tokens = formatUsage(record.cost.usage)
+  const oracleSummary = record.oracle ? oracleTallyText(suite) : ''
   const done = [
     `Done in ${formatDuration(record.durationMs)}`,
-    tallyText(suite) || 'nothing ran',
+    oracleSummary || tallyText(suite) || 'nothing ran',
     tokens,
     formatCost(runCost(record.cost)),
   ]

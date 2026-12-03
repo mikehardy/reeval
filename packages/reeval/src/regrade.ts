@@ -49,6 +49,7 @@ import { sha256 } from './ids.ts'
 import { askJudge, judgeModelName } from './judge/index.ts'
 import { mergeJudge, resolveStateOptions } from './judge/state-options.ts'
 import { isObjectLike } from './object.ts'
+import { verifyOracle } from './oracle/verify.ts'
 import { LocalEvalQuerySource } from './questions/local-source.ts'
 import { type PlannedEvalQuestionCall, runEvalQuestions } from './questions/runner.ts'
 import { redactSecrets } from './redact.ts'
@@ -196,7 +197,7 @@ async function selectRuns(
   config: ResolvedConfig,
   o: RegradeOptions,
 ): Promise<Array<{ entry: HistoryEntry; record: RunRecord; evals: EvalEntry[] }>> {
-  let entries = await listRuns(config.root, config.history.dir, true)
+  let entries = (await listRuns(config.root, config.history.dir, true)).filter((e) => !e.oracle)
   if (!o.allBranches && o.at === undefined) {
     const reach = await reachability(
       config.root,
@@ -710,12 +711,26 @@ async function regradeTrial(
     (s) => s.status === 'score changed' || (runs(s) && !failed.has(s.grader)),
   )
   if (!applied.length) return { failed }
+  const base = gradedOutcome(grades, entry.minScore)
+  const cell = entry.cells.find((c) => c.key === a.cell)
+  const verified = cell?.oracle
+    ? verifyOracle(cell.oracle, { ...base, grades }, entry.minScore ?? 1)
+    : undefined
+  const outcome = verified
+    ? {
+        outcome: verified.outcome,
+        score: base.score,
+        error: verified.error
+          ? { kind: 'assertion' as const, message: verified.error.message }
+          : null,
+      }
+    : base
   return {
     failed,
     done: {
       key: a.key,
       grades,
-      ...gradedOutcome(grades, entry.minScore),
+      ...outcome,
       actions: steps.map((s) => {
         const error = failed.get(s.grader)
         return error !== undefined

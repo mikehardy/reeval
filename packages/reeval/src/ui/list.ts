@@ -156,6 +156,7 @@ export function listLines(
     row.detail.length > 0 &&
     (verbose ||
       row.compare ||
+      row.oracle ||
       row.answers ||
       row.remarks > 0 ||
       row.missed ||

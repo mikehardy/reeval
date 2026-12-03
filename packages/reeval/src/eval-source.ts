@@ -18,7 +18,7 @@ import type { Agent, EvalOptions, EvalSource, Revision, SandboxDescriptor } from
  * Kept out of the options hash: `tags` (selection), `trials` and `timeout` (how much and how long,
  * not what a trial measures), `revision`'s own part, `gate` (policy), and `snapshot`.
  */
-const UNHASHED = new Set(['tags', 'trials', 'timeout', 'revision', 'gate', 'snapshot'])
+const UNHASHED = new Set(['tags', 'trials', 'timeout', 'revision', 'gate', 'snapshot', 'oracles'])
 
 /**
  * The `sources` fingerprint part. A trial without a source (one kept from a record that had

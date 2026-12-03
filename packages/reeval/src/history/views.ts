@@ -63,7 +63,10 @@ export function pickBaseline(
   head: HistoryEntry,
   ancestry: string[] | null,
 ): HistoryEntry | null {
-  const earlier = entries.filter((e) => e.runId < head.runId && e.status === 'complete')
+  const earlier = entries.filter(
+    (e) =>
+      e.runId < head.runId && e.status === 'complete' && Boolean(e.oracle) === Boolean(head.oracle),
+  )
   if (ancestry && ancestry.length > 0) {
     const rank = new Map(ancestry.map((sha, i) => [sha, i]))
     let best: HistoryEntry | null = null

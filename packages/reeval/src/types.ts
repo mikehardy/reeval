@@ -21,6 +21,9 @@ import type {
   Experimental_DecisionStatePart,
 } from 'ai'
 import type { Grader, GraderList } from './grade/types.ts'
+
+export type { OracleCellMeta, OracleCheckRecord } from './oracle/types.ts'
+
 import type {
   ArtifactLevel,
   ExportFormat,
@@ -29,6 +32,7 @@ import type {
   RecordMode,
   SecretWarning,
 } from './history/types.ts'
+import type { Oracle, OracleCellMeta, OracleCheckRecord } from './oracle/types.ts'
 import type { EvalQuerySource, EvalQuestionContext, QuestionCitation } from './questions/types.ts'
 
 export type {
@@ -2273,6 +2277,8 @@ export type EvalSpec<N extends number = number> = SpecFields<N> & {
   task: EvalFn
   /** What grades each trial once the task returns: `defineGrader` graders, each by its name. */
   graders?: GraderList
+  /** Deterministic reference solutions and canaries (`defineOracle`), run only with `--oracle`. */
+  oracles?: readonly Oracle<unknown>[]
 }
 
 /** What `defineEval` takes with `cases`: the task takes the trial and its case. */
@@ -2282,6 +2288,8 @@ export type CaseEvalSpec<T, N extends number = number> = SpecFields<N> &
     task: CaseFn<T>
     /** What grades each trial once the task returns; each grader reads the trial's case. */
     graders?: GraderList<NoInfer<T>>
+    /** Deterministic reference solutions and canaries (`defineOracle`), run only with `--oracle`. */
+    oracles?: readonly Oracle<NoInfer<T>>[]
   }
 
 /**
@@ -2496,6 +2504,8 @@ export type SuiteSpec = {
    * defers to each eval's own `gate`; set appends to each eval's `gate` (AND semantics).
    */
   gate?: GateOption
+  /** Run oracles instead of agents: `true` for all oracles, or a list of oracle names. */
+  oracle?: boolean | string[]
 }
 
 /** A named suite created by `defineSuite(name, spec)`. */
@@ -2797,6 +2807,8 @@ export type ResolvedSuite = {
   /** Whether this suite defines runtime TS graders that forked workers must load from `configPath`. */
   hasRuntimeGraders?: boolean
   gate?: GateOption
+  /** Run oracles instead of agents: `true` for all oracles, or a list of oracle names. */
+  oracle?: true | string[]
 }
 
 /** Where a resolved history's runs are kept. */
@@ -3654,6 +3666,8 @@ export type EvalRecord = {
   grades?: GradeRecord[]
   /** See `TrialRecord.score`. */
   score?: number
+  /** Oracle verification outcome for an oracle trial. */
+  oracleCheck?: OracleCheckRecord
   /**
    * An older reeval's `c.judge()` verdicts, in call order, with `retries` when transient provider
    * errors were retried on the way to the verdict. `call` is the call's place among the trial's
@@ -4091,6 +4105,8 @@ export type TrialMeta = {
    * Unset for a fake judge, a model object, or none.
    */
   judge?: { model: string; gateway?: GatewayName }
+  /** Oracle metadata when this trial runs an oracle (`defineOracle`). */
+  oracle?: OracleCellMeta
 }
 
 /** Where a cell's harness resolved in the `gateway` list, and the entries before it that couldn't serve it. */
@@ -4138,6 +4154,8 @@ export type RunContext = {
   traits?: TraitFilter[]
   /** `reeval run --cell`: only trials on these cell keys or `cell#n` ids. */
   cells?: string[]
+  /** `reeval run --oracle` or suite `oracle`: run oracles instead of agents (`true` for all, or named). */
+  oracle?: true | string[]
   /** How many trials run at once, across the run. */
   concurrency: number
   suite: ResolvedSuite | null

@@ -18,6 +18,7 @@ const SUITE_SPEC_KEYS = new Set([
   'history',
   'graders',
   'gate',
+  'oracle',
 ])
 
 const INFRA_SUITE_KEYS = new Set([

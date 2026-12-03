@@ -8,6 +8,8 @@ import { getRunContext, type TestHandle } from '../engine/runtime.ts'
 import { TimeoutError } from '../errors.ts'
 import { checkGraderImages } from '../grade/sandbox.ts'
 import { evalId, evalSlug, relativeFile, trialId, trialKey } from '../ids.ts'
+import type { OracleDef } from '../oracle/define.ts'
+import { verifyOracle } from '../oracle/verify.ts'
 import { InfraError } from '../sandbox/types.ts'
 import { formatDuration } from '../text.ts'
 import {
@@ -56,11 +58,14 @@ export { setupAllowance } from './state.ts'
 
 const TRACE_BUFFER_DEFAULT = 8 * 2 ** 20
 
+export type OracleRun = { def: OracleDef; item?: import('../types.ts').Case }
+
 export async function runTrial(
   spec: TrialSpec,
   fn: EvalFn,
   handle: TestHandle,
   grading?: Grading,
+  oracle?: OracleRun,
 ): Promise<void> {
   const ctx = getRunContext()
   const { config, runId } = ctx
@@ -81,7 +86,7 @@ export async function runTrial(
   let error: unknown
   try {
     return await withDebug(debug, () =>
-      withTrialSpan(span, () => trialBody(spec, fn, handle, id, debug, grading)),
+      withTrialSpan(span, () => trialBody(spec, fn, handle, id, debug, grading, oracle)),
     )
   } catch (thrown) {
     error = thrown
@@ -98,6 +103,7 @@ async function trialBody(
   id: string,
   debug: TrialDebug,
   grading: Grading | undefined,
+  oracle: OracleRun | undefined,
 ): Promise<void> {
   const ctx = getRunContext()
   const { runId, stagingDir, config } = ctx
@@ -115,7 +121,7 @@ async function trialBody(
       debug.log('container', `starting the sandbox and session for ${who}`)
       clock?.pause()
       try {
-        return await a.timed('setupMs', () => startSession(a, runId, key), 'sandbox')
+        return await a.timed('setupMs', () => startSession(a, runId, key, oracle), 'sandbox')
       } finally {
         clock?.resume()
       }
@@ -240,7 +246,9 @@ async function trialBody(
     // A turn's error, an OOM kill or a provider outage the timeout hid is why it ended instead.
     if (record.error?.kind !== 'assertion') delete record.failure
     // Graders read what the task left, so none runs after it threw, timed out or was canceled.
+    let gradedTrial = false
     if (grading?.graders.length && record.outcome === 'pass' && !failure && !oom) {
+      gradedTrial = true
       const low = await gradeTrial(
         a,
         grading,
@@ -263,6 +271,32 @@ async function trialBody(
     }
     const score = record.score ?? scoreOf(record)
     if (score !== undefined) record.score = score
+    if (spec.oracle && !testSignal.aborted && !oom && record.outcome !== 'infra_error') {
+      const canVerify = !failure || (gradedTrial && !(failure.error instanceof InfraError))
+      if (canVerify) {
+        const verified = verifyOracle(spec.oracle, record, spec.minScore)
+        record.oracleCheck = verified.check
+        if (verified.outcome === 'pass') {
+          record.outcome = 'pass'
+          record.error = null
+          delete record.failure
+          failure = undefined
+          for (const warning of verified.check.warnings ?? []) {
+            debug.log('check', `warning: ${warning}`)
+            a.report({ kind: 'warning', text: warning })
+          }
+        } else {
+          const err = verified.error ?? new Error(`oracle "${spec.oracle.name}" failed`)
+          recordFailure(a, err, false)
+          failure = { error: err }
+        }
+      } else {
+        record.oracleCheck =
+          spec.oracle.expect === 'pass'
+            ? { expect: 'pass', passed: false }
+            : { expect: spec.oracle.expect, passed: false, missedBy: [...spec.oracle.expect.fail] }
+      }
+    }
     const error = record.error ? ` · ${record.error.kind}: ${record.error.message}` : ''
     debug.log('teardown', `outcome ${record.outcome}${error}`)
     const rel = (path: string) => relativeFile(config.root, path) || '.'

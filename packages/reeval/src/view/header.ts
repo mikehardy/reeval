@@ -13,6 +13,7 @@ export function runHeader(record: RunRecord, recorded: boolean): HistoryEntry {
   return {
     runId: record.runId,
     recorded,
+    ...(record.oracle ? { oracle: true as const } : {}),
     status: record.status,
     scope: runScope(record),
     startedAt: record.startedAt,
@@ -144,6 +145,7 @@ function historyCell(trials: readonly TrialRecord[], c: CellRecord): HistoryCell
     ...(c.scores ? { scores: c.scores } : {}),
     outcome: c.outcome,
     ...(c.bestOf !== undefined ? { bestOf: c.bestOf } : {}),
+    ...(c.oracle ? { oracle: c.oracle } : {}),
     effort: cellEffort({ trials: [...trials] }, c.key),
     ...canceledIn(trials, c.key),
     ...(c.lift

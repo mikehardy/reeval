@@ -69,6 +69,7 @@ import {
 import { judgeModelName, unusedGatewayKey } from './judge/index.ts'
 import { type LiveKept, type LiveProgressWriter, writeLiveProgress } from './live.ts'
 import { checkSuiteAgents, harnessId, plannedSandboxes, plannedSandboxIds } from './options.ts'
+import { ORACLE_NAME } from './oracle/define.ts'
 import { asOwnReads } from './own-reads.ts'
 import type { PlanDocument, RunPlan } from './plan.ts'
 import { preflight, type SandboxVersions } from './preflight.ts'
@@ -1529,10 +1530,16 @@ async function runCommand(
     ...resumed?.settings,
     ...(resumed && { local: true, cloud: undefined }),
   }
-  const filters = resumed?.settings?.filters ?? given
+  const parsedOracle = resolveOracleFlag(runFlags.oracle, resumed?.settings?.filters ?? given)
+  const filters = parsedOracle.filters
   const setup = await prepareRun(runFlags, configPath, {
     noSuite: !!runFlags['no-suite'] || (!!resumed?.saved && resumed.saved.suite === undefined),
     ...(resumed?.suiteOf ? { suiteOf: resumed.suiteOf } : {}),
+    ...(parsedOracle.oracle !== undefined
+      ? { oracle: parsedOracle.oracle }
+      : resumed?.saved?.oracle !== undefined
+        ? { oracle: resumed.saved.oracle }
+        : {}),
   })
   if (resumed && !bundled && !flags.local && wantsCloud(flags, setup.config)) {
     console.log(dim(`run ${resumed.runId} ran on this machine, so it continues here`))
@@ -1580,6 +1587,7 @@ async function runCommand(
         tags: runFlags.tag ?? [],
         ...(runFlags.trait?.length ? { traits: runFlags.trait } : {}),
         ...(runFlags.cell?.length ? { cells: runFlags.cell } : {}),
+        ...(setup.oracle !== undefined ? { oracle: setup.oracle } : {}),
       }
   invocation.runId = ctx.runId
   const githubOut = process.env.GITHUB_OUTPUT
@@ -2133,10 +2141,47 @@ const continuedRun = (
  * `noSuite` skips `defaultSuite` and `REEVAL_SUITE`; `suiteOf` names the resumed run whose suite
  * `flags.suite` is.
  */
+/**
+ * Parses `--oracle [value]`. When the token following `--oracle` looks like an eval path
+ * (e.g. `reeval run --oracle docs.eval.ts`), treat it as a positional file filter and run all
+ * oracles in it.
+ */
+function resolveOracleFlag(
+  flag: string | undefined,
+  given: string[],
+): { oracle?: true | string[]; filters: string[] } {
+  if (flag === undefined) return { filters: given }
+  if (flag === '') return { oracle: true, filters: given }
+  const looksLikePath =
+    flag.includes('/') ||
+    flag.includes('\\') ||
+    /\.eval\.[a-z]+$/i.test(flag) ||
+    /\.[cm]?[jt]sx?$/i.test(flag) ||
+    existsSync(resolve(flag))
+  if (looksLikePath) return { oracle: true, filters: [flag, ...given] }
+  const names = flag
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (!names.length) return { oracle: true, filters: given }
+  for (const name of names) {
+    if (!ORACLE_NAME.test(name)) {
+      throw new UsageError(
+        `--oracle "${name}" isn't a valid oracle name: use letters, digits, ".", "_" or "-".`,
+      )
+    }
+  }
+  return { oracle: names, filters: given }
+}
+
 async function prepareRun(
   flags: Flags,
   configPath: string | undefined,
-  { noSuite = false, suiteOf }: { noSuite?: boolean; suiteOf?: string } = {},
+  {
+    noSuite = false,
+    suiteOf,
+    oracle: explicitOracle,
+  }: { noSuite?: boolean; suiteOf?: string; oracle?: true | string[] } = {},
 ) {
   const output = resolveOutput({
     flags: {
@@ -2211,6 +2256,7 @@ async function prepareRun(
   const concurrency = givenConcurrency(config, flags.concurrency)
   const provider = config.provider
   const registry = await registryFlag(flags)
+  const oracle = explicitOracle ?? suite?.oracle
   return {
     output,
     config,
@@ -2220,6 +2266,7 @@ async function prepareRun(
     tags: [...(flags.tag ?? []), ...(suite?.tags ?? [])],
     traits: traitFlags(flags.trait),
     ...(flags.cell?.length ? { cells: flags.cell } : {}),
+    ...(oracle !== undefined ? { oracle } : {}),
     sandboxes,
     /**
      * The run's concurrency. Without one given, it's sized from where the first sandbox that
@@ -2326,6 +2373,7 @@ async function startRun(
     tags,
     traits,
     cells,
+    oracle,
     sandboxes,
     sizeRun,
     verbosity,
@@ -2376,6 +2424,7 @@ async function startRun(
       tags,
       traits,
       ...(cells?.length ? { cells } : {}),
+      ...(oracle !== undefined ? { oracle } : {}),
       concurrency,
       suite,
       configPath,
@@ -2425,6 +2474,7 @@ async function startRun(
     tags,
     traits,
     ...(cells?.length ? { cells } : {}),
+    ...(oracle !== undefined ? { oracle } : {}),
     concurrency,
     suite,
     configPath,
@@ -2570,6 +2620,7 @@ async function executeRun(
       tags,
       traits,
       ...(ctx.cells?.length ? { cells: ctx.cells } : {}),
+      ...(ctx.oracle !== undefined ? { oracle: ctx.oracle } : {}),
       concurrency,
       suite,
       verbosity,

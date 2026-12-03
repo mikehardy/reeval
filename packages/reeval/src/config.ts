@@ -47,6 +47,7 @@ import {
 import { defaultIncludeGlobs } from './language-runner/adapter.ts'
 import { isObjectLike } from './object.ts'
 import { checkGate, checkHarnesses, checkOptions, checkTrials, mergeSnapshot } from './options.ts'
+import { ORACLE_NAME } from './oracle/define.ts'
 import { badCharacterAt } from './redact.ts'
 import { ownFileURL } from './root.ts'
 import { type Credential, isSandboxKind, sandboxKind } from './sandbox/kinds.ts'
@@ -122,6 +123,7 @@ const SUITE_KEYS = [
   'history',
   'graders',
   'gate',
+  'oracle',
 ]
 const REMOVED_PROFILE_SUITE_KEYS = new Set([
   'defaults',
@@ -650,6 +652,17 @@ function checkSuite(
   if (s.gate !== undefined && s.gate !== false) {
     checkGate(s.gate, `${where} in ${file}`)
   }
+  if (s.oracle !== undefined) {
+    const okList =
+      Array.isArray(s.oracle) &&
+      s.oracle.length > 0 &&
+      s.oracle.every((item) => typeof item === 'string' && ORACLE_NAME.test(item))
+    if (typeof s.oracle !== 'boolean' && !okList) {
+      throw new UsageError(
+        `${where}.oracle in ${file} must be true, false or a non-empty list of oracle names, e.g. oracle: true or oracle: ['reference'] (got ${JSON.stringify(s.oracle)})`,
+      )
+    }
+  }
 
   const suite: Omit<ResolvedSuite, 'reason'> = {
     name,
@@ -667,6 +680,11 @@ function checkSuite(
     ...(parsedGraders.planned.length ? { plannedGraders: parsedGraders.planned } : {}),
     ...(parsedGraders.hasRuntime ? { hasRuntimeGraders: true } : {}),
     ...(s.gate !== undefined ? { gate: s.gate } : {}),
+    ...(s.oracle === true
+      ? { oracle: true as const }
+      : Array.isArray(s.oracle) && s.oracle.length > 0
+        ? { oracle: [...s.oracle] }
+        : {}),
   }
 
   return {

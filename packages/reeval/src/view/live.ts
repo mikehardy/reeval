@@ -118,12 +118,21 @@ const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str)
 /** A saved invocation, or undefined when it isn't one; its numbers are whole and at least 1. */
 export function readableInvocation(v: unknown): RunInvocation | undefined {
   if (!isObj(v)) return undefined
-  const { trials, suite, concurrency, filters, tags, traits, events } = v
+  const { trials, suite, concurrency, filters, tags, traits, events, oracle } = v
   const count = (n: unknown) => n === undefined || (Number.isInteger(n) && (n as number) >= 1)
   if (!count(trials) || !count(concurrency) || !(suite === undefined || str(suite)))
     return undefined
   if (!strings(filters) || !strings(tags)) return undefined
   if (!(traits === undefined || strings(traits))) return undefined
+  if (
+    !(
+      oracle === undefined ||
+      oracle === true ||
+      (strings(oracle) && oracle.length > 0 && oracle.every((s) => s.length > 0))
+    )
+  ) {
+    return undefined
+  }
   return {
     ...(trials === undefined ? {} : { trials: trials as number }),
     ...(suite === undefined ? {} : { suite }),
@@ -132,6 +141,7 @@ export function readableInvocation(v: unknown): RunInvocation | undefined {
     tags,
     ...(traits?.length ? { traits } : {}),
     ...(str(events) ? { events } : {}),
+    ...(oracle === undefined ? {} : { oracle: oracle as true | string[] }),
   }
 }
 

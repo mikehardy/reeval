@@ -5,7 +5,7 @@ description: "A suite is a named preset of evaluation defaults, caps, gates, and
 
 ## `suites`
 
-`suites` in the `reeval.config.ts` file is a list of `defineSuite(name, spec)` entries holding `files`, `evals`, `tags`, `agents`, `traits`, `trials`, `maxTrials`, `compare`, `maxVariants`, `gate`, `graders`, `minScore`, `timeout`, `budget`, and `record`. reeval exits with code 2 for an unknown key or a value of the wrong shape.
+`suites` in the `reeval.config.ts` file is a list of `defineSuite(name, spec)` entries holding `files`, `evals`, `tags`, `agents`, `traits`, `trials`, `maxTrials`, `compare`, `maxVariants`, `gate`, `graders`, `minScore`, `timeout`, `budget`, `record`, and `oracle`. reeval exits with code 2 for an unknown key or a value of the wrong shape.
 
 ```ts title="reeval.config.ts"
 import { defineConfig, defineSuite } from '{{ pkg }}'
@@ -39,7 +39,7 @@ For more information about sizing a run with a suite, see [Size runs with suites
 A suite sets defaults before each eval and caps after each eval. Suite `agents` can be descriptors (which override the eval's `agents` unless `pin: ['agents']` is set) or string id filters (which narrow the eval's resolved agents).
 
 <Property name="defaults" type="SuiteSpec" optional>
-  `files`, `evals`, `tags`, `agents`, `traits`, `trials`, `maxTrials`, `compare`, `maxVariants`, `gate`, `graders`, `minScore`, `timeout`, `budget`, and `record`.
+  `files`, `evals`, `tags`, `agents`, `traits`, `trials`, `maxTrials`, `compare`, `maxVariants`, `gate`, `graders`, `minScore`, `timeout`, `budget`, `record`, and `oracle`.
 </Property>
 
 For more information about those keys, see [Options reference](/reference/options).

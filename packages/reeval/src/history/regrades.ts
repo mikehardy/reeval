@@ -6,6 +6,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { scoreFailure, trialScore } from '../grade/run.ts'
 import { randomSuffix } from '../ids.ts'
+import { verifyOracle } from '../oracle/verify.ts'
 import { redactSecrets } from '../redact.ts'
 import { capMiddle } from '../text.ts'
 import type { GradeRecord } from '../types.ts'
@@ -117,7 +118,18 @@ export function applyRegrades(record: RunRecord, regrades: readonly RegradeRecor
         if (at < 0) grades.push(now)
         else grades[at] = now
       }
-      Object.assign(a, { grades, ...gradedOutcome(grades, e.minScore) })
+      const base = gradedOutcome(grades, e.minScore)
+      const cell = e.cells.find((c) => c.key === a.cell)
+      if (cell?.oracle) {
+        const verified = verifyOracle(cell.oracle, { ...base, grades }, e.minScore ?? 1)
+        a.grades = grades
+        a.score = base.score
+        a.outcome = verified.outcome
+        a.oracleCheck = verified.check
+        a.error = verified.error ? { kind: 'assertion', message: verified.error.message } : null
+      } else {
+        Object.assign(a, { grades, ...base })
+      }
       a.regraded = r.id
       changed.push(a.key)
     }

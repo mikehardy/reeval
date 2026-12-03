@@ -387,6 +387,99 @@ export const isLocalKey = (key: string) => key.includes('@local:')
  */
 export const imageKey = (info: ImageInfo) => info.id
 
+/** Content key for reeval's bare base image (`reeval-sandbox-base`, without any agent CLI). */
+export const baseImageKey = () => `reeval-sandbox-base:${contextHash()}`
+
+/** Image tag for a `docker({ from })` oracle base (toolchain layer only, no agent CLI). */
+export const baseImageFor = (from: string) =>
+  `reeval-sandbox-base:${slugify(from, 40) || 'image'}-${bakeKey(toolchainDockerfile(from))}`
+
+/**
+ * Builds reeval's bare base image (`reeval-sandbox-base:latest`), or a `from` image with only
+ * the toolchain layer (no agent CLI baked in), for oracle runs.
+ */
+export async function buildBaseImage(
+  log: (line: string) => void,
+  options: {
+    from?: string
+    signal?: AbortSignal
+    output?: BuildOutput
+    pull?: boolean
+    engine?: Engine
+    key?: string
+  } = {},
+): Promise<{ image: string }> {
+  const { from, signal, engine } = options
+  const resolved = from ? await resolveFrom(from, signal, engine) : null
+  const digest = resolved && 'digest' in resolved ? resolved.digest : null
+  const pinned =
+    from && digest && resolved && 'local' in resolved && !resolved.local && !from.includes('@')
+      ? `${from}@${digest}`
+      : from
+  const target = from ? baseImageFor(from) : BASE_IMAGE
+  const shared = !!resolved && 'local' in resolved && !resolved.local
+  const key =
+    options.key ?? (from ? (digest && shared ? fromImageKey(target, digest) : '') : baseImageKey())
+  const previous = (await imageInfo(target, engine))?.id
+  log(`Building ${target}${from ? ` from ${from}` : ''}`)
+  const labels = [
+    ...BUILT_BY,
+    ...keyLabel(key),
+    ...(digest ? ['--label', `${LABEL.fromDigest}=${digest}`] : []),
+  ]
+  const pull = options.pull && !(resolved && 'local' in resolved && resolved.local)
+  const build = from
+    ? await docker(
+        [
+          'build',
+          '--progress',
+          'plain',
+          ...labels,
+          ...(pull ? ['--pull'] : []),
+          '--tag',
+          target,
+          '-',
+        ],
+        { input: toolchainDockerfile(pinned ?? from), signal, engine },
+      )
+    : await docker(
+        [
+          'build',
+          '--progress',
+          'plain',
+          ...labels,
+          '--build-arg',
+          `NPM_VERSION=${NPM_VERSION}`,
+          '--build-arg',
+          `PNPM_VERSION=${PNPM_VERSION}`,
+          '--tag',
+          target,
+          DOCKER_CONTEXT,
+        ],
+        { signal, engine },
+      )
+  const output = `${build.stdout.toString('utf8')}${build.stderr}`
+  options.output?.write(output)
+  if (build.exitCode !== 0) {
+    throw buildError(
+      output,
+      {
+        stage: from ? 'from' : 'harness',
+        ref: target,
+        headline: from
+          ? `Building the toolchain layer FROM ${from}`
+          : "Building reeval's base image",
+        log: options.output?.path ?? null,
+        engine,
+      },
+      (parsed) => parsed.output.find((l) => l.startsWith('reeval needs a Debian')) ?? null,
+    )
+  }
+  const now = (await imageInfo(target, engine))?.id
+  if (previous && previous !== now) await removeQuietly(previous, engine)
+  return { image: target }
+}
+
 /**
  * Bakes a harness's bootstrap (which installs its agent's CLI) into an image, so the image tag
  * pins the CLI build. Rebuild after bumping the adapter. With `from`, the base is that toolchain
@@ -842,9 +935,10 @@ export function dockerfileTag(
   dockerfile: string,
   harness: BakedHarness,
   recipe: string,
+  baseKey?: string,
 ): { tag: string; sha256: string } {
   const context = dirname(dockerfile)
-  const base = usesReevalBase(dockerfile) ? reevalImageKey(harness, recipe) : ''
+  const base = usesReevalBase(dockerfile) ? (baseKey ?? reevalImageKey(harness, recipe)) : ''
   const hash = createHash('sha256').update(`${REEVAL_BASE_ARG}=${base}\0`)
   for (const path of contextFiles(context, dockerfile)) {
     const full = join(context, path)
@@ -946,10 +1040,12 @@ export async function buildDockerfile(
     engine?: Engine
     /** Its {@link dockerfileKey}, for its {@link LABEL.key}; its tag when it has no moving base. */
     key?: string
+    /** Override `${REEVAL_BASE}` ref and key (used by oracle runs on `reeval-sandbox-base`). */
+    baseImage?: { ref: string; key: string }
   },
 ): Promise<string> {
-  const { harness, signal, engine } = options
-  const { tag } = dockerfileTag(dockerfile, harness, options.recipe)
+  const { harness, signal, engine, baseImage } = options
+  const { tag } = dockerfileTag(dockerfile, harness, options.recipe, baseImage?.key)
   const previous = (await imageInfo(tag, engine))?.id
   if (previous && !options.force) return tag
   const build = await docker(
@@ -962,8 +1058,9 @@ export async function buildDockerfile(
       ...(options.pull ? ['--pull'] : []),
       '--file',
       dockerfile,
-      '--build-arg',
-      `${REEVAL_BASE_ARG}=${imageFor(harness)}`,
+      ...(usesReevalBase(dockerfile)
+        ? ['--build-arg', `${REEVAL_BASE_ARG}=${baseImage?.ref ?? imageFor(harness)}`]
+        : []),
       '--tag',
       tag,
       dirname(dockerfile),

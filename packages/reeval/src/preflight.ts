@@ -11,7 +11,7 @@ import {
   RunStopError,
   writePrepared,
 } from './sandbox/preflight.ts'
-import { imageHarness } from './sandbox/prepare.ts'
+import { targetHarness } from './sandbox/prepare.ts'
 import { PrepareError, type SandboxProvider } from './sandbox/provider.ts'
 import { createProviders, trialImage } from './sandbox/providers.ts'
 
@@ -35,7 +35,7 @@ export function prepareLabel({
 }: Pick<PrepareUse, 'sandbox' | 'harness' | 'plugins'>) {
   if (!capabilitiesOf(sandbox).images) return sandboxId(sandbox)
   const install = sandbox.kind === 'docker' && sandbox.install?.length ? ' + install' : ''
-  const baked = imageHarness(harness)
+  const baked = targetHarness(harness)
   return `${sandboxId(sandbox)}${install}${pluginBuildsLabel(plugins)}${baked === 'cursor' ? '' : ` · ${baked}`}`
 }
 

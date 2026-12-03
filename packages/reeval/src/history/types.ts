@@ -1,3 +1,4 @@
+import type { OracleCellMeta, OracleCheckRecord } from '../oracle/types.ts'
 import type {
   AssertionRecord,
   CaptureStep,
@@ -630,6 +631,8 @@ export type TrialRecord = {
    * timeout, a cancel or an infra error. Records from before it read 1 for a pass, 0 for a fail.
    */
   score?: number
+  /** Oracle verification outcome for an oracle trial; absent on agent trials. */
+  oracleCheck?: OracleCheckRecord
 }
 
 /**
@@ -1000,6 +1003,8 @@ export type CellRecord = Cell & {
    * own default. Fast is not this.
    */
   effort: string | null
+  /** Oracle metadata when this cell ran a `defineOracle` reference solution or canary. */
+  oracle?: OracleCellMeta
   /** Environment keys the variant replaced on the baseline's (or a child on its parent's). */
   overrides: string[]
   /**
@@ -1125,6 +1130,8 @@ export type RunInvocation = {
    * (`../…` outside it), so a resume appends to it; unset without `--events`.
    */
   events?: string
+  /** Oracle mode (`--oracle` or suite `oracle`): `true` for all oracles, or the named ones. */
+  oracle?: true | string[]
 }
 
 export type RunRecord = {
@@ -1132,6 +1139,8 @@ export type RunRecord = {
   schemaVersion: typeof SCHEMA_VERSION
   /** Also the file name: `<UTC start>_<short sha>_<author or ci>`. */
   runId: string
+  /** True when the run executed oracles instead of agents (`reeval run --oracle`). */
+  oracle?: true
   /** `budget` when `budget.duration` stopped new trials from starting. */
   status: 'complete' | 'interrupted' | 'budget'
   startedAt: string
@@ -1402,6 +1411,7 @@ export type HistoryCell = Pick<
   | 'scores'
   | 'outcome'
   | 'bestOf'
+  | 'oracle'
 > & {
   lift?: { vs: string; points: number; lo: number; hi: number; withinNoise: boolean }
   /** Median tool calls, agent time and tokens over the counted trials; null when none counted. */
@@ -1455,6 +1465,8 @@ export type RunScope = {
 export type HistoryEntry = {
   runId: string
   recorded: boolean
+  /** True when this run executed oracles instead of agents. */
+  oracle?: true
   status: RunRecord['status']
   /** Unset on entries built before it; `runScope` derives it from any record. */
   scope?: RunScope

@@ -674,7 +674,7 @@ class Seen {
       const h = e.trial.agent
       this.harnesses.set(cell.harness, {
         id: cell.harness,
-        kind: h.harness,
+        kind: e.trial.oracle ? 'oracle' : h.harness,
         model: harnessModel(h),
         effort: harnessEffort(h) ?? null,
       })
@@ -802,6 +802,7 @@ function cellOf(
   agent: Agent | undefined,
   gateway?: ResolvedGateway,
   bestOf?: number,
+  oracle?: import('../oracle/types.ts').OracleCellMeta,
 ): CellRecord {
   let found = entry.cells.find((c) => c.key === cell.key)
   if (!found) {
@@ -809,12 +810,13 @@ function cellOf(
       ...cell,
       ...(gateway ? { gateway: gateway.name } : {}),
       ...(bestOf !== undefined ? { bestOf } : {}),
+      ...(oracle ? { oracle } : {}),
       fingerprint: '',
       fingerprintParts: EMPTY_PARTS,
       environmentDigest: null,
       agent: {
         id: cell.harness,
-        harness: agent?.harness ?? 'unknown',
+        harness: oracle ? 'oracle' : (agent?.harness ?? 'unknown'),
         model: agent ? harnessModel(agent) : null,
       },
       effort: agent ? (harnessEffort(agent) ?? null) : null,
@@ -913,6 +915,7 @@ async function addPreviousTrial(
     e.trial?.agent,
     e.trial?.gateway,
     e.trial ? e.trial.bestOf : beforeCell?.bestOf,
+    e.trial?.oracle ?? beforeCell?.oracle,
   )
   if (created && beforeCell && !e.trial) {
     cellRecord.agent = { ...beforeCell.agent }
@@ -1060,7 +1063,14 @@ async function addTrial(
   const entry = seen.entry(e, sources, { source, revision })
   // A trial that ran now saw the files as they are; a kept one may have created the entry.
   if (record) entry.sources = sources
-  const cellRecord = cellOf(entry, cell, e.trial?.agent, e.trial?.gateway, e.trial?.bestOf)
+  const cellRecord = cellOf(
+    entry,
+    cell,
+    e.trial?.agent,
+    e.trial?.gateway,
+    e.trial?.bestOf,
+    e.trial?.oracle,
+  )
   if (record?.environment?.overrides.length && cellRecord.overrides.length === 0) {
     cellRecord.overrides = [...record.environment.overrides]
   }
@@ -1334,6 +1344,7 @@ async function trialEvidence(
     ...(record?.failure ? { failure: record.failure } : {}),
     ...(record?.grades?.length ? { grades: record.grades } : {}),
     ...(record?.score !== undefined ? { score: record.score } : {}),
+    ...(record?.oracleCheck ? { oracleCheck: record.oracleCheck } : {}),
     checks: (record?.checks ?? []).map((c, i) => ({
       command: c.command,
       ...(c.label !== undefined ? { label: c.label } : {}),
@@ -1748,6 +1759,7 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
     kind: 'reeval-run',
     schemaVersion: SCHEMA_VERSION,
     runId,
+    ...(ctx.oracle || input.invocation?.oracle ? { oracle: true as const } : {}),
     status: input.interrupted
       ? 'interrupted'
       : input.budgetReached

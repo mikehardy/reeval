@@ -3164,6 +3164,20 @@
               "name": {
                 "type": "string"
               },
+              "oracle": {
+                "description": "Run oracles instead of agents: `true` for all oracles, or a list of oracle names.",
+                "anyOf": [
+                  {
+                    "const": true
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
               "plannedGraders": {
                 "description": "Planned grader metadata for `--dry-run` / remote runners (includes runtime TS graders).",
                 "type": "array",
@@ -3464,6 +3478,20 @@
         "name": {
           "type": "string"
         },
+        "oracle": {
+          "description": "Run oracles instead of agents: `true` for all oracles, or a list of oracle names.",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "plannedGraders": {
           "description": "Planned grader metadata for `--dry-run` / remote runners (includes runtime TS graders).",
           "type": "array",
@@ -3542,6 +3570,20 @@
         "inputs": {
           "description": "`reeval run --dry-run --json`: each trial lists the host files it reads in `inputs`.",
           "type": "boolean"
+        },
+        "oracle": {
+          "description": "`reeval run --oracle` or suite `oracle`: run oracles instead of agents (`true` for all, or named).",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
         },
         "placement": {
           "description": "Where the trials' sandboxes run: `cloud` on a cloud run's own machines; here when unset.",

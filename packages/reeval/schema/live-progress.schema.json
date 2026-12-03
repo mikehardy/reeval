@@ -182,6 +182,20 @@
             "type": "string"
           }
         },
+        "oracle": {
+          "description": "Oracle mode (`--oracle` or suite `oracle`): `true` for all oracles, or the named ones.",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "suite": {
           "description": "The suite the run was selected with; unset when it had none.",
           "type": "string"

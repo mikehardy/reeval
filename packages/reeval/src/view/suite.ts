@@ -18,7 +18,15 @@ import type {
   UpstreamCount,
 } from '../history/types.ts'
 import { COMPARE_TRIALS } from '../stats.ts'
-import type { ErrorKind, GateResult, Outcome, QuestionAnswer, TrialFailure } from '../types.ts'
+import type {
+  ErrorKind,
+  GateResult,
+  OracleCellMeta,
+  OracleCheckRecord,
+  Outcome,
+  QuestionAnswer,
+  TrialFailure,
+} from '../types.ts'
 import { cellEffort } from './effort.ts'
 import { caseLabel } from './family.ts'
 import { cellIsGated, cellMetrics, targetCells, trialCostUsd } from './gate.ts'
@@ -329,6 +337,10 @@ export type CellResult = {
    * trial kept it whole or none kept one.
    */
   workspaceNotes?: string[]
+  /** Oracle identity for cells produced by `--oracle`. */
+  oracle?: OracleCellMeta
+  /** Oracle verification outcomes across this cell's trials. */
+  oracleChecks?: OracleCheckRecord[]
 }
 
 /** Summed per provider, in first-seen order. */
@@ -727,6 +739,9 @@ function cellsOf(
       .filter((a) => a.outcome !== 'skipped')
       .map((a) => trialSummaryOf(a, e.minScore))
       .sort((a, b) => a.n - b.n)
+    const oracleChecks = ran
+      .map((a) => a.oracleCheck)
+      .filter((x): x is OracleCheckRecord => x !== undefined)
     return {
       path,
       key: cell.key,
@@ -773,6 +788,8 @@ function cellsOf(
       ...(judgeUpstreams.length ? { judgeUpstreams } : {}),
       ...(pageErrors.length ? { pageErrors } : {}),
       ...(workspaceNotes.length ? { workspaceNotes } : {}),
+      ...(cell.oracle ? { oracle: cell.oracle } : {}),
+      ...(oracleChecks.length ? { oracleChecks } : {}),
     }
   })
 }

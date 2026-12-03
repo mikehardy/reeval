@@ -562,6 +562,10 @@
           "description": "Per-cell pass, pass@k, pass^k, and passing/all-trial effort & cost metrics.",
           "$ref": "#/$defs/CellMetrics"
         },
+        "oracle": {
+          "description": "Oracle metadata when this cell ran a `defineOracle` reference solution or canary.",
+          "$ref": "#/$defs/OracleCellMeta"
+        },
         "outcome": {
           "description": "Outcome of this cell under the evaluation's resolved gates (or its trial summary when ungated).",
           "$ref": "#/$defs/Outcome"
@@ -2765,6 +2769,81 @@
       },
       "required": ["name", "turn", "value"]
     },
+    "OracleCellMeta": {
+      "description": "Metadata about an oracle recorded on its cell (`cell.oracle`).",
+      "type": "object",
+      "properties": {
+        "digest": {
+          "description": "Content digest of the oracle's `onTurn`, `expect`, and `timeout`.",
+          "type": "string"
+        },
+        "expect": {
+          "description": "What the oracle expects: `'pass'` for a reference, `{ fail }` for a canary.",
+          "$ref": "#/$defs/OracleExpectData"
+        },
+        "name": {
+          "description": "The oracle's name from `defineOracle(name, ...)`.",
+          "type": "string"
+        }
+      },
+      "required": ["digest", "expect", "name"]
+    },
+    "OracleCheckRecord": {
+      "description": "Per-trial oracle verification outcome recorded on `trial.oracleCheck`.",
+      "type": "object",
+      "properties": {
+        "caughtBy": {
+          "description": "Named graders in `expect.fail` that failed (< 1 or errored) and caught the canary.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expect": {
+          "description": "What the oracle expected (`'pass'` or `{ fail }`).",
+          "$ref": "#/$defs/OracleExpectData"
+        },
+        "missedBy": {
+          "description": "Named graders in `expect.fail` that scored 1 when expected to catch the canary.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "passed": {
+          "description": "Whether the trial matched its `expect`.",
+          "type": "boolean"
+        },
+        "warnings": {
+          "description": "Non-fatal warnings, such as a judge grader scoring < 1 on a passing reference.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["expect", "passed"]
+    },
+    "OracleExpectData": {
+      "description": "Serialized `expect` stored on plan metadata and run records.",
+      "anyOf": [
+        {
+          "const": "pass"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fail": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["fail"]
+        }
+      ]
+    },
     "Outcome": {
       "enum": ["fail", "infra_error", "pass", "skipped"]
     },
@@ -3343,6 +3422,20 @@
             "type": "string"
           }
         },
+        "oracle": {
+          "description": "Oracle mode (`--oracle` or suite `oracle`): `true` for all oracles, or the named ones.",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "suite": {
           "description": "The suite the run was selected with; unset when it had none.",
           "type": "string"
@@ -3625,6 +3718,10 @@
         },
         "kind": {
           "const": "reeval-run"
+        },
+        "oracle": {
+          "description": "True when the run executed oracles instead of agents (`reeval run --oracle`).",
+          "const": true
         },
         "plan": {
           "description": "What the run planned before it started, and each level whose sandbox ran as root, with capabilities added back or with host devices.",
@@ -4962,6 +5059,10 @@
           "items": {
             "$ref": "#/$defs/Observation"
           }
+        },
+        "oracleCheck": {
+          "description": "Oracle verification outcome for an oracle trial; absent on agent trials.",
+          "$ref": "#/$defs/OracleCheckRecord"
         },
         "outcome": {
           "$ref": "#/$defs/Outcome"

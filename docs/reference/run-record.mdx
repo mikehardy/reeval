@@ -46,6 +46,10 @@ For more information about the keys on `stack.judge.state`, see [Judgments](/eva
   Also the file name: `<UTC start>_<short sha>_<author or ci>`.
 </Property>
 
+<Property name="oracle" type="true" optional>
+  True when the run executed oracles instead of agents (`reeval run --oracle`).
+</Property>
+
 <Property name="status" type="'complete' | 'interrupted' | 'budget'">
   `budget` when `budget.duration` stopped new trials from starting.
 </Property>
@@ -434,6 +438,10 @@ Also has every field of `Cell`.
 
 <Property name="effort" type="string | null">
   The reasoning effort reeval asked the agent for: the factory's, or `medium` where it set none and the harness and model take one; null when reeval asked for none, leaving the CLI's own default. Fast is not this.
+</Property>
+
+<Property name="oracle" type="OracleCellMeta" optional>
+  Oracle metadata when this cell ran a `defineOracle` reference solution or canary.
 </Property>
 
 <Property name="overrides" type="string[]">
@@ -918,6 +926,10 @@ Each input of a cell fingerprint, hashed on its own, so a change can be named.
 
 <Property name="score" type="number" optional>
   In [0, 1]: the scored grades' mean, weighted by `weight`; 0 when the task threw, an older reeval's `expect` failed or a required grader scored under 1; 1 when the task returned and nothing scored. `outcome` is `pass` when it reaches the eval's target's threshold (1 without one). Unset on a timeout, a cancel or an infra error. Records from before it read 1 for a pass, 0 for a fail.
+</Property>
+
+<Property name="oracleCheck" type="OracleCheckRecord" optional>
+  Oracle verification outcome for an oracle trial; absent on agent trials.
 </Property>
 
 ### `TrialFiles`

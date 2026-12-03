@@ -6,7 +6,7 @@ import { docker, ImageBuildError, imageInfo, type RemoteEngine } from '@reeval/s
 import { trialDebug } from '../debug/trial.ts'
 import { pluginBuildId } from '../environment/plugins.ts'
 import type { Agent, DockerSandboxDescriptor, PluginSource } from '../types.ts'
-import { createBuilds, imageHarness, type PreparedImage, prepareImage } from './prepare.ts'
+import { createBuilds, type PreparedImage, prepareImage, targetHarness } from './prepare.ts'
 import { PrepareError } from './provider.ts'
 import { classifyDocker } from './providers.ts'
 import type { ImageRecipe } from './recipe.ts'
@@ -60,7 +60,7 @@ export async function imageOnMachine(
   signal: AbortSignal,
 ): Promise<PreparedImage> {
   if (!harness) throw new InfraError(`An image recipe on ${machine.description} needs the harness`)
-  const recipeKey = JSON.stringify([recipe, imageHarness(harness), plugins.map(pluginBuildId)])
+  const recipeKey = JSON.stringify([recipe, targetHarness(harness), plugins.map(pluginBuildId)])
   const key = `${machine.id}\0${recipeKey}`
   for (;;) {
     const known = failed.get(recipeKey)
@@ -121,7 +121,7 @@ async function prepare(
     }
     const ready = await prepareImage(
       { kind: 'docker', ...recipe } as DockerSandboxDescriptor,
-      imageHarness(harness),
+      targetHarness(harness),
       process.cwd(),
       signal,
       createBuilds({ engine, log, retry }),
