@@ -53,9 +53,9 @@ The callback form of the `defineConfig()` function receives one `ConfigHelpers` 
 
 ```ts title="reeval.config.ts"
 // ...
-export default defineConfig(({ secret, ci, profile }) => ({
+export default defineConfig(({ secret, ci, suite }) => ({
   trials: ci ? 1 : 4,
-  record: profile === 'nightly' ? 'always' : 'ci',
+  record: suite === 'nightly' ? 'always' : 'ci',
   env: {
     GITHUB_TOKEN: secret.fromEnv('GITHUB_TOKEN', {
       hosts: secret.hosts.github,
@@ -92,4 +92,4 @@ For more information about the signatures of `secret`, `skill`, `mcp`, `plugin`,
   The suite from `--suite` or `REEVAL_SUITE`, or `undefined`. `defaultSuite` and `--no-suite` do not set this.
 </Property>
 
-For more information about how a suite is chosen, see [Profiles reference](/reference/profiles#defaultsuite).
+For more information about how a suite is chosen, see [Suites reference](/reference/suites#defaultsuite).

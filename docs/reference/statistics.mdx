@@ -52,7 +52,7 @@ The remark names the `trials`, never fewer than four, at which a difference that
      marked           4 of 4  same  5× faster
 ```
 
-reeval compares each variant with its baseline on every measure the run has, each with the test reeval already prints it with. The status list's `vs baseline` column names the measures whose difference holds; `-v` adds the ones that only lean, each marked `(leans)`, and each variant's interval; a judged assertion shows its judge's score, not also its pass rate. The status list, `reeval compare -v`, the remarks, the `reeval explain` digest and `reeval query measure_effects` all read this one comparison, so they never disagree.
+reeval compares each variant with its baseline on every measure the run has, each with the test reeval already prints it with. The status list's `vs baseline` column names the measures whose difference holds; `-v` adds the ones that only lean, each marked `(leans)`, and each variant's interval; a judged assertion shows its judge's score, not also its pass rate. The status list, `reeval diff -v`, the remarks, the `reeval explain` digest and `reeval query measure_effects` all read this one comparison, so they never disagree.
 
 | Measure | Test | Magnitude |
 |---|---|---|
@@ -94,6 +94,26 @@ reeval compares tool calls, agent time, and tokens by median and quartiles. A tw
 
 Counts that cannot reach a p below 0.05 are `insufficient`, and counts that can, but do not, are `noise`. With no ties, four against four can reach 2/70, and three against three can reach 2/20. Ties raise that floor. reeval omits the token comparison when either side has no token samples.
 
+## Rollups per cell
+
+A cell's pass rate is its passed trials out of its counted trials. Two more rollups read the same trials, and two read the effort:
+
+| Metric | What it is | Where it reads |
+| :--- | :--- | :--- |
+| pass@k | The probability that at least one of k trials passes. reeval estimates it from the `n` counted trials with `c` passes as `1 - C(n - c, k) / C(n, k)`, for k of 1, 3, 5, and 10, and for k = `n`. pass@1 is the pass rate | `pass_at_k` on `cells` |
+| pass^k | The probability that all k trials pass. reeval records 1 when every counted trial passed and 0 when any failed | `pass_hat_k` on `cells` |
+
+The result table prints pass@3 for a cell with at least three counted trials, and pass@`n` for `n` counted trials when a task has an `anyPass()` gate. It prints pass^k for a cell with at least two. For the gates these rollups feed, see [Gates](/evaluations/runs/gates).
+
+### Steps and cost per success
+
+| Metric | What it is | Where it reads |
+| :--- | :--- | :--- |
+| Steps | The model calls a trial made, counted as the egress gateway sees them, or as the turns' steps on Claude Code, Antigravity, and pi. A cell's steps are the median over its counted trials, and null on a harness that sends a whole turn over one stream, such as Cursor | `steps` and `passing_steps` on `cells`, and `llm_calls` on `trials` |
+| Cost per success | The cell's known USD cost, agent and judge calls, divided by its passing trials. It's null when no cost is known or no trial passed | `cost_per_success` on `cells`, and `cost / pass` in the result table |
+
+The result table prints steps, tool calls, and time over the passing trials when the cell has one, and over all its counted trials in parentheses when it doesn't.
+
 ## Flaky cells
 
 A cell is flaky when comparable runs, pooled, include a pass and a fail over at least six counted trials. Comparable runs share sources, harness, environment, and image. Changes to an agent CLI's runtime files do not make runs incomparable. Six is a threshold, not a test, and a shorter pool is not flaky.
@@ -104,7 +124,7 @@ For more information about the `flaky_cells` view, see [Query views](/reference/
 
 A pairwise question is blinded judging of which unlabeled trial did better, in both orders.
 
-For more information about adding a pairwise question, see [Ask which side did better](/evaluations/grading/questions#ask-which-side-did-better).
+For more information about adding a pairwise question, see [Graders](/evaluations/grading/graders#compare-two-sides).
 
 The same side in both orders, or a tie and a named side, is a win. No named side is a tie. Opposite sides are a split.
 

@@ -46,7 +46,7 @@ description: "Options set how evaluations run. Each key is accepted in set place
 
 ## The cascade
 
-reeval applies the `reeval.config.ts` file, then the selected profile's `defaults`, then each eval file's `defineEval()` call. A profile `limit` then narrows `trials`, `compare`, and `agents`, except the keys in `pin`.
+reeval applies the `reeval.config.ts` file, then the selected suite's `trials` default, then each eval file's `defineEval()` call. The suite's `maxTrials`, `compare: false`, and `agents` then narrow what the eval asks for, except the keys in `pin`.
 
 A later level replaces most keys, `compare` whole. `env` merges by name, `judge` field by field, `capture` shallowly, and `tags` and `pin` keep every value. `--trials` then replaces `trials`. `--tag` filters which evaluations run, and `--concurrency` caps the trials running at once; neither changes an evaluation's options.
 
@@ -74,7 +74,6 @@ For more information about overriding an option, see [Group evaluations](/evalua
   Helpers from `{{ pkg }}/gateway`: `direct()` is each provider's own key, `vercel()` is Vercel AI Gateway, and `openrouter()` is OpenRouter. The default is `[direct()]`. Each harness and judge model takes the first gateway that can serve it. reeval refuses a gateway listed twice, and a plan where no listed gateway can serve a model.
 </Property>
 
-A selected profile's [`gateway`](/reference/profiles#gateway) replaces this list.
 
 A harness or a judge that names its own `gateway` skips the list's fallback. For more information about pinning a gateway, see [Route models through a gateway](/configuration/gateways#pin-one-gateway).
 
@@ -93,7 +92,7 @@ For more information about OpenRouter, see [Route through OpenRouter](/configura
 `agents` names the agents that run an evaluation, one cell each.
 
 <Property name="agents" type="HarnessOption | string[]" optional>
-  The config and profile defaults accept a descriptor or list, which replaces inherited agents. Groups and evaluations also accept `{ add }`, `{ only }`, or, in TypeScript, a function of the inherited list. A profile `limit` lists allowed ids. reeval refuses `add` beside `only`, an empty resolved list, an unknown `only` id, and repeated ids among the resolved descriptors.
+  The config's `agents` and a suite's `agents` accept a descriptor or list, which replaces inherited agents. Groups and evaluations also accept `{ add }`, `{ only }`, or, in TypeScript, a function of the inherited list. A suite's `agents` lists allowed ids. reeval refuses `add` beside `only`, an empty resolved list, an unknown `only` id, and repeated ids among the resolved descriptors.
 </Property>
 
 The default is:
@@ -717,7 +716,7 @@ For more information about environments, see [Define an environment](/configurat
 `trials` is the number of trials in each cell.
 
 <Property name="trials" type="number | { bestOf: number }" optional>
-  A whole number of at least 1, or `{ bestOf: n }` with `n` odd and at least 3, which stops each cell once trials that reach the target's threshold, or those that don't, have a majority of `n` and gates on that majority. `bestOf` is refused on an evaluation with `compare`. `--trials` replaces it after a profile `limit`, pinned or not.
+  A whole number of at least 1, or `{ bestOf: n }` with `n` odd and at least 3, which stops each cell once trials that pass, or those that don't, have a majority of `n` and gates on that majority. `bestOf` is refused on an evaluation with `compare`. `--trials` replaces it after a suite's `maxTrials`, pinned or not.
 
   Unset at every level, an evaluation with `compare` variants runs 4 a cell, the fewest a side a lift verdict needs, and the plan notes `trials 4 (compare default)`. Anything else runs once. That includes an evaluation with two or more `cases` and a `compare`, whose lift pairs cases rather than trials, so more cases add power; the plan notes `trials 1 a case (compare with cases: the lift pairs cases)`.
 </Property>
@@ -741,7 +740,7 @@ For more information about environments, see [Define an environment](/configurat
 `env` is the variables and secrets the sandbox gets.
 
 <Property name="env" type="Record<string, string | Secret>" optional>
-  Names use letters, digits, and `_`, not starting with a digit. A value is a string or a secret; reeval refuses a literal string under a secret-looking name. `env` merges by name: the config, a profile, a group, and an evaluation merge in first, and an environment's own value takes precedence.
+  Names use letters, digits, and `_`, not starting with a digit. A value is a string or a secret; reeval refuses a literal string under a secret-looking name. `env` merges by name: the config, a suite, a group, and an evaluation merge in first, and an environment's own value takes precedence.
 </Property>
 
 ## `egress`
@@ -763,7 +762,7 @@ For more information about the automatic hosts, see [Egress](/configuration/envi
 `judge` is the defaults for each `judge` grader.
 
 <Property name="judge" type="JudgeOptions" optional>
-  A profile's `judge` applies under its `defaults.judge`. reeval refuses the inputs and `turns` here: each `judge` grader sets its own.
+  The config's `judge` applies to each eval, and a group's or evaluation's `judge` replaces it. reeval refuses the inputs and `turns` here: each `judge` grader sets its own.
 </Property>
 
 <Property name="judge.model" type="string | JudgeModel" optional>
@@ -782,7 +781,7 @@ For more information about the automatic hosts, see [Egress](/configuration/envi
   The gateway the judge's calls go through: `'direct'`, `'vercel'`, `'openrouter'`, or the helper from `{{ pkg }}/gateway`. It skips the config's `gateway` fallback. reeval refuses a gateway that is not in the `gateway` list or cannot serve the judge model.
 </Property>
 
-For more information about judging, see [Judge agent work](/evaluations/grading/judgments).
+For more information about judging, see [Graders](/evaluations/grading/graders).
 
 ## `capture`
 
@@ -853,7 +852,7 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 `record` is when a run is copied into the history directory.
 
 <Property name="record" type="'manual' | 'ci' | 'always'" optional>
-  `'manual'` copies on `reeval record`, `'ci'` (the default) when `CI` is set and is not `false`, and `'always'` every run except an interrupted one; a duration-budget-stopped run is recorded. A profile may [replace it](/reference/profiles#record).
+  `'manual'` copies on `reeval record`, `'ci'` (the default) when `CI` is set and is not `false`, and `'always'` every run except an interrupted one; a duration-budget-stopped run is recorded. A suite's [`record`](/reference/suites#record) replaces it.
 </Property>
 
 ## `exports`
@@ -865,7 +864,7 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 `cloud` runs `reeval run` in the cloud at [`REEVAL_CLOUD_URL`](/reference/environment-variables#reevalcloudurl), `https://cloud.reeval.ai` when that variable is unset, in the project `reeval link` linked; an unlinked project stops the run.
 
 <Property name="cloud" type="boolean" optional>
-  Default `false`. `--cloud` and `--local` take precedence, and a profile may [replace it](/reference/profiles#cloud). A `tart()` or `podman()` sandbox exits 2; a plan the platform can't run otherwise, such as one with `vertex()` or files a bundle can't carry, runs on this machine when the project is linked.
+  Default `false`. `--cloud` and `--local` take precedence, . A `tart()` or `podman()` sandbox exits 2; a plan the platform can't run otherwise, such as one with `vertex()` or files a bundle can't carry, runs on this machine when the project is linked.
 </Property>
 
 ## `history`
@@ -881,7 +880,7 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 `budget` caps a run.
 
 <Property name="budget" type="{ trials?: number, duration?: Duration }" optional>
-  `trials` refuses a plan over the cap, unless `--force` is set, and must be a whole number of at least 1. From the first trial's start, `duration` stops queued trials from starting but lets running trials finish. A profile's [`budget`](/reference/profiles#budget) merges over the config value. reeval refuses `usd` and `tokens`.
+  `trials` refuses a plan over the cap, unless `--force` is set, and must be a whole number of at least 1. From the first trial's start, `duration` stops queued trials from starting but lets running trials finish. A suite's [`budget`](/reference/suites#budget) merges over the config value. reeval refuses `usd` and `tokens`.
 </Property>
 
 ## `suites`
@@ -892,14 +891,14 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
   Each suite sets selection (`files`, `tags`, `evals`) and strictness (`trials`, `maxTrials`, `compare`, `agents`, `budget`, `record`, `history`, `graders`, `gate`).
 </Property>
 
-For more information about each suite key, see [Profiles reference](/reference/profiles).
+For more information about each suite key, see [Suites reference](/reference/suites).
 
 ## `defaultSuite`
 
 `defaultSuite` names the suite when neither `--suite` nor `REEVAL_SUITE` names one.
 
 <Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
-  See [Profiles reference](/reference/profiles#defaultsuite).
+  See [Suites reference](/reference/suites#defaultsuite).
 </Property>
 
 ## `secrets`
@@ -950,8 +949,8 @@ For more information about analysis, see [Explain a run](/results/explain#set-an
 
 `compare` runs the baseline and each variant with the same prompt and assertions.
 
-<Property name="compare" type="CompareOptions | false | { maxVariants: number }" optional>
-  A group or an evaluation refuses `false`. On a profile `limit`, `false` drops the variants and `{ maxVariants }` keeps the first that many, where `maxVariants` is a whole number of at least 0.
+<Property name="compare" type="CompareOptions | false" optional>
+  A group or an evaluation refuses `false`. A suite's `compare: false` drops the variants and runs the baseline.
 </Property>
 
 <Property name="compare.baseline" type="Environment" required>
@@ -962,15 +961,13 @@ For more information about analysis, see [Explain a run](/results/explain#set-an
   A non-empty list. reeval refuses two variants with one name, or one named like the baseline.
 </Property>
 
-<Property name="compare.minLift" type="number" optional>
-  Lift from -1 to 1. A variant cell fails when its lift interval's lower end is below it. reeval refuses it beside a target that can't fail the run. An evaluation with `cases` is gated on its pooled lift instead, and fails when the pooled interval's lower end is below it.
-</Property>
-
 <Property name="compare.agents" type="Array<string | HarnessDescriptor>" optional>
   The agents to compare on; the others run the baseline only. reeval refuses an id the evaluation does not run.
 </Property>
 
-An evaluation with `cases` reports one `all cases` row that sums each cell's counts, with a lift paired by case. A paired outcome is `insufficient` below six discordant pairs or cases, so six cases with one trial a side can read `helped` only when all six are discordant. Under `regression()`, a case fails on its own assertions, and a failed case fails the evaluation. The [`case_lift`](/reference/query-views#caselift) view lists each evaluation's pooled lift.
+To require a lift, set `gate: minLift()` on the evaluation. It needs `compare`, and reeval refuses it without one. The gate applies to variant cells, and with `cases` to the pooled lift.
+
+An evaluation with `cases` reports one `all cases` row that sums each cell's counts, with a lift paired by case. A paired outcome is `insufficient` below six discordant pairs or cases, so six cases with one trial a side can read `helped` only when all six are discordant. Under `gate: allPass()`, a case fails on its own graders, and a failed case fails the evaluation. The [`case_lift`](/reference/query-views#caselift) view lists each evaluation's pooled lift.
 
 For more information about comparisons, see [Measure lift against a baseline](/results/compare/lift).
 
@@ -998,7 +995,7 @@ export default defineEval({
 </Property>
 
 <Property name="where" type="(pair: { case, environment, harness }) => boolean" optional>
-  TypeScript only. Which case and environment pairs run, decided at plan time. `environment` has its `name` and `traits`, and reeval refuses reading a trait no listed environment defines. With `compare`, it sees the baseline, whose answer holds for every variant. Reading `harness` decides each harness on its own. The pairs it leaves out are listed in `--dry-run`, and each case's own are in its `excluded` in the eval's `cases` in the record and its `whereExcluded` in `--dry-run --json`. The eval's own `excluded` lists every pair, including those of a case left out everywhere. reeval refuses `where` without `cases`. `where` never sees the profile or the flags: to run only some environments today, use [`--trait`](/reference/cli#filtering-cells-by-trait) or a profile's [`limit.traits`](/reference/profiles#traits), which narrow after it.
+  TypeScript only. Which case and environment pairs run, decided at plan time. `environment` has its `name` and `traits`, and reeval refuses reading a trait no listed environment defines. With `compare`, it sees the baseline, whose answer holds for every variant. Reading `harness` decides each harness on its own. The pairs it leaves out are listed in `--dry-run`, and each case's own are in its `excluded` in the eval's `cases` in the record and its `whereExcluded` in `--dry-run --json`. The eval's own `excluded` lists every pair, including those of a case left out everywhere. reeval refuses `where` without `cases`. `where` never sees the suite or the flags: to run only some environments today, use [`--trait`](/reference/cli#filtering-cells-by-trait), which narrows after it.
 </Property>
 
 For more information, see [Evaluate many cases](/evaluations/task/cases).
@@ -1023,11 +1020,11 @@ For more information, see [Evaluate many cases](/evaluations/task/cases).
   A `'provider/model'` language model string for this question; overrides `explain.model` and any judge language model. reeval refuses an evaluation model.
 </Property>
 
-For more information about questions, see [Ask questions across trials](/evaluations/grading/questions).
+For more information about questions, see [Graders](/evaluations/grading/graders).
 
 ## `tags`
 
-`tags` labels an evaluation for `--tag` and a profile's `tags`.
+`tags` labels an evaluation for `--tag` and a suite's `tags`.
 
 <Property name="tags" type="string[]" optional>
   Labels from each group and the evaluation, without duplicates. A filter is a label, or `!` and a label to exclude; every filter has to match.
@@ -1035,8 +1032,8 @@ For more information about questions, see [Ask questions across trials](/evaluat
 
 ## `pin`
 
-`pin` lists the keys a profile `limit` does not narrow.
+`pin` lists the keys a suite's caps do not narrow.
 
 <Property name="pin" type="Array<'agents' | 'trials' | 'compare'>" optional>
-  Any of `'agents'`, `'trials'`, and `'compare'`, kept from a profile `limit` when listed on the eval. reeval refuses any other entry.
+  Any of `'agents'`, `'trials'`, and `'compare'`, kept from a suite's caps when listed on the eval. reeval refuses any other entry.
 </Property>

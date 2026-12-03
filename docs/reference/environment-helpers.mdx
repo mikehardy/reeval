@@ -76,7 +76,7 @@ export const chatbot = defineEnvironment('chatbot', ({
 </Property>
 
 <Property name="traits" type="Record<string, string | string[]>" optional>
-  Filter facts for an evaluation's `where`, `reeval run --trait` and a profile's `limit.traits`, such as `{ stack: 'next', auth: ['clerk', 'none'] }`. The agent never sees them, and they are not part of the environment's digest. A key starts with a lowercase letter and has at most 32 letters, digits, `_`, or `-`. An environment has at most 16 traits, and each value is a string of 1 to 80 characters or a non-empty list of up to 32 distinct strings. A child merges them by key, and its value wins. The record keeps them on each cell's `traits`.
+  Filter facts for an evaluation's `where` and `reeval run --trait`, such as `{ stack: 'next', auth: ['clerk', 'none'] }`. The agent never sees them, and they are not part of the environment's digest. A key starts with a lowercase letter and has at most 32 letters, digits, `_`, or `-`. An environment has at most 16 traits, and each value is a string of 1 to 80 characters or a non-empty list of up to 32 distinct strings. A child merges them by key, and its value wins. The record keeps them on each cell's `traits`.
 </Property>
 
 ## `git()`
@@ -357,7 +357,7 @@ Host lists for `hosts` on `secret()` and `secret.fromEnv()`.
 
 ## `extend()`
 
-`extend()` is `extendEnvironment()` on a `defineEnvironment()` parent. `compare` runs the baseline and each variant as its own environment, so shared fields are an `extend()` chain. Merging is described under Environment fields.
+`extend()` is `extend()` on a `defineEnvironment()` parent. `compare` runs the baseline and each variant as its own environment, so shared fields are an `extend()` chain. Merging is described under Environment fields.
 
 <Property name="name" type="string" required>
   The cell-key name. It starts with a letter or a digit, then letters, digits, `.`, `_`, `@`, `+`, or `-`, and any other name stops the run with exit code 2.
