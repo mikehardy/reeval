@@ -160,7 +160,10 @@ test('ports resolve through forwardPort, and stop closes the forwards', async ()
   const endpoint = await session.getPortEndpoint({ port })
   assert.equal(endpoint.url, `http://127.0.0.1:${port}`)
   assert.equal(await (await fetch(endpoint.url)).text(), 'served')
-  assert.equal(await session.getPortUrl({ port, protocol: 'ws' }), `ws://127.0.0.1:${port}`)
+  assert.equal(
+    (await session.getPortEndpoint({ port, protocol: 'ws' })).url,
+    `ws://127.0.0.1:${port}`,
+  )
   await session.stop()
   assert.equal(closed, 1)
   await session.destroy()

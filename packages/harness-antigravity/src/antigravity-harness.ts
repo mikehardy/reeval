@@ -12,11 +12,11 @@ import {
   type HarnessV1Session,
   type HarnessV1StartOptions,
   type HarnessV1StreamPart,
-  harnessSessionDataDirectoryPath,
-  harnessStateDirectoryPath,
 } from '@ai-sdk/harness'
 import {
   generateSandboxCredentialPlaceholder,
+  harnessSessionDataDirectoryPath,
+  harnessStateDirectoryPath,
   resolveSandboxHomeDir,
   warnCredentialBrokeringUnavailable,
   writeInstructions,

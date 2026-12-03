@@ -4,6 +4,7 @@
 // test/replay.test.ts runs the bridge reeval ships; scripts/drift/claude-code-patch.mjs runs the newest
 // upstream one.
 import { spawn } from 'node:child_process'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -96,7 +97,11 @@ export async function replayBridge(options: {
     writeFileSync(messages, options.messages)
     mkdirSync(join(dir, 'work'))
 
-    const token = 'replay-token'
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+    const publicKeyJwk = publicKey.export({ format: 'jwk' })
+    if (typeof publicKeyJwk.x !== 'string') {
+      throw new Error('Ed25519 public key did not export an x coordinate')
+    }
     const child = spawn(
       process.execPath,
       ['bridge.mjs', '--workdir', join(dir, 'work'), '--bridge-state-dir', join(dir, 'state')],
@@ -104,7 +109,7 @@ export async function replayBridge(options: {
         cwd: dir,
         env: {
           PATH: process.env.PATH,
-          BRIDGE_CHANNEL_TOKEN: token,
+          BRIDGE_AUTH_PUBLIC_KEY: publicKeyJwk.x,
           BRIDGE_WS_PORT: '0',
           REEVAL_REPLAY_SDK_MESSAGES: messages,
         },
@@ -136,11 +141,20 @@ export async function replayBridge(options: {
           })()
           if (ready.type === 'bridge-fatal') fail(new Error(`bridge-fatal: ${ready.message}`))
           if (ready.type !== 'bridge-ready') return
-          const ws = new WebSocket(`ws://127.0.0.1:${ready.port}/?agent_bridge_token=${token}`)
+          const ws = new WebSocket(`ws://127.0.0.1:${ready.port}/`)
           const parts: BridgePart[] = []
           ws.on('error', fail)
           ws.on('message', (data) => {
             const part = JSON.parse(String(data)) as BridgePart
+            if (part.type === 'bridge-auth-challenge' && typeof part.challenge === 'string') {
+              const signature = sign(
+                null,
+                Buffer.from(`ai-sdk-harness-bridge-auth-v1\0${part.challenge}`, 'utf8'),
+                privateKey,
+              ).toString('base64url')
+              ws.send(JSON.stringify({ type: 'bridge-auth-proof', signature }))
+              return
+            }
             if (part.type === 'bridge-hello') {
               ws.send(JSON.stringify({ ...options.start, type: 'start' }))
               return

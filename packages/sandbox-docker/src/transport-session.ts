@@ -253,9 +253,6 @@ export function transportSession(o: TransportSessionOptions): DockerSession {
       if (gateway && !gateway.stopped) return { url: await gateway.portUrl(port, scheme) }
       return { url: await o.portWithoutGateway(port, scheme) }
     },
-    async getPortUrl(p) {
-      return (await session.getPortEndpoint(p)).url
-    },
     stop: o.destroy,
     destroy: o.destroy,
     restricted: () => {

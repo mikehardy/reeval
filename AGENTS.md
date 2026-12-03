@@ -226,7 +226,7 @@ licenses; no GPL family, and no missing license), or when a package that needs i
 to ship has no LICENSE file. For a package whose tarball leaves its LICENSE out, add the license
 from its repository under `scripts/third-party-licenses/`.
 
-**Patched upstream adapters.** `@ai-sdk/harness-claude-code` 1.0.176 carries a pnpm patch
+**Patched upstream adapters.** `@ai-sdk/harness-claude-code` 1.0.204 carries a pnpm patch
 (`patches/`, `patchedDependencies` in `pnpm-workspace.yaml`): its bridge loses the served model
 when a plugin's `SessionStart` hook reports before `system/init`, and counts Anthropic's
 `output_tokens_details.thinking_tokens` as text, where the patch makes them `reasoning`. It
@@ -569,7 +569,7 @@ pnpm reeval run --dry-run          # the plan, without running
 ### With a real agent
 
 1. Build the sandbox images once. This bakes each harness's CLI into reeval's image for it,
-   `reeval-sandbox:<harness>-<adapter version>` (`cursor-0.1.10`, `claude-code-1.0.176-patch.3b2ddb94`,
+   `reeval-sandbox:<harness>-<adapter version>` (`cursor-0.1.10`, `claude-code-1.0.204-patch.75496d29`,
    `antigravity-0.1.18`, `opencode-0.2.17`, `goose-0.1.18`, `pi-0.2.10`, `codex-0.1.15`, `fx-0.1.14`, `grok-build-0.1.13`), so
    the tag pins the CLI build. Rebuild after bumping a harness adapter. A project's other images
    (`from`, `dockerfile` and `install`) build with `reeval image build` there (`--dry-run` lists them).

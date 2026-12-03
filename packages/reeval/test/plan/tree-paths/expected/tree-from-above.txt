@@ -5,8 +5,8 @@ an-environment         fake/built/docker:docker  baseline     ungated  ×1
 images-from-the-group  fake/-/docker:images      baseline     ungated  ×1
 excluded: —
 image docker:docker · cursor · 2 evals
-  dockerfile docker/Dockerfile  reeval-dockerfile:docker-e954f3bc84274639  (docker build (layer cache), tagged by content hash)
-  harness                       reeval-dockerfile:docker-e954f3bc84274639  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.10)
+  dockerfile docker/Dockerfile  reeval-dockerfile:docker-662c99e4c2cd1a79  (docker build (layer cache), tagged by content hash)
+  harness                       reeval-dockerfile:docker-662c99e4c2cd1a79  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.10)
 image docker:images · cursor · 2 evals
-  dockerfile evals/images/Dockerfile  reeval-dockerfile:images-9e453d235f5c0983  (docker build (layer cache), tagged by content hash)
-  harness                             reeval-dockerfile:images-9e453d235f5c0983  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.10)
+  dockerfile evals/images/Dockerfile  reeval-dockerfile:images-192d77e5fe3fb7be  (docker build (layer cache), tagged by content hash)
+  harness                             reeval-dockerfile:images-192d77e5fe3fb7be  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.10)

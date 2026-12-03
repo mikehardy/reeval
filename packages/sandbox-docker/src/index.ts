@@ -206,7 +206,6 @@ export {
   createDockerSession,
   DEFAULT_LIMITS,
   type DockerSession,
-  dockerSandboxProvider,
   type EgressOptions,
   type EgressStatus,
   EgressUnavailableError,

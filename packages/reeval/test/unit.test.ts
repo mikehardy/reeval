@@ -1680,25 +1680,44 @@ test("the judge's diff patterns filter its diff and files, the last match winnin
 
 test('a judge model its route answers only with a decision model fails in a sentence of its own', async () => {
   const realFetch = globalThis.fetch
-  const keys = { OPENAI_API_KEY: 'sk-test', AI_GATEWAY_API_KEY: 'vck-test' }
+  const keys = {
+    OPENAI_API_KEY: 'sk-test',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'gm-test',
+    AI_GATEWAY_API_KEY: 'vck-test',
+  }
   const realKeys = Object.fromEntries(Object.keys(keys).map((k) => [k, process.env[k]]))
   const refused = (status: number, message: string, code: string | null) =>
     Response.json(
       { error: { message, type: 'invalid_request_error', param: null, code } },
       { status },
     )
-  globalThis.fetch = async (input) =>
-    String(input).startsWith('https://api.openai.com/')
-      ? refused(
-          404,
-          'The model `gpt-5.5` does not exist or you do not have access to it.',
-          'model_not_found',
-        )
-      : refused(
-          400,
-          "Model 'anthropic/claude-sonnet-5' is a language model, not a decision model. Use the language generation API instead.",
-          null,
-        )
+  globalThis.fetch = async (input) => {
+    const url = String(input)
+    if (url.startsWith('https://api.openai.com/')) {
+      return refused(
+        404,
+        'The model `gpt-5.5` does not exist or you do not have access to it.',
+        'model_not_found',
+      )
+    }
+    if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+      return Response.json(
+        {
+          error: {
+            code: 404,
+            message: 'models/gemini-3.8-flash is not found for decisions.',
+            status: 'NOT_FOUND',
+          },
+        },
+        { status: 404 },
+      )
+    }
+    return refused(
+      400,
+      "Model 'anthropic/claude-sonnet-5' is a language model, not a decision model. Use the language generation API instead.",
+      null,
+    )
+  }
   Object.assign(process.env, keys)
   const score = (model: string, gateway: 'direct' | 'vercel') =>
     decideWithModel(
@@ -1718,6 +1737,18 @@ test('a judge model its route answers only with a decision model fails in a sent
     // gpt-6-luna is the decision model, so a refusal of it is the key's, in OpenAI's own words.
     await assert.rejects(score('openai/gpt-6-luna', 'direct'), {
       message: 'The model `gpt-5.5` does not exist or you do not have access to it.',
+    })
+    await assert.rejects(score('google/gemini-3.8-flash', 'direct'), {
+      message:
+        "the judge model \"google/gemini-3.8-flash\" isn't a decision model: reeval's google/* judges call Google's Decisions API, which answers with 'gemini-decision-1' (Google said: models/gemini-3.8-flash is not found for decisions.). Use 'google/gemini-decision-1'.",
+    })
+    // gemini-decision-1 is the decision model, so a refusal of it stays in Google's own words.
+    await assert.rejects(score('google/gemini-decision-1', 'direct'), {
+      message: 'models/gemini-3.8-flash is not found for decisions.',
+    })
+    await assert.rejects(score('google/gemini-3.8-flash', 'vercel'), {
+      message:
+        "the judge model \"google/gemini-3.8-flash\" is a language model, and Vercel AI Gateway judges only with decision models. Use a decision model on vercel(), such as 'typesafe-ai/jev-1.14.0' or 'openai/gpt-6-luna-decisions', or 'google/gemini-decision-1' pinned to direct() with judge: { gateway: 'direct' } on GOOGLE_GENERATIVE_AI_API_KEY.",
     })
     await assert.rejects(score('anthropic/claude-sonnet-5', 'vercel'), {
       message:

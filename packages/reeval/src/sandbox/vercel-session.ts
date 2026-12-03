@@ -730,9 +730,6 @@ export function vercelSession(o: VercelSessionOptions): DockerSession {
         `Can't reach port ${port} in ${description}: the egress gateway isn't running`,
       )
     },
-    async getPortUrl(p) {
-      return (await session.getPortEndpoint(p)).url
-    },
     stop: o.destroy,
     destroy: o.destroy,
     restricted: () => {

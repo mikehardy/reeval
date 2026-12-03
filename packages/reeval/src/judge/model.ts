@@ -47,19 +47,49 @@ export async function resolveModel(
 /** The decision model reeval's `openai/*` judges call on OpenAI's Decisions API. */
 const OPENAI_DECISION_MODEL = 'gpt-6-luna'
 
-type ApiError = { message?: string; data?: { error?: { code?: string } } }
+type ApiError = {
+  message?: string
+  statusCode?: number
+  data?: { error?: { code?: string | number | null; status?: string } }
+}
+
+type DirectDecisionProvider = {
+  model: string
+  name: string
+  label: string
+  isModelRefusal: (e: ApiError) => boolean
+}
+
+/** Direct providers whose `decisionModel()` calls a native Decisions API, not a language model. */
+const DIRECT_DECISION_PROVIDERS: Partial<Record<string, DirectDecisionProvider>> = {
+  openai: {
+    model: OPENAI_DECISION_MODEL,
+    name: 'OpenAI',
+    label: "OpenAI's Decisions API",
+    isModelRefusal: (e) => e.data?.error?.code === 'model_not_found',
+  },
+  google: {
+    model: 'gemini-decision-1',
+    name: 'Google',
+    label: "Google's Decisions API",
+    isModelRefusal: (e) =>
+      e.statusCode === 404 ||
+      e.data?.error?.status === 'NOT_FOUND' ||
+      (e.data?.error?.status === 'INVALID_ARGUMENT' && /\bmodel\b/i.test(e.message ?? '')),
+  },
+}
 
 /**
  * reeval's sentence when the judge's route answers only decision models and `model` isn't one:
- * Vercel AI Gateway and OpenRouter refuse a language model as a judge, and OpenAI's Decisions API
- * answers only its decision model. Undefined for any other error.
+ * Vercel AI Gateway and OpenRouter refuse a language model as a judge, and OpenAI's and Google's
+ * Decisions APIs answer only their decision models. Undefined for any other error.
  */
 function judgeModelRefusal(
   model: string,
   gateway: GatewayName | undefined,
   error: unknown,
 ): string | undefined {
-  const e = error as ApiError & { statusCode?: number }
+  const e = error as ApiError
   const provider = model.slice(0, model.indexOf('/'))
   if (
     gateway === 'openrouter' &&
@@ -69,22 +99,23 @@ function judgeModelRefusal(
   }
   if (gateway === 'vercel' && /is a language model, not a decision model/.test(e?.message ?? '')) {
     const direct = DIRECT_PROVIDERS[provider]
-    const instead =
-      provider === 'openai'
-        ? `, or 'openai/${OPENAI_DECISION_MODEL}' pinned to direct() with judge: { gateway: 'direct' } on ${direct?.key}`
-        : direct
-          ? `, or pin this one to direct() with judge: { gateway: 'direct' } to call it on ${direct.key}`
-          : ''
+    const decision = DIRECT_DECISION_PROVIDERS[provider]
+    const instead = decision
+      ? `, or '${provider}/${decision.model}' pinned to direct() with judge: { gateway: 'direct' } on ${direct?.key}`
+      : direct
+        ? `, or pin this one to direct() with judge: { gateway: 'direct' } to call it on ${direct.key}`
+        : ''
     return `the judge model "${model}" is a language model, and Vercel AI Gateway judges only with decision models. Use a decision model on vercel(), such as '${RECOMMENDED_JUDGE_MODEL}' or 'openai/${OPENAI_DECISION_MODEL}-decisions'${instead}.`
   }
   const id = model.slice(provider.length + 1)
+  const decision = DIRECT_DECISION_PROVIDERS[provider]
   if (
     (gateway ?? 'direct') === 'direct' &&
-    provider === 'openai' &&
-    id !== OPENAI_DECISION_MODEL &&
-    e?.data?.error?.code === 'model_not_found'
+    decision &&
+    id !== decision.model &&
+    decision.isModelRefusal(e)
   ) {
-    return `the judge model "${model}" isn't a decision model: reeval's openai/* judges call OpenAI's Decisions API, which answers with '${OPENAI_DECISION_MODEL}' (OpenAI said: ${e.message}). Use 'openai/${OPENAI_DECISION_MODEL}'.`
+    return `the judge model "${model}" isn't a decision model: reeval's ${provider}/* judges call ${decision.label}, which answers with '${decision.model}' (${decision.name} said: ${e.message}). Use '${provider}/${decision.model}'.`
   }
   return undefined
 }

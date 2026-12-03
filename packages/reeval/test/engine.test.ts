@@ -996,7 +996,7 @@ export default defineEval({
   })
 
   test('a model judge makes a real provider call: the request carries the question and trajectory, the verdict the reply', async () => {
-    // A Gemini API stand-in: P(true) comes from the question, so one eval passes and one fails.
+    // A Gemini Decisions API stand-in: P(true) comes from the question, so one eval passes and one fails.
     const requests: { path: string; key: string | undefined; body: string }[] = []
     const server = createServer(async (req, res) => {
       let body = ''
@@ -1006,14 +1006,8 @@ export default defineEval({
       res.setHeader('content-type', 'application/json')
       res.end(
         JSON.stringify({
-          candidates: [
-            {
-              content: { role: 'model', parts: [{ text: JSON.stringify({ q0: p }) }] },
-              finishReason: 'STOP',
-            },
-          ],
-          usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 5, totalTokenCount: 45 },
-          modelVersion: 'gemini-stand-in-001',
+          answers: { answer: { type: 'noul', noul: p } },
+          usage: { total_input_tokens: 40, total_output_tokens: 5, total_tokens: 45 },
         }),
       )
     })
@@ -1023,7 +1017,7 @@ export default defineEval({
       const google = pathToFileURL(join(pkgRoot, 'node_modules/@ai-sdk/google/dist/index.js')).href
       const judgeModel = `import { createGoogleGenerativeAI } from '${google}'
 const gemini = createGoogleGenerativeAI({ baseURL: 'http://127.0.0.1:${port}/v1beta', apiKey: 'reeval-judge-test-key' })
-export const model = gemini.evaluationModel('gemini-under-test')
+export const model = gemini.decisionModel('gemini-under-test')
 `
       const p = await project('judge-model', {
         'reeval.config.ts': fakeConfig({ harness: `{ text: 'Hello, friend!' }` }),
@@ -1057,15 +1051,21 @@ export default defineEval({
       const friendly = byName.friendly?.trial.grades?.[0]?.judge?.calls?.[0]
       assert.equal(byName.friendly?.outcome, 'pass', r.stdout)
       assert.deepEqual([friendly?.answer, friendly?.probability], [true, 0.92])
-      // @ai-sdk/google reports the model it asked for, not the reply's modelVersion.
       assert.equal(friendly?.resolvedModel, 'gemini-under-test')
       assert.equal(byName.canary?.outcome, 'fail')
       assert.equal(byName.canary?.trial.grades?.[0]?.score, 0)
 
       assert.equal(requests.length, 2, 'one call per judge, no retries')
       for (const req of requests) {
-        assert.equal(req.path, '/v1beta/models/gemini-under-test:generateContent')
+        assert.equal(req.path, '/v1beta/decisions')
         assert.equal(req.key, 'reeval-judge-test-key')
+        const payload = JSON.parse(req.body) as {
+          model?: string
+          input?: unknown
+          questions?: Record<string, unknown>
+        }
+        assert.equal(payload.model, 'gemini-under-test')
+        assert.ok(payload.questions?.answer, 'the request carries the question')
         assert.match(req.body, /Hello, friend!/, 'the trajectory is in the state the judge sees')
       }
     } finally {

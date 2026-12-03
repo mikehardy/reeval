@@ -6,4 +6,4 @@ image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker+4e3f0492 · cursor + install · 1 evals
   base               reeval-sandbox:cursor-0.1.10     (reeval's image: pulled or built when missing or when its key changed)
-  install 1 command  reeval-install:eebb992fcd9bd318  (build unless cached)
+  install 1 command  reeval-install:9c97def31bd6e79c  (build unless cached)

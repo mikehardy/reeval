@@ -36,7 +36,7 @@ export const PNPM_VERSION = '10.33.3'
 /** Pinned so evals' installs don't move with the Node image's bundled npm. */
 const NPM_VERSION = '11.20.0'
 /** The `@ai-sdk/harness` that bakes each image, which a test holds to this package's pin. */
-export const HARNESS_SDK_VERSION = '1.0.172'
+export const HARNESS_SDK_VERSION = '1.0.200'
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 

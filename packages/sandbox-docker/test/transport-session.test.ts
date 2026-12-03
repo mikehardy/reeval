@@ -175,14 +175,15 @@ describe('transportSession', () => {
     } as unknown as Gateway
     const shell = namedShell(recorder().run)
     assert.equal(
-      await session(shell, { gateway, egress: { active: true } }).getPortUrl({ port: 9 }),
+      (await session(shell, { gateway, egress: { active: true } }).getPortEndpoint({ port: 9 }))
+        .url,
       'ws://gateway:9',
     )
-    assert.equal(await session(shell).getPortUrl({ port: 9 }), 'ws://direct:9')
+    assert.equal((await session(shell).getPortEndpoint({ port: 9 })).url, 'ws://direct:9')
     const stopped = { ...gateway, stopped: 'the forwarder exited (1)' } as unknown as Gateway
     const s = session(shell, { gateway: stopped, egress: { active: true } })
     assert.deepEqual(s.egress, { active: false, reason: 'the forwarder exited (1)' })
-    assert.equal(await s.getPortUrl({ port: 9 }), 'ws://direct:9')
+    assert.equal((await s.getPortEndpoint({ port: 9 })).url, 'ws://direct:9')
   })
 })
 
