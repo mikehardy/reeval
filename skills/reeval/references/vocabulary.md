@@ -12,7 +12,7 @@ reeval's word in code and messages.
 | cell (harness × environment × sandbox) | a factorial-design cell |
 | baseline, variant | baseline, treatment |
 | lift (variant mean score − baseline mean score, 95% interval) | treatment effect, delta, uplift |
-| target (how a cell's trials decide its outcome) | `regression()` is pass^k, `capability()` pass@k (the default); epoch reducer (Inspect), quality gate |
+| gate (how a cell's trials decide whether the run fails) | `allPass()` is pass^k, `anyPass()` pass@k, `passRate(r)`, `minLift(m)`, unset is report-only; epoch reducer (Inspect), quality gate |
 | pass@1 (passes over passes and fails; `pass_at_1` in `reeval query`) | success rate, resolve rate (SWE-bench) |
 | graders, judge (`defineGrader`, `reeval/graders`, `judge()`) | verifier, scorer, evaluator, check |
 | trajectory (`trajectory.jsonl`) | transcript, trace |

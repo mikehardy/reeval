@@ -5,9 +5,9 @@ description: "Run each trial in a fresh container on the host."
 
 Choose the container each trial runs in. For the definition, see [Sandbox](/reference/glossary#sandbox). reeval starts one container per trial, runs the harness, the setup commands, and the assertions in it, and removes it when the trial ends. Without a `sandbox` option, every trial runs in `docker()`.
 
-## Choose Docker, Podman, Tart, or Boat
+## Choose Docker, Podman, Tart, Boat, or Daytona
 
-reeval uses `docker()` by default. For more information about using `podman()`, see [Podman sandbox](/configuration/sandboxes/podman). To run in a macOS VM on an Apple Silicon Mac, see [Tart sandbox](/configuration/sandboxes/tart). To run each trial's container in a boat.dev VM instead of on this machine, see [Run on Boat](/configuration/sandboxes/boat).
+reeval uses `docker()` by default. For more information about using `podman()`, see [Podman sandbox](/configuration/sandboxes/podman). To run in a macOS VM on an Apple Silicon Mac, see [Tart sandbox](/configuration/sandboxes/tart). To run each trial's container in a boat.dev VM instead of on this machine, see [Run on Boat](/configuration/sandboxes/boat). To run each trial in a Daytona sandbox instead of on this machine, see [Run on Daytona](/configuration/sandboxes/daytona).
 
 ## Set the sandbox
 

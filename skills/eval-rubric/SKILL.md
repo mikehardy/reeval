@@ -80,7 +80,7 @@ point the client at `HTTPS_PROXY`.
 ## `setup-process-secret`
 
 Concern. In Docker, a setup step left a process running (`nohup server &`) with a
-`to: 'checks'` secret without `hosts` in its environment, so the process holds the real value while
+`to: 'graders'` secret without `hosts` in its environment, so the process holds the real value while
 the agent, as the same user, works beside it and can read it. The trial's `setupProcesses` names
 each process and secret. It matches the secret's variable name, so no remark doesn't mean no
 process holds the value: a copy under another name or in a command's arguments isn't found. It's
@@ -111,7 +111,7 @@ when nobody reads its workspace.
 
 ## `observe-throws`
 
-Concern. The body of an eval whose target can't fail the run (the default `capability()`) threw in more than half its
+Concern. The body of a report-only eval (no `gate`) threw in more than half its
 counted trials. Such an eval fails the run only on run and infra errors, but what those trials recorded is the
 eval's own error, not what the agent did. The remark quotes the first error and lists each trial.
 **Fix:** fix what the body throws (a missing file it reads, a bad selector), or grade what can

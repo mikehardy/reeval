@@ -1,0 +1,78 @@
+---
+title: "Run on Daytona"
+description: "Run each trial in a Daytona sandbox, over SSH."
+---
+
+`daytona()` returns a provider that runs each trial's `docker()` sandbox in a [Daytona](https://www.daytona.io) sandbox, built from the sandbox's image recipe or reeval's sandbox image for the harness. reeval creates the sandbox as the trial starts, runs the agent, the setup commands, and the assertions in it over Daytona's SSH gateway, and deletes it when the trial ends.
+
+```ts title="reeval.config.ts"
+import { defineConfig } from '{{ pkg }}'
+import { cursor } from '{{ pkg }}/agent'
+import { daytona } from '{{ pkg }}/provider/daytona'
+
+export default defineConfig({
+  agents: cursor({ model: 'composer-2.5' }),
+  provider: daytona(),
+  egress: 'allow-all',
+})
+```
+
+## Requirements
+
+`reeval doctor` reports each requirement when a planned evaluation uses `daytona()`. Before a run, reeval checks the same requirements and exits with code 2 when one fails, naming the fix.
+
+- **The Daytona SDK in the project.** `daytona()` loads `@daytona/sdk`, an optional peer of `{{ pkg }}`: `npm i @daytona/sdk`.
+- **A Daytona API key in `DAYTONA_API_KEY`**, in the shell or the `.env.local` file. The key stays on the host. Set `DAYTONA_API_URL` only to point at a custom Daytona API endpoint.
+- **An OpenSSH client.** reeval runs every command in the sandbox through `ssh`, `ssh-keygen`, and `ssh-keyscan` on the host.
+- **`egress: 'allow-all'`.** The sandbox keeps Daytona's network, so `proxy`, `deny-all`, and `{ allow }` are refused at plan time. Brokered secrets and harness keys still stay on the host behind the egress gateway.
+
+## `daytona()`
+
+`{{ pkg }}/provider/daytona` exports `daytona` and `createDaytona`. `daytona()` takes these options, each optional:
+
+```ts title="reeval.config.ts"
+  provider: daytona({ size: 'large', maxConcurrent: 4 }),
+```
+
+| Option | What it sets |
+| :--- | :--- |
+| `size` | The sandbox size: `'small'` (1 vCPU, 1 GiB), `'medium'` (2 vCPUs, 4 GiB, the default), or `'large'` (4 vCPUs, 8 GiB) |
+| `maxConcurrent` | The most trials reeval runs on Daytona at once across the run (its sandboxes times `trialsPerMachine`) |
+| `reuse` | Whether a sandbox whose trial finished runs the next trial after reeval resets its sandbox user (`false` by default) |
+| `trialsPerMachine` | How many trials run at once on one sandbox (1 to 8, default `1`), each as its own user. Harnesses whose bridge listens on a fixed port (Claude Code, OpenCode, Goose, fx, and Grok Build) are refused above `1` |
+
+On `daytona()`, reeval refuses the `docker()` options a Daytona sandbox doesn't have, and names what to use instead: `size` for `memory`, `cpus`, and `swap`. It takes `image`, `from`, `dockerfile`, and `install` from `docker()`: preflight builds the image once into a Daytona snapshot keyed by content, which later runs reuse. The cell keeps the `docker()` sandbox's key. The agent runs as the unprivileged `reeval` user, and `root` isn't available yet. For a runnable project, see [`with-dart`](https://github.com/reeval-ai/reeval/tree/main/examples/with-dart).
+
+## `createDaytona()`
+
+`createDaytona()` returns a `daytona()` for another organization or name prefix:
+
+```ts title="reeval.config.ts"
+import { defineConfig } from '{{ pkg }}'
+import { createDaytona } from '{{ pkg }}/provider/daytona'
+
+export default defineConfig(({ secret }) => {
+  const daytona = createDaytona({
+    apiKey: secret.fromEnv('TEAM_DAYTONA_API_KEY'),
+    prefix: 'team-evals',
+  })
+  return { provider: daytona({ size: 'large' }), egress: 'allow-all' }
+})
+```
+
+`apiKey` names the host variable with the key, `DAYTONA_API_KEY` by default. `prefix` starts every sandbox name reeval gives Daytona, `reeval` by default: lowercase letters, digits, and dashes, at most 32 characters. Each sandbox is named and labeled with its prefix and run, so a canceled run's cleanup deletes only its own sandboxes.
+
+## Verify with reeval doctor
+
+To check the SSH client, the SDK, and the key, run `reeval doctor`. With `--online`, it also asks Daytona whether it takes the key:
+
+```bash
+npx reeval doctor --online
+```
+
+```text
+✓ ssh        an OpenSSH client for daytona()
+✓ daytona    Daytona takes the key in DAYTONA_API_KEY
+```
+
+For every provider option and its default, see [the `provider` options](/reference/options#provider). For what `allow-all` lets through, see [Egress](/configuration/environments/egress).

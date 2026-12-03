@@ -76,6 +76,8 @@ Use the project's package manager (its lockfile), and pick the harness the user 
 | Codex | `codex` | `OPENAI_API_KEY` |
 | Antigravity | `antigravity` | `GEMINI_API_KEY` |
 | OpenCode, Goose, pi | `opencode`, `goose`, `pi` | The model's provider's key, e.g. `GOOGLE_GENERATIVE_AI_API_KEY` for `google/…` |
+| fx | `fx` | `OPENAI_API_KEY` (or `AI_GATEWAY_API_KEY` / `OPENROUTER_API_KEY` with a gateway) |
+| Grok Build | `grok-build` | `XAI_API_KEY` |
 
 ```bash
 npm init -y                                  # only if there's no package.json
@@ -86,8 +88,8 @@ npx reeval init --bare --agent cursor      # pnpm reeval init … · yarn reeval
 `--bare` writes only `reeval.config.ts`, the `.gitignore` entries (`.reeval/`, `.env*`) and the
 `eval` script; it merges into existing files and skips the rest. It exits 2 if reeval is set up
 already: that's your cue to stop initializing, not to `--force`. The config sets
-`analysis.model` for `reeval explain` (needs `GOOGLE_GENERATIVE_AI_API_KEY`) and `pr` and `nightly`
-profiles. Leave them.
+`explain.model` for `reeval explain` (needs `GOOGLE_GENERATIVE_AI_API_KEY`) and `pr` and `nightly`
+suites. Leave them.
 
 ## 4. Write one to three evals
 
@@ -98,16 +100,16 @@ Pick the low-hanging fruit, in this order:
    This is the eval that shows lift. Template A in
    [references/templates.md](references/templates.md).
 2. **No skills, but agent rules** (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules`): a
-   compare of the rules file, with and without, on a small task in the real repo. Template D.
+   compare of the rules file, with and without, on a small task in the real repo. Template C.
 3. **Any other codebase (an app, a CLI, a library):** a small task in the real repo, checked by
    its typecheck, its tests or a hidden test. Template B.
 4. **An empty directory:** the researched subject, a compare of a short skill or doc you write
-   from the research (`skills/<subject>/SKILL.md`) against none, or a single eval. Template C.
+   from the research (`skills/<subject>/SKILL.md`) against none, or a single eval. Template D.
 
 Work in the user's code, not a copy you make up: seed the repo with `directory('..')` rather
 than stub files, which hand the agent the convention you meant to test. Don't write a skill or
 rules from what you already know to compare against: your checks would restate what you wrote,
-so the compare measures nothing. Write one only from research (step 2, Template C).
+so the compare measures nothing. Write one only from research (step 2, Template D).
 
 Each eval:
 
@@ -145,7 +147,7 @@ Each eval:
   `evals/environments.ts` exists, append your environments below what's there and leave its
   lines, comments included, as they are.
 
-When a check is a regex or a script you wrote, add two fake-agent profiles (Template A shows
+When a check is a regex or a script you wrote, add two fake-agent suites (Template A shows
 both): a **canary** that does the task wrong must fail every check, so the checks check; an
 **oracle** that does it right, written another way than you'd expect (another helper name,
 another order, schema-qualified `public.notes`), must pass, so the checks don't demand one
@@ -166,8 +168,8 @@ npx reeval doctor               # Docker, image, keys; exit 1 names each fix
   analysis key is a warning only: runs pass or fail the same without it.
 - No Docker, or `doctor` says the image isn't built: the user installs or starts Docker, then
   runs `npx reeval image build` once (minutes, cached).
-- With Docker: `npx reeval run --profile canary <eval-name>` must fail every
-  check you wrote, and `--profile oracle` must pass them. Name the eval: a fake agent writes the
+- With Docker: `npx reeval run --suite canary <eval-name>` must fail every
+  check you wrote, and `--suite oracle` must pass them. Name the eval: a fake agent writes the
   same files for every eval, so it answers only the one it was written for. Needs no keys,
   seconds each. A canary that passes means a check isn't checking; an oracle that fails means a
   check is too narrow. Fix the check.
@@ -185,37 +187,35 @@ End with a short message, not a report:
    build`, Docker.
 3. The command to run: `npx reeval run` (or `npx reeval run <eval-name>` for one).
 4. How to read the output, in a few lines. `npx reeval run` prints a line per eval and a sentence
-   for each way one failed; `npx reeval show` prints its environments and checks. A real Cursor run of
-   Template A, from `npx reeval show`:
+   for each way one failed; `npx reeval show` prints its per-cell rollup table and trial breakdowns.
+   A real Cursor run of Template A (`evals/invoice-amounts.eval.ts`), from `npx reeval show`:
 
 ```text
-pass             stores invoice totals in cents with the billing skill
-  environment             pass
-  plain                   0 of 2
-  with-billing-skill      2 of 2  helped
-  check                   plain   with-billing-skill
-  total in integer cents  0 of 2  2 of 2
-  a currency column       0 of 2  2 of 2
-  +1 more passed
+· invoice-amounts            report-only
+  variant             pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+  plain               0% (0/4)    0%      0%      –      (12)   (42.1s)  –
+    error  score 0.33 below 1: total-in-cents scored 0.00; currency scored 0.00 (4 trials)
+  with-billing-skill  100% (4/4)  100%    100%    –      6      18.4s    $0.04        +100 pts · helped
 
-1 pass
+1 eval · 1 report-only
 ```
 
-- Each environment's `N of M` is passing trials. The variant's word is its effect against the baseline:
-  `helped`, `made it worse`, or `same`; on a small sample (below 4 trials a side, or a `same` at
-  2 of 4 against 2 of 4) a `too-few-trials` remark says it doesn't hold yet and names the `trials`. When
-  both environments pass every trial, or both fail every trial, at 4 trials a side or more, a `cant-tell-apart`
-  remark says more trials won't help: make the task harder, or check the eval. When both pass but
-  another measure differs, the line under the variant names it (`Same pass rate · 5× faster.`),
-  and a measure that only leans gets a `too-few-trials` remark with the trials that would confirm it.
-  The check table shows which check told the environments apart.
+- Each row's `pass rate` shows passing trials out of counted trials (`0% (0/4)`, `100% (4/4)`),
+  alongside `pass^k`, `pass@k`, tools, time, cost per pass, and `vs baseline`. The variant's effect
+  against the baseline is `helped`, `made it worse`, or `same`; on a small sample (below 4 trials a
+  side, or a `same` at 2/4 against 2/4) a `too-few-trials` remark says it doesn't hold yet and
+  names the `trials`. When both environments pass every trial, or both fail every trial, at 4
+  trials a side or more, a `cant-tell-apart` remark says more trials won't help: make the task
+  harder, or check the eval. When both pass but another measure differs, the line under the variant
+  names it (`Same pass rate · 5× faster.`), and a measure that only leans gets a `too-few-trials`
+  remark with the trials that would confirm it. Failing rows list which graders missed.
 - `Worth knowing:` under an eval in `reeval run`'s list names what about it needs work, with the line to fix. Remarks never
   change a verdict.
 - Both environments passing is a result, not a broken eval: the agent already does this without the
   skill. Say so, and suggest a harder task or a more specific rule from the skill next.
 - A check that fails every trial on both environments is more often a broken check than a hard task.
   Open one trial's `diff.patch` before you say the agent can't do it.
-- Exit 0 means no eval missed a blocking target (the default `capability()` never blocks); only the
+- Exit 0 means no eval missed a gate (evals are report-only by default); only the
   variant is gated in a compare.
 - Details: `.reeval/runs/<run>/summary.md`, each trial's `trajectory.jsonl` and `diff.patch`;
   `npx reeval studio` browses them; `npx reeval query effort` compares tools, time and tokens.

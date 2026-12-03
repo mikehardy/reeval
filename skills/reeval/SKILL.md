@@ -26,17 +26,17 @@ compare a skill, fix a config, read a failure. Read a reference file when the ta
 | Read | When the task involves |
 |---|---|
 | [references/config.md](references/config.md) | Harness factories and their keys, `effort`, judge models, `reeval.yaml`, path rules, where the sandbox comes from, imports, the options cascade |
-| [references/evals.md](references/evals.md) | `cases` and `where`, `target`, `toStayWithin`, `c.serve`, `c.writeFile` hidden tests, the judge's inputs, the judge's input size, judge errors, every matcher |
-| [references/capture.md](references/capture.md) | Web UIs: `c.capture()` screenshots, `instructions` journeys, `artifacts` on judges and questions |
+| [references/evals.md](references/evals.md) | `cases` and `where`, `gate` and `minScore`, `withinLimits`, `c.serve`, `c.writeFile` hidden tests, the judge's inputs, the judge's input size, judge errors, trajectory graders |
+| [references/capture.md](references/capture.md) | Web UIs: `c.capture()` screenshots, `instructions` journeys, `artifacts` on judges |
 | [references/compare.md](references/compare.md) | `compare` beyond the example below: the baseline, gates, lift and effort, labeled checks, `questions`, `skill_files` |
-| [references/environments.md](references/environments.md) | Environments: skills, files, rules, MCP servers, `git()` workspaces, `directory()`, Docker sandboxes, secrets, egress |
-| [references/cli.md](references/cli.md) | The CLI beyond `run`: `query` views, `explain`, `show`, `compare`, `record`, `studio`, `mcp`, filters, exit codes |
+| [references/environments.md](references/environments.md) | Environments: skills, files, rules, MCP servers, `git()` workspaces, `directory()`, Docker sandboxes, providers, secrets, egress |
+| [references/cli.md](references/cli.md) | The CLI beyond `run`: `query` views, `explain`, `show`, `diff`, `record`, `studio`, `mcp`, filters, exit codes |
 | [references/mistakes.md](references/mistakes.md) | An error message from reeval you need to map to its fix (the full table) |
 | [../eval-rubric/SKILL.md](../eval-rubric/SKILL.md) | A `Worth knowing:` list after a run, or reviewing an eval's name, prompts and judge questions: one section per remark kind, with its fix |
 
 Use reeval's terms in code and messages: eval (`defineEval`), trial (one run of a cell;
 `trials: n`), harness (`cursor()`, …), cell (harness × environment × sandbox), baseline and variant,
-lift (variant mean score − baseline mean score, 95% interval), target, graders and judge, trajectory, effort
+lift (variant mean score − baseline mean score, 95% interval), gate, graders and judge, trajectory, effort
 (measured tool calls, agent time, tokens). Not "attempt" or "control/treatment";
 [references/vocabulary.md](references/vocabulary.md) maps other frameworks' words to these.
 
@@ -59,8 +59,8 @@ npx reeval run
    (or a tarball: `npm i -D /path/to/reeval.tgz`). Pre-release: pin the version.
    Node 22.16 or later; npm, pnpm or Yarn.
 2. `npx reeval init --agent <cursor|claude-code|antigravity|opencode|goose|pi|codex|fx|grok-build>`
-   (it only asks in a terminal) writes `reeval.config.ts` (the agent, `analysis.model:
-   'google/gemini-3.8-flash'` for `reeval explain`, and `pr` and `nightly` profiles), `evals/environments.ts` (one `defineEnvironment`), `evals/greet.eval.ts` (an eval
+   (it only asks in a terminal) writes `reeval.config.ts` (the agent, `explain.model:
+   'google/gemini-3.8-flash'` for `reeval explain`, and `pr` and `nightly` suites), `evals/environments.ts` (one `defineEnvironment`), `evals/greet.eval.ts` (an eval
    in that environment), the `.gitignore` entries (`.reeval/`, `.env*`), an `eval` script and a
    `tsconfig.json` that allows the evals' `.ts` imports, then says whether Docker is running.
    `--bare` writes only the config, `.gitignore` and `package.json`. Where a config exists it
@@ -74,9 +74,9 @@ npx reeval run
    runs every real harness, and the build bakes each one's CLI into a copy of the image):
    `npx reeval image build` once (and after upgrading reeval), keys in
    `.env.local` next to `reeval.config.ts` (not the directory you run from), `npx reeval doctor`
-   (exit 1 names each problem and its fix; a missing `analysis.model` or its key,
+   (exit 1 names each problem and its fix; a missing `explain.model` or its key,
    `GOOGLE_GENERATIVE_AI_API_KEY`, is only a warning; `--json`, `--online` tries the keys), then
-   `npx reeval run`. Exit 0 means no eval missed a blocking target. `npx reeval run --json` prints the
+   `npx reeval run`. Exit 0 means no eval missed a gate. `npx reeval run --json` prints the
    results as one JSON document on stdout (each check `ran` or `not run`, each variant's
    `effect`), with the progress on stderr.
 5. Read failures in the summary, then `.reeval/runs/<run>/summary.md` and each trial's directory
@@ -100,7 +100,8 @@ export default defineConfig({
   include: ['evals/**/*.eval.ts'],            // default
   agents: cursor({ model: 'composer-2.5' }), // model required; CURSOR_API_KEY
   // no default judge model; pin versions
-  judge: { model: 'typesafe-ai/jev-1.14.0', threshold: 0.8 },
+  judge: { model: 'typesafe-ai/jev-1.14.0' },
+  minScore: 0.8,
   // trials per cell; unset, 1, or 4 for a compare with variants
   timeout: '15m',                             // per trial
 })
@@ -123,23 +124,30 @@ export default defineConfig({
   pin a language-model judge to `gateway: 'direct'`. Always a provider prefix. Every `gateway`
   list ends with `direct()`, so a cell no listed gateway serves falls back to its own key (the
   plan's hint says so); `direct({ enabled: false })` refuses it instead.
-- Imports: `reeval` (`defineConfig`, `defineEnvironment`, `defineEval`, `defineGrader`, `EvalError`,
-  `regression`, `capability`, `DEFAULT_EGRESS_ALLOW`, `DEFAULT_SKILL_EXCLUDE`, types), `/agent`, `/graders`
-  (the built-in graders and `judge`), `/sandbox`
-  (`docker`, `fakeSandbox`), `/judge` (`fakeJudge`, `RECOMMENDED_JUDGE_MODEL`). There is no `test`, `describe`, `baseline`, `secret` or `skill` export.
+- Imports: `reeval` (`defineConfig`, `defineEnvironment`, `defineEval`, `defineGrader`, `defineGraders`,
+  `defineOracle`, `defineSuite`, `allPass`, `anyPass`, `passRate`, `minLift`, `shellCommands`,
+  `EvalError`, `HarnessCapabilityError`, `DEFAULT_DIRECTORY_IGNORES`, `DEFAULT_EGRESS_ALLOW`,
+  `DEFAULT_SKILL_EXCLUDE`, types), `/agent` (harness factories, `withOptions` and `fakeAgent`),
+  `/graders` (the built-in graders and `judge`), `/graders/match`, `/gateway` (`direct`,
+  `vercel`, `openrouter`, `vertex`), `/sandbox` (`docker`, `podman`, `tart`, `fakeSandbox`),
+  `/provider/boat`, `/provider/daytona`, `/provider/vercel`, `/store/local`, `/store/s3`, `/judge`
+  (`fakeJudge`, `fakeExplain`, `RECOMMENDED_JUDGE_MODEL`). There is no `test`, `describe`, `baseline`,
+  `secret` or `skill` export.
 - `defineConfig` and each eval's `defineEval` take the same options (`agents`, `sandbox`,
-  `environment`, `env`, `judge`, `trials`, `target`, `timeout`, `tags`, …); profile `defaults` apply
-  first unless the eval sets `pin`. Options are plain objects, never functions. Unknown
+  `environment`, `env`, `judge`, `trials`, `minScore`, `gate`, `timeout`, `tags`, …); a selected
+  suite (`defineSuite`) narrows `trials`, `maxTrials`, `compare`, `agents`, adds `graders` or
+  `gate`, and can select `oracle`. An eval's `pin` protects `'agents'`, `'trials'` or `'compare'`
+  from suite overrides (not `graders` or `gate`). Options are plain objects, never functions. Unknown
   keys are errors with a hint (`repeat` → "Did you mean trials?"), and type errors in a
   `defineConfig` object.
-- `trials: { bestOf: 5 }` (odd, 3 or more) stops each cell once trials that reach the target's
-  threshold, or those that don't, have a majority (3 to 5 trials) and gates on it. Use it to settle a flaky pass/fail for less than a
+- `trials: { bestOf: 5 }` (odd, 3 or more) stops each cell once trials that reach `minScore`,
+  or those that don't, have a majority (3 to 5 trials) and gates on it. Use it to settle a flaky pass/fail for less than a
   fixed count; not on an eval with `compare` (refused: lift needs equal trials), and a cell
   only reaches `flaky_cells`' 6-trial `flaky` in one run from `bestOf: 7`.
 - An eval's fingerprint reads its own body, options, case and `revision`, not
   helpers, constants outside the body or fixtures. After changing one of those in a way that
   changes what the eval measures, bump `revision` (`{ revision: 2 }` on the eval)
-  so `reeval compare` says `can't compare … revision 1 → 2` instead of `regressed`.
+  so `reeval diff` says `can't compare … revision 1 → 2` instead of `regressed`.
 
 ### Without Docker or API keys: the fake trio
 
@@ -196,8 +204,9 @@ export default defineEval({
 - One `*.eval.ts` file is one eval: `export default defineEval({ …options, task })`. `skip: true`
   or `skip: 'reason'` skips it (no `.only` or `.todo` in TypeScript). `{ cases: [...] }` runs one
   eval over a list, with `task: async (c, item) => …` (cases pool into one pass rate, see
-  [references/evals.md](references/evals.md)). The default `target`, `capability()`, never fails the run: the eval
-  records what agents do; `regression()` fails the run on any miss. The eval id is the file path under the eval root without `.eval.ts`; moving the
+  [references/evals.md](references/evals.md)). By default an eval has no `gate` (report-only) and
+  never fails the run; set `gate: allPass()` (or `anyPass()`, `passRate(0.9)`, `minLift(0.2)`) to
+  fail the run on a miss. The eval id is the file path under the eval root without `.eval.ts`; moving the
   file restarts its history. Organize paths after the question they answer
   (`recommendation/genkit`, not `genkit-test-2`), so results and `reeval explain` read clearly.
 - `await c.send(prompt)` runs one agent turn and returns a `Turn` (`text`, `status`, `diff`,
@@ -224,13 +233,11 @@ export default defineEval({
 - A judge grader whose provider fails after its retries, or that times out, ends the trial
   `infra_error`, which `--retry-errors` runs again; one the model refuses, or answers malformed,
   scores 0 with its `error`, and the other graders still run.
-- Make the eval trustworthy. Before a real run, swap in the fake harness, and only the harness,
-  so the eval runs in its real sandbox (its `docker()` image, `install`, egress and brokered
-  secrets): an oracle `fakeAgent` that does the task right must pass, and a canary that cheats
-  or gets it wrong must fail. A canary that passes means a check isn't checking. Put them in the
-  one config as profiles that set `defaults.agents` (and `defaults.judge`), never
-  `defaults.sandbox`, then `reeval image build --profile oracle` and
-  `reeval run --profile oracle` / `--profile canary` (needs Docker, no keys); see
+- Make the eval trustworthy. Before a real run, verify checks in the eval's real sandbox (its
+  `docker()` image, `install`, egress and brokered secrets): add `oracles` with `defineOracle`
+  (run with `reeval run --oracle`), or add `canary` and `oracle` suites with `defineSuite` setting
+  `agents: fakeAgent(...)` and run `reeval image build --suite oracle` and
+  `reeval run --suite oracle` / `--suite canary` (needs Docker, no keys); see
   [references/evals.md](references/evals.md#trustworthy-evals). Not `fakeSandbox()`.
   Keep grading out of the agent's reach: run hidden tests in a `defineGrader` with `env: docker()` and `data`, and guard seeded files
   with `notInDiff(['test/**'], { required: true })`.
@@ -265,7 +272,7 @@ import { succeeded } from 'reeval/graders'
 const greetsAda = `node -e "import('./greet.js').then((m) =>
   process.exit(m.greet('Ada') === 'Ahoy, Ada!' ? 0 : 1))"`
 const plain = defineEnvironment('plain', {})
-const houseStyle = plain.extendEnvironment('house-style', ({ skill }) => ({
+const houseStyle = plain.extend('house-style', ({ skill }) => ({
   skills: [skill.local('./skills/house-greeting')], // a dir with SKILL.md, relative to this file
 }))
 
@@ -289,28 +296,28 @@ export default defineEval({
   (`<harness>/plain/<sandbox>` baseline, `<harness>/house-style/<sandbox>` variant), 8 trials:
   without `trials`, a compare runs 4 a cell, the fewest whose lift often holds (with `cases`, once a
   case: the lift pairs cases). A `trials` below 4 shows
-  only the direction, with a `too-few-trials` remark; `trials: 1` at any level or a profile's `limit.trials: 1` keeps a smoke run cheap.
+  only the direction, with a `too-few-trials` remark; `trials: 1` at any level or a suite's `maxTrials: 1` keeps a smoke run cheap.
 - Each variant runs as that environment on its own; `compare` does not layer, inherit or
-  extend. Share setup with `parent.extendEnvironment(name, spec)` before `compare`. `baseline` is
-  required, and `environments` beside `compare` is an error: the baseline goes in `compare`.
+  extend. Share setup with `parent.extend(name, spec)` before `compare`. `baseline` is
+  required, and `environment` beside `compare` is an error: the baseline goes in `compare`.
 - Only variant cells gate; a baseline's misses don't fail the run. Below four trials a
   side each variant's effect is only a direction; from four, the block adds an effort table
   (median tools, time, tokens per environment), which often shows a skill's effect first. In a compare,
   keep independent requirements as separate graders, not an `EvalError` thrown from the task, so each gets a score.
-- `questions: [{ question: 'How did the agent pick its greeting?', trajectory: true }]` beside
-  `compare` asks a model about each trial as it ends (`choices: ['yes', 'no']` for a pick); an
-  entry with `across: 'environment'` (and, say, `diff: true`) asks which side did better, pair by
-  pair, after the run. Each entry turns on at least one input, as on `judge()`, except `contents`. Questions
-  never gate and need a language model. Details, gates,
-  `minLift` and `reeval query skill_files` (which skill files each trial opened) are in
-  [references/compare.md](references/compare.md).
+- `questions: ['How did the agent pick its greeting?', { question: 'Which implementation is cleaner?', pairwise: true }]` beside
+  `compare` asks a tool-using language model about the eval's trials after they finish: plain
+  strings ask a freeform eval-level question, and `{ question, pairwise: true }` runs a blinded,
+  order-swapped comparison over matched baseline-versus-variant pairs. Questions inspect trials on
+  demand with tools, never gate, and need a language model (`explain.model`, or a judge language
+  model). Details, gates, `minLift()` and `reeval query skill_files` (which skill files each trial
+  opened) are in [references/compare.md](references/compare.md).
 
 ## CLI
 
 ```text
-reeval run [filter...]   --dry-run [--json] --trials <n> --tag <t> --trait <k=v> --profile <p>
+reeval run [filter...]   --dry-run [--json] --trials <n> --tag <t> --trait <k=v> --suite <s>
                          --config <path> --record --ui plain -v
-reeval show [run]        reeval history         reeval compare [base] [head]
+reeval show [run]        reeval history         reeval diff [base] [head]
 reeval query lift        reeval query effort
 reeval query "SELECT … FROM failing_trials"
 reeval explain           reeval studio          reeval image build      reeval doctor
@@ -319,20 +326,19 @@ reeval explain           reeval studio          reeval image build      reeval d
 | Exit code | Means |
 |---|---|
 | 0 | Pass, and `--dry-run` |
-| 1 | An eval missed a blocking target |
+| 1 | An eval missed a gate |
 | 2 | A usage or config error, including a filter that matches nothing |
 | 3 | An infra error, such as a sandbox that failed to start, a harness key the API rejected or a turn the provider stopped |
 
 `reeval run` ends with a status list: each eval file, a line per eval under it with its icon, the
-number it's judged on and its target (`✓`/`✗` only for a target that blocks, `·` for one that
-reports), and for a miss, a throw, a compare or an eval with remarks, the lines under it (a row
+number it's judged on and its gate (`✓`/`✗` only when gated, `·` for report-only), and for a miss, a throw, a compare or an eval with remarks, the lines under it (a row
 per run or case that cost points, with the graders and failed checks that cost it, an
 `EvalError`'s reason, meta and turn, each check's message and line, a variant's effect as `helped`,
 `made it worse` or `same`; for an agent, also the rest of each message, the snapshot and each
 remark's whole sentence); `-v` expands every eval. Then the tally
-(`Done in 12s · 3 evals · 1 on target · 1 below · 1 report only`; an `error:` outside any eval, such as a stray rejection in an eval file, is
-`1 run error` and fails the run; an eval with the default `target: capability()` is `report only`, never on
-target or below, so read its mean and rows for how it went). `Worth knowing:` under an eval names what about it needs work
+(`Done in 12s · 3 evals · 1 passed · 1 failed gate (allPass) · 1 report-only`; an `error:` outside any eval, such as a stray rejection in an eval file, is
+`1 run error` and fails the run; an eval with no `gate` is `report-only`, never `passed` or
+`failed gate`, so read its per-cell table and rows for how it went). `Worth knowing:` under an eval names what about it needs work
 (a flaky check, too few trials, a slow MCP server), with the line to fix, from fixed rules with no
 model; they never change a verdict or the exit code, and go in `remarks.json` beside the run. The
 eval rubric ([../eval-rubric/SKILL.md](../eval-rubric/SKILL.md)) explains each kind. `summary.md`
@@ -347,8 +353,8 @@ server: [references/cli.md](references/cli.md).
 | Mistake | Fix |
 |---|---|
 | `compare` in `reeval.config.ts` | Put it on the eval's `defineEval` |
-| `environments: [a, b]` to measure b, or `compare: [b]` | `compare: { baseline: a, variants: [b] }` |
-| `compare: { baseline: a, … }` | `compare: { baseline: a, … }` |
+| `environment: [a, b]` to measure b, or `compare: [b]` | `compare: { baseline: a, variants: [b] }` |
+| `compare: { control: a, … }` | `compare: { baseline: a, … }` |
 | `repeat: 3` / `times` | `trials: 3` |
 | Judge model `'gemini-3.8-flash'` | `'google/gemini-3.8-flash'` |
 | `cursor()` with `fakeSandbox()` | Use `fakeAgent()` or `docker()` |

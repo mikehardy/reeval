@@ -11,16 +11,16 @@
 ## Commands
 
 ```text
-reeval run [filter...]   --dry-run [--json] --trials <n> --tag <t> --trait <k=v> --profile <p>
+reeval run [filter...]   --dry-run [--json] --trials <n> --tag <t> --trait <k=v> --suite <s>
                          --record --ui plain -v
 reeval record            reeval history         reeval show [run]
-reeval compare [base] [head] [--md] [--fail-on-regression] [-v]
+reeval diff [base] [head] [--md] [--fail-on-regression] [-v]
 reeval query lift        reeval query effort
 reeval query "SELECT … FROM failing_trials"
 reeval explain           one checked LLM reading of a run; --vs none for this
                          run only; --context for your own agent
 reeval studio [run]      the runs, served on 127.0.0.1 to the studio page
-reeval image build [--dry-run] [--profile <p>]     reeval clean
+reeval image build [--dry-run] [--suite <s>]     reeval clean
 reeval mcp               the history as read-only MCP tools
 reeval doctor            Docker, keys and images, with fixes (--json, --online)
 ```
@@ -68,10 +68,10 @@ reeval doctor            Docker, keys and images, with fixes (--json, --online)
 command checks: not high if any check failed, low if a claim was dropped or a command rejected.
 Anomalies are number-checked, and a cited judge score that disagrees is dropped.
 
-When no eval's target can fail the run (the default `target: capability()`), it reads the run as a study: how the environments differ, grader by
-grader, so name your graders. `analysis.instructions` is the question it answers.
+When no eval has a `gate` (report-only by default), it reads the run as a study: how the environments differ, grader by
+grader, so name your graders. `explain.instructions` is the question it answers.
 
-`analysis.model` is the model `reeval explain` uses (else the judge's, when it's a language
+`explain.model` is the model `reeval explain` uses (else the judge's, when it's a language
 model), and the one questions without their own model use. `reeval init` sets it to `google/gemini-3.8-flash` (`GOOGLE_GENERATIVE_AI_API_KEY`;
 `AI_GATEWAY_API_KEY` only with `gateway: [vercel()]`).
 
@@ -84,7 +84,7 @@ Act on them: raise `trials`, make a task both environments always pass harder, t
 the image, or set `egress: 'allow-all'` on an eval that needs raw TCP. Each prints once per eval
 version (`too-few-trials`, `slow-mcp-start`, `proxy-only-egress`, `setup-process-secret`, `setup-tunnel-closed` and `snapshot-too-large`
 every run); an edit
-re-environments it.
+re-arms it.
 One the cap or a run without `-v` hid isn't spent: the next `reeval run -v` prints it.
 
 ## Config discovery, filters and exit codes
@@ -101,7 +101,7 @@ no hidden default harness or include.
 | Exit code | Means |
 |---|---|
 | 0 | Pass, and `--dry-run` |
-| 1 | An eval missed a blocking target |
+| 1 | An eval missed a gate |
 | 2 | A usage or config error, including a filter that matches nothing |
 | 3 | An infra error, such as a sandbox that failed to start, a harness key the API rejected or a turn the provider stopped |
 | 130, 143 | Ctrl-C, SIGTERM |
@@ -111,11 +111,11 @@ record: `reeval run --resume <id>` keeps the finished trials and writes it. pnpm
 as a SIGTERM, which counts as the same press, and gives the terminal back: the run prints the
 `kill <pid>` that quits it.
 
-`--resume` plans with the run's own `--trials`, profile, filters, `--tag`, `--trait` and
-`--concurrency`, so leave them out. Another `--trials` or profile exits 2; other filters, tags or
+`--resume` plans with the run's own `--trials`, suite, filters, `--tag`, `--trait` and
+`--concurrency`, so leave them out. Another `--trials` or suite exits 2; other filters, tags or
 traits replace the run's for that resume. Trials the run planned that they leave out stay in
 the record as not run (or as they finished), the run stays `interrupted` (or `budget`), and a
-later `--resume` runs them. A `.skip` or `.todo` never runs, so it counts as done. A resume
+later `--resume` runs them. A skipped eval (`skip: true`) never runs, so it counts as done. A resume
 keeps passes and fails and runs infra errors again.
 
 After an outage (a provider down, Docker out of disk), `reeval run --retry-errors [<id>]` runs a
@@ -133,7 +133,7 @@ Runs land in `.reeval/runs/`; `--record` (or `record: 'ci'` in CI) copies them t
 `evals/.history/` to commit. That folder gets a `.gitignore` that un-ignores recorded `*.log`
 files and a `.gitattributes` that marks recorded runs `linguist-generated`; `reeval record` warns if git still ignores a file it wrote.
 
-`reeval compare` diffs head (default `latest`) against its nearest recorded ancestor. It prints a
+`reeval diff` diffs head (default `latest`) against its nearest recorded ancestor. It prints a
 block per eval that changed, then a tally; unchanged evals collapse to `+N same`:
 
 ```text
@@ -152,11 +152,11 @@ regressed        greets in the house style
 
 A check head never reached reads `not run`, not a failure. `can't compare` names what changed
 (`changed  environment`, `evals/helpers.ts`): that flip isn't a regression. A changed gate
-(eval, config or profile `defaults`) keeps the eval comparable: base's trials are re-scored
+(eval, config or suite) keeps the eval comparable: base's trials are re-scored
 under head's gate, so a flip the gate alone explains is `gate changed`, not a regression, and
 one base would still have passed under the new gate is `regressed`. An eval Ctrl-C
 canceled is `can't compare` with that side `canceled`. An eval with `cases` is one row
-with its cases' rows inside it (`cases` in `--json`); its target over the cases or a pooled `minLift`
+with its cases' rows inside it (`cases` in `--json`); its gate over the cases or a pooled `minLift()`
 decides the row, so it can regress while every case passes. `--fail-on-regression` exits 1 on a
-regressed eval, or on a new or can't-compare one that fails, unless head was canceled or its target only reports. `-v` adds each cell's
+regressed eval, or on a new or can't-compare one that fails, unless head was canceled or it has no gate. `-v` adds each cell's
 lift and effort, base → head.

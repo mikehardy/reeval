@@ -1,34 +1,32 @@
-# Evals: the trial API, judges and matchers
+# Evals: the trial API, judges and graders
 
 ## Contents
 
-- Cases: `cases`, `where`, and `target`
+- Cases: `cases`, `where`, and `gate`
 - The trial: `c.send`, `c.exec`, `c.serve`, files
 - The judge: inputs, input size, errors
 - Trustworthy evals
-- Matchers
+- Trajectory graders
 
-## Cases: `cases`, `where`, and `target`
+## Cases: `cases`, `where`, and `gate`
 
-- ``export default defineEval({ …, task })`; `skip: true` or `skip: 'reason'` (no `.only`/`.todo` in TypeScript)
-  (an error in CI), `.todo`. The eval id is the file path under the eval root without `.eval.ts`; renaming an eval restarts its history.
+- `export default defineEval({ …, task })`; `skip: true` or `skip: 'reason'` skips it (TypeScript
+  eval files have no `.only` or `.todo`). The eval id is the file path under the eval root without
+  `.eval.ts`; renaming an eval restarts its history.
 - `defineEval({ cases: [...], task: async (c, item) => … })` runs one eval over a list: one pass
-  rate over the cases and, with `compare`, one lift paired by case, which `minLift` gates (not
+  rate over the cases and, with `compare`, one lift paired by case, which `gate: minLift(...)` gates (not
   each case's). Prefer it to separate evals when the cases are one population: six cases at
   `trials: 1` can reach a lift verdict where each case alone is within noise. Fewer than six
   discordant cases shows only a direction (`insufficient` in `reeval query case_lift`), so
   aim for six cases or more; the plan hints when there are fewer. No `trials: { bestOf }` beside it.
   A failing case fails the eval, and the result prints the mean over the cases; under
-  `regression()` it fails the run too. It is one eval: one row in `--dry-run` and the run output (a
+  `gate: allPass()` it fails the run too. It is one eval: one row in `--dry-run` and the run output (a
   case table under it when it fails, or with `-v`), one entry in the record with its cases
   inside, counted once in the tally. The failing case still records `fail`.
 - For evals that pass or fail on their own, don't use `cases`: give each item its own `*.eval.ts` file, with the item in the name.
 - Each case is an object with a `key`, which names its row (`cases: [{ key: 'users', table:
   'users' }]`; `Case<T>` is `{ key: string } & T`). Keys are unique, at most 80 characters, with
   no surrounding whitespace, `#` or `›`. `cases` and `where` go on `defineEval`, not the config.
-- Porting `evaluate.each`: write `defineEval({ cases: items, ...opts, task })` with the old option names made plural (`agents`, `environments`,
-  `compare.baseline`). Give each item the `key` that `%s` or `$id` held; a changed key starts
-  that case's history again.
 - `where: ({ case, environment, harness }) => boolean` (TypeScript only) picks which case runs
   on which environment, at plan time, from each environment's `traits` (`defineEnvironment('next',
   { traits: { stack: 'next' } })`; never shown to the agent). Reading a trait no environment
@@ -36,16 +34,14 @@
   `--dry-run` notes `excluded on vite-app: q2`, the run's case table shows `–` there, and each case's record keeps its own in
   `excluded`. A cell left with no cases is an error: drop that environment instead.
 - `where` says which pairs fit, the same every run; to run only some environments today, use
-  `reeval run --trait stack=next` (repeat to AND) or a profile's
-  `limit: { traits: { stack: ['next', 'vite'] } }`. Both narrow after `where`, by the baseline's
+  `reeval run --trait stack=next` (repeat to AND). It narrows after `where`, by the baseline's
   traits under `compare`, and `--dry-run` notes `--trait stack=next leaves out vite-app`. Never
   read a flag or a variable in `where` to do this.
-- `defineEval({ task })` with the default `target: capability()` records what agents do (with
+- `defineEval({ task })` with no `gate` is report-only: it records what agents do (with
   `c.observe` and checks) and fails the run only on run or infra errors. Its result prints the
-  mean score, which no target gates on.
-  `compare.minLift` is an error beside it. `regression(0.8)` gates
-  every trial (pass^k) and `capability(1, { blocking: true })` one trial (pass@k); without
-  `blocking`, a capability miss doesn't fail the run. A compare's target gates its variants only.
+  mean score, which no gate checks. Set `minScore` (0 to 1, default `1`) for the minimum score a
+  trial needs to pass, and `gate` (`allPass()`, `anyPass()`, `passRate(0.9)`, `minLift(0.2)`, or a
+  list of them) to fail the run on a miss. A compare's gate applies to its variants only.
   A comment on an eval describes the current check (why a canary fails, which path it reads),
   not what used to be true or which product a prompt was ported from.
 
@@ -77,16 +73,16 @@
   `'baseline'` or `'variant'`.
 - `c.observe(name, value)` records a JSON value about the trial (which ORM it installed, how many
   files it touched) that affects the score only through a grader that reads it; the run output tallies it per cell and
-  `reeval query trial_values` lists it. Judges and questions see it only with
-  `observations: true` (or a list of names). Use it for what you want to count, and
+  `reeval query trial_values` lists it. Judges see it only with
+  `inputs: { observations: true }` (or a list of names). Use it for what you want to count, and
   `observed(name, predicate)` from `reeval/graders` for what must hold.
 
 ## The judge: inputs, input size, errors
 
 - `judge(question, { inputs })` from `reeval/graders`: the judge sees the question and only the
   inputs the grader turns on. Every input is off until `inputs` sets it, and a judge needs at
-  least one (`true`, a mode or a non-empty list); there are no defaults, and the config, profile,
-  group and eval `judge` take only `model`, `providerOptions`, `maxConcurrent` and `gateway`.
+  least one (`true`, a mode or a non-empty list); there are no defaults, and the config and eval
+  `judge` take only `model`, `providerOptions`, `maxConcurrent` and `gateway`.
   With none, reeval refuses the grader before any model call.
 
   | Input | Shows |
@@ -124,51 +120,49 @@
 
 ## Trustworthy evals
 
-Before a real run, prove each check can pass and fail with the fake harness in the eval's real
-sandbox: an oracle `fakeAgent` that does the task right (must pass) and a canary that cheats
-or gets it wrong (must fail). A canary that passes means a check isn't checking. Give each check
-you rely on a canary that only it catches.
+Before a real run, prove each check can pass and fail in the eval's real sandbox: either define
+deterministic `oracles` on `defineEval` with `defineOracle` (run with `reeval run --oracle`), or
+add `oracle` and `canary` suites with `defineSuite` that swap only `agents` to a `fakeAgent`: an
+oracle that does the task right (must pass) and a canary that cheats or gets it wrong (must fail).
+A canary that passes means a check isn't checking. Give each check you rely on a canary that only
+it catches.
 
 ```ts
-// reeval.config.ts: the real harness, plus two profiles that swap only the harness and judge
+// reeval.config.ts: the real harness, plus two suites that swap only the harness
+import { defineConfig, defineSuite } from 'reeval'
+import { cursor, fakeAgent } from 'reeval/agent'
+
 export default defineConfig({
   agents: cursor({ model: 'composer-2.5' }),
-  profiles: {
-    oracle: {
-      defaults: {
-        agents: fakeAgent({ files: { 'greet.js': 'export const greet = …' } }),
-        judge: { model: fakeJudge({ score: 0.95 }) },
-      },
-    },
-    canary: {
-      defaults: {
-        agents: fakeAgent({ files: { 'greet.test.js': "test('greets', () => {})\n" } }),
-        judge: { model: fakeJudge({ score: 0.1 }) },
-      },
-    },
-  },
+  suites: [
+    defineSuite('oracle', {
+      agents: fakeAgent({ files: { 'greet.js': 'export const greet = …' } }),
+    }),
+    defineSuite('canary', {
+      agents: fakeAgent({ files: { 'greet.test.js': "test('greets', () => {})\n" } }),
+    }),
+  ],
 })
 ```
 
 ```bash
-npx reeval image build --profile oracle   # once: the eval's images
-npx reeval run --profile oracle           # every eval scores 100%
-npx reeval run --profile canary           # the graders you meant miss
+npx reeval image build --suite oracle     # once: the eval's images
+npx reeval run --suite oracle             # every eval scores 100%
+npx reeval run --suite canary             # the graders you meant miss
 ```
 
-- Set `defaults.agents`, never `defaults.sandbox`: the environment's `docker()` (image,
-  `install`, egress, brokered secrets) stays, so the checks run where they will for real. A
-  profile's `sandbox` only fills in for an environment that omits one, and the fake harness
-  without `layout` uses Cursor's image; `layout: 'claude-code'` (or another agent id) uses that
-  agent's image and reads rules and skills where it does.
+- Swap `agents` only: the environment's `docker()` (image,
+  `install`, egress, brokered secrets) stays, so the checks run where they will for real. The fake
+  harness without `layout` uses Cursor's image; `layout: 'claude-code'` (or another agent id) uses
+  that agent's image and reads rules and skills where it does.
 - `script` steps (`{ exec }`, `{ write }`, `{ mcp }`) run inside the container as the agent, so an
   oracle can run the real fix (`{ exec: 'node scripts/solve.mjs' }`) or call a brokered API.
 - `fakeJudge` checks the wiring (a low score fails the check); keep the real `judge.model` on the
   oracle, with its key, to check that a question passes good work.
 - `fakeSandbox()` isn't the oracle's sandbox: it runs on the host, brokers nothing and enforces no
   egress. It's for trying reeval and testing configs without Docker.
-- An eval that sets its own `agents` and `pin: ['agents']` keeps it (the plan notes `agents set by the eval`), and a non-blocking cell's (a default `capability()` eval's, a baseline's) failed checks don't change the
-  exit code: its row in the result block shows its count (`plain  0 of 4`).
+- An eval that sets its own `agents` and `pin: ['agents']` keeps it (the plan notes `agents pinned by the eval`), and a report-only or baseline cell's failed checks don't change the
+  exit code: its row in the result block shows its count (`plain  0% (0/4)`).
 
 Keep grading out of the
 agent's reach: run hidden tests in a `defineGrader` with `env: docker()` and `data`, so the agent never sees

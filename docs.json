@@ -449,6 +449,10 @@
             {
               "title": "Boat",
               "href": "/configuration/sandboxes/boat"
+            },
+            {
+              "title": "Daytona",
+              "href": "/configuration/sandboxes/daytona"
             }
           ]
         },
