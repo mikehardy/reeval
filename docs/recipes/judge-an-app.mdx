@@ -65,7 +65,7 @@ Start the built app, capture the chat page, and ask the model grader what the pi
 `next start` reads `PORT`, so the app listens where `c.serve` expects it. The question names two elements the page must show, so the model grader answers from the picture. For more information about the three calls, see [Start a server](/evaluations/task/apps#start-a-server), [Capture a page](/evaluations/task/apps#capture-a-page), and [Judge a capture](/evaluations/task/apps#judge-a-capture).
 
 </Step>
-<Step title="Read the final state">
+<Step title="Read the outcome">
 
 Run the task in the `evals/chat.eval.ts` file:
 
@@ -85,7 +85,7 @@ At the end, the block for the task reads its mean score:
 · chat  report-only
 ```
 
-A score below 1 from the `renders` grader lowers the trial's score, and the block prints it. To see what the judge saw, open the `artifacts/chat.png` file under the run's directory in the `.reeval/runs/` directory. For more information about the final states and the tally, see [Read a run's output](/results/output).
+A score below 1 from the `renders` grader lowers the trial's score, and the block prints it. To see what the judge saw, open the `artifacts/chat.png` file under the run's directory in the `.reeval/runs/` directory. For more information about the outcomes and the tally, see [Read a run's output](/results/output).
 
 </Step>
 </Steps>

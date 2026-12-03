@@ -128,7 +128,7 @@ evals/rate.eval.ts
 
 With `gate: allPass()`, a failing case fails the run too. A case whose every trial hit an infra error makes the task an infra error, unless another case fails.
 
-In the record, the cases are rows in the task's `cases`. Case `c` keeps its `fail`, which fails the task. With a gate, `reeval diff` names a case that regressed inside the task's row, and `--fail-on-regression` reads the task's final state.
+In the record, the cases are rows in the task's `cases`. Case `c` keeps its `fail`, which fails the task. With a gate, `reeval diff` names a case that regressed inside the task's row, and `--fail-on-regression` reads the task's outcome.
 
 ## Run a case on some environments
 

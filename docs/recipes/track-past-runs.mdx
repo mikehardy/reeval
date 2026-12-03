@@ -1,11 +1,11 @@
 ---
 title: "Track past runs"
-description: "Follow a task's final states and flaky cells across recorded runs."
+description: "Follow a task's outcomes and flaky cells across recorded runs."
 ---
 
-You follow each task's final states across the runs you keep in Git, and you find cells that both passed and failed. For runnable projects, see [`with-history`](https://github.com/reeval-ai/reeval/tree/main/examples/with-history) and [`with-query`](https://github.com/reeval-ai/reeval/tree/main/examples/with-query). For more information about the `record` and `history` options, see [Recording](/evaluations/runs/recording).
+You follow each task's outcomes across the runs you keep in Git, and you find cells that both passed and failed. For runnable projects, see [`with-history`](https://github.com/reeval-ai/reeval/tree/main/examples/with-history) and [`with-query`](https://github.com/reeval-ai/reeval/tree/main/examples/with-query). For more information about the `record` and `history` options, see [Recording](/evaluations/runs/recording).
 
-## Follow final states across recorded runs
+## Follow outcomes across recorded runs
 
 <Steps>
 <Step title="Add a recording suite">
@@ -63,13 +63,13 @@ For more information about the strips, see [Browse history](/results/inspection/
 </Step>
 <Step title="Read the task trend">
 
-Read each task's final state on each run:
+Read each task's outcome on each run:
 
 ```bash
 npx reeval query eval_trend
 ```
 
-Each row is one task on one run, with its final state and its pass rate, `pass_at_1`. The final state is `pass`, `fail`, `infra_error`, or `skipped`.
+Each row is one task on one run, with its outcome and its pass rate, `pass_at_1`. The outcome is `pass`, `fail`, `infra_error`, or `skipped`.
 
 A run in the history folder has `recorded` set to 1. A run that exists only in the `.reeval/runs` directory has `recorded` set to 0. For more information about choosing columns, see [Query past runs](/results/inspection/queries#write-sql).
 
