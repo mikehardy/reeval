@@ -5,7 +5,7 @@
  ██     ██   ▄ ██   ▄  ████  ██  ██ ██
  ██      ▀▀▀▀   ▀▀▀▀    ▀▀    ▀▀▀▀▀ ▀▀
 
- Evaluation harness for SDKs, CLIs, MCP servers, and docs.
+ Evaluation harness for SDKs, CLIs, MCP servers, skills, and docs.
 
  # Get started using the `/setup` skill:
  npx skills add reeval-ai/reeval --skill setup
@@ -14,24 +14,32 @@
  npm i -D reeval && npx reeval init
 ```
 
-> [!IMPORTANT]
+> [!IMPORTANT]  
 > **Work in Progress**: reeval is under active development. Expect breaking changes between minor version releases.
 
-# reeval
+<p align="center">
+  <a href="https://www.npmjs.com/package/reeval"><img src="https://img.shields.io/npm/v/reeval.svg" alt="npm"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/reeval.svg" alt="license"></a>
+  <a href="https://docs.reeval.ai"><img src="https://img.shields.io/badge/docs-docs.reeval.ai-63D0BD" alt="docs"></a>
+  <a href="https://x.com/reeval_ai"><img src="https://img.shields.io/badge/follow-%40reeval__ai-000000?logo=x&logoColor=white" alt="follow on X"></a>
+</p>
 
-reeval is an open-source evaluation runner for developer tools. It gives a real coding agent a task in a fresh sandbox, then checks the result with assertions on files, commands, and the trajectory, and with an LLM judge where an assertion can't decide. Run the same task with and without a skill, doc, or MCP server, and reeval reports whether the change helped.
+**reeval** is an open-source TypeScript evaluation harness. It gives a real coding agent a task in a fresh sandbox, then grades the final state with deterministic graders and, where code can't decide, a model grader. Run the same task with and without a skill, doc, or MCP server, and reeval reports whether the change helped.
 
-Evals are TypeScript files in `evals/`, next to the tool they test. Each run writes a JSON record, and recorded runs commit to Git, so `reeval diff` can diff a pull request's run against the last recorded one and fail the job when an eval regresses.
+Each task is a `*.eval.ts` file in `evals/`, next to the tool it tests. Each run writes a JSON record, and recorded runs commit to Git, so `reeval compare` can diff a pull request's run against the last recorded one and fail the job when a task regresses.
 
 ## Features
 
-Cursor ⋅ Claude Code ⋅ Codex ⋅ Antigravity ⋅ OpenCode ⋅ Goose ⋅ pi ⋅ Grok Build
+Cursor ⋅ Claude Code ⋅ Codex ⋅ Antigravity ⋅ OpenCode ⋅ Goose ⋅ pi ⋅ fx ⋅ Grok Build
 
-- **Real agents**: each harness runs the agent itself, with its own tools, skills, and rules, as it works on a developer's machine ([Choose an agent](docs/configuration/agents/index.mdx)).
+- **Real agents**: each agent harness runs the coding agent itself, with its own tools, skills, and rules, as it works on a developer's machine ([Choose an agent](docs/configuration/agents/index.mdx)).
+- **Reliability across trials**: each task runs several trials per agent. `capability()` asks whether the agent can pass at all (pass@k), and `regression()` asks whether it passes every time (pass^k) ([Statistics](docs/reference/statistics.mdx)).
+- **Grading and trajectories**: deterministic graders check the final state, and a model grader judges only what code can't decide. Each trial keeps its trajectory, and `reeval regrade` grades recorded trials again without another agent run ([Assertions](docs/evaluations/grading/assertions.mdx)).
+- **Variant comparisons**: one task runs a baseline and its variants with the same prompt and graders, then prints whether each variant helped, made it worse, or did the same ([Measure lift against a baseline](docs/results/compare/lift.mdx)).
+- **Regression gates in CI**: `reeval compare --fail-on-regression` diffs a run against its nearest recorded ancestor and fails the job when a task regresses ([Compare past runs](docs/results/compare/past-runs.mdx)).
 - **Keys stay on the host**: each trial starts in a fresh sandbox that holds only a placeholder key. reeval's egress gateway swaps in the real key on requests to that provider and nowhere else ([Pass secrets](docs/configuration/environments/secrets.mdx)).
-- **Compare a change**: one eval runs a baseline and its variants with the same prompt and checks, then prints whether each variant helped, made it worse, or did the same ([Measure lift against a baseline](docs/results/compare/lift.mdx)).
 - **Pinned environments**: an environment starts from a workspace, such as a git repository at a fixed ref, then adds files, setup steps, rules, skills, and MCP servers, so every trial starts from the same state ([Define an environment](docs/configuration/environments/index.mdx)).
-- **History in Git**: recorded runs sit beside the code. `reeval query` reads them with SQL, and `reeval studio` shows each trial's trajectory, diff, and checks ([Record runs in Git](docs/evaluations/runs/recording.mdx)).
+- **History in Git**: recorded runs sit beside the code. `reeval query` reads them with SQL, and `reeval studio` shows each trial's trajectory, diff, and graders ([Record runs in Git](docs/evaluations/runs/recording.mdx)).
 
 ## Install
 
@@ -39,99 +47,133 @@ Cursor ⋅ Claude Code ⋅ Codex ⋅ Antigravity ⋅ OpenCode ⋅ Goose ⋅ pi �
 npm i -D reeval
 ```
 
-reeval runs on Node.js 22.16 or later. Real runs also need a sandbox runtime (Docker or Podman) and an API keys for the agents. `npx reeval doctor` checks both and names the fix for anything missing.
+reeval runs on Node.js 22.16 or later. Real runs also need a sandbox runtime (Docker or Podman) and API keys for the agents. `npx reeval doctor` checks both and names the fix for anything missing.
 
-## Quick start
+## Quickstart
 
-Scaffold a config and one eval, then check that reeval loads them:
+Initialize a suite in your repo, run your first trials, and inspect the results in Studio:
 
 ```bash
-npx reeval init --yes     # reeval.config.ts on Cursor, and evals/greet.eval.ts
-npx reeval run --dry-run  # smoke check: plans the run, no keys or sandbox
+npx reeval init
+npx reeval run
+npx reeval studio
 ```
 
+If you want your coding agent to write the first task for you, paste this into your session:
+
 ```text
-REEVAL v0.16.1  dry run
+Add a reeval evaluation suite to this repository:
+1. Run `npx reeval init` to scaffold the config and eval directory.
+2. Create an environment in `evals/environments.ts` pointing to our starter app or minimal fixture.
+3. Write one task in `evals/` that tests a core user workflow end to end using our SDK/CLI/API, with a deterministic grader (`succeeded(...)`) and a binary `judge(...)` check.
+4. Run `npx reeval run` and summarize the baseline pass rate and any failure patterns.
+```
+
+A coding agent can also follow the [setup skill](skills/setup/SKILL.md).
+
+To check the plan without starting a sandbox or spending tokens, run `npx reeval run --dry-run`:
+
+```text
+REEVAL v0.31.0  dry run
 
   ➜  Run:       …
-  ➜  Harness:   cursor:composer-2.5 (effort: not checked)
+  ➜  Agent:     cursor:composer-2.5 (effort: not checked)
   ➜  Sandbox:   docker
-  ➜  Scope:     1 eval file · 1 eval · 1 cell · 1 trial
+  ➜  Scope:     1 eval file · 1 eval · 1 cell · 1 attempt
   ➜  Est. Time: ~3m 00s (serial)
 
-eval                                    agents  variants  trials  total  notes
-evals/greet.eval.ts › creates greet.js  1       —         1       1      effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+eval   agents  variants  runs  attempts  target         notes
+greet  1       —         1     1         capability(1)  effort: cursor:composer-2.5 not checked …
+  grader 1/2  has-file:greet.js · built-in · weight 1
+  grader 2/2  succeeded:greets Ada · built-in · weight 1
 …
 ```
 
-Then build the agent's sandbox image, add its key, and run it for real:
+### Or set up by hand
+
+This example uses Docker for its sandbox. The [Quickstart](docs/getting-started/quickstart.mdx) lists every requirement and explains each step.
+
+```bash
+npm install -D reeval
+npx reeval init --agent claude-code
+```
+
+Add the keys to `.env.local`, next to `reeval.config.ts`. The Google key is optional: it's for `reeval analyze`, and a run without it still runs the task:
+
+```bash title=".env.local"
+ANTHROPIC_API_KEY=replace-with-anthropic-key
+GOOGLE_GENERATIVE_AI_API_KEY=replace-with-google-key
+```
+
+Build the image the harness runs in, then check Node, Docker, the image, and the keys:
 
 ```bash
 npx reeval image build
-echo 'CURSOR_API_KEY=…' >> .env.local
-npx reeval run
+npx reeval doctor
 ```
-
-Without `--yes`, `init` asks which agent to configure. The starter eval only proves the setup works; the next section is what reeval is for.
 
 ## Measure whether a skill helps
 
-The Vercel AI SDK deprecates `generateObject` in favor of `Output.object`, and agents trained on older code still reach for the old call. This eval measures whether a skill shipped with the SDK fixes that. It runs the same task in two environments, four trials each: `plain` has no skill, and `with-skill` adds the one in `skills/ai-sdk`.
+The Quickstart writes a page with no styling, then runs it with and without Anthropic's `brand-guidelines` skill. The baseline, `page`, has no skill. The variant, `brand-guidelines`, adds the one from `anthropics/skills`. Both arms get the same prompt and graders, four trials each.
 
-```ts
-// evals/ai-sdk.eval.ts
-import { defineEnvironment, defineEval } from 'reeval';
-import { hasFile } from 'reeval/graders';
+```ts title="evals/environments.ts"
+import { defineEnvironment } from 'reeval'
 
-const plain = defineEnvironment('plain', {});
+export const page = defineEnvironment('page', ({ directory }) => ({
+  files: directory('./project'),
+}))
 
-const withSkill = plain.extendEnvironment('with-skill', ({ skill }) => ({
-  skills: [skill.local('../skills/ai-sdk')],
-}));
+export const withSkill = page.extendEnvironment(
+  'brand-guidelines',
+  ({ skill }) => ({
+    skills: [
+      skill.git('github:anthropics/skills', {
+        ref: 'dbd4588f9e1033efb41dad4bef2f7947c8993d44',
+        path: 'skills',
+        only: ['brand-guidelines'],
+      }),
+    ],
+  }),
+)
+```
+
+```ts title="evals/brand.eval.ts"
+import { defineEval } from 'reeval'
+import { hasFile } from 'reeval/graders'
+import { page, withSkill } from './environments.ts'
 
 export default defineEval({
-  trials: 4,
-  compare: { baseline: plain, variants: [withSkill] },
+  compare: { control: page, variants: [withSkill] },
+  runs: 4,
   graders: [
-    hasFile('triage.ts', { name: 'writes triage.ts' }),
-    hasFile('triage.ts', /Output\.object/, { name: 'uses Output.object' }),
+    hasFile('index.html', /href="styles\.css"/, {
+      name: 'links-styles-css',
+    }),
+    hasFile('styles.css', /#d97757/i, { name: 'brand-orange' }),
+    hasFile('styles.css', /Poppins[\s\S]*Lora|Lora[\s\S]*Poppins/, {
+      name: 'brand-fonts',
+    }),
   ],
   task: async (c) => {
-    await c.send(`
-      Add triage.ts: triageIssue(title, body) uses the ai package to
-      return a typed { labels, priority, duplicateOf }.
-    `);
+    await c.send(
+      "Give index.html Anthropic's look: write styles.css with Anthropic's " +
+        'brand colors and fonts, and link it from index.html.',
+    )
   },
-});
+})
 ```
 
-```text
-$ npx reeval run evals/ai-sdk.eval.ts
-…
-$ npx reeval show
-…
-pass             triages a GitHub issue with the AI SDK
-  environment                 pass
-  plain               0 of 4
-  with-skill          4 of 4  helped
-  check               plain   with-skill
-  uses Output.object  0 of 4  4 of 4
-  +1 more passed
-…
-1 pass
-```
-
-Without the skill, no trial used `Output.object`; with it, all four did. `helped` means the variant passed more often than the baseline, and `made it worse` less often. When the 95% interval of the difference spans zero (`-v` prints it), the `too-few-trials` remark names the `trials` that would make it hold. `+1 more passed` folds the checks that every environment passed.
+Run it with `npx reeval run brand`. The [Quickstart](docs/getting-started/quickstart.mdx) shows the result block it prints. `helped` means the variant passed more often than the baseline, and `made it worse` less often.
 
 ## Run in CI and inspect runs
 
-| Command | Use it for |
-| --- | --- |
-| <code>reeval&nbsp;run&nbsp;--profile&nbsp;pr</code> | A run sized for a pull request. In the config `init` writes, that is one trial per cell, no variants, and at most 20 trials. |
-| <code>reeval&nbsp;compare&nbsp;--fail-on-regression</code> | Diff a run against its nearest recorded ancestor, and exit 1 when an eval regressed. |
-| <code>reeval&nbsp;show&nbsp;--md</code> | One run's results as Markdown, for a job summary or a PR comment. |
-| <code>reeval&nbsp;query</code> | Read-only SQL over every run, or built-in views such as `lift`, `effort`, and `failing_trials`. |
-| <code>reeval&nbsp;studio</code> | Runs, trajectories, diffs, and checks in the browser. |
+| Command                               | Use it for                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `reeval run --profile pr`             | A run sized for a pull request. In the config `init` writes, that is one run per cell, no variants, and a budget of 20 trials. |
+| `reeval compare --fail-on-regression` | Diff a run against its nearest recorded ancestor, and exit 1 when a task regressed.                                            |
+| `reeval show --md`                    | One run's results as Markdown, for a job summary or a PR comment.                                                              |
+| `reeval query`                        | Read-only SQL over every run, or built-in views such as `lift`, `effort`, and `failing_attempts`.                              |
+| `reeval studio`                       | Runs, trajectories, diffs, and graders in the browser.                                                                         |
 
 Environments load extensions from where teams already keep them:
 
@@ -141,29 +183,22 @@ Environments load extensions from where teams already keep them:
 
 ## Examples
 
-The recipes in [`docs/evaluations/recipes`](docs/evaluations/recipes) are complete evals for common jobs:
-
-- [Measure a skill](docs/evaluations/recipes/measure-a-skill.mdx): with and without a skill, gated on a minimum lift.
-- [Compare harnesses](docs/evaluations/recipes/compare-harnesses.mdx): one suite on several agents at once, with pass rate and effort per agent.
-- [Measure MCP servers](docs/evaluations/recipes/measure-mcp-servers.mdx): check the agent calls the server's tools, and whether answers improve.
-- [Check a recommendation](docs/evaluations/recipes/test-recommendations.mdx): ask which library to use, and let a judge decide whether the agent picks the right one.
-- [Fail a pull request](docs/evaluations/recipes/gate-pull-requests.mdx): run on every pull request and fail the check on a regression.
-
-The [`examples/`](examples) directory has 80 runnable projects, one idea each, from [`with-checks`](examples/with-checks) (deterministic checks) and [`with-skill-lift`](examples/with-skill-lift) (does a skill help?) to sandboxes, egress, judges, captures and real-world tasks. Most run on a fake agent with no keys or Docker; [`examples/README.md`](examples/README.md) lists them all.
+- Explore [`examples/`](examples) for 88 runnable projects. Most run on a fake agent with no keys or Docker.
+- Explore [recipes](docs/recipes) for step-by-step guides to common jobs. Most build on one of the examples:
+  - [Measure a skill](docs/recipes/measure-a-skill.mdx)
+  - [Measure your docs](docs/recipes/measure-your-docs.mdx)
+  - [Measure MCP servers](docs/recipes/measure-mcp-servers.mdx)
+  - [Test an SDK](docs/recipes/test-an-sdk.mdx)
+  - [Test a CLI](docs/recipes/test-a-cli.mdx)
+  - [Test recommendations](docs/recipes/test-recommendations.mdx)
+  - [Judge an app](docs/recipes/judge-an-app.mdx)
+  - [Compare harnesses](docs/recipes/compare-harnesses.mdx)
+  - [Gate pull requests](docs/recipes/gate-pull-requests.mdx)
+  - [Track past runs](docs/recipes/track-past-runs.mdx)
 
 ## Documentation
 
-The manual in [`docs/`](docs/overview.mdx) covers harnesses, sandboxes, environments, secrets and egress, checks and judges, profiles, history, and every CLI command and flag.
-
-## For coding agents
-
-To write or update evals, load [`skills/reeval/SKILL.md`](skills/reeval/SKILL.md). For every command, flag, and exit code, run `npx reeval --help`.
-
-To preview a run without starting sandboxes or spending tokens, run `npx reeval run --dry-run --json`. It prints the planned evals, cells, and trials as one JSON document and exits 0.
-
-To check a machine's setup, run `npx reeval doctor --json`. It checks Node.js, the sandbox and its images, and the agents' keys, never prints a key, and changes nothing.
-
-To read past runs without calling a model, run `npx reeval query failing_trials --json`, or `npx reeval explain --context` for a run's digest. `npx reeval mcp` serves the run history over stdio as read-only MCP tools.
+Read the [docs](https://docs.reeval.ai) to learn more about writing tasks and graders, choosing agents, environments, and sandboxes, running in CI, and reading results and trajectories.
 
 ## License
 
