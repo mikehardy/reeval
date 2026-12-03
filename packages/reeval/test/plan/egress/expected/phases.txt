@@ -11,6 +11,6 @@ each-restricted-phase-gets-the-automatic-hosts   fake/closed/docker      baselin
 equal-phases-are-one-policy                      fake/same/docker        baseline          ungated  ×1  egress "deny-all"
 excluded: —
 image docker · cursor · 8 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker · claude-code · 1 evals
   base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)

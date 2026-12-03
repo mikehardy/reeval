@@ -31,4 +31,4 @@ questions-group/pairs-compares  a/base/docker     baseline         ungated  ×4 
                                 question: Which is shorter? · pairwise · no language model
 excluded: questions-group/pairs-skipped (skip)
 image docker · cursor · 6 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

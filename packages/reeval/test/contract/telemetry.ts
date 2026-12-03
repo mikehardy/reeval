@@ -117,7 +117,7 @@ export const TELEMETRY: Record<AgentKind, Row> = {
   cursor: {
     turnTokens: {
       state: 'captured',
-      note: 'from the SDK only; reeval totals it, since the raw `totalTokens` counts cache reads twice',
+      note: 'from the SDK only',
       unverified: true,
     },
     cacheRead: { state: 'captured', note: 'from the SDK only', unverified: true },

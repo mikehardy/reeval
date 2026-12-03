@@ -5,4 +5,4 @@ independent  a/base/docker  baseline      ungated  ×4  trials 4 (compare defaul
              b/peer/docker  variant peer  ungated  ×4
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

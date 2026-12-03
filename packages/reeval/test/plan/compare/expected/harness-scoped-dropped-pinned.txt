@@ -2,4 +2,4 @@ suite one-off (--suite) · 1 evals · 1 cells · 1 trials
 scoped-pinned  a/base/docker  baseline  ungated  ×1  agents 2 → 1 (suite one-off) · compare off: no compared agent left (suite one-off)
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

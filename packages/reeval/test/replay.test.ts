@@ -402,7 +402,7 @@ describe("replay: each harness's steps, from its finish-step parts", () => {
     assert.deepEqual(Object.fromEntries(harnesses.map((h) => [h, stepsOf(h).join(' ')])), {
       antigravity: 't1 f2 t3 t4',
       codex: 'r1 t1 t1 f1 t1',
-      cursor: 'r1 t1 r1 f1 t1 r1 t1',
+      cursor: 'r1 t1 t1 t1 r1 f1 r1 t1',
       fx: 't1 t1 f2 t3 t4',
       goose: 't1 f2 t3 t4',
       'grok-build': 'r1 t1 t1 f2 t3 t4',

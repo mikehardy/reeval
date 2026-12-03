@@ -5,7 +5,7 @@ greets     cursor:composer-2.5/-/docker          baseline  ungated  ×2  effort:
            claude-code:claude-sonnet-5/-/docker  baseline  ungated  ×2  effort medium
 excluded: —
 image docker · cursor · 2 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker · claude-code · 2 evals
   base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)
 cost  $0.32–2.10 priced (composer-2.5 only) at prices.json (models.dev unreachable, next try in 60m); claude-sonnet-5: 1.2–8.1M tokens, google/gemini-3.8-flash: up to 496k tokens, no list price · no history, rough

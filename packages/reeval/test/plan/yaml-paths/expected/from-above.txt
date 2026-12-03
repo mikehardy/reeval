@@ -2,5 +2,5 @@ no suite · 1 evals · 1 cells · 1 trials
 p  fake/base/docker:docker  baseline  ungated  ×1  files NOTES.md
 excluded: —
 image docker:docker · cursor · 1 evals
-  dockerfile docker/Dockerfile  reeval-dockerfile:docker-d4ceb9f7c18a402a  (docker build (layer cache), tagged by content hash)
-  harness                       reeval-dockerfile:docker-d4ceb9f7c18a402a  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.9)
+  dockerfile docker/Dockerfile  reeval-dockerfile:docker-e954f3bc84274639  (docker build (layer cache), tagged by content hash)
+  harness                       reeval-dockerfile:docker-e954f3bc84274639  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.10)

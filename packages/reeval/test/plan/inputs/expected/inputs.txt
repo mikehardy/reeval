@@ -7,10 +7,10 @@ guide-answer    fake/everything/docker:docker  baseline  ungated  ×1  workspace
 no-environment  fake/-/docker                  baseline  ungated  ×1
 excluded: —
 image docker:docker · cursor · 1 evals
-  dockerfile docker/Dockerfile  reeval-dockerfile:docker-041abaa0fd4f5133  (docker build (layer cache), tagged by content hash)
-  harness                       reeval-dockerfile:docker-041abaa0fd4f5133  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.9)
+  dockerfile docker/Dockerfile  reeval-dockerfile:docker-61bfdd98364610c9  (docker build (layer cache), tagged by content hash)
+  harness                       reeval-dockerfile:docker-61bfdd98364610c9  (inherited: FROM ${REEVAL_BASE}, which is reeval-sandbox:cursor-0.1.10)
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 input env-file        .env                                     []
 input file            .env                                     [guide-answer]
 input rules           RULES.md                                 [guide-answer]

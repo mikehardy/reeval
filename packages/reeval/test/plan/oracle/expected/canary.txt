@@ -3,7 +3,7 @@ default-machine  canary/-/docker              baseline  ungated  ×1
 fixes-greet      canary/node/docker+4e3f0492  baseline  ungated  ×1
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker+4e3f0492 · cursor + install · 1 evals
-  base               reeval-sandbox:cursor-0.1.9      (reeval's image: pulled or built when missing or when its key changed)
-  install 1 command  reeval-install:7b363213b2550a69  (build unless cached)
+  base               reeval-sandbox:cursor-0.1.10     (reeval's image: pulled or built when missing or when its key changed)
+  install 1 command  reeval-install:eebb992fcd9bd318  (build unless cached)

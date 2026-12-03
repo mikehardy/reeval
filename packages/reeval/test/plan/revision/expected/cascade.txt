@@ -7,4 +7,4 @@ versioned-string revision "v3"  fake/-/docker  baseline  ungated  ×2
 versioned revision 2            fake/-/docker  baseline  ungated  ×2
 excluded: —
 image docker · cursor · 4 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

@@ -7,4 +7,4 @@ variant-swaps-code   fake/pinned/docker  baseline      ungated  ×4  trials 4 (c
                      fake/next/docker    variant next  ungated  ×4  workspace https://github.com/acme/app#v3.0.0:examples/basic
 excluded: —
 image docker · cursor · 4 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
