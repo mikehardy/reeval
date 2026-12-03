@@ -136,8 +136,8 @@ reeval exits with code 2 when `tags` is not a list of strings.
 
 `reeval run` and `reeval image build` read `--suite`, then `REEVAL_SUITE`, then `defaultSuite`. Pass `--no-suite` to run without any suite.
 
-<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
-  `cloud` applies when `--cloud` or the config's `cloud` sends the run to the cloud, and wins over `ci` and `local`. `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no suite.
+<Property name="defaultSuite" type="{ ci?: string, local?: string }" optional>
+  `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no suite.
 </Property>
 
 A `defaultSuite` name that is not in `suites` exits with code 2 when the config loads.
