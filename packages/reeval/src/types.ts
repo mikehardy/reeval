@@ -1678,6 +1678,16 @@ export type SandboxDescriptor =
   | VercelSandboxDescriptor
 
 /**
+ * A host environment variable referenced by name (`{ kind: 'secret', from }`), made by
+ * `secret.fromEnv('VAR')`. Accepted by `env`, MCP headers, and host-only provider credentials
+ * (`BoatApiKey`, `DaytonaApiKey`, `VercelToken`).
+ */
+export type SecretRef = {
+  kind: 'secret'
+  /** The host variable name. */
+  from: string
+}
+/**
  * A host environment variable, redacted everywhere reeval writes and recorded by name only. Made by
  * the `secret` helper of `defineEnvironment` and `defineConfig` callbacks.
  */
@@ -2071,6 +2081,8 @@ export type EnvironmentHelpers = {
 export type SecretHelper = {
   /** The host variable of the same name as the key it's set under. */
   (options?: SecretOptions): Secret
+  /** A host variable by name, usable in `env`, MCP headers, and provider credentials. */
+  fromEnv(host: string): SecretRef
   fromEnv(host: string, options?: SecretOptions): Secret
   template(template: string): SecretTemplate
   /** The hosts well-known APIs take their keys on, for `hosts`. */

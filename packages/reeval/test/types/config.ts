@@ -11,7 +11,12 @@ import {
   defineSuite,
   minLift,
   passRate,
+  type Secret,
+  type SecretRef,
 } from '../../src/index.ts'
+import { type BoatApiKey, createBoat } from '../../src/provider-boat.ts'
+import { createDaytona, type DaytonaApiKey } from '../../src/provider-daytona.ts'
+import { createVercel, type VercelToken } from '../../src/provider-vercel.ts'
 import { fakeSandbox } from '../../src/sandbox.ts'
 
 const app = defineEnvironment('app', {})
@@ -80,3 +85,43 @@ defineSuite('bad-provider', { provider: {} })
 defineEval({ gate: minLift(0.2), task: async () => {} })
 // @ts-expect-error minLift in a gate array needs compare
 defineEval({ gate: [allPass(), minLift(0.2)], task: async () => {} })
+
+// secret.fromEnv('VAR') is assignable to BoatApiKey, DaytonaApiKey, VercelToken, SecretRef, and Secret.
+defineConfig(({ secret }) => {
+  const boatKey: BoatApiKey = secret.fromEnv('TEAM_BOAT_API_KEY')
+  const daytonaKey: DaytonaApiKey = secret.fromEnv('TEAM_DAYTONA_API_KEY')
+  const vercelToken: VercelToken = secret.fromEnv('TEAM_VERCEL_TOKEN')
+  const ref: SecretRef = secret.fromEnv('PLAIN_VAR')
+  const asSecret: Secret = secret.fromEnv('PLAIN_VAR')
+  const brokered: Secret = secret.fromEnv('BROKERED_KEY', { hosts: ['api.example.com'] })
+  void [boatKey, daytonaKey, vercelToken, ref, asSecret, brokered]
+
+  // @ts-expect-error sandbox secret options are not allowed on BoatApiKey
+  createBoat({ apiKey: secret.fromEnv('TEAM_BOAT_API_KEY', { hosts: ['api.example.com'] }) })
+  // @ts-expect-error optional is not allowed on DaytonaApiKey
+  createDaytona({ apiKey: secret.fromEnv('TEAM_DAYTONA_API_KEY', { optional: true }) })
+  // @ts-expect-error to is not allowed on VercelToken
+  createVercel({ token: secret.fromEnv('TEAM_VERCEL_TOKEN', { to: 'graders' }) })
+  // @ts-expect-error bare secret() has no host variable name
+  createBoat({ apiKey: secret() })
+  // @ts-expect-error raw string key is refused
+  createBoat({ apiKey: 'boat_live_key' })
+  // @ts-expect-error raw string key is refused
+  createDaytona({ apiKey: 'dtn_live_key' })
+  // @ts-expect-error raw string token is refused
+  createVercel({ token: 'vrc_live_token' })
+
+  return {
+    provider: createBoat({ apiKey: secret.fromEnv('TEAM_BOAT_API_KEY') })(),
+    env: {
+      PLAIN: secret.fromEnv('PLAIN_VAR'),
+      BROKERED: secret.fromEnv('BROKERED_KEY', { hosts: ['api.example.com'] }),
+    },
+  }
+})
+defineConfig(({ secret }) => ({
+  provider: createDaytona({ apiKey: secret.fromEnv('TEAM_DAYTONA_API_KEY') })(),
+}))
+defineConfig(({ secret }) => ({
+  provider: createVercel({ token: secret.fromEnv('TEAM_VERCEL_TOKEN') })(),
+}))

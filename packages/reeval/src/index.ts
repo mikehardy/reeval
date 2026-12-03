@@ -137,6 +137,7 @@ export type {
   ReevalConfig,
   ResolvedGate,
   Secret,
+  SecretRef,
   SecretTemplate,
   ServeHandle,
   SetupStep,

@@ -29,6 +29,7 @@ import {
   missingConfigMessage,
   missingCredentials,
   parseDuration,
+  parseYamlConfig,
   requireConfig,
   resolveConcurrency,
   resolveConfig,
@@ -88,6 +89,9 @@ import { backoffMs, isApiError, isTransient } from '../src/judge/retry.ts'
 import { overTokenLimit, withInputSize } from '../src/judge/size.ts'
 import { fakeJudge } from '../src/judge.ts'
 import { cascade, checkOptions, expand, type Resolved } from '../src/options.ts'
+import { createBoat } from '../src/provider-boat.ts'
+import { createDaytona } from '../src/provider-daytona.ts'
+import { createVercel } from '../src/provider-vercel.ts'
 import { redactSecrets, registerSecret } from '../src/redact.ts'
 import { createFakeSandbox, posixShell } from '../src/sandbox/fake.ts'
 import { InfraError, type Sandbox } from '../src/sandbox/types.ts'
@@ -1423,6 +1427,110 @@ test('history.archive is off by default and reads the same from reeval.config.ts
     ],
   ] as const) {
     assert.throws(config, new RegExp(`history.archive in ${file.replace('.', '\\.')}`))
+  }
+})
+
+test('provider credentials from secret.fromEnv() match reeval.yaml', () => {
+  const { secret } = helpersFor('/p')
+  const cases = [
+    {
+      name: 'boat',
+      ts: createBoat({ apiKey: secret.fromEnv('TEAM_BOAT_KEY') })({ type: 'large' }),
+      yaml: `provider:
+  kind: boat
+  apiKey:
+    kind: secret
+    from: TEAM_BOAT_KEY
+  prefix: reeval
+  type: large
+`,
+      badLiteral: `provider:
+  kind: boat
+  apiKey: boat_raw_key
+  prefix: reeval
+`,
+      badExtra: `provider:
+  kind: boat
+  apiKey:
+    kind: secret
+    from: TEAM_BOAT_KEY
+    hosts: [api.example.com]
+  prefix: reeval
+`,
+      field: 'apiKey',
+    },
+    {
+      name: 'daytona',
+      ts: createDaytona({ apiKey: secret.fromEnv('TEAM_DAYTONA_KEY') })({ size: 'small' }),
+      yaml: `provider:
+  kind: daytona
+  apiKey:
+    kind: secret
+    from: TEAM_DAYTONA_KEY
+  prefix: reeval
+  size: small
+`,
+      badLiteral: `provider:
+  kind: daytona
+  apiKey: dtn_raw_key
+  prefix: reeval
+`,
+      badExtra: `provider:
+  kind: daytona
+  apiKey:
+    kind: secret
+    from: TEAM_DAYTONA_KEY
+    optional: true
+  prefix: reeval
+`,
+      field: 'apiKey',
+    },
+    {
+      name: 'vercel',
+      ts: createVercel({ token: secret.fromEnv('TEAM_VERCEL_TOKEN'), teamId: 'team_1' })({
+        vcpus: 4,
+      }),
+      yaml: `provider:
+  kind: vercel
+  token:
+    kind: secret
+    from: TEAM_VERCEL_TOKEN
+  teamId: team_1
+  prefix: reeval
+  vcpus: 4
+`,
+      badLiteral: `provider:
+  kind: vercel
+  token: vrc_raw_token
+  prefix: reeval
+`,
+      badExtra: `provider:
+  kind: vercel
+  token:
+    kind: secret
+    from: TEAM_VERCEL_TOKEN
+    hosts: [api.vercel.com]
+  prefix: reeval
+`,
+      field: 'token',
+    },
+  ] as const
+
+  for (const c of cases) {
+    const fromTs = resolveConfig({ provider: c.ts }, '/p')
+    const fromYaml = resolveConfigData(parseYamlConfig(c.yaml, 'reeval.yaml'), '/p', 'reeval.yaml')
+    assert.deepEqual(fromYaml.provider, fromTs.provider, `${c.name}: TS and YAML match`)
+
+    assert.throws(
+      () => resolveConfigData(parseYamlConfig(c.badLiteral, 'reeval.yaml'), '/p', 'reeval.yaml'),
+      new RegExp(`${c.name}\\(\\{ ${c.field} \\}\\) takes the host variable`),
+      `${c.name}: YAML refuses literal credential`,
+    )
+    assert.throws(
+      () => resolveConfigData(parseYamlConfig(c.badExtra, 'reeval.yaml'), '/p', 'reeval.yaml'),
+      new RegExp(`${c.name}\\(\\{ ${c.field} \\}\\) takes secret\\.fromEnv\\('<HOST_VARIABLE>'\\)`),
+      `${c.name}: YAML refuses sandbox secret options`,
+    )
   }
 })
 

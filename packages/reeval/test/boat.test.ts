@@ -8,6 +8,9 @@ import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { type DockerSession, PNPM_VERSION } from '@reeval/sandbox-docker'
 import { fakeAgent } from '../src/agent.ts'
+import { helpersFor } from '../src/environment.ts'
+import { createBoat as createBoatProvider } from '../src/provider-boat.ts'
+import { redactSecrets } from '../src/redact.ts'
 import {
   boatCapacity,
   checkBoat,
@@ -92,6 +95,55 @@ describe("preflight's check of the account", () => {
       {
         message: /Boat won't start a large machine on this account: not on this plan/,
       },
+    )
+  })
+
+  test('resolves and redacts a custom key from secret.fromEnv()', async () => {
+    const { secret } = helpersFor(process.cwd())
+    const custom = createBoatProvider({ apiKey: secret.fromEnv('TEAM_BOAT_PROD') })()
+    const descriptor = { ...custom }
+    const savedBase = process.env.BOAT_BASE_URL
+    const savedDefault = process.env.BOAT_API_KEY
+    const savedCustom = process.env.TEAM_BOAT_PROD
+    process.env.BOAT_BASE_URL = api.url
+    delete process.env.BOAT_API_KEY
+    try {
+      delete process.env.TEAM_BOAT_PROD
+      await assert.rejects(checkBoat(descriptor, process.cwd()), {
+        message: /boat\(\) needs a Boat API key in TEAM_BOAT_PROD, which isn't set/,
+      })
+
+      process.env.TEAM_BOAT_PROD = api.key
+      await checkBoat(descriptor, process.cwd())
+      assert.doesNotMatch(redactSecrets(`key=${api.key}`), new RegExp(api.key))
+
+      const wrong = 'custom_boat_secret_9876543210'
+      process.env.TEAM_BOAT_PROD = wrong
+      const error = await checkBoat(descriptor, process.cwd()).catch((e) => e)
+      assert.match(String(error.message), /Boat refused the API key in TEAM_BOAT_PROD: 401/)
+      assert.doesNotMatch(String(error.message), new RegExp(wrong))
+      assert.doesNotMatch(redactSecrets(`leaked ${wrong}`), new RegExp(wrong))
+    } finally {
+      for (const [k, v] of [
+        ['BOAT_BASE_URL', savedBase],
+        ['BOAT_API_KEY', savedDefault],
+        ['TEAM_BOAT_PROD', savedCustom],
+      ] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    }
+
+    assert.throws(
+      () =>
+        createBoatProvider({
+          apiKey: secret.fromEnv('TEAM_BOAT_PROD', { hosts: ['api.example.com'] }) as never,
+        }),
+      /createBoat\(\{ apiKey \}\) takes secret\.fromEnv\('<HOST_VARIABLE>'\)/,
+    )
+    assert.throws(
+      () => createBoatProvider({ apiKey: 'boat_literal_key' as never }),
+      /takes the host variable that holds the key, never the key/,
     )
   })
 })

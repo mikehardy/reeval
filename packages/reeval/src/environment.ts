@@ -428,7 +428,7 @@ function secretHelper(): SecretHelper {
     kind: 'secret',
     ...secretOptions(options, 'secret()'),
   })) as SecretHelper
-  secret.fromEnv = (host, options = {}) => {
+  secret.fromEnv = ((host: string, options: SecretOptions = {}) => {
     if (typeof host !== 'string' || !VAR.test(host)) {
       throw new DefinitionError(
         `secret.fromEnv(${JSON.stringify(host)}) needs a host variable name: letters, digits and _, not starting with a digit, e.g. secret.fromEnv('API_KEY')`,
@@ -436,7 +436,7 @@ function secretHelper(): SecretHelper {
     }
     if (isOtelVar(host)) throw new DefinitionError(otelRefusal(`secret.fromEnv("${host}")`))
     return { kind: 'secret', from: host, ...secretOptions(options, `secret.fromEnv("${host}")`) }
-  }
+  }) as SecretHelper['fromEnv']
   secret.template = (template) => ({ kind: 'secret-template', template })
   secret.hosts = SECRET_HOSTS
   return secret

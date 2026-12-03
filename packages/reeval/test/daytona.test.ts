@@ -4,6 +4,9 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import type { Daytona } from '@daytona/sdk'
+import { helpersFor } from '../src/environment.ts'
+import { createDaytona as createDaytonaProvider } from '../src/provider-daytona.ts'
+import { redactSecrets } from '../src/redact.ts'
 import { runLabels } from '../src/sandbox/boat.ts'
 import {
   checkDaytona,
@@ -104,6 +107,55 @@ describe("preflight's check of the organization", () => {
     )
     assert.match(String(error.message), /Daytona refused the API key in DAYTONA_API_KEY/)
     assert.doesNotMatch(String(error.message), new RegExp(wrong))
+  })
+
+  test('resolves and redacts a custom key from secret.fromEnv()', async () => {
+    const { secret } = helpersFor(process.cwd())
+    const custom = createDaytonaProvider({ apiKey: secret.fromEnv('TEAM_DAYTONA_PROD') })()
+    const descriptor = { ...custom }
+    const savedUrl = process.env.DAYTONA_API_URL
+    const savedDefault = process.env.DAYTONA_API_KEY
+    const savedCustom = process.env.TEAM_DAYTONA_PROD
+    process.env.DAYTONA_API_URL = api.url
+    delete process.env.DAYTONA_API_KEY
+    try {
+      delete process.env.TEAM_DAYTONA_PROD
+      await assert.rejects(checkDaytona(descriptor, process.cwd()), {
+        message: /daytona\(\) needs a Daytona API key in TEAM_DAYTONA_PROD, which isn't set/,
+      })
+
+      process.env.TEAM_DAYTONA_PROD = api.key
+      await checkDaytona(descriptor, process.cwd())
+      assert.doesNotMatch(redactSecrets(`key=${api.key}`), new RegExp(api.key))
+
+      const wrong = 'custom_daytona_secret_9876543210'
+      process.env.TEAM_DAYTONA_PROD = wrong
+      const error = await checkDaytona(descriptor, process.cwd()).catch((e) => e)
+      assert.match(String(error.message), /Daytona refused the API key in TEAM_DAYTONA_PROD/)
+      assert.doesNotMatch(String(error.message), new RegExp(wrong))
+      assert.doesNotMatch(redactSecrets(`leaked ${wrong}`), new RegExp(wrong))
+    } finally {
+      for (const [k, v] of [
+        ['DAYTONA_API_URL', savedUrl],
+        ['DAYTONA_API_KEY', savedDefault],
+        ['TEAM_DAYTONA_PROD', savedCustom],
+      ] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    }
+
+    assert.throws(
+      () =>
+        createDaytonaProvider({
+          apiKey: secret.fromEnv('TEAM_DAYTONA_PROD', { optional: true }) as never,
+        }),
+      /createDaytona\(\{ apiKey \}\) takes secret\.fromEnv\('<HOST_VARIABLE>'\)/,
+    )
+    assert.throws(
+      () => createDaytonaProvider({ apiKey: 'dtn_literal_key' as never }),
+      /takes the host variable that holds the key, never the key/,
+    )
   })
 })
 

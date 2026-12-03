@@ -7,7 +7,9 @@ import { join } from 'node:path'
 import { afterEach, describe, test } from 'node:test'
 import { fakeAgent } from '../src/agent.ts'
 import { neededCredentials } from '../src/config.ts'
+import { helpersFor } from '../src/environment.ts'
 import { createVercel, vercel } from '../src/provider-vercel.ts'
+import { redactSecrets } from '../src/redact.ts'
 import { vercelProvider } from '../src/sandbox/providers.ts'
 import {
   checkVercel,
@@ -27,7 +29,8 @@ import { resolveVercelPath } from '../src/sandbox/vercel-session.ts'
 import type { ResolvedConfig, VercelSandboxDescriptor } from '../src/types.ts'
 import { fakeVercel } from './support/vercel.ts'
 
-const fromEnv = (from: string) => ({ kind: 'secret' as const, from })
+const { secret } = helpersFor(process.cwd())
+const fromEnv = (from: string) => secret.fromEnv(from)
 const oldNode = isNodeTooOldForVercel() && '@vercel/sandbox requires Node >= 22.19'
 
 const savedEnv = {
@@ -232,8 +235,36 @@ describe('auth and project auto-creation', () => {
   })
 
   test('refuses missing explicit createVercel({ token }) secret', async () => {
-    const custom = createVercel({ token: fromEnv('CUSTOM_VERCEL_TOKEN') })()
+    const custom = createVercel({ token: secret.fromEnv('CUSTOM_VERCEL_TOKEN') })()
     await assert.rejects(() => resolveVercelAuth(custom, {}), /CUSTOM_VERCEL_TOKEN/)
+  })
+
+  test('resolves and redacts a custom token from secret.fromEnv()', async () => {
+    const custom = createVercel({
+      token: secret.fromEnv('TEAM_VERCEL_PROD'),
+      teamId: 'team_custom',
+      projectId: 'prj_custom',
+    })()
+    const raw = 'custom_vercel_value_9876543210'
+    const resolved = await resolveVercelAuth(custom, { TEAM_VERCEL_PROD: raw })
+    assert.equal(resolved.mode, 'token')
+    assert.equal(resolved.tokenVar, 'TEAM_VERCEL_PROD')
+    assert.equal(resolved.credentials.token, raw)
+    assert.equal(resolved.credentials.teamId, 'team_custom')
+    assert.equal(resolved.credentials.projectId, 'prj_custom')
+    assert.doesNotMatch(redactSecrets(`token=${raw}`), new RegExp(raw))
+
+    assert.throws(
+      () =>
+        createVercel({
+          token: secret.fromEnv('TEAM_VERCEL_PROD', { hosts: ['api.vercel.com'] }) as never,
+        }),
+      /createVercel\(\{ token \}\) takes secret\.fromEnv\('<HOST_VARIABLE>'\)/,
+    )
+    assert.throws(
+      () => createVercel({ token: 'vrc_literal_token' as never }),
+      /takes the host variable that holds the token, never the token/,
+    )
   })
 
   test('falls back to OIDC/CLI auth when VERCEL_TOKEN is unset and no explicit token is configured', async () => {
