@@ -36,7 +36,7 @@ This example uses Docker for its sandbox. You need these:
 | Node {{ node }} or later | reeval's CLI |
 | Docker or Podman | the sandbox |
 | An API key for the agent harness | the harness |
-| A Google API key (optional) | `reeval analyze`, the model's explanation of a run |
+| A Google API key (optional) | `reeval explain`, the model's explanation of a run |
 
 For more information about other harnesses and their keys, see [Harnesses](/configuration/agents).
 
@@ -56,7 +56,7 @@ Create the project files for the harness:
 npx reeval init --agent claude-code
 ```
 
-The command writes the `reeval.config.ts` file, an example task in `evals/greet.eval.ts`, and its environment in `evals/environments.ts`. It also adds an `eval` script and the `{{ pkg }}` devDependency to `package.json`, `.env*` and `.reeval/` to `.gitignore`, and a `tsconfig.json`. Add the keys to the `.env.local` file next to the `reeval.config.ts` file. `reeval doctor` names any key that's missing. The Google key is for `reeval analyze`. A run without it still runs the task:
+The command writes the `reeval.config.ts` file, an example task in `evals/greet.eval.ts`, and its environment in `evals/environments.ts`. It also adds an `eval` script and the `{{ pkg }}` devDependency to `package.json`, `.env*` and `.reeval/` to `.gitignore`, and a `tsconfig.json`. Add the keys to the `.env.local` file next to the `reeval.config.ts` file. `reeval doctor` names any key that's missing. The Google key is for `reeval explain`. A run without it still runs the task:
 
 ```bash title=".env.local"
 ANTHROPIC_API_KEY=replace-with-anthropic-key
@@ -116,7 +116,7 @@ export const page = defineEnvironment('page', ({ directory }) => ({
   files: directory('./project'),
 }))
 
-export const withSkill = page.extendEnvironment(
+export const withSkill = page.extend(
   'brand-guidelines',
   ({ skill }) => ({
     skills: [
@@ -138,8 +138,8 @@ import { hasFile } from '{{ pkg }}/graders'
 import { page, withSkill } from './environments.ts'
 
 export default defineEval({
-  compare: { control: page, variants: [withSkill] },
-  runs: 4,
+  compare: { baseline: page, variants: [withSkill] },
+  trials: 4,
   graders: [
     hasFile('index.html', /href="styles\.css"/, {
       name: 'links-styles-css',
@@ -158,7 +158,7 @@ export default defineEval({
 })
 ```
 
-The prompt doesn't name the brand's color or fonts, so the graders pass only when the harness knows them. The variant passes when one of its 4 trials passes, under the default target, `capability()`. For more information about why this task uses four trials, see [Statistics](/reference/statistics#too-few-runs).
+The prompt doesn't name the brand's color or fonts, so the graders pass only when the harness knows them. The variant passes when one of its 4 trials passes. With no gate, the task only reports that. For more information about why this task uses four trials, see [Statistics](/reference/statistics#too-few-trials).
 
 ## 3. Run the comparison
 
@@ -171,7 +171,7 @@ npx reeval run brand
 The run prints a block like this one:
 
 ```text
-  arm               pass  vs control
+  arm               pass  vs baseline
   page              0 of 4
   brand-guidelines  4 of 4  helped  "brand-orange" +100 pts
   check             page    brand-guidelines
