@@ -1,0 +1,151 @@
+---
+title: "Suites reference"
+description: "A suite is a named preset of selection, caps, gate, and budget that --suite selects."
+---
+
+## `suites`
+
+`suites` in the `reeval.config.ts` file is a list of `defineSuite(name, spec)` entries. reeval exits with code 2 for an unknown key or a value of the wrong shape.
+
+```ts title="reeval.config.ts"
+import { defineConfig, defineSuite } from '{{ pkg }}'
+
+export default defineConfig({
+  suites: [
+    defineSuite('nightly', {
+      trials: 3,
+      maxTrials: 1,
+      compare: false,
+      budget: { trials: 80, duration: '2h' },
+      record: 'always',
+      tags: ['nightly'],
+    }),
+  ],
+})
+```
+
+<Property name="suites" type="Suite[]" optional>
+  Named suite objects created with `defineSuite(name, spec)`.
+</Property>
+
+reeval applies the `reeval.config.ts` file, then the suite's `trials` default, then each evaluation, then the suite's caps (`maxTrials`, `compare: false`, `agents`). `--trials` then replaces `trials`.
+
+For more information about the per-key cascade, see [The cascade](/reference/options#the-cascade).
+
+For more information about sizing a run with a suite, see [Suites](/evaluations/runs/suites).
+
+## `defineSuite`
+
+`defineSuite(name, spec)` takes a name of letters, digits, `.`, `_` or `-`, and a spec with these keys:
+
+| Key | What it does |
+|---|---|
+| `files` | Eval files to run, as globs. A leading `!` excludes. |
+| `tags` | Tags an evaluation must have. Every tag must match. |
+| `evals` | Evaluation names or patterns to run. |
+| `trials` | Default trial count for evaluations that omit `trials`. |
+| `maxTrials` | Caps `trials` at this whole number of at least 1. |
+| `compare` | `false` only: drops the variants and runs the baseline. |
+| `agents` | Agent descriptors that replace the evaluation's agents, or agent ids that keep the matching ones. |
+| `budget` | `{ trials?, duration? }` for the run. |
+| `record` | `'manual'`, `'ci'` or `'always'`. Replaces the config's `record`. |
+| `history` | `false` keeps the suite's runs out of the history. |
+| `graders` | Graders added to every evaluation the suite runs. |
+| `gate` | A gate such as `allPass()`, added to the evaluation's gates. `false` turns gating off for the run. |
+| `oracle` | `true`, or a list of oracle names, to run oracles in place of agents. |
+
+reeval exits with code 2 for any other key, and it refuses infrastructure keys such as `sandbox`, `judge`, `gateway`, `provider`, `egress` and `concurrency`. Set those at the top level of `defineConfig()` or with CLI flags.
+
+## Caps
+
+Suite caps narrow what evaluations ask for after resolution. `pin` on the evaluation names the keys a cap may not change.
+
+### `maxTrials`
+
+<Property name="maxTrials" type="number" optional>
+  A whole number of at least 1. It lowers `trials` only when the resolved value is higher, and turns a `{ bestOf: n }` with `n` above it into this fixed count. The plan notes a cut, as in `trials 3 → 1 (suite nightly)`.
+</Property>
+
+### `compare`
+
+<Property name="compare" type="false" optional>
+  `false` drops the variants and runs the baseline. The plan notes `compare off (suite nightly)`. An evaluation with no compared agent left notes `compare off: no compared agent left (suite nightly)`.
+</Property>
+
+After `compare: false`, the baseline gates like an evaluation without `compare`.
+
+### `agents`
+
+<Property name="agents" type="AgentDescriptor[] | string[]" optional>
+  Agent descriptors to run, or agent id strings to keep. A miss notes `skipped: no agent left: suite nightly allows <ids>`, and reeval skips the evaluation.
+</Property>
+
+### `pin`
+
+An evaluation or group's `pin` option names the keys a suite's caps may not change. It takes `'agents'`, `'trials'` or `'compare'`. The plan notes `pinned: compare, trials` on each cell the suite would otherwise cap.
+
+For more information about `pin`, see [Options reference](/reference/options#pin).
+
+## `budget`
+
+`budget` merges key by key over the config `budget`. A set key replaces the config value. An omitted key keeps it.
+
+<Property name="budget" type="{ trials?: number, duration?: Duration }" optional>
+  reeval exits with code 2 for `usd`, `tokens`, or any other key.
+</Property>
+
+### `trials`
+
+<Property name="trials" type="number" optional>
+  A whole number of at least 1. reeval exits with code 2 before the run starts when the plan is over the cap, unless `--force` is set. The header's `Scope:` line shows the cap, as in `(budget: 5 ✗)`.
+</Property>
+
+### `duration`
+
+<Property name="duration" type="Duration" optional>
+  Greater than zero. A number is milliseconds, and a number plus `ms`, `s`, `m`, or `h` is that unit.
+</Property>
+
+The header's `Scope:` line appends the duration, as in `(budget: 5 ✗, 2h)`.
+
+The timer starts when the first trial starts. At the cap, running trials finish and queued trials are skipped. The record status is `budget`, and the run fails.
+
+## `record`
+
+`record` replaces the config `record`. An omitted `record` keeps the config value, whose default is `ci`.
+
+<Property name="record" type="'manual' | 'ci' | 'always'" optional>
+  Same values as [`record`](/reference/options#record).
+</Property>
+
+reeval exits with code 2 for any other `record` value.
+
+`--record` copies the run when `reeval run` ends. An interrupted run is not copied. A run that stops with status `budget` is copied.
+
+For more information about copying a run later, see [reeval record](/reference/cli#reeval-record).
+
+## `tags`
+
+<Property name="tags" type="string[]" optional>
+  Tag filters for this suite, same shape as [`tags`](/reference/options#tags) and `--tag`. reeval omits an evaluation that fails a filter.
+</Property>
+
+reeval exits with code 2 when `tags` is not a list of strings.
+
+## `defaultSuite`
+
+`reeval run` and `reeval image build` read `--suite`, then `REEVAL_SUITE`, then `defaultSuite`. Pass `--no-suite` to run without any suite.
+
+<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
+  `cloud` applies when `--cloud` or the config's `cloud` sends the run to the cloud, and wins over `ci` and `local`. `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no suite.
+</Property>
+
+A `defaultSuite` name that is not in `suites` exits with code 2 when the config loads.
+
+An unknown `--suite` or `REEVAL_SUITE` name exits with code 2. The message lists the names in `suites`, or says that the `reeval.config.ts` file defines none.
+
+The header's `Suite:` line names it, with the reason unless `--suite` chose it, as in `nightly (REEVAL_SUITE)`, `pr (auto: CI is set)`, or `pr (default)`. With no suite, that line is absent.
+
+The `suite` field on the config callback's helpers is the `--suite` or `REEVAL_SUITE` name. `defaultSuite` and `--no-suite` leave that field unset.
+
+For more information about the `--suite` flag, see [reeval run](/reference/cli#reeval-run).

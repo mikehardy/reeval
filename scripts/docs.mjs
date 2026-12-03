@@ -594,7 +594,7 @@ for (const file of mdxFiles()) {
 }
 
 const optionsPage =
-  page('reference/options') + page('reference/configuration') + page('reference/profiles')
+  page('reference/options') + page('reference/configuration') + page('reference/suites')
 for (const key of [
   ...new Set([
     ...stringList('config.ts', 'CONFIG_KEYS'),

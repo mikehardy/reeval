@@ -1,9 +1,9 @@
 ---
-title: "Size runs with suites"
-description: "Size a run for pull requests, nightly runs, and local work."
+title: "Suites"
+description: "Size a run for pull requests, nightly runs, and local work with named suites."
 ---
 
-Size a [run](/reference/glossary#run) with a named suite in the `reeval.config.ts` file: what evaluations get by default, caps over every evaluation, a budget, and which tags run. One set of evaluation files then serves a cheap pull-request run and a thorough nightly one. For more information about wiring a suite into a workflow, see [CI](/evaluations/runs/ci).
+Size a [run](/reference/glossary#run) with a named suite in the `reeval.config.ts` file: which evaluations run, the trials and caps over them, a budget, and the gate. One set of evaluation files then serves a cheap pull-request run and a thorough nightly one. For more information about wiring a suite into a workflow, see [CI](/evaluations/runs/ci).
 
 ## Define a suite
 
@@ -59,15 +59,15 @@ reeval picks `defaultSuite.cloud` for a run going to the cloud, then `defaultSui
 
 ## Limit a suite
 
-A suite's caps (`maxTrials`, `compare: false`, `maxVariants`, `agents`, `traits`) narrow what evaluations ask for. In the `reeval.config.ts` file, restrict the `pr` suite to one agent:
+A suite's caps (`maxTrials`, `compare: false`, `agents`) narrow what evaluations ask for. In the `reeval.config.ts` file, restrict the `pr` suite to one agent:
 
 ```ts title="reeval.config.ts"
-    defineSuite('pr', {
-      maxTrials: 1,
-      compare: false,
-      agents: ['claude-code:claude-sonnet-5'],
-      budget: { trials: 10 },
-    }),
+defineSuite('pr', {
+  maxTrials: 1,
+  compare: false,
+  agents: ['claude-code:claude-sonnet-5'],
+  budget: { trials: 10 },
+}),
 ```
 
 The plan notes show each cut:
@@ -75,10 +75,11 @@ The plan notes show each cut:
 ```text
 trials 4 → 1 (suite pr)
 compare off (suite pr)
-skipped: no agent left: suite pr allows claude-code:claude-sonnet-5
 ```
 
-For more information about each cap key, see [`limit`](/reference/profiles#limit).
+Suite `agents` takes agent descriptors, which replace the evaluation's agents, or agent id strings, which keep only the matching ones. An evaluation left with no agent is skipped, with a note that names the allowed ids.
+
+For more information about each cap key, see the [Suites reference](/reference/suites#maxtrials).
 
 ## Pin an evaluation
 
@@ -112,8 +113,8 @@ Narrow it with --tag or --trials, or raise the budget.
 (--force runs it anyway)
 ```
 
-For more information about `trials` and `duration`, see [`budget`](/reference/profiles#budget).
+For more information about `trials` and `duration`, see [`budget`](/reference/suites#budget).
 
 ## Reference
 
-For more information about every suite key and the keys a suite narrows, see [Suites reference](/reference/profiles). For more information about the `pin` option, see [Options](/reference/options#pin).
+For more information about every suite key, see [Suites reference](/reference/suites). For more information about the `pin` option, see [Options](/reference/options#pin).
