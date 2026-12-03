@@ -3,6 +3,9 @@ removed          side-base
 
 new              side-head
   head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
-    #1  0%  succeeded:spanish greeting 0%
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (102ms)  –
+  trial  result                            what happened                         steps  tools  time   cost
+  #1     Fail: succeeded:spanish greeting  succeeded:spanish greeting scored 0%  –      0      102ms  –
 
 1 new · 1 removed

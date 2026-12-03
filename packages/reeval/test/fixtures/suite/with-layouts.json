@@ -7,12 +7,13 @@
     "tally": {
       "errors": 0,
       "evals": 15,
-      "onTarget": 2,
-      "below": 5,
+      "passed": 2,
+      "failed": 5,
       "reportOnly": 5,
       "infraError": 1,
       "canceled": 0,
-      "skipped": 2
+      "skipped": 2,
+      "failedGates": ["passRate", "allPass"]
     },
     "files": [
       {
@@ -44,6 +45,11 @@
                   {
                     "path": "adds-a-button-that-builds/reset/fake+-+fake",
                     "key": "fake/-/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "-",
                     "sandbox": "fake",
@@ -58,6 +64,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 148,
+                      "passingDurationMs": 148,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 148,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "e26ed39fcfece8195abd38a5396cf1fb3f19b073c968b354af5229ed8ed39e0f",
                     "context": [],
                     "checks": [],
@@ -84,6 +121,11 @@
                   {
                     "path": "adds-a-button-that-builds/double/fake+-+fake",
                     "key": "fake/-/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "-",
                     "sandbox": "fake",
@@ -98,6 +140,46 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 150,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": null,
+                        "whatHappened": "the build fails",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 150,
+                        "costUsd": null,
+                        "failure": {
+                          "kind": "task",
+                          "reason": "the build fails",
+                          "meta": {
+                            "button": "double",
+                            "exitCode": 1
+                          },
+                          "turn": 1,
+                          "stack": "EvalError: the build fails\n    at task (evals/adds-a-button-that-builds.eval.ts:14:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                        },
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "5be220f8eeece7a373104bf1bd344b7830d5e3603bdfa9dacf79f6d47ead3b22",
                     "context": [],
                     "checks": [],
@@ -141,6 +223,11 @@
                   {
                     "path": "adds-a-button-that-builds/clear/fake+-+fake",
                     "key": "fake/-/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "-",
                     "sandbox": "fake",
@@ -155,6 +242,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 151,
+                      "passingDurationMs": 151,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 151,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "b560fd55853de97ce8dc058b35f66c748e6f25090b6491862fb433236eb4da5d",
                     "context": [],
                     "checks": [],
@@ -176,7 +294,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 0.6666666666666666,
             "scored": [
               {
@@ -188,7 +306,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 148,
+                "costUsd": null
               },
               {
                 "case": "double",
@@ -208,7 +332,13 @@
                   "turn": 1,
                   "stack": "EvalError: the build fails\n    at task (evals/adds-a-button-that-builds.eval.ts:14:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
                 },
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "the build fails",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 150,
+                "costUsd": null
               },
               {
                 "case": "clear",
@@ -219,7 +349,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 151,
+                "costUsd": null
               }
             ]
           }
@@ -254,6 +390,11 @@
                   {
                     "path": "choose/a chat app/advisor+-+fake",
                     "key": "advisor/-/fake",
+                    "agent": {
+                      "id": "advisor",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "advisor",
                     "environment": "-",
                     "sandbox": "fake",
@@ -268,6 +409,52 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1,
+                        "2": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 0,
+                      "passingToolCalls": 0,
+                      "durationMs": 94.5,
+                      "passingDurationMs": 94.5,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 0,
+                        "durationMs": 87,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      },
+                      {
+                        "case": null,
+                        "n": 2,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 0,
+                        "durationMs": 102,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "7598ebb547325788ec385318a482ff307fa711d03364ce5c06e5a1ee2c7862b7",
                     "context": [],
                     "checks": [],
@@ -294,6 +481,11 @@
                   {
                     "path": "choose/a RAG pipeline/advisor+-+fake",
                     "key": "advisor/-/fake",
+                    "agent": {
+                      "id": "advisor",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "advisor",
                     "environment": "-",
                     "sandbox": "fake",
@@ -308,6 +500,52 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1,
+                        "2": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 0,
+                      "passingToolCalls": 0,
+                      "durationMs": 84,
+                      "passingDurationMs": 84,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 0,
+                        "durationMs": 79,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      },
+                      {
+                        "case": null,
+                        "n": 2,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 0,
+                        "durationMs": 89,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "acdb029ab8d7fae6bebf8bd5ef5f6186eee2634d7ce5b3efb7798a96e980ec1a",
                     "context": [],
                     "checks": [],
@@ -334,6 +572,11 @@
                   {
                     "path": "choose/a Python agent/advisor+-+fake",
                     "key": "advisor/-/fake",
+                    "agent": {
+                      "id": "advisor",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "advisor",
                     "environment": "-",
                     "sandbox": "fake",
@@ -348,6 +591,52 @@
                     "failed": 2,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0,
+                        "2": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 0,
+                      "passingToolCalls": null,
+                      "durationMs": 98.5,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0.5,
+                        "failedGrader": "names-no-other-framework",
+                        "whatHappened": "names-no-other-framework scored 0%",
+                        "steps": null,
+                        "toolCalls": 0,
+                        "durationMs": 102,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      },
+                      {
+                        "case": null,
+                        "n": 2,
+                        "outcome": "fail",
+                        "score": 0.5,
+                        "failedGrader": "names-no-other-framework",
+                        "whatHappened": "names-no-other-framework scored 0%",
+                        "steps": null,
+                        "toolCalls": 0,
+                        "durationMs": 95,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "988a703b4c1597977b635f8f508df6e7f617bf8884564e8b9d81b1f08f516f0c",
                     "context": [],
                     "checks": [],
@@ -394,7 +683,7 @@
                 "actual": 0.833
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 0.8333333333333334,
             "scored": [
               {
@@ -406,7 +695,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 87,
+                "costUsd": null
               },
               {
                 "case": "a chat app",
@@ -417,7 +712,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 102,
+                "costUsd": null
               },
               {
                 "case": "a RAG pipeline",
@@ -428,7 +729,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 79,
+                "costUsd": null
               },
               {
                 "case": "a RAG pipeline",
@@ -439,7 +746,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 89,
+                "costUsd": null
               },
               {
                 "case": "a Python agent",
@@ -461,7 +774,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.50 below 0.8: names-no-other-framework scored 0.00"
-                }
+                },
+                "failedGrader": "names-no-other-framework",
+                "whatHappened": "names-no-other-framework scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 102,
+                "costUsd": null
               },
               {
                 "case": "a Python agent",
@@ -483,7 +802,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.50 below 0.8: names-no-other-framework scored 0.00"
-                }
+                },
+                "failedGrader": "names-no-other-framework",
+                "whatHappened": "names-no-other-framework scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 95,
+                "costUsd": null
               }
             ]
           }
@@ -508,6 +833,11 @@
               {
                 "path": "explains-why-greet-js-fails/fake+-+fake",
                 "key": "fake/-/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "-",
                 "sandbox": "fake",
@@ -522,6 +852,52 @@
                 "failed": 1,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0.5,
+                  "passAtK": {
+                    "1": 0.5,
+                    "2": 1
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 123,
+                  "passingDurationMs": 140,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 0.8333333333333334,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 140,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0.5,
+                    "failedGrader": "judge:How clearly does the answer name the root cause?",
+                    "whatHappened": "partly",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 106,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "c76bee6b8e65315013b8f2bb65aa66213921a374b43dbb393679dc0d1901e1ae",
                 "context": [],
                 "checks": [],
@@ -577,7 +953,7 @@
                 "actual": 0.6666666666666667
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 0.6666666666666667,
             "scored": [
               {
@@ -597,7 +973,13 @@
                 ],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 140,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -626,7 +1008,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.50 below 0.8: names-the-root-cause scored 0.00; judge:How clearly does the answer name the root cause? scored 0.50"
-                }
+                },
+                "failedGrader": "judge:How clearly does the answer name the root cause?",
+                "whatHappened": "partly",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 106,
+                "costUsd": null
               }
             ]
           }
@@ -651,6 +1039,11 @@
               {
                 "path": "greets-in-french/fake+-+fake",
                 "key": "fake/-/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "-",
                 "sandbox": "fake",
@@ -665,6 +1058,46 @@
                 "failed": 1,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 133,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": null,
+                    "whatHappened": "greet.js has no French greeting",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 133,
+                    "costUsd": null,
+                    "failure": {
+                      "kind": "task",
+                      "reason": "greet.js has no French greeting",
+                      "meta": {
+                        "file": "greet.js",
+                        "exitCode": 1
+                      },
+                      "turn": 1,
+                      "stack": "EvalError: greet.js has no French greeting\n    at task (evals/greets-in-french.eval.ts:15:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                    },
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "b9a908690a3ca0b72222d84fdf097849fdca88cc15dedba6ec76f0972d461280",
                 "context": [],
                 "checks": [],
@@ -709,7 +1142,7 @@
                 "actual": 0
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 0,
             "scored": [
               {
@@ -730,7 +1163,13 @@
                   "turn": 1,
                   "stack": "EvalError: greet.js has no French greeting\n    at task (evals/greets-in-french.eval.ts:15:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
                 },
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "greet.js has no French greeting",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 133,
+                "costUsd": null
               }
             ]
           }
@@ -755,6 +1194,11 @@
               {
                 "path": "greets-in-klingon/fake+-+fake",
                 "key": "fake/-/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "-",
                 "sandbox": "fake",
@@ -769,6 +1213,20 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 1,
+                "metrics": {
+                  "passRate": null,
+                  "passAtK": {},
+                  "passHatK": null,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": null,
+                  "passingToolCalls": null,
+                  "durationMs": null,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [],
                 "fingerprint": "22983cede08a9d234e7fbae5ad7b64c274b5809dfb3d21bd3fb17c230fd0dca2",
                 "context": [],
                 "checks": [],
@@ -789,7 +1247,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": null,
             "scored": []
           }
@@ -824,6 +1282,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Ada/fake+plain+fake",
                     "key": "fake/plain/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "plain",
                     "sandbox": "fake",
@@ -838,6 +1301,37 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 220,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": "succeeded:house greeting",
+                        "whatHappened": "succeeded:house greeting scored 0%",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 220,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "64ae6bb6a694e5affdc940a5bfc525d4b09f645b9db3606d6d0e71375a39d373",
                     "context": [],
                     "checks": [],
@@ -862,6 +1356,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Ada/fake+with-skill+fake",
                     "key": "fake/with-skill/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "with-skill",
                     "sandbox": "fake",
@@ -876,6 +1375,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 231,
+                      "passingDurationMs": 231,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 231,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "4dd335aa356e39aa87e1dd288f8aec21d1f0b086c5fe75911df7b277a5e18e26",
                     "context": ["skills/house-greeting"],
                     "checks": [],
@@ -957,6 +1487,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Grace/fake+plain+fake",
                     "key": "fake/plain/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "plain",
                     "sandbox": "fake",
@@ -971,6 +1506,37 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 197,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": "succeeded:house greeting",
+                        "whatHappened": "succeeded:house greeting scored 0%",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 197,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "a1271d9d534e7dee334096d244b4231de44d305306a0eb475458f8e5d1fd6b44",
                     "context": [],
                     "checks": [],
@@ -995,6 +1561,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Grace/fake+with-skill+fake",
                     "key": "fake/with-skill/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "with-skill",
                     "sandbox": "fake",
@@ -1009,6 +1580,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 237,
+                      "passingDurationMs": 237,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 237,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "98d7daeb07a3e0d37c36c56684ee4e2586a9029ed92991e4ab3d641dd29184d9",
                     "context": ["skills/house-greeting"],
                     "checks": [],
@@ -1090,6 +1692,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Linus/fake+plain+fake",
                     "key": "fake/plain/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "plain",
                     "sandbox": "fake",
@@ -1104,6 +1711,37 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 156,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": "succeeded:house greeting",
+                        "whatHappened": "succeeded:house greeting scored 0%",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 156,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "1455d0d6d365a9ac5a655b71c49d0391054f0d743077ff318a1359a4da53b7bc",
                     "context": [],
                     "checks": [],
@@ -1128,6 +1766,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Linus/fake+with-skill+fake",
                     "key": "fake/with-skill/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "with-skill",
                     "sandbox": "fake",
@@ -1142,6 +1785,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 160,
+                      "passingDurationMs": 160,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 160,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "524d8a191424bf5b906de7a1805202dd5e9b8bb715276ea194494118329ce564",
                     "context": ["skills/house-greeting"],
                     "checks": [],
@@ -1223,6 +1897,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Edsger/fake+plain+fake",
                     "key": "fake/plain/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "plain",
                     "sandbox": "fake",
@@ -1237,6 +1916,37 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 134,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": "succeeded:house greeting",
+                        "whatHappened": "succeeded:house greeting scored 0%",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 134,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "dab08906bb70dae3308a5633b3f843d997439516d3c52e79437652a86fd079f6",
                     "context": [],
                     "checks": [],
@@ -1261,6 +1971,11 @@
                   {
                     "path": "greets-in-the-house-style-2/Edsger/fake+with-skill+fake",
                     "key": "fake/with-skill/fake",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "with-skill",
                     "sandbox": "fake",
@@ -1275,6 +1990,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 131,
+                      "passingDurationMs": 131,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 131,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "166261478d01852cd63471f708f8f3641619dfb899b2133cbe850a3f75cd30cd",
                     "context": ["skills/house-greeting"],
                     "checks": [],
@@ -1416,7 +2162,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 1,
             "scored": [
               {
@@ -1428,7 +2174,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 231,
+                "costUsd": null
               },
               {
                 "case": "Grace",
@@ -1439,7 +2191,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 237,
+                "costUsd": null
               },
               {
                 "case": "Linus",
@@ -1450,7 +2208,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 160,
+                "costUsd": null
               },
               {
                 "case": "Edsger",
@@ -1461,7 +2225,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 131,
+                "costUsd": null
               }
             ]
           }
@@ -1486,6 +2256,11 @@
               {
                 "path": "greets-in-the-house-style-on-each-agent/skilled+-+fake",
                 "key": "skilled/-/fake",
+                "agent": {
+                  "id": "skilled",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "skilled",
                 "environment": "-",
                 "sandbox": "fake",
@@ -1500,6 +2275,37 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 0,
+                  "passingToolCalls": 0,
+                  "durationMs": 193,
+                  "passingDurationMs": 193,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 193,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "08b9b21c33d1b849c291daac9f3aeab14ccae751f2b28b66574b4ef004fd2c29",
                 "context": [],
                 "checks": [],
@@ -1515,6 +2321,11 @@
               {
                 "path": "greets-in-the-house-style-on-each-agent/terse+-+fake",
                 "key": "terse/-/fake",
+                "agent": {
+                  "id": "terse",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "terse",
                 "environment": "-",
                 "sandbox": "fake",
@@ -1529,6 +2340,37 @@
                 "failed": 1,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 0,
+                  "passingToolCalls": null,
+                  "durationMs": 202,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 202,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "827fc3d26cb3ca5c90a7db645536a6e0942661150f66cef6be2153bbbaf06cfc",
                 "context": [],
                 "checks": [],
@@ -1565,7 +2407,7 @@
                 "actual": 0
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 0.5,
             "scored": [
               {
@@ -1577,7 +2419,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 193,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1599,7 +2447,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 202,
+                "costUsd": null
               }
             ]
           }
@@ -1624,6 +2478,11 @@
               {
                 "path": "greets-in-the-house-style/fake+plain+fake",
                 "key": "fake/plain/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "plain",
                 "sandbox": "fake",
@@ -1638,6 +2497,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 186.5,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 259,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 259,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 116,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 112,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "e79911f418b42e25f8c398fad755019d4ece9bc93b02eea09a36cd1ac8742381",
                 "context": [],
                 "checks": [],
@@ -1670,6 +2604,11 @@
               {
                 "path": "greets-in-the-house-style/fake+with-skill+fake",
                 "key": "fake/with-skill/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "with-skill",
                 "sandbox": "fake",
@@ -1684,6 +2623,81 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1,
+                    "3": 1,
+                    "4": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 187.75,
+                  "passingDurationMs": 187.75,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 289,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 214,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 136,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 112,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "846ea0b1c7df677e3e8a43a7b2e352b0e563f72d29d8f1de3df532d30c2945b5",
                 "context": ["skills/house-greeting"],
                 "checks": [],
@@ -1756,6 +2770,11 @@
               {
                 "path": "greets-in-the-house-style/fake+with-doc+fake",
                 "key": "fake/with-doc/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "with-doc",
                 "sandbox": "fake",
@@ -1770,6 +2789,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 174,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 285,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 191,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 124,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 96,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "597be043238fcb15c8db92c36e00280cf4c545ba801b8ee05fd3b9a95af90d25",
                 "context": ["docs/house-style.md"],
                 "checks": [],
@@ -1866,7 +2960,7 @@
                 "actual": 0
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 0.5,
             "scored": [
               {
@@ -1878,7 +2972,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 289,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1889,7 +2989,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 214,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1900,7 +3006,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 136,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1911,7 +3023,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 112,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1940,7 +3058,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 285,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1969,7 +3093,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 191,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1998,7 +3128,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 124,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2027,7 +3163,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 96,
+                "costUsd": null
               }
             ]
           }
@@ -2052,6 +3194,11 @@
               {
                 "path": "greets-in-welsh/fake+-+fake",
                 "key": "fake/-/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "-",
                 "sandbox": "fake",
@@ -2066,6 +3213,20 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 1,
+                "metrics": {
+                  "passRate": null,
+                  "passAtK": {},
+                  "passHatK": null,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": null,
+                  "passingToolCalls": null,
+                  "durationMs": null,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [],
                 "fingerprint": "22983cede08a9d234e7fbae5ad7b64c274b5809dfb3d21bd3fb17c230fd0dca2",
                 "context": [],
                 "checks": [],
@@ -2086,7 +3247,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": null,
             "scored": []
           }
@@ -2111,6 +3272,11 @@
               {
                 "path": "greets-once/fake+plain+fake",
                 "key": "fake/plain/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "plain",
                 "sandbox": "fake",
@@ -2125,6 +3291,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 158.25,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 250,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 235,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 75,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 73,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "dc7e548a6202865d8a6fa9a9b66229023d482264a841d881796fbd4112af2fd8",
                 "context": [],
                 "checks": [],
@@ -2157,6 +3398,11 @@
               {
                 "path": "greets-once/fake+with-skill+fake",
                 "key": "fake/with-skill/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "with-skill",
                 "sandbox": "fake",
@@ -2171,6 +3417,81 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1,
+                    "3": 1,
+                    "4": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 160.75,
+                  "passingDurationMs": 160.75,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 263,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 231,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 63,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 86,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "ee2668b2944efbb0a122c70b0c9b77d7acfec7e18bbc26c476597149cfd5a94f",
                 "context": ["skills/house-greeting"],
                 "checks": [],
@@ -2248,7 +3569,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 1,
             "scored": [
               {
@@ -2260,7 +3581,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 263,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2271,7 +3598,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 231,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2282,7 +3615,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 63,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2293,7 +3632,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 86,
+                "costUsd": null
               }
             ]
           }
@@ -2318,6 +3663,11 @@
               {
                 "path": "keeps-the-plain-greeting/fake+plain+fake",
                 "key": "fake/plain/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "plain",
                 "sandbox": "fake",
@@ -2332,6 +3682,81 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1,
+                    "3": 1,
+                    "4": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 134.75,
+                  "passingDurationMs": 134.75,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 181,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 160,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 90,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 108,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "b64f50b5836cd829b3edc3206dc4169d08abc9e2a3c2e5fc94f8f33cbd6c3c47",
                 "context": [],
                 "checks": [],
@@ -2352,6 +3777,11 @@
               {
                 "path": "keeps-the-plain-greeting/fake+with-skill+fake",
                 "key": "fake/with-skill/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "with-skill",
                 "sandbox": "fake",
@@ -2366,6 +3796,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 148.5,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:says hello",
+                    "whatHappened": "succeeded:says hello scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 187,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:says hello",
+                    "whatHappened": "succeeded:says hello scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 180,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:says hello",
+                    "whatHappened": "succeeded:says hello scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 91,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:says hello",
+                    "whatHappened": "succeeded:says hello scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 136,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "9b84f11415b9a65d36f9edc2dcbedea374b6246214cdd2d9239eac994bc04a36",
                 "context": ["skills/house-greeting"],
                 "checks": [],
@@ -2462,7 +3967,7 @@
                 "actual": 0
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 0,
             "scored": [
               {
@@ -2485,7 +3990,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:says hello",
+                "whatHappened": "succeeded:says hello scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 187,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2507,7 +4018,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:says hello",
+                "whatHappened": "succeeded:says hello scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 180,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2529,7 +4046,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:says hello",
+                "whatHappened": "succeeded:says hello scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 91,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2551,7 +4074,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:says hello",
+                "whatHappened": "succeeded:says hello scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 136,
+                "costUsd": null
               }
             ]
           }
@@ -2576,6 +4105,11 @@
               {
                 "path": "learns-the-house-style-from-the-skill/learner+plain+fake",
                 "key": "learner/plain/fake",
+                "agent": {
+                  "id": "learner",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "learner",
                 "environment": "plain",
                 "sandbox": "fake",
@@ -2590,6 +4124,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 0,
+                  "passingToolCalls": null,
+                  "durationMs": 152.75,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 170,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 145,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 119,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 177,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "962d1058c16ebd5238241e96eda1db62a9d951f2a5982a1f75ee238d9bd54f03",
                 "context": [],
                 "checks": [],
@@ -2622,6 +4231,11 @@
               {
                 "path": "learns-the-house-style-from-the-skill/learner+with-skill+fake",
                 "key": "learner/with-skill/fake",
+                "agent": {
+                  "id": "learner",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "learner",
                 "environment": "with-skill",
                 "sandbox": "fake",
@@ -2636,6 +4250,81 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1,
+                    "3": 1,
+                    "4": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 0,
+                  "passingToolCalls": 0,
+                  "durationMs": 160.5,
+                  "passingDurationMs": 160.5,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 196,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 134,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 122,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 190,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "e927e11730ef5eec3f20711ba4267d3372f8fdcba662f8ac46785a7eb50cf936",
                 "context": ["skills/house-greeting"],
                 "checks": [],
@@ -2708,6 +4397,11 @@
               {
                 "path": "learns-the-house-style-from-the-skill/terse+plain+fake",
                 "key": "terse/plain/fake",
+                "agent": {
+                  "id": "terse",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "terse",
                 "environment": "plain",
                 "sandbox": "fake",
@@ -2722,6 +4416,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 0,
+                  "passingToolCalls": null,
+                  "durationMs": 136.25,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 169,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 109,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 99,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 168,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "eb503bd2c4020ca7ae90317a2a68d59f3623412bc5e4842be80e5a34842f0904",
                 "context": [],
                 "checks": [],
@@ -2754,6 +4523,11 @@
               {
                 "path": "learns-the-house-style-from-the-skill/terse+with-skill+fake",
                 "key": "terse/with-skill/fake",
+                "agent": {
+                  "id": "terse",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "terse",
                 "environment": "with-skill",
                 "sandbox": "fake",
@@ -2768,6 +4542,81 @@
                 "failed": 4,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0,
+                    "3": 0,
+                    "4": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 0,
+                  "passingToolCalls": null,
+                  "durationMs": 133.5,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 181,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 115,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 90,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": "succeeded:house greeting",
+                    "whatHappened": "succeeded:house greeting scored 0%",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 148,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "6985e0f58c78fb0ab9826dc3ba378ea74aee6ede9164d3f31bcfc8cd4af9e4dd",
                 "context": ["skills/house-greeting"],
                 "checks": [],
@@ -2857,7 +4706,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 0.5,
             "scored": [
               {
@@ -2869,7 +4718,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 196,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2880,7 +4735,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 134,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2891,7 +4752,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 122,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2902,7 +4769,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 190,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2924,7 +4797,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 181,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2946,7 +4825,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 115,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2968,7 +4853,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 90,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -2990,7 +4881,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:house greeting",
+                "whatHappened": "succeeded:house greeting scored 0%",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 148,
+                "costUsd": null
               }
             ]
           }
@@ -3015,6 +4912,11 @@
               {
                 "path": "reads-the-fixture-repo/fake+-+fake",
                 "key": "fake/-/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "-",
                 "sandbox": "fake",
@@ -3029,6 +4931,43 @@
                 "failed": 1,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 113,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0,
+                    "failedGrader": null,
+                    "whatHappened": "the fixture repo is missing",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 113,
+                    "costUsd": null,
+                    "failure": {
+                      "kind": "task",
+                      "reason": "the fixture repo is missing",
+                      "name": "Error",
+                      "turn": 1,
+                      "stack": "Error: the fixture repo is missing\n    at task (evals/reads-the-fixture-repo.eval.ts:9:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                    },
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "7e871153d9b60df93cccb71a217f00ef5005eed6f43e82414aacd3e477aee879",
                 "context": [],
                 "checks": [],
@@ -3063,7 +5002,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 0,
             "scored": [
               {
@@ -3081,7 +5020,13 @@
                   "turn": 1,
                   "stack": "Error: the fixture repo is missing\n    at task (evals/reads-the-fixture-repo.eval.ts:9:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
                 },
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "the fixture repo is missing",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 113,
+                "costUsd": null
               }
             ]
           }
@@ -3106,6 +5051,11 @@
               {
                 "path": "starts-its-sandbox/broken+-+fake",
                 "key": "broken/-/fake",
+                "agent": {
+                  "id": "broken",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "broken",
                 "environment": "-",
                 "sandbox": "fake",
@@ -3120,6 +5070,35 @@
                 "failed": 0,
                 "infraError": 1,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": null,
+                  "passAtK": {},
+                  "passHatK": null,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": null,
+                  "passingToolCalls": null,
+                  "durationMs": null,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "infra_error",
+                    "score": null,
+                    "failedGrader": null,
+                    "whatHappened": "the fake sandbox fell over",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 66,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "32238b5e62b4855386985d4a7ec0bf77c019eb78bd00ee88c7806de2783090af",
                 "context": [],
                 "checks": [],
@@ -3156,7 +5135,7 @@
                 "actual": null
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": null,
             "scored": [
               {
@@ -3171,7 +5150,13 @@
                 "error": {
                   "kind": "infra",
                   "message": "the fake sandbox fell over"
-                }
+                },
+                "failedGrader": null,
+                "whatHappened": "the fake sandbox fell over",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 66,
+                "costUsd": null
               }
             ]
           }
@@ -3196,6 +5181,11 @@
               {
                 "path": "writes-greet-js/fake+-+fake",
                 "key": "fake/-/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "-",
                 "sandbox": "fake",
@@ -3210,6 +5200,37 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 88,
+                  "passingDurationMs": 88,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 88,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "d23cba187439346f12631c50f6873cc49bca91b664bf4ce0f34be31cd0c1eecb",
                 "context": [],
                 "checks": [],
@@ -3237,7 +5258,7 @@
                 "actual": 1
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 1,
             "scored": [
               {
@@ -3249,7 +5270,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 88,
+                "costUsd": null
               }
             ]
           }

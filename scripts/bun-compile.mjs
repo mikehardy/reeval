@@ -184,7 +184,7 @@ const node = (cwd, args, env) =>
   sh(process.execPath, [cli, ...args], { cwd, env: { ...process.env, ...env } })
 const compiled = (cwd, args, env) =>
   sh(join(alone, exe), args, { cwd, env: { ...process.env, XDG_CACHE_HOME: cache, ...env } })
-/** The tally on the run's `Done in …` line, without the time, e.g. `2 evals · 1 on target · 1 below`. */
+/** The tally on the run's `Done in …` line, without the time, e.g. `2 evals · 1 passed · 1 failed gate (allPass)`. */
 const outcome = (r) =>
   stripVTControlCharacters(r.stdout + r.stderr)
     .split('\n')
@@ -300,7 +300,7 @@ if (docker.status === 0) {
   const r = compiled(fixture, ['run'], { REEVAL_FIXTURE_SANDBOX: 'docker' })
   check(
     'a Docker trial behind the gateway',
-    r.status === 1 && outcome(r) === '2 evals · 1 on target · 1 below',
+    r.status === 1 && outcome(r) === '2 evals · 1 passed · 1 failed gate (allPass)',
     outcome(r) ?? why(r),
   )
   rmSync(fixture, { recursive: true, force: true })

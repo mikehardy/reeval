@@ -1,6 +1,6 @@
-· greets-in-the-house-style-2  mean 100% · 4/4 trials at 100%  report-only
-  environment      pass
-  plain            0 of 4
-  with-skill       4 of 4  helped
+· greets-in-the-house-style-2  report-only
+  variant          pass rate   steps  tools  time     cost / pass  vs baseline
+  plain            0% (0/4)    –      (1)    (177ms)  –
+  with-skill       100% (4/4)  –      1      196ms    –            +100 pts · helped
 
-1 eval · 1 report only
+1 eval · 1 report-only

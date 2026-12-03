@@ -4124,7 +4124,7 @@ export const features: Feature[] = [
       )
       assert.match(
         stdout,
-        /the build fails\n[│ ]+exitCode: 3\n[│ ]+stderr: no src\/main\.js\n[│ ]+after turn 1$/m,
+        /the build fails +– +0 +\S+ +–\n[│ ]+exitCode: 3\n[│ ]+stderr: no src\/main\.js\n[│ ]+after turn 1$/m,
       )
     },
   },
@@ -5590,8 +5590,11 @@ export const features: Feature[] = [
         [false, []],
         'no gate is report-only, which never blocks',
       )
-      assert.match(stdout, /^└─ · lands {2}mean 0% · 0\/1 trial at 100% {2}report-only$/m)
-      assert.match(stdout, /^Done in \S+ · 2 evals · 1 below · 1 report only$/m)
+      assert.match(stdout, /^└─ · lands {2}0% \(0\/1\) {2}report-only$/m)
+      assert.match(
+        stdout,
+        /^Done in \S+ · 2 evals · 0 passed · 1 failed gate \(allPass\) · 1 report-only$/m,
+      )
     },
   },
   {
@@ -5809,11 +5812,11 @@ export const features: Feature[] = [
       }
       assert.match(
         entryOf(stdout, 'canary'),
-        /✗ canary {2}mean 0% · 0\/2 trials at 100% \(best of 3\) {2}allPass\(\)$/m,
+        /✗ canary {2}0% \(0\/2\) {2}gate: allPass\(\) failed/m,
       )
       assert.match(
         entryOf(stdout, 'lands'),
-        /✓ lands {2}mean \d+% · 2\/3 trials at 100% \(best of 3\) {2}allPass\(\)$/m,
+        /✓ lands {2}\d+% \(2\/3\) {2}gate: allPass\(\) passed/m,
       )
     },
   },
@@ -5823,20 +5826,12 @@ export const features: Feature[] = [
     env: '-',
     canary: /second try\n\n1 !== 2/,
     record: ({ stdout }) => {
-      assert.equal(
-        entryOf(stdout, 'lands').trim(),
-        '✓ lands  mean 100% · 1/1 trial at 100%  allPass()',
-      )
-      assert.equal(
+      assert.equal(entryOf(stdout, 'lands').trim(), '✓ lands  100% (1/1)  gate: allPass() passed')
+      assert.match(
         entryOf(stdout, 'canary'),
-        [
-          '✗ canary  mean 0% · 0/1 trial at 100%  allPass()',
-          '  #1  0%  second try 1 !== 2',
-          '    before the first turn',
-          '    at task (evals/canary.eval.ts:7:21)',
-        ].join('\n'),
+        /^✗ canary {2}0% \(0\/1\) {2}gate: allPass\(\) failed\n {2}agent +pass rate +steps +tools +time +cost \/ pass\n {2}fake +0% \(0\/1\) +– +\(0\) +\(\S+\) +–\n {2}trial +result +what happened +steps +tools +time +cost\n {2}#1 +Fail +second try 1 !== 2 +– +0 +\S+ +–\n {4}before the first turn\n {4}at task \(evals\/canary\.eval\.ts:7:21\)$/,
       )
-      assert.match(stdout, /\nDone in \S+ · 2 evals · 1 on target · 1 below\n/)
+      assert.match(stdout, /\nDone in \S+ · 2 evals · 1 passed · 1 failed gate \(allPass\)\n/)
     },
   },
   {
@@ -5880,11 +5875,11 @@ export const features: Feature[] = [
       const suite = JSON.parse(stdout) as SuiteResult
       assert.deepEqual(
         {
-          onTarget: suite.tally.onTarget,
+          passed: suite.tally.passed,
           reportOnly: suite.tally.reportOnly,
-          below: suite.tally.below,
+          failed: suite.tally.failed,
         },
-        { onTarget: 0, reportOnly: 1, below: 1 },
+        { passed: 0, reportOnly: 1, failed: 1 },
       )
       const summary = readFileSync(join(runDir, 'summary.md'), 'utf8')
       assert.match(summary, /\| \[lands\]\(#lands\) \| ab;[\s\S]*marked vs plain/)
@@ -5894,7 +5889,10 @@ export const features: Feature[] = [
       const recorded = await runCli(project, ['record'])
       assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr)
       const compared = await runCli(project, ['diff'])
-      assert.match(compared.stdout, /^2 new evals \(1 below · 1 report only\)$/m)
+      assert.match(
+        compared.stdout,
+        /^2 new evals \(0 passed · 1 failed gate \(allPass\) · 1 report-only\)$/m,
+      )
       const history = await runCli(project, ['history'])
       assert.match(
         history.stdout,
@@ -5918,21 +5916,13 @@ export const features: Feature[] = [
     record: ({ stdout }) => {
       assert.match(
         entryOf(stdout, 'lands'),
-        /✓ lands {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
+        /✓ lands {2}100% \(1\/1\) {2}gate: allPass\(\) passed\n +variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n +plain +0% \(0\/1\) .*\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +100% \(1\/1\) .*\+100 pts · helped\n/,
       )
       assert.match(
         entryOf(stdout, 'lands'),
         /\n +Worth knowing: 1 trial per side; set trials: 4 at evals\/lands\.eval\.ts to confirm this difference\.$/,
       )
-      assert.match(entryOf(stdout, 'canary'), /^ +marked +0 of 1 {2}same$/m)
-      assert.doesNotMatch(
-        stdout
-          .replaceAll(' at 100%', '')
-          .replace(/ {2}mean \d+% · /g, '  ')
-          .replace(/^ +#\S+ {2}\d+% .*$/gm, ''),
-        /%|pass@1/,
-        'only the mean and a trial row read a score',
-      )
+      assert.match(entryOf(stdout, 'canary'), /^ +marked +0% \(0\/1\) .*same$/m)
     },
   },
   {
@@ -5950,13 +5940,13 @@ export const features: Feature[] = [
       },
     },
     record: ({ stdout }) => {
-      assert.equal(
+      assert.match(
         entryOf(stdout, 'lands').trim(),
-        '✓ lands  mean 100% · 2/2 trials at 100%  allPass()',
+        /^✓ lands {2}100% \(2\/2\) {2}gate: allPass\(\) passed\n +agent +pass rate +steps +tools +time +cost \/ pass\n +writer +100% \(1\/1\) .*\n +copier +100% \(1\/1\) /,
       )
       assert.match(
         entryOf(stdout, 'canary'),
-        /✗ canary {2}mean \d+% · 1\/2 trials at 100%, worst 0% {2}allPass\(\)\n +idler {2}0% {2}has-file:out\.txt 0%$/,
+        /✗ canary {2}50% \(1\/2\) {2}gate: allPass\(\) failed\n +agent +pass rate .*\n +writer +100% \(1\/1\) .*\n +idler +0% \(0\/1\) .*\n +trials · idler\n +trial .*\n +#1 +Fail: has-file:out\.txt +has-file:out\.txt scored 0%/,
       )
     },
   },
@@ -5992,11 +5982,11 @@ export const features: Feature[] = [
       const lands = entryOf(stdout, 'lands')
       assert.match(
         lands,
-        /✓ lands {2}mean 100% · 2\/2 trials at 100% {2}allPass\(\)\n {2}writer\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
+        /✓ lands {2}100% \(2\/2\) {2}gate: allPass\(\) passed\n {2}writer\n +variant +pass rate .*\n +plain +0% \(0\/1\) .*\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +100% \(1\/1\) .*\+100 pts · helped\n/,
       )
       assert.match(
         lands,
-        /\n {2}copier\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
+        /\n {2}copier\n +variant +pass rate .*\n +plain +0% \(0\/1\) .*\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +100% \(1\/1\) .*\+100 pts · helped\n/,
       )
       assert.match(
         lands,
@@ -6019,12 +6009,12 @@ export const features: Feature[] = [
       },
     },
     record: ({ stdout }) => {
-      assert.match(stdout, /✓ lands {2}mean 100% · 2\/2 trials at 100% {2}allPass\(\)\n\n/)
+      assert.match(stdout, /✓ lands {2}100% \(2\/2\) {2}gate: allPass\(\) passed\n\n/)
       assert.match(
         stdout,
-        /✗ canary {2}mean \d+% · 1\/2 trials at 100%, worst 0% {2}allPass\(\)\n +#green {2}0% {2}is red 'green' !== 'red'\n +before the first turn\n +at task \(evals\/canary\.eval\.ts:8:21\)/,
+        /✗ canary {2}50% \(1\/2\) {2}gate: allPass\(\) failed\n +trial +result +what happened .*\n +#red +Pass .*\n +#green +Fail +is red 'green' !== 'red' .*\n +before the first turn\n +at task \(evals\/canary\.eval\.ts:8:21\)/,
       )
-      assert.match(stdout, /\nDone in \S+ · 2 evals · 1 on target · 1 below\n/)
+      assert.match(stdout, /\nDone in \S+ · 2 evals · 1 passed · 1 failed gate \(allPass\)\n/)
     },
   },
   {
@@ -6041,9 +6031,12 @@ export const features: Feature[] = [
     record: ({ stdout }) => {
       assert.match(
         entryOf(stdout, 'lands'),
-        /· lands {2}infra error {2}allPass\(\)\n +#1 {2}infra error {2}setup step 1\/1 "touch ran"/,
+        /· lands {2}infra error\n +agent .*\n +fake +1 infra error .*\n +trial .*\n +#1 +Infra error +setup step 1\/1 "touch ran"/,
       )
-      assert.match(stdout, /\nDone in \S+ · 2 evals · 1 below · 1 infra error\n/)
+      assert.match(
+        stdout,
+        /\nDone in \S+ · 2 evals · 0 passed · 1 failed gate \(allPass\) · 1 infra error\n/,
+      )
     },
   },
   {

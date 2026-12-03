@@ -206,10 +206,10 @@ describe('reeval regrade', () => {
     assert.match(await cli(p.dir, ['history', '--original']), /✓ +1\/1 {2}one/)
     const show = await cli(p.dir, ['show'])
     assert.match(show, /Regraded +↻ one by 2 regrades/)
-    assert.match(show, /^ {4}#1 {2}50% {2}says 0%$/m, 'the regraded grade')
+    assert.match(show, /^ {2}#1 +Fail: says +says scored 0% /m, 'the regraded grade')
     const original = await cli(p.dir, ['show', '--original'])
     assert.doesNotMatch(original, /Regraded/)
-    assert.doesNotMatch(original, /says 0%/, 'canary: the recorded grade passed')
+    assert.doesNotMatch(original, /says scored 0%/, 'canary: the recorded grade passed')
     const listed = await cli(p.dir, ['show', '--regrades'])
     assert.match(listed, /2 regrades of /)
     assert.match(listed, /every changed grader {2}1 trial: 1\/1 → 1\/1 passed/)
@@ -692,7 +692,7 @@ export default defineEval({ graders: [inDiff('out.txt', { required: ${a} }), has
       ['says', 'recomputed'],
       ['key', 'recomputed'],
     ])
-    assert.match(await cli(p.dir, ['show']), /^ {4}#1 {2}0% {2}says 0%$/m)
+    assert.match(await cli(p.dir, ['show']), /^ {2}#1 +Fail: says +says scored 0% /m)
     const grades = JSON.parse(await cli(p.dir, ['show', '--json'])).evals[0].trials[0].grades
     const says = grades.find((g: { grader: string }) => g.grader === 'says')
     assert.deepEqual([says?.grade, says?.score], [false, 0])

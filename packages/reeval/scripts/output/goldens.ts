@@ -10,7 +10,13 @@ import { render } from '../../src/ui/layout.ts'
 import { compare, newRows, stackChanges } from '../../src/view/compare.ts'
 import { runHeader } from '../../src/view/header.ts'
 import { readableRecord } from '../../src/view/record.ts'
-import { type EvalResult, type SuiteResult, suiteResult, tallyKey } from '../../src/view/suite.ts'
+import {
+  addToTally,
+  type EvalResult,
+  emptyTally,
+  type SuiteResult,
+  suiteResult,
+} from '../../src/view/suite.ts'
 import { CORPUS_DIR, corpusEntries } from '../schema/corpus.ts'
 
 export type Golden = {
@@ -61,20 +67,8 @@ export const GOLDENS: Golden[] = [
 export const OUTPUT_DIR = join(CORPUS_DIR, '..', 'output')
 
 function tallyOf(evals: EvalResult[], errors: number): SuiteResult['tally'] {
-  const tally: SuiteResult['tally'] = {
-    errors,
-    evals: 0,
-    onTarget: 0,
-    below: 0,
-    reportOnly: 0,
-    infraError: 0,
-    canceled: 0,
-    skipped: 0,
-  }
-  for (const e of evals) {
-    tally[tallyKey(e)]++
-    tally.evals++
-  }
+  const tally = emptyTally(errors)
+  for (const e of evals) addToTally(tally, e)
   return tally
 }
 

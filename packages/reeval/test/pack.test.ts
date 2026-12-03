@@ -128,7 +128,7 @@ for (const installer of installers) {
     assert.equal(cli('--version').stdout.trim(), manifest.version)
     const run = cli('run')
     assert.equal(run.status, 0, run.stdout + run.stderr)
-    assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
+    assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
     await boatInApp(app, pkg, binCli(app), () => {
       const sdk = sh(
         installer.cmd,
@@ -329,7 +329,7 @@ test("the packed package runs beside the project's own, different vitest", {
   assert.equal(theirs.version, '3.2.4')
   const run = sh(join(app, 'node_modules/.bin/reeval'), app, ['run', '--ui', 'plain'], 60_000)
   assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
+  assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
   assert.doesNotMatch(run.stdout + run.stderr, /sum\.test|warning/)
   // The canary: the project's own vitest still runs its own tests.
   const unit = sh(join(app, 'node_modules/.bin/vitest'), app, ['run', 'src'], 120_000)
@@ -366,7 +366,7 @@ test("the packed package installs with Yarn Berry's Plug'n'Play and runs reeval"
   assert.equal(berry(app, ['reeval', '--version']).stdout.trim(), manifest.version)
   const run = berry(app, ['reeval', 'run', '--ui', 'plain'], 60_000)
   assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
+  assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
   const cli: Cli = (args, env) =>
     spawnAsync('corepack', ['yarn', 'reeval', ...args], app, {
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
@@ -502,7 +502,7 @@ test('the packed package installs into a clean project and runs reeval', {
   assert.equal(cli('image', 'build', '--help').status, 0)
   const run = cli('run')
   assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
+  assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
   assert.equal(cli('show').status, 0)
   // Adapters the package bundles can't be resolved by name, but the run still records them.
   assert.equal(readRun(app).run.stack.packages['@reeval/harness-antigravity'], VERSION)

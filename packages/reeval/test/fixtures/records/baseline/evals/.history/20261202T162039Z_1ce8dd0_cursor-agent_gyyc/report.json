@@ -145,13 +145,7 @@
     }
   ],
   "rollup": {
-    "lead": {
-      "role": "finding",
-      "text": "The house-style skill lifts the pass rate.",
-      "confidence": "medium",
-      "cites": [],
-      "action": null
-    },
+    "lead": null,
     "rows": [
       {
         "evalId": "cases",
@@ -175,7 +169,7 @@
           "task"
         ],
         "design": "1 coding harness, 1 trial",
-        "primary": "mean 50% · 0/1 trial at 100% · report-only",
+        "primary": "0% (0/1) (report-only)",
         "medianTokens": {
           "value": null,
           "text": "not reported"
@@ -217,7 +211,7 @@
           "task"
         ],
         "design": "1 coding harness, 1 trial",
-        "primary": "infra error · report-only",
+        "primary": "infra error (infra error)",
         "medianTokens": {
           "value": null,
           "text": "not reported"
@@ -245,29 +239,14 @@
           "task"
         ],
         "design": "1 coding harness, 1 trial",
-        "primary": "mean 100% · 1/1 trial at 100% · report-only",
+        "primary": "100% (1/1) (report-only)",
         "medianTokens": {
           "value": null,
           "text": "not reported"
         }
       }
     ],
-    "findings": [
-      {
-        "role": "finding",
-        "text": "Every eval ran once.",
-        "confidence": "high",
-        "cites": [],
-        "action": null
-      },
-      {
-        "role": "finding",
-        "text": "The variant passed where the baseline failed.",
-        "confidence": "medium",
-        "cites": [],
-        "action": null
-      }
-    ]
+    "findings": []
   },
   "roster": [
     {
@@ -349,29 +328,7 @@
         },
         "foot": "n = 2 vs 2 counted trials. 95% CI +7 pts to +100 pts. 2 per side is below 4, so this cannot come back helped or made worse."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": {
         "kind": "comparison",
         "environments": [
@@ -1065,33 +1022,172 @@
             ]
           }
         ],
-        "remarks": [
-          {
-            "kind": "too-few-trials",
-            "severity": "concern",
-            "text": "The with-house-greeting variant, paired over 2 cases: better, but a paired lift needs 6 cases that differ between the environments to hold. It runs 2.4× faster, but 2 cases can't confirm it; 5 is the least that can.",
-            "fix": {
-              "at": "source:evals/cases.eval.ts",
-              "edit": "add cases, so 6 or more can differ between the environments"
+        "remarks": []
+      },
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "pass",
+          "actual": 1
+        },
+        {
+          "kind": "min-lift",
+          "label": "minLift(0.2)",
+          "threshold": 0.2,
+          "source": "eval",
+          "outcome": "fail",
+          "actual": 0.07
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/plain/docker",
+          "label": "plain",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "plain",
+          "sandbox": "docker",
+          "outcome": "fail",
+          "gated": false,
+          "trials": 2,
+          "passed": 0,
+          "failed": 2,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 0,
+              "text": "0%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 0,
+                "text": "0%"
+              },
+              "2": {
+                "value": 0,
+                "text": "0%"
+              }
+            },
+            "passHatK": {
+              "value": 0,
+              "text": "0%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": 3822,
+              "text": "4s"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
             }
           }
-        ]
-      },
-      "target": "allPass() · minLift(0.2)",
-      "scores": {
-        "meanScore": {
-          "value": 1,
-          "text": "100%"
         },
-        "passAtK": {
-          "value": 1,
-          "text": "100%"
-        },
-        "passHatK": {
-          "value": 1,
-          "text": "100%"
+        {
+          "key": "fake/with-house-greeting/docker",
+          "label": "with-house-greeting",
+          "role": "variant",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "with-house-greeting",
+          "sandbox": "docker",
+          "outcome": "fail",
+          "gated": true,
+          "trials": 2,
+          "passed": 2,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              },
+              "2": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "passingToolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "durationMs": {
+              "value": 3612.5,
+              "text": "4s"
+            },
+            "passingDurationMs": {
+              "value": 3612.5,
+              "text": "4s"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": "fails-a-grader-and-a-judge",
@@ -1107,36 +1203,16 @@
         "kicker": null,
         "fairness": "clear",
         "primary": {
-          "kind": "target",
-          "result": "mean 50% · 0/1 trial at 100%",
-          "target": "report-only",
+          "kind": "gate",
+          "result": "0% (0/1)",
+          "gateStatus": "report-only",
+          "gates": [],
+          "gated": false,
           "standing": "report"
         },
-        "foot": "Report only: the target never fails the run. 1 counted trial, 1 coding harness."
+        "foot": "Report only: ungated, never fails the run. 1 counted trial, 1 coding harness."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": null,
       "choices": [],
       "discovery": [],
@@ -1165,20 +1241,78 @@
         ],
         "remarks": []
       },
-      "scores": {
-        "meanScore": {
-          "value": 0.5,
-          "text": "50%"
-        },
-        "passAtK": {
-          "value": 0,
-          "text": "0%"
-        },
-        "passHatK": {
-          "value": 0,
-          "text": "0%"
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "fake",
+          "sandbox": "fake",
+          "outcome": "fail",
+          "gated": false,
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 0,
+              "text": "0%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 0,
+                "text": "0%"
+              }
+            },
+            "passHatK": {
+              "value": 0,
+              "text": "0%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": 201,
+              "text": "201ms"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": "greets-in-welsh",
@@ -1194,36 +1328,16 @@
         "kicker": null,
         "fairness": "clear",
         "primary": {
-          "kind": "target",
+          "kind": "gate",
           "result": "skipped",
-          "target": "report-only",
+          "gateStatus": "skipped",
+          "gates": [],
+          "gated": false,
           "standing": "skipped"
         },
         "foot": "Not run."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": null,
       "choices": [],
       "discovery": [],
@@ -1231,20 +1345,73 @@
       "qualitative": [],
       "captures": null,
       "failures": null,
-      "scores": {
-        "meanScore": {
-          "value": null,
-          "text": "n/a"
-        },
-        "passAtK": {
-          "value": null,
-          "text": "n/a"
-        },
-        "passHatK": {
-          "value": null,
-          "text": "n/a"
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "fake",
+          "sandbox": "fake",
+          "outcome": "skipped",
+          "gated": false,
+          "trials": 1,
+          "passed": 0,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 1,
+          "metrics": {
+            "passRate": {
+              "value": null,
+              "text": "n/a"
+            },
+            "passAtK": {},
+            "passHatK": {
+              "value": null,
+              "text": "n/a"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": "is-skipped-for-now",
@@ -1260,36 +1427,16 @@
         "kicker": null,
         "fairness": "clear",
         "primary": {
-          "kind": "target",
+          "kind": "gate",
           "result": "skipped",
-          "target": "report-only",
+          "gateStatus": "skipped",
+          "gates": [],
+          "gated": false,
           "standing": "skipped"
         },
         "foot": "Not run."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": null,
       "choices": [],
       "discovery": [],
@@ -1297,20 +1444,73 @@
       "qualitative": [],
       "captures": null,
       "failures": null,
-      "scores": {
-        "meanScore": {
-          "value": null,
-          "text": "n/a"
-        },
-        "passAtK": {
-          "value": null,
-          "text": "n/a"
-        },
-        "passHatK": {
-          "value": null,
-          "text": "n/a"
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "fake",
+          "sandbox": "fake",
+          "outcome": "skipped",
+          "gated": false,
+          "trials": 1,
+          "passed": 0,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 1,
+          "metrics": {
+            "passRate": {
+              "value": null,
+              "text": "n/a"
+            },
+            "passAtK": {},
+            "passHatK": {
+              "value": null,
+              "text": "n/a"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": "never-starts",
@@ -1326,36 +1526,16 @@
         "kicker": null,
         "fairness": "clear",
         "primary": {
-          "kind": "target",
+          "kind": "gate",
           "result": "infra error",
-          "target": "report-only",
+          "gateStatus": "infra error",
+          "gates": [],
+          "gated": false,
           "standing": "infra"
         },
         "foot": "No trial counted: each ended in an infra error."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": null,
       "choices": [],
       "discovery": [],
@@ -1384,20 +1564,73 @@
         ],
         "remarks": []
       },
-      "scores": {
-        "meanScore": {
-          "value": null,
-          "text": "n/a"
-        },
-        "passAtK": {
-          "value": null,
-          "text": "n/a"
-        },
-        "passHatK": {
-          "value": null,
-          "text": "n/a"
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "cells": [
+        {
+          "key": "broken/fake/fake",
+          "label": "broken",
+          "role": "baseline",
+          "agent": {
+            "id": "broken",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "fake",
+          "sandbox": "fake",
+          "outcome": "infra_error",
+          "gated": false,
+          "trials": 1,
+          "passed": 0,
+          "failed": 0,
+          "infraError": 1,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": null,
+              "text": "n/a"
+            },
+            "passAtK": {},
+            "passHatK": {
+              "value": null,
+              "text": "n/a"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": "skill",
@@ -1458,29 +1691,7 @@
         },
         "foot": "n = 4 vs 4 counted trials. 95% CI -49 pts to +49 pts. The interval spans 0: within noise."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": {
         "kind": "comparison",
         "environments": [
@@ -2344,20 +2555,161 @@
       ],
       "captures": null,
       "failures": null,
-      "scores": {
-        "meanScore": {
-          "value": 1,
-          "text": "100%"
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "cells": [
+        {
+          "key": "fake/plain/docker",
+          "label": "plain",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "plain",
+          "sandbox": "docker",
+          "outcome": "pass",
+          "gated": false,
+          "trials": 4,
+          "passed": 4,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              },
+              "3": {
+                "value": 1,
+                "text": "100%"
+              },
+              "4": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "passingToolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "durationMs": {
+              "value": 3212.5,
+              "text": "3s"
+            },
+            "passingDurationMs": {
+              "value": 3212.5,
+              "text": "3s"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         },
-        "passAtK": {
-          "value": 1,
-          "text": "100%"
-        },
-        "passHatK": {
-          "value": 1,
-          "text": "100%"
+        {
+          "key": "fake/with-house-greeting/docker",
+          "label": "with-house-greeting",
+          "role": "variant",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "with-house-greeting",
+          "sandbox": "docker",
+          "outcome": "pass",
+          "gated": false,
+          "trials": 4,
+          "passed": 4,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              },
+              "3": {
+                "value": 1,
+                "text": "100%"
+              },
+              "4": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "passingToolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "durationMs": {
+              "value": 3188.75,
+              "text": "3s"
+            },
+            "passingDurationMs": {
+              "value": 3188.75,
+              "text": "3s"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": "writes-greet-js",
@@ -2373,36 +2725,16 @@
         "kicker": null,
         "fairness": "clear",
         "primary": {
-          "kind": "target",
-          "result": "mean 100% · 1/1 trial at 100%",
-          "target": "report-only",
+          "kind": "gate",
+          "result": "100% (1/1)",
+          "gateStatus": "report-only",
+          "gates": [],
+          "gated": false,
           "standing": "report"
         },
-        "foot": "Report only: the target never fails the run. 1 counted trial, 1 coding harness."
+        "foot": "Report only: ungated, never fails the run. 1 counted trial, 1 coding harness."
       },
-      "insights": [
-        {
-          "role": "finding",
-          "text": "Every eval ran once.",
-          "confidence": "high",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "finding",
-          "text": "The variant passed where the baseline failed.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        },
-        {
-          "role": "caveat",
-          "text": "The broken harness never started.",
-          "confidence": "medium",
-          "cites": [],
-          "action": null
-        }
-      ],
+      "insights": [],
       "primary": null,
       "choices": [],
       "discovery": [],
@@ -2410,36 +2742,81 @@
       "qualitative": [],
       "captures": null,
       "failures": null,
-      "scores": {
-        "meanScore": {
-          "value": 1,
-          "text": "100%"
-        },
-        "passAtK": {
-          "value": 1,
-          "text": "100%"
-        },
-        "passHatK": {
-          "value": 1,
-          "text": "100%"
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "fake",
+          "sandbox": "fake",
+          "outcome": "pass",
+          "gated": false,
+          "trials": 1,
+          "passed": 1,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "passingToolCalls": {
+              "value": 1,
+              "text": "1"
+            },
+            "durationMs": {
+              "value": 166,
+              "text": "166ms"
+            },
+            "passingDurationMs": {
+              "value": 166,
+              "text": "166ms"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
         }
-      }
+      ]
     }
   ],
-  "actions": [
-    {
-      "role": "action",
-      "text": "Rerun the compare",
-      "confidence": "medium",
-      "cites": [],
-      "action": {
-        "kind": "eval",
-        "target": "evals/skill.eval.ts",
-        "change": "Run it three times.",
-        "verify": "reeval run skill --trials 3"
-      }
-    }
-  ],
+  "actions": [],
   "provenance": {
     "rows": [
       {
@@ -2503,12 +2880,18 @@
       "id": "A1",
       "key": "cases#Ada # fake/plain/docker#1",
       "evalId": "cases",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "plain",
       "case": "Ada",
       "outcome": "fail",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "succeeded:grep -q Ahoy greet.js scored 0%",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2517,25 +2900,21 @@
         "value": 229,
         "text": "229ms"
       },
+      "durationMs": {
+        "value": 3873,
+        "text": "4s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
         "value": null,
         "text": "not reported"
       },
-      "facts": {
-        "toolCalls": 1,
-        "byClass": {
-          "context": 0,
-          "dependency": 0,
-          "web": 0,
-          "verify": 0,
-          "workspace": 1
-        },
-        "skills": [],
-        "contextFiles": []
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
       },
       "score": 0,
       "grades": [
@@ -2549,17 +2928,21 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl",
-        "diff": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/diff.patch",
-        "captures": [],
-        "questions": []
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl",
+          "diff": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/diff.patch",
+          "execs": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/execs.jsonl",
+          "workspace": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "./cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl"
     },
@@ -2567,12 +2950,18 @@
       "id": "A2",
       "key": "cases#Ada # fake/with-house-greeting/docker#1",
       "evalId": "cases",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "with-house-greeting",
       "case": "Ada",
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2581,25 +2970,21 @@
         "value": 106,
         "text": "106ms"
       },
+      "durationMs": {
+        "value": 3634,
+        "text": "4s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
         "value": null,
         "text": "not reported"
       },
-      "facts": {
-        "toolCalls": 1,
-        "byClass": {
-          "context": 0,
-          "dependency": 0,
-          "web": 0,
-          "verify": 0,
-          "workspace": 1
-        },
-        "skills": [],
-        "contextFiles": []
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
       },
       "score": 1,
       "grades": [
@@ -2613,17 +2998,21 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 1,
-        "added": 1,
-        "removed": 0,
-        "text": "1 files, +1 / -0"
-      },
-      "links": {
-        "trajectory": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl",
-        "diff": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/diff.patch",
-        "captures": [],
-        "questions": []
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl",
+          "diff": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/diff.patch",
+          "execs": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/execs.jsonl",
+          "workspace": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl"
     },
@@ -2631,12 +3020,18 @@
       "id": "A3",
       "key": "cases#Grace # fake/plain/docker#1",
       "evalId": "cases",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "plain",
       "case": "Grace",
       "outcome": "fail",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "succeeded:grep -q Ahoy greet.js scored 0%",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2645,25 +3040,21 @@
         "value": 270,
         "text": "270ms"
       },
+      "durationMs": {
+        "value": 3771,
+        "text": "4s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
         "value": null,
         "text": "not reported"
       },
-      "facts": {
-        "toolCalls": 1,
-        "byClass": {
-          "context": 0,
-          "dependency": 0,
-          "web": 0,
-          "verify": 0,
-          "workspace": 1
-        },
-        "skills": [],
-        "contextFiles": []
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
       },
       "score": 0,
       "grades": [
@@ -2677,17 +3068,21 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": "./cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl",
-        "diff": "./cases-grace-113891/fake-plain-docker-98d88a/1/diff.patch",
-        "captures": [],
-        "questions": []
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": "./cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl",
+          "diff": "./cases-grace-113891/fake-plain-docker-98d88a/1/diff.patch",
+          "execs": "./cases-grace-113891/fake-plain-docker-98d88a/1/execs.jsonl",
+          "workspace": "./cases-grace-113891/fake-plain-docker-98d88a/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "./cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl"
     },
@@ -2695,12 +3090,18 @@
       "id": "A4",
       "key": "cases#Grace # fake/with-house-greeting/docker#1",
       "evalId": "cases",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "with-house-greeting",
       "case": "Grace",
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2709,25 +3110,21 @@
         "value": 106,
         "text": "106ms"
       },
+      "durationMs": {
+        "value": 3591,
+        "text": "4s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
         "value": null,
         "text": "not reported"
       },
-      "facts": {
-        "toolCalls": 1,
-        "byClass": {
-          "context": 0,
-          "dependency": 0,
-          "web": 0,
-          "verify": 0,
-          "workspace": 1
-        },
-        "skills": [],
-        "contextFiles": []
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
       },
       "score": 1,
       "grades": [
@@ -2741,17 +3138,21 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 1,
-        "added": 1,
-        "removed": 0,
-        "text": "1 files, +1 / -0"
-      },
-      "links": {
-        "trajectory": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl",
-        "diff": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/diff.patch",
-        "captures": [],
-        "questions": []
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl",
+          "diff": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/diff.patch",
+          "execs": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/execs.jsonl",
+          "workspace": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl"
     },
@@ -2759,12 +3160,18 @@
       "id": "A5",
       "key": "fails-a-grader-and-a-judge # fake/fake/fake#1",
       "evalId": "fails-a-grader-and-a-judge",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "fake",
       "case": null,
       "outcome": "fail",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "succeeded:grep -q Bonjour greet.js scored 0%",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2773,25 +3180,21 @@
         "value": 2,
         "text": "2ms"
       },
+      "durationMs": {
+        "value": 201,
+        "text": "201ms"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
         "value": null,
         "text": "not reported"
       },
-      "facts": {
-        "toolCalls": 1,
-        "byClass": {
-          "context": 0,
-          "dependency": 0,
-          "web": 0,
-          "verify": 0,
-          "workspace": 1
-        },
-        "skills": [],
-        "contextFiles": []
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
       },
       "score": 0.5,
       "grades": [
@@ -2814,17 +3217,21 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/trajectory.jsonl",
-        "diff": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/diff.patch",
-        "captures": [],
-        "questions": []
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/trajectory.jsonl",
+          "diff": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/diff.patch",
+          "execs": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/execs.jsonl",
+          "workspace": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/trajectory.jsonl"
     },
@@ -2832,12 +3239,18 @@
       "id": "A6",
       "key": "never-starts # broken/fake/fake#1",
       "evalId": "never-starts",
+      "agent": {
+        "id": "broken",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "broken",
       "environment": "fake",
       "case": null,
       "outcome": "infra_error",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "the fake sandbox fell over",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2846,20 +3259,32 @@
         "value": 0,
         "text": "0ms"
       },
+      "durationMs": {
+        "value": 86,
+        "text": "86ms"
+      },
       "toolCalls": {
         "value": 0,
         "text": "0"
       },
-      "llmCalls": {
+      "steps": {
         "value": null,
         "text": "not reported"
       },
-      "diff": null,
-      "links": {
-        "trajectory": null,
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "finalState": {
         "diff": null,
-        "captures": [],
-        "questions": []
+        "files": {
+          "trajectory": null,
+          "diff": null,
+          "execs": null,
+          "workspace": null,
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "#trial-never-starts-broken-fake-fake-1-f473d78e"
     },
@@ -2867,12 +3292,18 @@
       "id": "A7",
       "key": "skill # fake/plain/docker#1",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "plain",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2881,11 +3312,19 @@
         "value": 288,
         "text": "288ms"
       },
+      "durationMs": {
+        "value": 3372,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -2910,20 +3349,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-plain-docker-98d88a/1/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-plain-docker-98d88a/1/questions/3.json",
-          "./skill-9c53c0/fake-plain-docker-98d88a/1/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-plain-docker-98d88a/1/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-plain-docker-98d88a/1/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-plain-docker-98d88a/1/questions/3.json",
+            "./skill-9c53c0/fake-plain-docker-98d88a/1/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-plain-docker-98d88a/1/diff.patch"
     },
@@ -2931,12 +3374,18 @@
       "id": "A8",
       "key": "skill # fake/with-house-greeting/docker#1",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "with-house-greeting",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -2945,11 +3394,19 @@
         "value": 103,
         "text": "103ms"
       },
+      "durationMs": {
+        "value": 3495,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -2974,20 +3431,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 1,
-        "added": 1,
-        "removed": 0,
-        "text": "1 files, +1 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/3.json",
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/3.json",
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/diff.patch"
     },
@@ -2995,12 +3456,18 @@
       "id": "A9",
       "key": "skill # fake/plain/docker#2",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "plain",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3009,11 +3476,19 @@
         "value": 254,
         "text": "254ms"
       },
+      "durationMs": {
+        "value": 3248,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3038,20 +3513,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-plain-docker-98d88a/2/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-plain-docker-98d88a/2/questions/3.json",
-          "./skill-9c53c0/fake-plain-docker-98d88a/2/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-plain-docker-98d88a/2/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-plain-docker-98d88a/2/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-plain-docker-98d88a/2/questions/3.json",
+            "./skill-9c53c0/fake-plain-docker-98d88a/2/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-plain-docker-98d88a/2/diff.patch"
     },
@@ -3059,12 +3538,18 @@
       "id": "A10",
       "key": "skill # fake/with-house-greeting/docker#2",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "with-house-greeting",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3073,11 +3558,19 @@
         "value": 130,
         "text": "130ms"
       },
+      "durationMs": {
+        "value": 3317,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3102,20 +3595,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 1,
-        "added": 1,
-        "removed": 0,
-        "text": "1 files, +1 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/3.json",
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/3.json",
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/diff.patch"
     },
@@ -3123,12 +3620,18 @@
       "id": "A11",
       "key": "writes-greet-js # fake/fake/fake#1",
       "evalId": "writes-greet-js",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "fake",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3137,11 +3640,19 @@
         "value": 3,
         "text": "3ms"
       },
+      "durationMs": {
+        "value": 166,
+        "text": "166ms"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3166,17 +3677,21 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/diff.patch",
-        "captures": [],
-        "questions": []
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/diff.patch",
+          "execs": null,
+          "workspace": "./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
       },
       "href": "./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/diff.patch"
     },
@@ -3184,12 +3699,18 @@
       "id": "A12",
       "key": "skill # fake/plain/docker#3",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "plain",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3198,11 +3719,19 @@
         "value": 329,
         "text": "329ms"
       },
+      "durationMs": {
+        "value": 3041,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3227,20 +3756,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-plain-docker-98d88a/3/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-plain-docker-98d88a/3/questions/3.json",
-          "./skill-9c53c0/fake-plain-docker-98d88a/3/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-plain-docker-98d88a/3/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-plain-docker-98d88a/3/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-plain-docker-98d88a/3/questions/3.json",
+            "./skill-9c53c0/fake-plain-docker-98d88a/3/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-plain-docker-98d88a/3/diff.patch"
     },
@@ -3248,12 +3781,18 @@
       "id": "A13",
       "key": "skill # fake/with-house-greeting/docker#3",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "with-house-greeting",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3262,11 +3801,19 @@
         "value": 124,
         "text": "124ms"
       },
+      "durationMs": {
+        "value": 3015,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3291,20 +3838,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 1,
-        "added": 1,
-        "removed": 0,
-        "text": "1 files, +1 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/3.json",
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/3.json",
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/diff.patch"
     },
@@ -3312,12 +3863,18 @@
       "id": "A14",
       "key": "skill # fake/plain/docker#4",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "plain",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3326,11 +3883,19 @@
         "value": 245,
         "text": "245ms"
       },
+      "durationMs": {
+        "value": 3189,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3355,20 +3920,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 2,
-        "added": 2,
-        "removed": 0,
-        "text": "2 files, +2 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-plain-docker-98d88a/4/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-plain-docker-98d88a/4/questions/3.json",
-          "./skill-9c53c0/fake-plain-docker-98d88a/4/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 2,
+          "added": 2,
+          "removed": 0,
+          "text": "2 files, +2 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-plain-docker-98d88a/4/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-plain-docker-98d88a/4/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-plain-docker-98d88a/4/questions/3.json",
+            "./skill-9c53c0/fake-plain-docker-98d88a/4/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-plain-docker-98d88a/4/diff.patch"
     },
@@ -3376,12 +3945,18 @@
       "id": "A15",
       "key": "skill # fake/with-house-greeting/docker#4",
       "evalId": "skill",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
       "harness": "fake",
       "environment": "with-house-greeting",
       "case": null,
       "outcome": "pass",
       "reclassified": false,
       "turnError": null,
+      "whatHappened": "",
       "tokens": {
         "value": null,
         "text": "not reported"
@@ -3390,11 +3965,19 @@
         "value": 127,
         "text": "127ms"
       },
+      "durationMs": {
+        "value": 2928,
+        "text": "3s"
+      },
       "toolCalls": {
         "value": 1,
         "text": "1"
       },
-      "llmCalls": {
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
         "value": null,
         "text": "not reported"
       },
@@ -3419,20 +4002,24 @@
           "error": null
         }
       ],
-      "diff": {
-        "files": 1,
-        "added": 1,
-        "removed": 0,
-        "text": "1 files, +1 / -0"
-      },
-      "links": {
-        "trajectory": null,
-        "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/diff.patch",
-        "captures": [],
-        "questions": [
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/3.json",
-          "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/4.json"
-        ]
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/diff.patch",
+          "execs": null,
+          "workspace": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/workspace.tar.gz",
+          "questions": [
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/3.json",
+            "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/4.json"
+          ]
+        },
+        "artifacts": []
       },
       "href": "./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/diff.patch"
     }

@@ -74,9 +74,9 @@ export default defineEval({
     assert.match(r.stdout, /^\[writes#2 bad\] ▶ writes-ok$/m)
     assert.match(
       r.stdout,
-      /evals\/writes-ok\.eval\.ts\n└─ ✗ writes-ok {2}mean \d+% · 2\/4 trials at 100%, worst 0% {2}allPass\(\)\n {5}#1–2 · bad {2}0% {2}has-file:ok\.txt 0%\n/,
+      /evals\/writes-ok\.eval\.ts\n└─ ✗ writes-ok {2}50% \(2\/4\) {2}gate: allPass\(\) failed\n {5}agent +pass rate +pass\^2 +pass@2 +steps +tools +time +cost \/ pass\n {5}good +100% \(2\/2\) +100% +100% +.*\n {5}bad +0% \(0\/2\) +0% +0% +.*\n {5}trials · bad\n {5}trial +result +what happened +.*\n {5}#1 +Fail: has-file:ok\.txt +has-file:ok\.txt scored 0%/,
     )
-    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 below$/m)
+    assert.match(r.stdout, /^Done in \S+ · 1 eval · 0 passed · 1 failed gate \(allPass\)$/m)
     const thirds = await project('matrix-thirds', {
       'reeval.config.ts': config('', `fakeAgent({ id: 'one' })`),
       'evals/two-of-three.eval.ts': `import { anyPass, defineEval } from 'reeval'
@@ -94,8 +94,8 @@ export default defineEval({
     assert.equal(rounded.code, 0, rounded.stdout + rounded.stderr)
     assert.match(
       rounded.stdout,
-      /✓ two-of-three {2}mean 67% · 2\/3 trials at 100% \(pass@3\) {2}anyPass\(\)$/m,
-      'the mean shows beside pass@k',
+      /✓ two-of-three {2}67% \(2\/3\) {2}gate: anyPass\(\) passed$/m,
+      'the pass rate shows beside the gate status',
     )
     const { run, evals } = readRun(p.dir)
     assert.equal(run.summary.trials, 4)
@@ -283,14 +283,10 @@ export default defineEval({
     assert.equal(r.code, 0, r.stdout + r.stderr)
     // The family is one row, its environments pooled over the cases.
     const pooled =
-      /✓ writes-ok {2}mean 100% · 6\/6 trials at 100% {2}allPass\(\) · minLift\(0\.2\)\n[│ ]+environment +pass\n[│ ]+base +0 of 6\n[│ ]+skilled +6 of 6 {2}helped\n/
+      /✓ writes-ok {2}100% \(6\/6\) {2}gate: allPass\(\) passed · minLift\(0\.2\) passed\n[│ ]+variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n[│ ]+base +0% \(0\/6\) +.*\n[│ ]+skilled +100% \(6\/6\) +.* +\+100 pts · helped\n/
     assert.match(r.stdout, pooled)
     assert.doesNotMatch(r.stdout, /Failed cases/, 'every case passed')
-    assert.match(
-      r.stdout,
-      /^Done in \S+ · 1 eval · 1 on target$/m,
-      'the eval with cases counts once',
-    )
+    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 passed$/m, 'the eval with cases counts once')
 
     const { evals, read } = readRun(p.dir)
     const [ev] = evals
@@ -381,12 +377,12 @@ export default defineEval({
     assert.equal(r.code, 1, r.stdout + r.stderr)
     assert.match(
       r.stdout,
-      /✗ writes-ok {2}mean 100% · 6\/6 trials at 100% {2}allPass\(\) · minLift\(0\.6\)\n[│ ]+environment +pass\n[│ ]+base +0 of 6\n[│ ]+skilled +6 of 6 {2}helped, not by minLift 60\n/,
+      /✗ writes-ok {2}100% \(6\/6\) {2}gate: allPass\(\) passed · minLift\(0\.6\) failed\n[│ ]+variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n[│ ]+base +0% \(0\/6\) +.*\n[│ ]+skilled +100% \(6\/6\) +.* +\+100 pts · helped, not by minLift 60\n/,
     )
     assert.doesNotMatch(r.stdout, /Failed cases/, 'every case passed on its own')
     assert.match(
       r.stdout,
-      /^Done in \S+ · 1 eval · 1 below$/m,
+      /^Done in \S+ · 1 eval · 0 passed · 1 failed gate \(minLift\)$/m,
       'the pooled gate fails the eval, counted once',
     )
     const [ev] = readRun(p.dir).evals
@@ -417,7 +413,7 @@ export default defineEval({
     ])
     assert.deepEqual(JSON.parse(paired.stdout), [{ small_sample: 1 }], 'three cases are too few')
     // Three pairs are too few for the lift to hold, however one-sided they are: it shows the direction.
-    assert.match(r.stdout, /^[│ ]+skilled +6 of 6 {2}helped$/m)
+    assert.match(r.stdout, /^[│ ]+skilled +100% \(6\/6\) .*\+100 pts · helped$/m)
   })
 
   test('variants run next to the baseline, lift is stored, and the baseline is not gated', async () => {
@@ -446,9 +442,9 @@ export default defineEval({
     assert.match(r.stdout, /^ {2}➜ {2}Scope: +1 eval file · 1 eval · 2 cells · 4 trials$/m)
     // A successful compare reads as one: the baseline's expected misses aren't failures.
     const block =
-      /✓ writes-ok {2}mean 100% · 2\/2 trials at 100% {2}allPass\(\)\n[│ ]+environment +pass\n[│ ]+base +0 of 2\n[│ ]+error {2}score 0\.00 below 1: has-file:ok\.txt scored 0\.00 \(2 trials\)\n[│ ]+skilled +2 of 2 {2}helped\n/
+      /✓ writes-ok {2}100% \(2\/2\) {2}gate: allPass\(\) passed\n[│ ]+variant +pass rate +pass\^2 +pass@2 +steps +tools +time +cost \/ pass +vs baseline\n[│ ]+base +0% \(0\/2\) +.*\n[│ ]+error {2}score 0\.00 below 1: has-file:ok\.txt scored 0\.00 \(2 trials\)\n[│ ]+skilled +100% \(2\/2\) +.* +\+100 pts · helped\n/
     assert.match(r.stdout, block)
-    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 on target$/m)
+    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 passed$/m)
 
     const color = await runCli(p.dir, ['run'], { env: { FORCE_COLOR: '1' } })
     assert.equal(color.code, 0, color.stdout + color.stderr)
@@ -546,7 +542,10 @@ export default defineEval({
     assert.equal(noWorse?.cells[1]?.outcome, 'fail')
     assert.equal(noWorse?.outcome, 'fail', 'minLift fails the variant cell')
     assert.match(r.stdout, /✗ no-worse.*not by minLift/s)
-    assert.match(r.stdout, /^Done in \S+ · 2 evals · 1 on target · 1 below$/m)
+    assert.match(
+      r.stdout,
+      /^Done in \S+ · 2 evals · 1 passed · 1 failed gate \(allPass, minLift\)$/m,
+    )
   })
 
   test('compare.harness scopes variants; other harnesses run the baseline only', async () => {
@@ -617,10 +616,13 @@ export default defineEval({
       ],
     )
     assert.deepEqual(evals[0]?.scores, scores, "the eval's scores are its gated cells'")
-    assert.match(r.stdout, /✓ any-one +mean 80% · 4\/5 trials at 100% \(pass@5\) +anyPass\(\)$/m)
-    assert.match(r.stdout, /· default +mean 80% · 4\/5 trials at 100%, worst 0% +report-only$/m)
-    assert.match(r.stdout, /✗ every-one +mean 80% · 4\/5 trials at 100%, worst 0% +allPass\(\)$/m)
-    assert.match(r.stdout, /^Done in \S+ · 3 evals · 1 on target · 1 below · 1 report only$/m)
+    assert.match(r.stdout, /✓ any-one +80% \(4\/5\) +gate: anyPass\(\) passed$/m)
+    assert.match(r.stdout, /· default +80% \(4\/5\) +report-only$/m)
+    assert.match(r.stdout, /✗ every-one +80% \(4\/5\) +gate: allPass\(\) failed$/m)
+    assert.match(
+      r.stdout,
+      /^Done in \S+ · 3 evals · 1 passed · 1 failed gate \(allPass\) · 1 report-only$/m,
+    )
   })
 
   test('a config-level gate applies to every eval', async () => {
@@ -651,10 +653,7 @@ export default defineEval({
     const r = await runCli(p.dir)
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.equal(readRun(p.dir).evals[0]?.outcome, 'fail')
-    assert.match(
-      r.stdout,
-      /^└─ · never {2}mean 0% · 0\/2 trials at 100%, worst 0% {2}report-only$/m,
-    )
+    assert.match(r.stdout, /^└─ · never {2}0% \(0\/2\) {2}report-only$/m)
     // Canary: gating it fails the run.
     writeFileSync(join(p.dir, 'reeval.config.ts'), fakeConfig({ extra: 'gate: anyPass(),' }))
     assert.equal((await runCli(p.dir)).code, 1)
@@ -1909,7 +1908,7 @@ export default defineEval({
     })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(r.stdout, /^\[greets#1 with-skill\] ▶ greets/m)
-    assert.match(r.stdout, /^[│ ]+with-skill +1 of 1 {2}helped$/m)
+    assert.match(r.stdout, /^[│ ]+with-skill +100% \(1\/1\) .*\+100 pts · helped$/m)
     const { run, evals, dir } = readRun(p.dir)
     const envs = Object.fromEntries(run.environments.map((e) => [e.name, e]))
     assert.deepEqual(Object.keys(envs).sort(), ['plain', 'with-skill'])

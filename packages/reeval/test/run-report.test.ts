@@ -139,11 +139,29 @@ describe('buildRunReport', () => {
     const report = buildRunReport(loadCorpusRun('with-layouts'), { links: { base: './' } })
     assert.doesNotThrow(() => runReportSchema.parse(report))
     const primary = (name: string) => report.evals.find((e) => e.name === name)?.headline.primary
-    assert.equal(primary('choose')?.kind, 'target')
-    assert.equal(primary('explains-why-greet-js-fails')?.kind, 'target')
-    assert.equal(primary('greets-in-french')?.kind, 'target')
+    assert.equal(primary('choose')?.kind, 'gate')
+    assert.equal(primary('explains-why-greet-js-fails')?.kind, 'gate')
+    assert.equal(primary('greets-in-french')?.kind, 'gate')
     const md = runReportMarkdown(report)
     assert.match(md, /passRate\(0\.8\)/)
+    const section = report.evals.find((e) => e.name === 'explains-why-greet-js-fails')!
+    assert.equal(section.gated, true)
+    assert.ok(section.gates.length > 0)
+    assert.equal(section.gates[0]?.source, 'eval')
+    assert.ok(section.cells.length > 0)
+    assert.ok(section.cells[0]?.agent.harness)
+    assert.ok(section.cells[0]?.metrics.passRate)
+    const failingTrial = report.trials.find((t) => t.evalId === section.id && t.outcome === 'fail')
+    assert.ok(failingTrial)
+    assert.ok(
+      failingTrial.whatHappened.length > 0,
+      'failing trial carries deterministic whatHappened',
+    )
+    assert.ok(failingTrial.agent.harness)
+    assert.ok(failingTrial.finalState)
+    const passingTrial = report.trials.find((t) => t.outcome === 'pass')
+    assert.ok(passingTrial)
+    assert.equal(passingTrial.whatHappened, '', 'passing trial leaves whatHappened blank')
     const checksOnly = cloneRecord('with-layouts')
     const target = checksOnly.evals.find(
       (e) => e.name === 'greets-in-the-house-style-on-each-agent',
@@ -406,7 +424,7 @@ describe('readableRunReport', () => {
     ) as Record<string, unknown>
 
   /** The report's `z.record` fields, whose own keys are data, not fields. */
-  const RECORDS = new Set(['cells', 'counts'])
+  const RECORDS = new Set(['cells', 'counts', 'passAtK'])
 
   /** Adds `newerField` to every object in `value`, at every depth; returns how many it marked. */
   function markEveryObject(value: unknown, record = false): number {
@@ -491,7 +509,7 @@ describe('RunReport links', () => {
       links: { base, record: `/runs/${record.runId}/record` },
     })
     assert.equal(hosted.provenance.record, `/runs/${record.runId}/record`)
-    const trajectories = hosted.trials.flatMap((a) => a.links.trajectory ?? [])
+    const trajectories = hosted.trials.flatMap((a) => a.finalState.files.trajectory ?? [])
     assert.ok(trajectories.length > 0)
     for (const t of trajectories) assert.ok(t.startsWith(base), t)
     assert.doesNotMatch(JSON.stringify(hosted), /"\.\/[^"]+"/, 'no link is left relative to ./')

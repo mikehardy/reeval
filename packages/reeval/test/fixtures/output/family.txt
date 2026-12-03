@@ -1,8 +1,12 @@
-· adds-a-button-that-builds  mean 67% · 2/3 trials at 100%, worst 0%  report-only
-    #double  0%  the build fails
-      button: double
-      exitCode: 1
-      after turn 1
-✓ choose                     mean 83% · 4/6 trials ≥ 80%, worst 50%   passRate(0.6)
+· adds-a-button-that-builds  report-only
+  trial    result  what happened    steps  tools  time   cost
+  #reset   Pass                     –      1      148ms  –
+  #double  Fail    the build fails  –      1      150ms  –
+    button: double
+    exitCode: 1
+    after turn 1
+  #clear   Pass                     –      1      151ms  –
 
-2 evals · 1 on target · 1 report only
+✓ choose                     gate: passRate(0.6) passed
+
+2 evals · 1 passed · 1 report-only

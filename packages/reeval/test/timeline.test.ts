@@ -354,7 +354,7 @@ export default defineEval({
     assert.equal(typeof readCall.durationMs, 'number')
     assert.match(
       read('summary.md'),
-      /^\| <a id="trial-[a-z0-9-]+"><\/a>A1 \| w \| fake \| fake \| pass \| not reported \| 1s \| 3 \|/m,
+      /^\| <a id="trial-[a-z0-9-]+"><\/a>A1 \| w \| fake \| fake \| pass \| n\/a \| n\/a \| 3 \| 1s \| n\/a \|/m,
     )
     const effort = await runCli(p.dir, [
       'query',

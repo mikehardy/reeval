@@ -107,7 +107,7 @@ describe('reeval init', () => {
     assert.equal(run.code, 0, run.stdout + run.stderr)
     assert.match(
       run.stdout,
-      /^evals\/greet\.eval\.ts\n└─ · greet {2}mean 100% · 1\/1 trial at 100% {2}report-only$/m,
+      /^evals\/greet\.eval\.ts\n└─ · greet {2}100% \(1\/1\) {2}report-only$/m,
     )
   })
 

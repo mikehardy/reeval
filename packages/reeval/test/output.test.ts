@@ -19,12 +19,15 @@ import {
 import { corpusEntries } from '../scripts/schema/corpus.ts'
 import { renderSummary } from '../src/history/summary.ts'
 import type { RunRecord } from '../src/history/types.ts'
+import { FORBIDDEN_OUTPUT, runReportMarkdown } from '../src/renderer/markdown.ts'
 import { fenced } from '../src/text.ts'
 import { colors, stripAnsi } from '../src/ui/colors.ts'
 import { type CompareInput, compareTally, renderCompare } from '../src/ui/compare-layout.ts'
 import { layout, render, tallyLine } from '../src/ui/layout.ts'
+import { cellMetrics } from '../src/view/gate.ts'
 import { readableRecord } from '../src/view/record.ts'
-import type { SuiteTally } from '../src/view/suite.ts'
+import { buildRunReport } from '../src/view/report/build.ts'
+import { type SuiteTally, whatHappenedOf } from '../src/view/suite.ts'
 
 const UPDATE = !!process.env.REEVAL_UPDATE_SNAPSHOTS
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url))
@@ -75,12 +78,12 @@ describe('every layout', () => {
     }
   })
 
-  test('ends with the tally, and each eval heads its block with the number its target reads', () => {
+  test('ends with the tally, and each eval heads its block with its gate status', () => {
     for (const g of GOLDENS) {
       const lines = rendered(g.name)
       assert.match(
         lines.at(-1) ?? '',
-        /^(\d+ (run errors?|evals?|on target|below|report only|infra errors?|canceled|skipped)( · )?)+$/,
+        /^(\d+ (run errors?|evals?|passed|failed gates?( \([^)]+\))?|report-only|infra errors?|canceled|skipped)( · )?)+$/,
         g.name,
       )
       if (!g.verbose) assert.doesNotMatch(lines.join('\n'), /interval|difference/, g.name)
@@ -89,23 +92,20 @@ describe('every layout', () => {
       for (const head of heads) {
         assert.match(
           head,
-          / {2}(mean \d+% · (\d+\/\d+ (trials?|cases?)|every trial)|\d+%|skipped|todo|not run|infra error|canceled)/,
+          / {2}(gate: .+|report-only|skipped|todo|not run|infra error|canceled)/,
           head,
         )
       }
     }
   })
 
-  test('✓ and ✗ only for a blocking target; · for one that only reports', () => {
+  test('✓ and ✗ only for a gated eval; · for one that only reports', () => {
     const text = rendered('suite').join('\n')
-    assert.match(text, /^✓ writes-greet-js +mean 100% · 1\/1 trial at 100% +allPass\(\)$/m)
-    assert.match(text, /^✓ choose +mean 83% · 4\/6 trials ≥ 80%, worst 50% +passRate\(0\.6\)$/m)
-    assert.match(
-      text,
-      /^✗ explains-why-greet-js-fails +mean 67% · 1\/2 trials ≥ 80%, worst 50% +passRate\(0\.8\)$/m,
-    )
-    assert.match(text, /^· greets-once +.* +report-only$/m)
-    assert.match(text, /^· adds-a-button-that-builds +.* +report-only$/m)
+    assert.match(text, /^✓ writes-greet-js +gate: allPass\(\) passed$/m)
+    assert.match(text, /^✓ choose +gate: passRate\(0\.6\) passed$/m)
+    assert.match(text, /^✗ explains-why-greet-js-fails +gate: passRate\(0\.8\) failed$/m)
+    assert.match(text, /^· greets-once +report-only$/m)
+    assert.match(text, /^· adds-a-button-that-builds +report-only$/m)
     assert.doesNotMatch(text, /^[✓✗] .*report-only$/m, 'canary: never ✓ or ✗')
   })
 
@@ -148,25 +148,24 @@ describe('every layout', () => {
     assert.doesNotMatch(text, /^ {2}exclaims +0 of/m, 'canary: not 0 of N')
   })
 
-  test('a pass is one line; a miss lists the cases that cost points and why', () => {
+  test('a pass is one line; a miss lists the per-cell metrics and trial breakdown', () => {
     const text = rendered('results').join('\n')
-    assert.match(text, /^✓ writes-greet-js .*$(\n[✓✗·] |\n\n|$(?![\s\S]))/m)
+    assert.match(text, /^✓ writes-greet-js +gate: allPass\(\) passed$(\n[✓✗·] |\n\n|$(?![\s\S]))/m)
     assert.match(
       text,
-      /^✗ greets-in-french .*\n {4}#1 {2}0% {2}greet\.js has no French greeting\n {6}file: greet\.js\n {6}exitCode: 1\n {6}after turn 1$/m,
+      /^✗ greets-in-french +gate: allPass\(\) failed\n {2}agent +pass rate +steps +tools +time +cost \/ pass\n {2}fake +0% \(0\/1\) +– +\(1\) +\(133ms\) +–\n {2}trial +result +what happened +steps +tools +time +cost\n {2}#1 +Fail +greet\.js has no French greeting +– +1 +133ms +–\n {4}file: greet\.js\n {4}exitCode: 1\n {4}after turn 1$/m,
     )
+    assert.match(text, /^ {2}#2 +Fail: judge:How clearly does the… +partly /m)
     assert.match(
-      text,
-      /^ {4}#2 {2}50% {2}names-the-root-cause 0%, judge "How clearly does the answer name the root cause\?" 50%$/m,
+      rendered('results-verbose').join('\n'),
+      /^✓ writes-greet-js +gate: allPass\(\) passed\n {2}agent /m,
     )
-    assert.doesNotMatch(text, /^ {4}#1 {2}100%/m, 'canary: a case at 100% only with -v')
-    assert.match(rendered('results-verbose').join('\n'), /^ {4}#1 {2}100%$/m)
   })
 
   test("an EvalError's frames print only with -v; a plain error's always", () => {
     const text = rendered('results').join('\n')
-    assert.match(text, /^ {6}at task \(evals\/reads-the-fixture-repo\.eval\.ts:\d+:\d+\)$/m)
-    assert.doesNotMatch(text, /^ {6}at task \(evals\/greets-in-french/m)
+    assert.match(text, /^ {4}at task \(evals\/reads-the-fixture-repo\.eval\.ts:\d+:\d+\)$/m)
+    assert.doesNotMatch(text, /^ {4}at task \(evals\/greets-in-french/m)
   })
 
   test('the upstream providers a gateway named print under the eval; none when it named none', () => {
@@ -199,12 +198,17 @@ describe('every layout', () => {
     const suite = goldenSuite(g)
     const e = suite.files[0]?.evals[0]
     assert.ok(e)
-    e.questions = [{ question: 'Which reads better?', votes: 4, rates: [], error: null }]
+    e.questions = [
+      { kind: 'pairs', question: 'Which reads better?', votes: 4, rates: [], error: null },
+    ]
     const text = render(suite, null, { color: false, verbose: false }).join('\n')
-    assert.match(text, /^ {2}question {2}Which reads better\?\n {4}4 votes, every one a tie$/m)
+    assert.match(
+      text,
+      /^ {2}questions \(report-only\)\n {4}question {2}Which reads better\?\n {6}4 votes, every one a tie$/m,
+    )
   })
 
-  test("a trial that didn't count reads its status in place of a score, never 0%", () => {
+  test("a trial that didn't count reads its status in place of Pass/Fail", () => {
     const g = GOLDENS.find((x) => x.name === 'results')
     assert.ok(g)
     const suite = goldenSuite(g)
@@ -218,6 +222,7 @@ describe('every layout', () => {
         outcome: 'fail',
         score: null,
         error: { kind: 'aborted', message: 'The run was canceled' },
+        whatHappened: 'The run was canceled',
       },
     ]
     const text = render(suite, null, { color: false, verbose: false }).join('\n')
@@ -231,37 +236,225 @@ describe('every layout', () => {
         outcome: 'fail',
         score: null,
         error: { kind: 'aborted', message: 'The run was canceled' },
+        whatHappened: 'The run was canceled',
       },
     ]
     const missed = render(suite, null, { color: false, verbose: false }).join('\n')
-    assert.match(missed, /^ {4}#2 {2}canceled {2}The run was canceled$/m)
-    assert.doesNotMatch(missed, /^ {4}#2 {2}0%/m, 'canary: a cancel is not a 0')
+    assert.match(missed, /^ {2}#2 +Canceled +The run was canceled /m)
+    assert.doesNotMatch(missed, /^ {2}#2 +Fail /m, 'canary: a cancel is not a fail')
   })
 
-  test('the tally counts the evals, then on target, below and report only, leaving zeros out', () => {
+  test('0-pass cells parenthesize all-trial medians in dim and render – for cost / pass', () => {
+    const g = GOLDENS.find((x) => x.name === 'results')
+    assert.ok(g)
+    const suite = goldenSuite(g)
+    const e = suite.files.flatMap((f) => f.evals).find((x) => x.name === 'greets-in-french')
+    const [cell] = e?.cells ?? []
+    assert.ok(e && cell)
+    cell.metrics = {
+      ...cell.metrics,
+      passRate: 0,
+      steps: 4,
+      passingSteps: null,
+      toolCalls: 7,
+      passingToolCalls: null,
+      durationMs: 2500,
+      passingDurationMs: null,
+      costUsd: 0.04,
+      costPerSuccess: 0.12,
+    }
+    const plain = render(suite, null, { color: false, verbose: false }).join('\n')
+    assert.match(plain, /^ {2}fake +0% \(0\/1\) +\(4\) +\(7\) +\(3s\) +–$/m)
+    const colored = render(suite, null, { color: true, verbose: false }).join('\n')
+    assert.ok(colored.includes('\x1b[2m(4)\x1b[22m'))
+
+    // Passing cell prints unparenthesized passing medians and formatted cost / pass.
+    cell.passed = 1
+    cell.failed = 0
+    cell.metrics = {
+      ...cell.metrics,
+      passRate: 1,
+      passingSteps: 3,
+      passingToolCalls: 5,
+      passingDurationMs: 1200,
+      costPerSuccess: 0.04,
+    }
+    const passingPlain = render(suite, null, { color: false, verbose: false }).join('\n')
+    assert.match(passingPlain, /^ {2}fake +100% \(1\/1\) +3 +5 +1s +\$0\.04$/m)
+  })
+
+  test('cellMetrics excludes aborted (canceled) trials from pass rate, pass^k, pass@k, and effort', () => {
+    const mk = (
+      outcome: 'pass' | 'fail',
+      error?: { kind: 'aborted' | 'assertion'; message: string },
+    ) => ({
+      id: 't',
+      cell: 'fake/-/fake',
+      n: 1,
+      outcome,
+      durationMs: 500,
+      assertions: [],
+      judgements: [],
+      activity: { tools: 3, llmCalls: 2, webSearches: null, webFetches: null },
+      finalState: { artifacts: [], patch: null, diff: null },
+      ...(error ? { error } : {}),
+    })
+    const onlyAborted = cellMetrics([
+      mk('fail', { kind: 'aborted', message: 'The run was canceled' }),
+    ] as never)
+    assert.deepEqual(
+      {
+        passRate: onlyAborted.passRate,
+        passHatK: onlyAborted.passHatK,
+        passAtK: onlyAborted.passAtK,
+        steps: onlyAborted.steps,
+        toolCalls: onlyAborted.toolCalls,
+        durationMs: onlyAborted.durationMs,
+      },
+      {
+        passRate: null,
+        passHatK: null,
+        passAtK: {},
+        steps: null,
+        toolCalls: null,
+        durationMs: null,
+      },
+    )
+    const passAndAborted = cellMetrics([
+      mk('pass'),
+      mk('fail', { kind: 'aborted', message: 'The run was canceled' }),
+    ] as never)
+    assert.equal(passAndAborted.passRate, 1)
+    assert.equal(passAndAborted.passHatK, 1)
+    assert.deepEqual(passAndAborted.passAtK, { '1': 1 })
+  })
+
+  test('whatHappenedOf is deterministic: blank on pass/skip, short-circuits infra/aborted, extracts reason/judgement', () => {
+    const base = {
+      id: 't1',
+      cell: 'fake/default/fake',
+      n: 1,
+      outcome: 'pass' as const,
+      durationMs: 10,
+      assertions: [],
+      judgements: [],
+      activity: { tools: 0, llmCalls: 1, webSearches: null, webFetches: null },
+      finalState: { artifacts: [], patch: null, diff: null },
+    }
+    assert.equal(whatHappenedOf(base as never), '')
+    assert.equal(whatHappenedOf({ ...base, outcome: 'skipped' } as never), '')
+    assert.equal(
+      whatHappenedOf({
+        ...base,
+        outcome: 'infra_error',
+        error: { kind: 'infra', message: 'container failed\ndetails' },
+        grades: [{ grader: 'x', kind: 'code', score: 0, weight: 1, required: true, grade: false }],
+      } as never),
+      'container failed',
+    )
+    assert.equal(
+      whatHappenedOf({
+        ...base,
+        outcome: 'fail',
+        error: { kind: 'aborted', message: 'The run was canceled' },
+        grades: [{ grader: 'x', kind: 'code', score: 0, weight: 1, required: true, grade: false }],
+      } as never),
+      'The run was canceled',
+    )
+    assert.equal(
+      whatHappenedOf({
+        ...base,
+        outcome: 'fail',
+        failure: { kind: 'throw', name: 'TypeError', reason: 'cannot read x' },
+      } as never),
+      'TypeError: cannot read x',
+    )
+    assert.equal(
+      whatHappenedOf({
+        ...base,
+        outcome: 'fail',
+        grades: [
+          {
+            grader: 'check',
+            kind: 'fn',
+            score: 0,
+            weight: 1,
+            required: true,
+            grade: { score: 0, reason: 'missing header' },
+          },
+        ],
+      } as never),
+      'missing header',
+    )
+    assert.equal(
+      whatHappenedOf({
+        ...base,
+        outcome: 'fail',
+        judgements: [
+          { question: 'Explains retries?', score: 0.4, threshold: 0.8, verdict: 'fail' },
+        ],
+      } as never),
+      'Explains retries? (40% < 80%)',
+    )
+  })
+
+  test('cellsMarkdown renders 0-pass all-trial medians in parentheses and n/a for Cost / pass with no forbidden glyphs', () => {
+    const entry = corpusEntries().find((e) => e.name === 'with-layouts')
+    assert.ok(entry)
+    const run = entry.runs[0]
+    assert.ok(run)
+    const record = structuredClone(readableRecord(JSON.parse(readFileSync(run.file, 'utf8'))))
+    const target = record.evals.find((e) => e.name === 'greets-in-french')
+    assert.ok(target?.cells[0])
+    for (const a of target.trials) a.outcome = 'fail'
+    target.cells[0].metrics = {
+      passRate: 0,
+      passAtK: { '1': 0 },
+      passHatK: 0,
+      steps: 4,
+      passingSteps: null,
+      toolCalls: 7,
+      passingToolCalls: null,
+      durationMs: 2500,
+      passingDurationMs: null,
+      costUsd: 0.04,
+      costPerSuccess: 0.08,
+    }
+    const md = runReportMarkdown(buildRunReport(record))
+    assert.match(md, /\| fake \| 0% \(0\/1\) \| \(4\) \| \(7\) \| \(3s\) \| n\/a \|/)
+    for (const rule of FORBIDDEN_OUTPUT) {
+      assert.doesNotMatch(md, rule.pattern, rule.name)
+    }
+  })
+
+  test('the tally counts the evals, passed, failed gates, report-only, leaving zeros out', () => {
     const c = colors(false)
     const tally = (t: Partial<SuiteTally>): SuiteTally => ({
       errors: 0,
       evals: 0,
-      onTarget: 0,
-      below: 0,
+      passed: 0,
+      failed: 0,
       reportOnly: 0,
       infraError: 0,
       canceled: 0,
       skipped: 0,
+      failedGates: [],
       ...t,
     })
     assert.equal(
-      tallyLine(c, tally({ evals: 3, onTarget: 1, below: 1, reportOnly: 1 })),
-      '3 evals · 1 on target · 1 below · 1 report only',
+      tallyLine(
+        c,
+        tally({ evals: 3, passed: 1, failed: 1, failedGates: ['allPass'], reportOnly: 1 }),
+      ),
+      '3 evals · 1 passed · 1 failed gate (allPass) · 1 report-only',
     )
     assert.equal(
-      tallyLine(c, tally({ evals: 4, onTarget: 1, infraError: 2, skipped: 1 })),
-      '4 evals · 1 on target · 2 infra errors · 1 skipped',
+      tallyLine(c, tally({ evals: 4, passed: 1, infraError: 2, skipped: 1 })),
+      '4 evals · 1 passed · 2 infra errors · 1 skipped',
     )
     assert.equal(
-      tallyLine(c, tally({ errors: 1, evals: 2, onTarget: 2 })),
-      '1 run error · 2 evals · 2 on target',
+      tallyLine(c, tally({ errors: 1, evals: 2, passed: 2 })),
+      '1 run error · 2 evals · 2 passed',
     )
     assert.equal(tallyLine(c, tally({ evals: 1, canceled: 1 })), '1 eval · 1 canceled')
     assert.equal(tallyLine(c, tally({})), 'no evals ran')
@@ -447,17 +640,20 @@ describe('catch regressions (reeval compare)', () => {
     assert.doesNotMatch(comparedText(g, complete).join('\n'), /interrupted|budget/, 'canary')
   })
 
-  test('with no baseline, the count reads each new eval against its target, and names every outcome', () => {
+  test('with no baseline, the count reads each new eval against its gates, and names every outcome', () => {
     const g = compareGolden('compare-no-baseline')
     const input = goldenCompare(g)
     const [first, ...rest] = input.rows
     assert.ok(first)
     input.rows = [{ ...first, head: 'infra_error' }, ...rest]
     const last = comparedText(g, input).at(-1) ?? ''
-    assert.match(last, /^6 new evals \(\d on target · \d below · 1 infra error\)$/)
+    assert.match(
+      last,
+      /^6 new evals \(\d passed · \d failed gates?( \([^)]+\))? · 1 infra error\)$/,
+    )
     input.rows = [first, ...rest]
-    for (const e of input.head.suite.files.flatMap((f) => f.evals)) e.blocking = false
-    assert.equal(comparedText(g, input).at(-1), '6 new evals (6 report only)')
+    for (const e of input.head.suite.files.flatMap((f) => f.evals)) e.gated = false
+    assert.equal(comparedText(g, input).at(-1), '6 new evals (6 report-only)')
   })
 
   test('a side the interrupt canceled reads canceled, not fail', () => {
@@ -484,7 +680,10 @@ describe('catch regressions (reeval compare)', () => {
     assert.ok(added)
     none.rows = [{ ...added, head: 'fail', canceled: ['head'] }, ...others]
     const last = renderCompare(none, { color: false, verbose: false }).at(-1) ?? ''
-    assert.match(last, /^6 new evals \(\d on target · (\d below · )?1 canceled\)$/)
+    assert.match(
+      last,
+      /^6 new evals \(\d passed · (\d failed gates?( \([^)]+\))? · )?1 canceled\)$/,
+    )
   })
 
   test('color is the only difference color makes', () => {

@@ -72,10 +72,10 @@ export default defineEval({
     })
     const r = await runCli(p.dir, ['run', '--ui', 'plain'])
     assert.equal(r.code, 1, r.stdout + r.stderr)
-    assert.match(r.stdout, /^ {5}#q8 +0% +ok false !== true \(2 of 2 trials\)$/m)
-    assert.doesNotMatch(r.stdout, /#q9 /)
-    assert.match(r.stdout, /^ {5}\+2 more cases \(-v\)$/m)
-    assert.doesNotMatch(r.stdout, /#q1[12] /, 'a case at 100% has no row')
+    assert.match(r.stdout, /^ {5}#q4 · #2 +Fail +ok false !== true /m)
+    assert.doesNotMatch(r.stdout, /#q5 /)
+    assert.match(r.stdout, /^ {5}\+12 more failed · 4 passed \(-v\)$/m)
+    assert.doesNotMatch(r.stdout, /#q1[12] /, 'a passing case has no row')
   })
 
   test('anyPass() over cases reads the cases that hit, as the record and reeval query judge it', async () => {
@@ -97,7 +97,8 @@ export default defineEval({
     const r = await runCli(p.dir, ['run', '--ui', 'plain'])
     assert.equal(r.code, 1, r.stdout + r.stderr)
     assert.doesNotMatch(r.stdout, /trials at 100% \(pass@6\)/, 'canary: not pooled over the cases')
-    assert.match(r.stdout, /^ {5}#c +0% +ok false !== true \(2 of 2 trials\)$/m)
+    assert.match(r.stdout, /^ {5}#c · #1 +Fail +ok false !== true /m)
+    assert.match(r.stdout, /^ {5}#c · #2 +Fail +ok false !== true /m)
     const entry = readRun(p.dir).run.evals[0]
     assert.equal(entry?.outcome, 'fail')
     assert.ok(

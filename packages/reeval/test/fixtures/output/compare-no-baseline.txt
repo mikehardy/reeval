@@ -1,14 +1,31 @@
 No earlier recorded run to compare 20261202T171231Z_aea9fcf_cursor-agent_skq2 with, so every eval is new.
 
-✗ billing                    mean 0% · 0/1 trial at 100%     allPass()
-    #1  0%  succeeded:amount in minor units 0%
-✓ buttons                    mean 100% · 3/3 trials at 100%  allPass()
-✗ greets-in-french           mean 0% · 0/1 trial at 100%     allPass()
-    #1  0%  succeeded:french greeting 0% (required), succeeded:informal greeting 0%
-✗ greets-in-the-house-style  mean 0% · 0/1 trial at 100%     allPass()
-    #1  0%  succeeded:house greeting 0% (required), succeeded:sign-off errored
-✗ side-head                  mean 0% · 0/1 trial at 100%     allPass()
-    #1  0%  succeeded:spanish greeting 0%
-✓ writes-greet-js            mean 100% · 1/1 trial at 100%   allPass()
+✗ billing                    gate: allPass() failed
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (120ms)  –
+  trial  result                                 what happened                              steps  tools  time   cost
+  #1     Fail: succeeded:amount in minor units  succeeded:amount in minor units scored 0%  –      0      120ms  –
 
-6 new evals (2 on target · 4 below)
+✓ buttons                    gate: allPass() passed
+
+✗ greets-in-french           gate: allPass() failed
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (142ms)  –
+  trial  result                           what happened                        steps  tools  time   cost
+  #1     Fail: succeeded:french greeting  succeeded:french greeting scored 0%  –      0      142ms  –
+
+✗ greets-in-the-house-style  gate: allPass() failed
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (153ms)  –
+  trial  result                          what happened                       steps  tools  time   cost
+  #1     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      153ms  –
+
+✗ side-head                  gate: allPass() failed
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (102ms)  –
+  trial  result                            what happened                         steps  tools  time   cost
+  #1     Fail: succeeded:spanish greeting  succeeded:spanish greeting scored 0%  –      0      102ms  –
+
+✓ writes-greet-js            gate: allPass() passed
+
+6 new evals (2 passed · 4 failed gates (allPass))

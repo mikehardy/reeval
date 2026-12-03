@@ -5,6 +5,8 @@
 
 import { unfoldCases } from '../history/cases.ts'
 import type {
+  CellAgent,
+  CellMetrics,
   CellRecord,
   CheckTally,
   EvalEntry,
@@ -19,11 +21,13 @@ import { COMPARE_TRIALS } from '../stats.ts'
 import type { ErrorKind, GateResult, Outcome, TrialFailure } from '../types.ts'
 import { cellEffort } from './effort.ts'
 import { caseLabel } from './family.ts'
-import { cellIsGated, targetCells } from './gate.ts'
+import { cellIsGated, cellMetrics, targetCells, trialCostUsd } from './gate.ts'
+import { gateShortName } from './gate-display.ts'
 import { checksByLabel, checkTries, labeledJudgments } from './judgments.ts'
 import { cellMeasures, familyMeasures, type Measure } from './measures.ts'
 import { notRunYet, runOutcome, trialAnswerRows } from './model.ts'
 import { type ObservedTally, observedTallies } from './observations.ts'
+import { scorePercent } from './report/format.ts'
 
 /**
  * A variant against its baseline: the direction of their observed pass rates, at any number of
@@ -79,18 +83,20 @@ export type SuiteResult = {
 }
 
 /**
- * `onTarget` and `below` count the evals whose target blocks, `reportOnly` those whose target
- * doesn't; an eval that didn't count a trial is an infra error, canceled or skipped instead.
+ * `passed` and `failed` count gated evals, `reportOnly` ungated ones; an eval that didn't count
+ * a trial is an infra error, canceled or skipped instead. `failedGates` lists unique short gate
+ * names that failed across gated evals (`allPass`, `minLift`, …).
  */
 export type SuiteTally = {
   errors: number
   evals: number
-  onTarget: number
-  below: number
+  passed: number
+  failed: number
   reportOnly: number
   infraError: number
   canceled: number
   skipped: number
+  failedGates: string[]
 }
 
 /**
@@ -144,10 +150,10 @@ export type EvalResult = {
   observations: ObservedTally[]
   /** Per-trial passing score threshold. */
   minScore: number
-  /** Evaluated gates and their outcomes. */
+  /** Evaluated gates and their outcomes, each carrying its `source` (`'eval' | 'suite'`). */
   gates: GateResult[]
   /** Whether failing a gate fails the run. */
-  blocking: boolean
+  gated: boolean
   /**
    * The mean score over its target's cells' counted trials (with cases, the mean of the cases');
    * null when none counted.
@@ -155,6 +161,32 @@ export type EvalResult = {
   meanScore: number | null
   /** Its target's cells' trials (the variants on a compare, else every cell), case by case. */
   scored: ScoredTrial[]
+}
+
+/** One trial's breakdown row: outcome, deterministic failure summary, effort, and cost. */
+export type TrialSummary = {
+  /** Its case's key; null on an eval without `cases`. */
+  case: string | null
+  n: number
+  outcome: ResultOutcome
+  /** In [0, 1]; null when it didn't count (an infra error, a cancel, skipped). */
+  score: number | null
+  /** First failing grader or assertion name (for `Fail: <name>`), or null. */
+  failedGrader: string | null
+  /** Deterministic failure reason from grader/judge/assertion/error; empty string on pass. */
+  whatHappened: string
+  /** LLM round-trips (`activity.llmCalls`); null when unreported. */
+  steps: number | null
+  /** Tool invocations (`activity.tools`). */
+  toolCalls: number
+  /** Wall-clock trial duration in ms (`trial.durationMs`). */
+  durationMs: number
+  /** Total known USD cost (agent + judge) for this trial; null when unknown. */
+  costUsd: number | null
+  /** What the task threw. */
+  failure: TrialFailure | null
+  /** The checks it failed, each with its message and where its `expect` is. */
+  failedChecks: Array<{ label: string; message: string | null; at: string | null }>
 }
 
 /** One trial of an eval's target cells, with what cost it points. */
@@ -177,6 +209,18 @@ export type ScoredTrial = {
    * failure no check recorded. Null when the task threw (`failure`) or a check failed.
    */
   error: { kind: ErrorKind; message: string } | null
+  /** First failing grader or assertion name, or null. */
+  failedGrader: string | null
+  /** Deterministic failure summary; empty string on pass or skip. */
+  whatHappened: string
+  /** LLM round-trips (`activity.llmCalls`); null when unreported. */
+  steps: number | null
+  /** Tool invocations (`activity.tools`). */
+  toolCalls: number
+  /** Wall-clock trial duration in ms. */
+  durationMs: number
+  /** Total known USD cost (agent + judge) for this trial; null when unknown. */
+  costUsd: number | null
 }
 
 export type LostGrade = {
@@ -233,6 +277,8 @@ export type CaseResult = {
 export type CellResult = {
   path: string
   key: string
+  /** Structured agent identity (`id`, `harness`, `model`). */
+  agent: CellAgent
   harness: string
   /** `-` when no environment is set. */
   environment: string
@@ -255,6 +301,10 @@ export type CellResult = {
   /** Infrastructure errors, which are neither passes nor fails. */
   infraError: number
   skipped: number
+  /** Per-cell pass, unbiased pass@k, pass^k, passing/all-trial effort, and cost metrics. */
+  metrics: CellMetrics
+  /** Per-trial breakdown rows for this cell's non-skipped trials, in trial order. */
+  trialRows: TrialSummary[]
   /** Set by `trials: { bestOf }`: the cell stopped once a majority of this many trials agreed. */
   bestOf?: number
   /** Of `skipped`, the trials a best-of cell's majority left unrun. */
@@ -722,9 +772,14 @@ function cellsOf(
         ),
       ),
     ]
+    const trialRows = ran
+      .filter((a) => a.outcome !== 'skipped')
+      .map((a) => trialSummaryOf(a, e.minScore))
+      .sort((a, b) => a.n - b.n)
     return {
       path,
       key: cell.key,
+      agent: cell.agent,
       harness: cell.harness,
       environment: cell.environment,
       sandbox: cell.sandbox,
@@ -739,6 +794,11 @@ function cellsOf(
       failed: cell.fail,
       infraError: cell.infraError,
       skipped: cell.skipped,
+      metrics:
+        !ran.some((a) => a.error?.kind === 'aborted') && cell.metrics
+          ? cell.metrics
+          : cellMetrics(ran, cell.cost),
+      trialRows,
       ...(cell.bestOf !== undefined
         ? {
             bestOf: cell.bestOf,
@@ -797,10 +857,127 @@ function lostOf(a: TrialRecord): LostGrade[] {
   )
 }
 
+function failedChecksOf(a: TrialRecord): ScoredTrial['failedChecks'] {
+  return (a.assertions ?? [])
+    .filter((x) => x.status === 'fail' || x.status === 'error')
+    .map((x) => ({
+      label: x.label,
+      message: x.message ?? (a.error?.message.startsWith(`${x.label}: `) ? a.error.message : null),
+      at: x.at ?? null,
+    }))
+}
+
+type TrialGrade = NonNullable<TrialRecord['grades']>[number]
+
+function gradeDetail(g: TrialGrade): string | null {
+  if (g.error?.trim()) return messageLine(g.error)
+  if (g.grade && typeof g.grade === 'object' && !Array.isArray(g.grade)) {
+    const reason = (g.grade as Record<string, unknown>).reason
+    if (typeof reason === 'string' && reason.trim()) return messageLine(reason)
+  }
+  if (g.kind === 'judge' && typeof g.grade === 'string' && g.grade.trim()) {
+    return messageLine(g.grade)
+  }
+  return null
+}
+
+function primaryFailingGrade(a: TrialRecord): TrialGrade | null {
+  const failing = (a.grades ?? []).filter(
+    (g) =>
+      g.error !== undefined || (g.score !== null && g.score < 1 && (g.weight > 0 || g.required)),
+  )
+  const required = failing.filter((g) => g.required)
+  return (
+    required.find((g) => gradeDetail(g) !== null) ??
+    required[0] ??
+    failing.find((g) => gradeDetail(g) !== null) ??
+    failing[0] ??
+    null
+  )
+}
+
+function failedGraderOf(
+  a: TrialRecord,
+  failedChecks: readonly ScoredTrial['failedChecks'][number][],
+): string | null {
+  if (
+    a.outcome === 'pass' ||
+    a.outcome === 'skipped' ||
+    a.outcome === 'infra_error' ||
+    a.error?.kind === 'aborted'
+  ) {
+    return null
+  }
+  const grader = primaryFailingGrade(a)
+  if (grader) return grader.grader
+  const check = failedChecks[0]
+  if (check) return check.label
+  return null
+}
+
+/**
+ * Deterministic one-line summary of why a trial failed or errored: extracted from the task's
+ * thrown error, a failing grader's `error` or verdict `reason`, a failing `judge()`'s `reason`,
+ * a failed assertion's message/reason, or the trial's error message. Always empty on pass or skip
+ * (zero LLM calls).
+ */
+export function whatHappenedOf(a: TrialRecord, minScore = 1): string {
+  if (a.outcome === 'pass' || a.outcome === 'skipped') return ''
+  if (a.outcome === 'infra_error' || a.error?.kind === 'aborted') {
+    return a.error?.message?.trim() ? messageLine(a.error.message) : ''
+  }
+  if (a.failure) return failureHeadline(a.failure)
+  const primary = primaryFailingGrade(a)
+  if (primary) {
+    const detail = gradeDetail(primary)
+    if (detail) return detail
+  }
+  for (const x of a.assertions ?? []) {
+    if (x.status !== 'fail' && x.status !== 'error') continue
+    const raw = x.message ?? x.reason ?? ''
+    if (!raw.trim()) continue
+    const prefix = `${x.label}: `
+    return messageLine(raw.startsWith(prefix) ? raw.slice(prefix.length) : raw)
+  }
+  if (primary && primary.score !== null) {
+    const name =
+      primary.kind === 'judge' ? `judge "${primary.grader.replace(/^judge:/, '')}"` : primary.grader
+    return `${name} scored ${scorePercent(primary.score, minScore)}`
+  }
+  const failedJudgment = a.judgements.find((j) => j.verdict === 'fail' || j.score < j.threshold)
+  if (failedJudgment) {
+    return `${messageLine(failedJudgment.question)} (${scorePercent(failedJudgment.score, failedJudgment.threshold)} < ${scorePercent(failedJudgment.threshold)})`
+  }
+  if (a.error?.message?.trim()) return messageLine(a.error.message)
+  return ''
+}
+
+function trialSummaryOf(a: TrialRecord, minScore = 1): TrialSummary {
+  const failedChecks = failedChecksOf(a)
+  const canceled = a.outcome === 'fail' && a.error?.kind === 'aborted'
+  return {
+    case: a.case ?? null,
+    n: a.n,
+    outcome: canceled ? 'canceled' : a.outcome,
+    score:
+      counted(a) && a.error?.kind !== 'aborted'
+        ? (a.score ?? (a.outcome === 'pass' ? 1 : 0))
+        : null,
+    failedGrader: failedGraderOf(a, failedChecks),
+    whatHappened: whatHappenedOf(a, minScore),
+    steps: a.activity.llmCalls ?? null,
+    toolCalls: a.activity.tools,
+    durationMs: a.durationMs,
+    costUsd: trialCostUsd(a),
+    failure: a.failure ?? null,
+    failedChecks,
+  }
+}
+
 /** The eval's gates and its gated cells' trials, from its folded entry. */
 function targetOf(
   e: EvalEntry | undefined,
-): Pick<EvalResult, 'minScore' | 'gates' | 'blocking' | 'meanScore' | 'scored'> {
+): Pick<EvalResult, 'minScore' | 'gates' | 'gated' | 'meanScore' | 'scored'> {
   const minScore = e?.minScore ?? 1
   const gates = e?.gates ?? []
   const cells = new Set(targetCells(e?.cells ?? []).map((c) => c.key))
@@ -808,14 +985,8 @@ function targetOf(
   const scored = (e?.trials ?? [])
     .filter((a) => cells.has(a.cell) && a.outcome !== 'skipped')
     .map((a): ScoredTrial => {
-      const failedChecks = (a.assertions ?? [])
-        .filter((x) => x.status === 'fail' || x.status === 'error')
-        .map((x) => ({
-          label: x.label,
-          message:
-            x.message ?? (a.error?.message.startsWith(`${x.label}: `) ? a.error.message : null),
-          at: x.at ?? null,
-        }))
+      const lost = lostOf(a)
+      const failedChecks = failedChecksOf(a)
       const shown =
         a.error &&
         !a.failure &&
@@ -829,18 +1000,24 @@ function targetOf(
           counted(a) && a.error?.kind !== 'aborted'
             ? (a.score ?? (a.outcome === 'pass' ? 1 : 0))
             : null,
-        lost: lostOf(a),
+        lost,
         failedChecks,
         failure: a.failure ?? null,
         error:
           shown && a.error ? { kind: a.error.kind, message: messageLine(a.error.message) } : null,
+        failedGrader: failedGraderOf(a, failedChecks),
+        whatHappened: whatHappenedOf(a, minScore),
+        steps: a.activity.llmCalls ?? null,
+        toolCalls: a.activity.tools,
+        durationMs: a.durationMs,
+        costUsd: trialCostUsd(a),
       }
     })
     .sort((x, y) => (order.get(x.case ?? '') ?? 0) - (order.get(y.case ?? '') ?? 0))
   return {
     minScore,
     gates,
-    blocking: e?.gated ?? false,
+    gated: e?.gated ?? false,
     meanScore: e?.scores?.meanScore ?? null,
     scored,
   }
@@ -996,12 +1173,43 @@ function evalResult(record: RunRecord, e: EvalEntry, order: number): EvalResult 
 
 /** Where an eval counts in the tally. */
 export function tallyKey(
-  e: Pick<EvalResult, 'outcome' | 'blocking'>,
-): Exclude<keyof SuiteTally, 'errors' | 'evals'> {
+  e: Pick<EvalResult, 'outcome' | 'gated'>,
+): Exclude<keyof SuiteTally, 'errors' | 'evals' | 'failedGates'> {
   if (e.outcome === 'infra_error') return 'infraError'
   if (e.outcome === 'canceled' || e.outcome === 'skipped') return e.outcome
-  if (!e.blocking) return 'reportOnly'
-  return e.outcome === 'pass' ? 'onTarget' : 'below'
+  if (!e.gated) return 'reportOnly'
+  return e.outcome === 'pass' ? 'passed' : 'failed'
+}
+
+/** An empty tally with optional run-level error count. */
+export const emptyTally = (errors = 0): SuiteTally => ({
+  errors,
+  evals: 0,
+  passed: 0,
+  failed: 0,
+  reportOnly: 0,
+  infraError: 0,
+  canceled: 0,
+  skipped: 0,
+  failedGates: [],
+})
+
+/** Counts one eval into `tally`, recording any failing gate helper names. */
+export function addToTally(
+  tally: SuiteTally,
+  e: Pick<EvalResult, 'outcome' | 'gated'> & { gates?: readonly GateResult[] },
+  countEval = true,
+): void {
+  const key = tallyKey(e)
+  tally[key]++
+  if (countEval) tally.evals++
+  if (key === 'failed') {
+    for (const g of e.gates ?? []) {
+      if (g.outcome !== 'fail') continue
+      const name = gateShortName(g.kind)
+      if (!tally.failedGates.includes(name)) tally.failedGates.push(name)
+    }
+  }
 }
 
 /** The facts of a run, from its record. Pure: the same record always gives the same result. */
@@ -1011,21 +1219,9 @@ export function suiteResult(folded: RunRecord): SuiteResult {
   const byFile = new Map<string, EvalResult[]>()
   const seen = new Set<string>()
   const errors = record.errors ?? []
-  const tally: SuiteTally = {
-    errors: errors.length,
-    evals: 0,
-    onTarget: 0,
-    below: 0,
-    reportOnly: 0,
-    infraError: 0,
-    canceled: 0,
-    skipped: 0,
-  }
+  const tally = emptyTally(errors.length)
   const byId = new Map(folded.evals.map((e) => [e.id, e]))
-  const count = (result: EvalResult) => {
-    tally[tallyKey(result)]++
-    tally.evals++
-  }
+  const count = (result: EvalResult) => addToTally(tally, result)
   for (const e of record.evals) {
     const evals = byFile.get(e.file) ?? []
     byFile.set(e.file, evals)

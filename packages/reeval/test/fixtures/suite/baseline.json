@@ -7,12 +7,13 @@
     "tally": {
       "errors": 0,
       "evals": 7,
-      "onTarget": 0,
-      "below": 1,
+      "passed": 0,
+      "failed": 1,
       "reportOnly": 3,
       "infraError": 1,
       "canceled": 0,
-      "skipped": 2
+      "skipped": 2,
+      "failedGates": ["minLift"]
     },
     "files": [
       {
@@ -44,6 +45,11 @@
                   {
                     "path": "cases/Ada/fake+plain+docker",
                     "key": "fake/plain/docker",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "plain",
                     "sandbox": "docker",
@@ -58,6 +64,37 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 3873,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": "succeeded:grep -q Ahoy greet.js",
+                        "whatHappened": "succeeded:grep -q Ahoy greet.js scored 0%",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 3873,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "98ca90d1ed5ccf14d266481cc2dbfc7ccc20b00b8aed031df24125ce77896ddc",
                     "context": [],
                     "checks": [],
@@ -82,6 +119,11 @@
                   {
                     "path": "cases/Ada/fake+with-house-greeting+docker",
                     "key": "fake/with-house-greeting/docker",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "with-house-greeting",
                     "sandbox": "docker",
@@ -96,6 +138,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 3634,
+                      "passingDurationMs": 3634,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 3634,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "433320daa0c1375f78633c518d869b05b015e9c0c69efe704ae6e2db0cb71c51",
                     "context": ["skills/house-greeting"],
                     "checks": [],
@@ -180,6 +253,11 @@
                   {
                     "path": "cases/Grace/fake+plain+docker",
                     "key": "fake/plain/docker",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "plain",
                     "sandbox": "docker",
@@ -194,6 +272,37 @@
                     "failed": 1,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 0,
+                      "passAtK": {
+                        "1": 0
+                      },
+                      "passHatK": 0,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": null,
+                      "durationMs": 3771,
+                      "passingDurationMs": null,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "fail",
+                        "score": 0,
+                        "failedGrader": "succeeded:grep -q Ahoy greet.js",
+                        "whatHappened": "succeeded:grep -q Ahoy greet.js scored 0%",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 3771,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "1665c0e22a94dc7b8e35e53270ec913a52edf9fa31b1c8c77835bb3f2fba4553",
                     "context": [],
                     "checks": [],
@@ -218,6 +327,11 @@
                   {
                     "path": "cases/Grace/fake+with-house-greeting+docker",
                     "key": "fake/with-house-greeting/docker",
+                    "agent": {
+                      "id": "fake",
+                      "harness": "fake",
+                      "model": null
+                    },
                     "harness": "fake",
                     "environment": "with-house-greeting",
                     "sandbox": "docker",
@@ -232,6 +346,37 @@
                     "failed": 0,
                     "infraError": 0,
                     "skipped": 0,
+                    "metrics": {
+                      "passRate": 1,
+                      "passAtK": {
+                        "1": 1
+                      },
+                      "passHatK": 1,
+                      "steps": null,
+                      "passingSteps": null,
+                      "toolCalls": 1,
+                      "passingToolCalls": 1,
+                      "durationMs": 3591,
+                      "passingDurationMs": 3591,
+                      "costUsd": null,
+                      "costPerSuccess": null
+                    },
+                    "trialRows": [
+                      {
+                        "case": null,
+                        "n": 1,
+                        "outcome": "pass",
+                        "score": 1,
+                        "failedGrader": null,
+                        "whatHappened": "",
+                        "steps": null,
+                        "toolCalls": 1,
+                        "durationMs": 3591,
+                        "costUsd": null,
+                        "failure": null,
+                        "failedChecks": []
+                      }
+                    ],
                     "fingerprint": "ab9b65dd23fb35b357ea5bc788f86debe55688f3ac34459c4ddfe95b60649d51",
                     "context": ["skills/house-greeting"],
                     "checks": [],
@@ -393,7 +538,7 @@
                 "actual": 0.07
               }
             ],
-            "blocking": true,
+            "gated": true,
             "meanScore": 1,
             "scored": [
               {
@@ -405,7 +550,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 3634,
+                "costUsd": null
               },
               {
                 "case": "Grace",
@@ -416,7 +567,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 3591,
+                "costUsd": null
               }
             ]
           }
@@ -441,6 +598,11 @@
               {
                 "path": "fails-a-grader-and-a-judge/fake+fake+fake",
                 "key": "fake/fake/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "fake",
                 "sandbox": "fake",
@@ -455,6 +617,37 @@
                 "failed": 1,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 0,
+                  "passAtK": {
+                    "1": 0
+                  },
+                  "passHatK": 0,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": null,
+                  "durationMs": 201,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "fail",
+                    "score": 0.5,
+                    "failedGrader": "succeeded:grep -q Bonjour greet.js",
+                    "whatHappened": "succeeded:grep -q Bonjour greet.js scored 0%",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 201,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "20b06c43c0414ccf10122bd4d05ec6f9b41c1fa22b2979bb06a5fa0f07755a4e",
                 "context": [],
                 "checks": [],
@@ -484,7 +677,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 0.5,
             "scored": [
               {
@@ -507,7 +700,13 @@
                 "error": {
                   "kind": "assertion",
                   "message": "score 0.50 below 1: succeeded:grep -q Bonjour greet.js scored 0.00"
-                }
+                },
+                "failedGrader": "succeeded:grep -q Bonjour greet.js",
+                "whatHappened": "succeeded:grep -q Bonjour greet.js scored 0%",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 201,
+                "costUsd": null
               }
             ]
           }
@@ -532,6 +731,11 @@
               {
                 "path": "greets-in-welsh/fake+fake+fake",
                 "key": "fake/fake/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "fake",
                 "sandbox": "fake",
@@ -546,6 +750,20 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 1,
+                "metrics": {
+                  "passRate": null,
+                  "passAtK": {},
+                  "passHatK": null,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": null,
+                  "passingToolCalls": null,
+                  "durationMs": null,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [],
                 "fingerprint": "8d05b92241666a0c9a34dc41d1017cdc781bfbb1cb235a9b3cbb6d8011f6c037",
                 "context": [],
                 "checks": [],
@@ -566,7 +784,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": null,
             "scored": []
           }
@@ -591,6 +809,11 @@
               {
                 "path": "is-skipped-for-now/fake+fake+fake",
                 "key": "fake/fake/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "fake",
                 "sandbox": "fake",
@@ -605,6 +828,20 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 1,
+                "metrics": {
+                  "passRate": null,
+                  "passAtK": {},
+                  "passHatK": null,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": null,
+                  "passingToolCalls": null,
+                  "durationMs": null,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [],
                 "fingerprint": "51f0e8796c251c735a969575f491516c512433c947f060b0824a4342ba1a7a50",
                 "context": [],
                 "checks": [],
@@ -625,7 +862,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": null,
             "scored": []
           }
@@ -650,6 +887,11 @@
               {
                 "path": "never-starts/broken+fake+fake",
                 "key": "broken/fake/fake",
+                "agent": {
+                  "id": "broken",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "broken",
                 "environment": "fake",
                 "sandbox": "fake",
@@ -664,6 +906,35 @@
                 "failed": 0,
                 "infraError": 1,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": null,
+                  "passAtK": {},
+                  "passHatK": null,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": null,
+                  "passingToolCalls": null,
+                  "durationMs": null,
+                  "passingDurationMs": null,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "infra_error",
+                    "score": null,
+                    "failedGrader": null,
+                    "whatHappened": "the fake sandbox fell over",
+                    "steps": null,
+                    "toolCalls": 0,
+                    "durationMs": 86,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "3f2317db199be1007022f4dce1d3802e91939f94ae4a445bd519b0e90164ffe8",
                 "context": [],
                 "checks": [],
@@ -693,7 +964,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": null,
             "scored": [
               {
@@ -708,7 +979,13 @@
                 "error": {
                   "kind": "infra",
                   "message": "the fake sandbox fell over"
-                }
+                },
+                "failedGrader": null,
+                "whatHappened": "the fake sandbox fell over",
+                "steps": null,
+                "toolCalls": 0,
+                "durationMs": 86,
+                "costUsd": null
               }
             ]
           }
@@ -733,6 +1010,11 @@
               {
                 "path": "skill/fake+plain+docker",
                 "key": "fake/plain/docker",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "plain",
                 "sandbox": "docker",
@@ -747,6 +1029,81 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1,
+                    "3": 1,
+                    "4": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 3212.5,
+                  "passingDurationMs": 3212.5,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3372,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3248,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3041,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3189,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "348d0f6aca1414c5b1201538f67c66fbfd84fe1a97e7474d685b09537eedada9",
                 "context": [],
                 "checks": [],
@@ -767,6 +1124,11 @@
               {
                 "path": "skill/fake+with-house-greeting+docker",
                 "key": "fake/with-house-greeting/docker",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "with-house-greeting",
                 "sandbox": "docker",
@@ -781,6 +1143,81 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1,
+                    "3": 1,
+                    "4": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 3188.75,
+                  "passingDurationMs": 3188.75,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3495,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 2,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3317,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 3,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 3015,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  },
+                  {
+                    "case": null,
+                    "n": 4,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 2928,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "3c899d36ef7c983f12164a9ca096e1e3e2695416ec059e56a8c9e00b66e8d7f2",
                 "context": ["skills/house-greeting"],
                 "checks": [],
@@ -1064,7 +1501,7 @@
             ],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 1,
             "scored": [
               {
@@ -1076,7 +1513,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 3495,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1087,7 +1530,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 3317,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1098,7 +1547,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 3015,
+                "costUsd": null
               },
               {
                 "case": null,
@@ -1109,7 +1564,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 2928,
+                "costUsd": null
               }
             ]
           }
@@ -1134,6 +1595,11 @@
               {
                 "path": "writes-greet-js/fake+fake+fake",
                 "key": "fake/fake/fake",
+                "agent": {
+                  "id": "fake",
+                  "harness": "fake",
+                  "model": null
+                },
                 "harness": "fake",
                 "environment": "fake",
                 "sandbox": "fake",
@@ -1148,6 +1614,37 @@
                 "failed": 0,
                 "infraError": 0,
                 "skipped": 0,
+                "metrics": {
+                  "passRate": 1,
+                  "passAtK": {
+                    "1": 1
+                  },
+                  "passHatK": 1,
+                  "steps": null,
+                  "passingSteps": null,
+                  "toolCalls": 1,
+                  "passingToolCalls": 1,
+                  "durationMs": 166,
+                  "passingDurationMs": 166,
+                  "costUsd": null,
+                  "costPerSuccess": null
+                },
+                "trialRows": [
+                  {
+                    "case": null,
+                    "n": 1,
+                    "outcome": "pass",
+                    "score": 1,
+                    "failedGrader": null,
+                    "whatHappened": "",
+                    "steps": null,
+                    "toolCalls": 1,
+                    "durationMs": 166,
+                    "costUsd": null,
+                    "failure": null,
+                    "failedChecks": []
+                  }
+                ],
                 "fingerprint": "53fbfa733f8dc51bad7c77f211375a97c62709d48d3f62cf48e3c0d997f51bfa",
                 "context": [],
                 "checks": [],
@@ -1168,7 +1665,7 @@
             "observations": [],
             "minScore": 1,
             "gates": [],
-            "blocking": false,
+            "gated": false,
             "meanScore": 1,
             "scored": [
               {
@@ -1180,7 +1677,13 @@
                 "lost": [],
                 "failedChecks": [],
                 "failure": null,
-                "error": null
+                "error": null,
+                "failedGrader": null,
+                "whatHappened": "",
+                "steps": null,
+                "toolCalls": 1,
+                "durationMs": 166,
+                "costUsd": null
               }
             ]
           }

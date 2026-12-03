@@ -702,8 +702,8 @@ export default defineEval({
     })
     const first = await runCli(p.dir)
     assert.equal(first.code, 0, first.stdout)
-    // Two trials a side is below the effort table's four, so only the environments print.
-    assert.match(first.stdout, /^ +skilled +2 of 2 {2}helped\b/m)
+    // Two trials a side is below the effort comparison's four, so vs baseline shows pass lift only.
+    assert.match(first.stdout, /^ +skilled +100% \(2\/2\) .*\+100 pts · helped\b/m)
     assert.doesNotMatch(first.stdout, /^ {2}effort /m)
     const { read } = readRun(p.dir)
     const summary = read('summary.md')
@@ -1360,7 +1360,7 @@ export default defineEval({
     assert.equal(run.code, 0, run.stdout)
     assert.match(
       run.stdout,
-      /^ +\S+ +1 of 1 {2}helped\b[^\n]*\n(?: +Pass rate \+100 pts[^\n]*\n)? +difference \+100 points, 95% interval −12…\+100$/m,
+      /^ +\S+ +100% \(1\/1\) .*\+100 pts · helped\b[^\n]*\n +difference \+100 points, 95% interval −12…\+100$/m,
       '-v still prints the interval',
     )
     const { digest } = await digestOf(p.dir)
@@ -1603,7 +1603,10 @@ export default defineEval({
       const p = await compareProject(`explain-lift-${runs}`, runs)
       const run = await runCli(p.dir)
       assert.equal(run.code, 0, run.stdout)
-      assert.match(run.stdout, new RegExp(`^ +\\S+ +${runs} of ${runs} {2}helped\\b`, 'm'))
+      assert.match(
+        run.stdout,
+        new RegExp(`^ +\\S+ +100% \\(${runs}/${runs}\\) .*\\+100 pts · helped\\b`, 'm'),
+      )
       const { digest } = await digestOf(p.dir)
       const pass = digest.facts.find((f) => f.kind === 'pass@1')
       const variant = (pass?.cells as Array<{ lift?: string; verdict?: string }> | undefined)?.find(

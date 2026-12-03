@@ -14,22 +14,15 @@ Run `20261202T162039Z_1ce8dd0_cursor-agent_gyyc` by cursor-agent, 2026-12-02, re
 
 ## Summary
 
-The house-style skill lifts the pass rate.
-
 | Evaluation | Shape / environments | Primary result | Effort |
 | --- | --- | --- | --- |
 | [cases](#cases) | ab; 2 prompts, 1 coding harness, 2 environments, 4 trials | with-house-greeting vs plain: +100 pts pass rate (100% vs 0%) | not reported |
-| [fails-a-grader-and-a-judge](#fails-a-grader-and-a-judge) | task; 1 coding harness, 1 trial | mean 50% · 0/1 trial at 100% · report-only | not reported |
+| [fails-a-grader-and-a-judge](#fails-a-grader-and-a-judge) | task; 1 coding harness, 1 trial | 0% (0/1) (report-only) | not reported |
 | [greets-in-welsh](#greets-in-welsh) | task; 1 coding harness, 0 trials | skipped | not reported |
 | [is-skipped-for-now](#is-skipped-for-now) | task; 1 coding harness, 0 trials | skipped | not reported |
-| [never-starts](#never-starts) | task; 1 coding harness, 1 trial | infra error · report-only | not reported |
+| [never-starts](#never-starts) | task; 1 coding harness, 1 trial | infra error (infra error) | not reported |
 | [skill](#skill) | ab; 1 coding harness, 2 environments, 8 trials | with-house-greeting vs plain: ±0 pts pass rate (100% vs 100%) | not reported |
-| [writes-greet-js](#writes-greet-js) | task; 1 coding harness, 1 trial | mean 100% · 1/1 trial at 100% · report-only | not reported |
-
-### Key findings across evaluations
-
-- Every eval ran once.
-- The variant passed where the baseline failed.
+| [writes-greet-js](#writes-greet-js) | task; 1 coding harness, 1 trial | 100% (1/1) (report-only) | not reported |
 
 ## Coding harnesses
 
@@ -48,11 +41,14 @@ with-house-greeting against the plain baseline
 
 n = 2 vs 2 counted trials. 95% CI +7 pts to +100 pts. 2 per side is below 4, so this cannot come back helped or made worse.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: allPass() passed; minLift(0.2) failed.
+
+| Variant | Pass rate | pass^2 | pass@2 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 0% (0/2) | 0% | 0% | n/a | (1) | (4s) | n/a |
+| with-house-greeting | 100% (2/2) | 100% | 100% | n/a | 1 | 4s | n/a |
 
 ### Baseline vs. variants
 
@@ -77,23 +73,21 @@ n = 2 vs 2 counted trials. 95% CI +7 pts to +100 pts. 2 per side is below 4, so 
 | --- | --- | --- | --- | --- |
 | error | score 0.00 below 1: succeeded:grep -q Ahoy greet.js scored 0.00 | n/a | 2 of 4 | [A1](./cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl), [A3](./cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl) |
 
-#### Worth knowing
-
-- (concern) The with-house-greeting variant, paired over 2 cases: better, but a paired lift needs 6 cases that differ between the environments to hold. It runs 2.4× faster, but 2 cases can't confirm it; 5 is the least that can. Fix at evals/cases.eval.ts: add cases, so 6 or more can differ between the environments.
-
 ## fails-a-grader-and-a-judge
 
 `evals/fails-a-grader-and-a-judge.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 50% · 0/1 trial at 100%** · report-only
+**0% (0/1)** (report-only)
 
-Report only: the target never fails the run. 1 counted trial, 1 coding harness.
+Report only: ungated, never fails the run. 1 counted trial, 1 coding harness.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: report-only.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 0% (0/1) | n/a | (1) | (201ms) | n/a |
 
 ### Failures and caveats
 
@@ -109,11 +103,13 @@ Report only: the target never fails the run. 1 counted trial, 1 coding harness.
 
 Not run.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: report-only.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | n/a | n/a | n/a | n/a | n/a |
 
 ## is-skipped-for-now
 
@@ -123,25 +119,29 @@ Not run.
 
 Not run.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: report-only.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | n/a | n/a | n/a | n/a | n/a |
 
 ## never-starts
 
 `evals/never-starts.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**infra error** · report-only
+**infra error** (infra error)
 
 No trial counted: each ended in an infra error.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: report-only.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| broken | n/a | n/a | n/a | n/a | n/a |
 
 ### Failures and caveats
 
@@ -159,11 +159,14 @@ with-house-greeting against the plain baseline
 
 n = 4 vs 4 counted trials. 95% CI -49 pts to +49 pts. The interval spans 0: within noise.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: report-only.
+
+| Variant | Pass rate | pass^4 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 100% (4/4) | 100% | 100% | n/a | 1 | 3s | n/a |
+| with-house-greeting | 100% (4/4) | 100% | 100% | n/a | 1 | 3s | n/a |
 
 ### Baseline vs. variants
 
@@ -182,7 +185,7 @@ n = 4 vs 4 counted trials. 95% CI -49 pts to +49 pts. The interval spans 0: with
 | fake | plain | 100% | not reported | 1 | 1 | not reported | 0.3s | 2 | 2 | 0 |
 | fake | with-house-greeting | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | 0.1s (-54%) | 1 (-50%) | 1 (-50%) | 0 |
 
-### Choices: Does the greeting use the house style?
+### Choices (report-only): Does the greeting use the house style?
 
 no 4, yes 4
 
@@ -204,7 +207,7 @@ no 4, yes 4
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Which greeting reads more like our house style? | within | plain | with-house-greeting | 0 | 8 | 0 | 8 |
 
-### Answers: How did the agent pick its greeting?
+### Answers (report-only): How did the agent pick its greeting?
 
 8 of 8 answered.
 
@@ -221,19 +224,17 @@ no 4, yes 4
 
 `evals/writes-greet-js.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 100% · 1/1 trial at 100%** · report-only
+**100% (1/1)** (report-only)
 
-Report only: the target never fails the run. 1 counted trial, 1 coding harness.
+Report only: ungated, never fails the run. 1 counted trial, 1 coding harness.
 
-### Key findings
+### Cell metrics
 
-- Every eval ran once.
-- The variant passed where the baseline failed.
-- The broken harness never started.
+Gates: report-only.
 
-## Recommended actions
-
-- Rerun the compare
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 100% (1/1) | n/a | 1 | 166ms | n/a |
 
 ## State
 
@@ -261,20 +262,20 @@ Report only: the target never fails the run. 1 counted trial, 1 coding harness.
 
 ## Trial index
 
-| ID | Eval | Coding harness | Environment / Case | Outcome | Tokens | Agent time | Tools | Diff | Evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="trial-cases-ada-fake-plain-docker-1-67d3066d"></a>A1 | cases | fake | plain / Ada | fail | not reported | 229ms | 1 | 2 files, +2 / -0 | [trajectory](./cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl), [diff](./cases-ada-756e9f/fake-plain-docker-98d88a/1/diff.patch) |
-| <a id="trial-cases-ada-fake-with-house-greeting-docker-1-d1909c44"></a>A2 | cases | fake | with-house-greeting / Ada | pass | not reported | 106ms | 1 | 1 files, +1 / -0 | [trajectory](./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl), [diff](./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/diff.patch) |
-| <a id="trial-cases-grace-fake-plain-docker-1-82c26d96"></a>A3 | cases | fake | plain / Grace | fail | not reported | 270ms | 1 | 2 files, +2 / -0 | [trajectory](./cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl), [diff](./cases-grace-113891/fake-plain-docker-98d88a/1/diff.patch) |
-| <a id="trial-cases-grace-fake-with-house-greeting-docker-1-56cbf060"></a>A4 | cases | fake | with-house-greeting / Grace | pass | not reported | 106ms | 1 | 1 files, +1 / -0 | [trajectory](./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl), [diff](./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/diff.patch) |
-| <a id="trial-fails-a-grader-and-a-judge-fake-fake-fake-1-0a15d328"></a>A5 | fails-a-grader-and-a-judge | fake | fake | fail | not reported | 2ms | 1 | 2 files, +2 / -0 | [trajectory](./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/trajectory.jsonl), [diff](./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/diff.patch) |
-| <a id="trial-never-starts-broken-fake-fake-1-f473d78e"></a>A6 | never-starts | broken | fake | infra_error | not reported | 0ms | 0 | not recorded | n/a |
-| <a id="trial-skill-fake-plain-docker-1-026c9924"></a>A7 | skill | fake | plain | pass | not reported | 288ms | 1 | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/1/diff.patch), [q1](./skill-9c53c0/fake-plain-docker-98d88a/1/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/1/questions/4.json) |
-| <a id="trial-skill-fake-with-house-greeting-docker-1-95daf7b7"></a>A8 | skill | fake | with-house-greeting | pass | not reported | 103ms | 1 | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/diff.patch), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greetin… |
-| <a id="trial-skill-fake-plain-docker-2-feddbfa4"></a>A9 | skill | fake | plain | pass | not reported | 254ms | 1 | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/2/diff.patch), [q1](./skill-9c53c0/fake-plain-docker-98d88a/2/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/2/questions/4.json) |
-| <a id="trial-skill-fake-with-house-greeting-docker-2-eaec386a"></a>A10 | skill | fake | with-house-greeting | pass | not reported | 130ms | 1 | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/diff.patch), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greetin… |
-| <a id="trial-writes-greet-js-fake-fake-fake-1-315d3e0e"></a>A11 | writes-greet-js | fake | fake | pass | not reported | 3ms | 1 | 2 files, +2 / -0 | [diff](./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/diff.patch) |
-| <a id="trial-skill-fake-plain-docker-3-28d1fff7"></a>A12 | skill | fake | plain | pass | not reported | 329ms | 1 | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/3/diff.patch), [q1](./skill-9c53c0/fake-plain-docker-98d88a/3/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/3/questions/4.json) |
-| <a id="trial-skill-fake-with-house-greeting-docker-3-2ce5a2c1"></a>A13 | skill | fake | with-house-greeting | pass | not reported | 124ms | 1 | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/diff.patch), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greetin… |
-| <a id="trial-skill-fake-plain-docker-4-08a05bdd"></a>A14 | skill | fake | plain | pass | not reported | 245ms | 1 | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/4/diff.patch), [q1](./skill-9c53c0/fake-plain-docker-98d88a/4/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/4/questions/4.json) |
-| <a id="trial-skill-fake-with-house-greeting-docker-4-3f921778"></a>A15 | skill | fake | with-house-greeting | pass | not reported | 127ms | 1 | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/diff.patch), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greetin… |
+| ID | Eval | Agent | Environment / Case | Outcome | What happened | Steps | Tools | Time | Cost | Diff | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="trial-cases-ada-fake-plain-docker-1-67d3066d"></a>A1 | cases | fake | plain / Ada | fail | succeeded:grep -q Ahoy greet.js scored 0% | n/a | 1 | 4s | n/a | 2 files, +2 / -0 | [trajectory](./cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl), [diff](./cases-ada-756e9f/fake-plain-docker-98d88a/1/diff.patch), [execs](./cases-ada-756e9f/fake-plain-docker-98d88a/1/execs.jsonl), [workspace](./cases-ada-756e9f/fake-plain-docker-98d88a/1/workspace.tar.gz) |
+| <a id="trial-cases-ada-fake-with-house-greeting-docker-1-d1909c44"></a>A2 | cases | fake | with-house-greeting / Ada | pass | n/a | n/a | 1 | 4s | n/a | 1 files, +1 / -0 | [trajectory](./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl), [diff](./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/diff.patch), [execs](./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/execs.jsonl), [workspace](./cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz) |
+| <a id="trial-cases-grace-fake-plain-docker-1-82c26d96"></a>A3 | cases | fake | plain / Grace | fail | succeeded:grep -q Ahoy greet.js scored 0% | n/a | 1 | 4s | n/a | 2 files, +2 / -0 | [trajectory](./cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl), [diff](./cases-grace-113891/fake-plain-docker-98d88a/1/diff.patch), [execs](./cases-grace-113891/fake-plain-docker-98d88a/1/execs.jsonl), [workspace](./cases-grace-113891/fake-plain-docker-98d88a/1/workspace.tar.gz) |
+| <a id="trial-cases-grace-fake-with-house-greeting-docker-1-56cbf060"></a>A4 | cases | fake | with-house-greeting / Grace | pass | n/a | n/a | 1 | 4s | n/a | 1 files, +1 / -0 | [trajectory](./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl), [diff](./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/diff.patch), [execs](./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/execs.jsonl), [workspace](./cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz) |
+| <a id="trial-fails-a-grader-and-a-judge-fake-fake-fake-1-0a15d328"></a>A5 | fails-a-grader-and-a-judge | fake | fake | fail | succeeded:grep -q Bonjour greet.js scored 0% | n/a | 1 | 201ms | n/a | 2 files, +2 / -0 | [trajectory](./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/trajectory.jsonl), [diff](./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/diff.patch), [execs](./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/execs.jsonl), [workspace](./fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/workspace.tar.gz) |
+| <a id="trial-never-starts-broken-fake-fake-1-f473d78e"></a>A6 | never-starts | broken | fake | infra_error | the fake sandbox fell over | n/a | 0 | 86ms | n/a | not recorded | n/a |
+| <a id="trial-skill-fake-plain-docker-1-026c9924"></a>A7 | skill | fake | plain | pass | n/a | n/a | 1 | 3s | n/a | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/1/diff.patch), [workspace](./skill-9c53c0/fake-plain-docker-98d88a/1/workspace.tar.gz), [q1](./skill-9c53c0/fake-plain-docker-98d88a/1/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/1/questions/4.json) |
+| <a id="trial-skill-fake-with-house-greeting-docker-1-95daf7b7"></a>A8 | skill | fake | with-house-greeting | pass | n/a | n/a | 1 | 3s | n/a | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/diff.patch), [workspace](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/questions/4.json) |
+| <a id="trial-skill-fake-plain-docker-2-feddbfa4"></a>A9 | skill | fake | plain | pass | n/a | n/a | 1 | 3s | n/a | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/2/diff.patch), [workspace](./skill-9c53c0/fake-plain-docker-98d88a/2/workspace.tar.gz), [q1](./skill-9c53c0/fake-plain-docker-98d88a/2/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/2/questions/4.json) |
+| <a id="trial-skill-fake-with-house-greeting-docker-2-eaec386a"></a>A10 | skill | fake | with-house-greeting | pass | n/a | n/a | 1 | 3s | n/a | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/diff.patch), [workspace](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/workspace.tar.gz), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/questions/4.json) |
+| <a id="trial-writes-greet-js-fake-fake-fake-1-315d3e0e"></a>A11 | writes-greet-js | fake | fake | pass | n/a | n/a | 1 | 166ms | n/a | 2 files, +2 / -0 | [diff](./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/diff.patch), [workspace](./writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/workspace.tar.gz) |
+| <a id="trial-skill-fake-plain-docker-3-28d1fff7"></a>A12 | skill | fake | plain | pass | n/a | n/a | 1 | 3s | n/a | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/3/diff.patch), [workspace](./skill-9c53c0/fake-plain-docker-98d88a/3/workspace.tar.gz), [q1](./skill-9c53c0/fake-plain-docker-98d88a/3/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/3/questions/4.json) |
+| <a id="trial-skill-fake-with-house-greeting-docker-3-2ce5a2c1"></a>A13 | skill | fake | with-house-greeting | pass | n/a | n/a | 1 | 3s | n/a | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/diff.patch), [workspace](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/workspace.tar.gz), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/questions/4.json) |
+| <a id="trial-skill-fake-plain-docker-4-08a05bdd"></a>A14 | skill | fake | plain | pass | n/a | n/a | 1 | 3s | n/a | 2 files, +2 / -0 | [diff](./skill-9c53c0/fake-plain-docker-98d88a/4/diff.patch), [workspace](./skill-9c53c0/fake-plain-docker-98d88a/4/workspace.tar.gz), [q1](./skill-9c53c0/fake-plain-docker-98d88a/4/questions/3.json), [q2](./skill-9c53c0/fake-plain-docker-98d88a/4/questions/4.json) |
+| <a id="trial-skill-fake-with-house-greeting-docker-4-3f921778"></a>A15 | skill | fake | with-house-greeting | pass | n/a | n/a | 1 | 3s | n/a | 1 files, +1 / -0 | [diff](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/diff.patch), [workspace](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/workspace.tar.gz), [q1](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/3.json), [q2](./skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/questions/4.json) |

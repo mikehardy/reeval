@@ -44,7 +44,9 @@ export async function writeStudioResponses(source: StudioSource, out: string): P
     for (const e of index?.evals ?? []) {
       const detail = (await get(studioPaths.eval(runId, e.id))) as EvalDetail
       for (const a of detail.trials) {
-        if (a.links.trajectory) await get(`${a.links.trajectory}?limit=2000`, true)
+        if (a.finalState.files.trajectory) {
+          await get(`${a.finalState.files.trajectory}?limit=2000`, true)
+        }
       }
     }
   }

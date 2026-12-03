@@ -291,17 +291,17 @@ export default defineEval({
       first.out,
       /^No earlier recorded run to compare \S+ with, so every eval is new\.$/m,
     )
-    assert.match(first.out, /^✓ flips {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
-    assert.match(first.out, /^1 new eval \(1 on target\)$/m)
+    assert.match(first.out, /^✓ flips {2}gate: allPass\(\) passed$/m)
+    assert.match(first.out, /^1 new eval \(1 passed\)$/m)
     assert.equal((await compareCode('--fail-on-regression')).code, 0)
     assert.equal(JSON.parse((await compareCode('--json')).out).base, null)
     assert.equal((await runCli(p.dir, ['run'], broken)).code, 1)
     const newFailing = await compareCode('--fail-on-regression')
     assert.equal(newFailing.code, 1, newFailing.out)
-    assert.match(newFailing.out, /^1 new eval \(1 below\)$/m)
+    assert.match(newFailing.out, /^1 new eval \(0 passed · 1 failed gate \(allPass\)\)$/m)
     assert.match(
       (await compareCode('--md')).out,
-      /^# flips\n[\s\S]*\*\*mean 0% · 0\/1 trial at 100%\*\*/m,
+      /^# flips\n[\s\S]*\*\*0% \(0\/1\)\*\*/m,
       'compare --md with no base is the head RunReport',
     )
 
@@ -455,7 +455,7 @@ export default defineEval({
     assert.equal((await runCli(p.dir)).code, 0)
     const fresh = await compareCode('--fail-on-regression')
     assert.equal(fresh.code, 0, fresh.out)
-    assert.match(fresh.out, /^1 new eval \(1 on target\)$/m)
+    assert.match(fresh.out, /^1 new eval \(1 passed\)$/m)
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
 
     assert.equal((await runCli(p.dir, ['run'], baseOk)).code, 1, 'the family gate fails the run')
@@ -1028,7 +1028,7 @@ export default defineEval({ async task() { assert.equal('this config', 'never ru
     // Twin: the parent's config, found from its own tree or named with --config, runs its eval.
     const parent = await runCli(join(p.dir, 'evals'))
     assert.equal(parent.code, 1, parent.stdout + parent.stderr)
-    assert.match(parent.stdout, /^└─ ✗ parent {2}mean 0% · 0\/1 trial at 100% {2}allPass\(\)$/m)
+    assert.match(parent.stdout, /^└─ ✗ parent {2}0% \(0\/1\) {2}gate: allPass\(\) failed$/m)
     const named = await runCli(lib, ['run', '--config', '../../../../reeval.config.ts'])
     assert.equal(named.code, 1, named.stdout + named.stderr)
     assert.deepEqual(

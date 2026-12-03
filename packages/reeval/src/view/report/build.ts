@@ -1,8 +1,14 @@
-import { gatesLabel } from '../../gate.ts'
+import { gateLabel } from '../../gate.ts'
 import { caseName } from '../../history/cases.ts'
-import type { CellRecord, EvalEntry, RunRecord, TrialRecord } from '../../history/types.ts'
+import type {
+  CellMetrics,
+  CellRecord,
+  EvalEntry,
+  RunRecord,
+  TrialRecord,
+} from '../../history/types.ts'
 import { COMPARE_TRIALS, containsZero, liftInterval } from '../../stats.ts'
-import type { CapturePageFile, GradeRecord, TrialFailure } from '../../types.ts'
+import type { CapturePageFile, GateResult, GradeRecord, TrialFailure } from '../../types.ts'
 import { totalTokens } from '../../usage.ts'
 import type { TrialFacts } from '../classify.ts'
 import type { CompareRow, StackChange } from '../compare.ts'
@@ -10,13 +16,13 @@ import { contrastsOf } from '../contrasts.ts'
 import { runCost } from '../cost.ts'
 import { effortSample, filesChanged, formatCount, formatSeconds } from '../effort.ts'
 import type { Explanation } from '../explain.ts'
-import { cellIsGated } from '../gate.ts'
+import { cellIsGated, cellMetrics, trialCostUsd } from '../gate.ts'
+import { gateStatusLine, gateSummary, standing } from '../gate-display.ts'
 import { labeledJudgments } from '../judgments.ts'
 import { isUngatedMiss, trialAnswerRows } from '../model.ts'
 import type { RunRemarks } from '../remarks.ts'
 import { runScope } from '../scope.ts'
-import { type EvalResult, factSegment, messageLine, suiteResult } from '../suite.ts'
-import { standing, targetNumber } from '../target.ts'
+import { type EvalResult, factSegment, messageLine, suiteResult, whatHappenedOf } from '../suite.ts'
 import { turnErrorKind } from '../turn-error.ts'
 import {
   countFigure,
@@ -68,8 +74,11 @@ import type {
   Quote,
   Rate,
   RegressionChanges,
+  ReportCell,
+  ReportCellMetrics,
   ReportClaim,
   ReportFailure,
+  ReportGate,
   RosterRow,
   RunHeader,
   RunReport,
@@ -321,11 +330,76 @@ function resultsOf(record: RunRecord): Map<string, EvalResult> {
 const graded = (e: EvalEntry) => e.trials.some((a) => (a.grades ?? []).some((g) => g.weight > 0))
 
 const STANDING_WORDS: Record<ReturnType<typeof standing>, string> = {
-  pass: 'On target.',
-  fail: 'Below target.',
-  report: 'Report only: the target never fails the run.',
+  pass: 'All gates passed.',
+  fail: 'Failed gate.',
+  report: 'Report only: ungated, never fails the run.',
   infra: 'No trial counted: each ended in an infra error.',
   skipped: 'Not run.',
+}
+
+function reportGate(g: GateResult): ReportGate {
+  return {
+    kind: g.kind,
+    label: gateLabel(g),
+    threshold: g.kind === 'pass-rate' ? g.rate : g.kind === 'min-lift' ? g.min : null,
+    source: g.source,
+    outcome: g.outcome,
+    actual: g.actual ?? null,
+  }
+}
+
+function reportCellMetrics(m: CellMetrics): ReportCellMetrics {
+  const passAtK: Record<string, Figure> = {}
+  for (const [k, v] of Object.entries(m.passAtK)) {
+    passAtK[k] = shareFigure(v)
+  }
+  return {
+    passRate: shareFigure(m.passRate),
+    passAtK,
+    passHatK: shareFigure(m.passHatK),
+    steps: countFigure(m.steps),
+    passingSteps: countFigure(m.passingSteps),
+    toolCalls: countFigure(m.toolCalls),
+    passingToolCalls: countFigure(m.passingToolCalls),
+    durationMs: durationFigure(m.durationMs),
+    passingDurationMs: durationFigure(m.passingDurationMs),
+    costUsd: usdFigure(m.costUsd),
+    costPerSuccess: usdFigure(m.costPerSuccess),
+  }
+}
+
+function buildReportCells(e: EvalEntry): ReportCell[] {
+  const multiHarness = new Set(e.cells.map((c) => c.harness)).size > 1
+  const multiEnv = new Set(e.cells.map((c) => c.environment)).size > 1
+  return e.cells.map((cell) => {
+    const ran = e.trials.filter((a) => a.cell === cell.key)
+    const aborted = ran.filter((a) => a.outcome === 'fail' && a.error?.kind === 'aborted').length
+    const envLabel = cell.variant ?? (cell.environment === '-' ? 'baseline' : cell.environment)
+    const label =
+      multiHarness && multiEnv
+        ? `${cell.harness} / ${envLabel}`
+        : multiEnv
+          ? envLabel
+          : cell.harness
+    return {
+      key: cell.key,
+      label,
+      role: cell.role,
+      agent: cell.agent,
+      environment: cell.environment,
+      sandbox: cell.sandbox,
+      outcome: cell.outcome,
+      gated: cellIsGated(e.cells, cell, e.gated),
+      trials: cell.trials,
+      passed: cell.pass,
+      failed: Math.max(0, cell.fail - aborted),
+      infraError: cell.infraError,
+      skipped: cell.skipped,
+      metrics: reportCellMetrics(
+        aborted === 0 && cell.metrics ? cell.metrics : cellMetrics(ran, cell.cost),
+      ),
+    }
+  })
 }
 
 function deriveTally(evals: EvalEntry[]): RunTally {
@@ -685,16 +759,17 @@ function headlinePrimaryText(primary: HeadlinePrimary): string {
       if (!primary.lead) return counts
       return `${counts}: ${primary.lead.signal}, ${primary.lead.prior} to ${primary.lead.current}`
     }
-    case 'target':
-      return primary.standing === 'skipped'
+    case 'gate':
+      return primary.standing === 'skipped' || primary.result === primary.gateStatus
         ? primary.result
-        : `${primary.result} · ${primary.target}`
+        : `${primary.result} (${primary.gateStatus})`
   }
 }
 
-/** The eval against its target, as `reeval run`'s result line has it. */
-function targetHeadline(
+/** The eval against its gates, as `reeval run`'s result line has it. */
+function gateHeadline(
   result: EvalResult,
+  e: EvalEntry,
   harnesses: number,
 ): { primary: HeadlinePrimary; fairness: Fairness; foot: string } {
   const s = standing(result)
@@ -703,9 +778,11 @@ function targetHeadline(
   const over = cases ? ` over ${cases} case${cases === 1 ? '' : 's'}` : ''
   return {
     primary: {
-      kind: 'target',
-      result: targetNumber(result),
-      target: gatesLabel(result.gates) || 'ungated',
+      kind: 'gate',
+      result: gateSummary(result),
+      gateStatus: gateStatusLine(result),
+      gates: e.gates.map(reportGate),
+      gated: e.gated,
       standing: s,
     },
     fairness: 'clear',
@@ -888,7 +965,7 @@ function chooseHeadline(
     }
   }
 
-  if (result && graded(e)) return { ...targetHeadline(result, harnesses), kicker }
+  if (result && graded(e)) return { ...gateHeadline(result, e, harnesses), kicker }
 
   if (assertions.length > 0) {
     const gated = e.trials.filter((a) => {
@@ -1025,7 +1102,7 @@ function chooseHeadline(
     }
   }
 
-  if (result) return { ...targetHeadline(result, harnesses), kicker }
+  if (result) return { ...gateHeadline(result, e, harnesses), kicker }
 
   const spread = tokenSpread(e)
   return {
@@ -1788,16 +1865,10 @@ function buildEvalSection(ctx: Ctx, e: EvalEntry, displayName: string): EvalSect
     qualitative: buildQualitative(e, ctx.ids, ctx.linkBase, ctx.hrefs, ctx.hrefByKey),
     captures: buildCaptures(e, ctx.ids, ctx.linkBase, ctx.hrefs, ctx.hrefByKey, ctx.pages),
     failures: buildFailures(e, ctx.ids, ctx.linkBase, ctx.hrefs, ctx.hrefByKey, ctx.remarks),
-    ...(e.gates.length ? { target: gatesLabel(e.gates) } : {}),
-    ...(e.scores
-      ? {
-          scores: {
-            meanScore: shareFigure(e.scores.meanScore, e.minScore),
-            passAtK: shareFigure(e.scores.passAtK),
-            passHatK: shareFigure(e.scores.passHatK),
-          },
-        }
-      : {}),
+    minScore: e.minScore,
+    gated: e.gated,
+    gates: e.gates.map(reportGate),
+    cells: buildReportCells(e),
   }
 }
 
@@ -2087,45 +2158,57 @@ function buildTrialIndex(ctx: Ctx): TrialIndexRow[] {
         id,
         key: a.key,
         evalId: e.key,
+        agent: cell?.agent ?? { id: a.cell, harness: a.cell, model: null },
         harness: cell?.harness ?? a.cell,
         environment: cell?.environment ?? null,
         case: a.case ?? null,
         outcome: canceled ? 'canceled' : (a.outcome as TrialIndexRow['outcome']),
         reclassified,
         turnError: turnErrorMessage(a),
+        whatHappened: whatHappenedOf(a, e.minScore),
         ...(a.failure ? { failure: reportFailure(a.failure) } : {}),
         tokens: tokensFigure(a.usage ? totalTokens(a.usage) : null),
         agentMs: durationFigure(a.timings.agentMs),
+        durationMs: durationFigure(a.durationMs),
         toolCalls: countFigure(a.activity.tools),
-        llmCalls: countFigure(a.activity.llmCalls),
+        steps: countFigure(a.activity.llmCalls),
+        costUsd: usdFigure(trialCostUsd(a)),
         ...(ctx.facts?.has(a.key) ? { facts: ctx.facts.get(a.key) } : {}),
         ...(a.score !== undefined ? { score: a.score } : {}),
         ...(a.grades?.length ? { grades: a.grades.map(gradeRow) } : {}),
-        diff:
-          diffStats.files === 0 && diffStats.added === null
-            ? null
-            : {
-                files: diffStats.files,
-                added: diffStats.added,
-                removed: diffStats.removed,
-                text:
-                  diffStats.added === null || diffStats.removed === null
-                    ? `${diffStats.files} files (lines not recorded)`
-                    : `${diffStats.files} files, ${diffLinesText(diffStats.added, diffStats.removed)}`,
-              },
-        links: {
-          trajectory: a.finalState.files.trajectory
-            ? withBase(linkBase, a.finalState.files.trajectory.path)
-            : null,
-          diff: a.finalState.files.diff ? withBase(linkBase, a.finalState.files.diff.path) : null,
-          captures: a.finalState.artifacts.map((art) => ({
+        finalState: {
+          diff:
+            diffStats.files === 0 && diffStats.added === null
+              ? null
+              : {
+                  files: diffStats.files,
+                  added: diffStats.added,
+                  removed: diffStats.removed,
+                  text:
+                    diffStats.added === null || diffStats.removed === null
+                      ? `${diffStats.files} files (lines not recorded)`
+                      : `${diffStats.files} files, ${diffLinesText(diffStats.added, diffStats.removed)}`,
+                },
+          files: {
+            trajectory: a.finalState.files.trajectory
+              ? withBase(linkBase, a.finalState.files.trajectory.path)
+              : null,
+            diff: a.finalState.files.diff ? withBase(linkBase, a.finalState.files.diff.path) : null,
+            execs: a.finalState.files.execs
+              ? withBase(linkBase, a.finalState.files.execs.path)
+              : null,
+            workspace: a.finalState.files.workspace
+              ? withBase(linkBase, a.finalState.files.workspace.path)
+              : null,
+            questions: (a.answers ?? [])
+              .map((q) => q.input?.path)
+              .filter((p): p is string => Boolean(p))
+              .map((p) => withBase(linkBase, p)),
+          },
+          artifacts: a.finalState.artifacts.map((art) => ({
             name: art.name,
             href: withBase(linkBase, art.path),
           })),
-          questions: (a.answers ?? [])
-            .map((q) => q.input?.path)
-            .filter((p): p is string => Boolean(p))
-            .map((p) => withBase(linkBase, p)),
         },
         href,
       })

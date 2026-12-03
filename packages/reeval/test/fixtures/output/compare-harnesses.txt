@@ -1,4 +1,9 @@
-✗ greets-in-the-house-style-on-each-agent  mean 50% · 1/2 trials at 100%, worst 0%  allPass()
-    terse  0%  succeeded:house greeting 0% (required)
+✗ greets-in-the-house-style-on-each-agent  gate: allPass() failed
+  agent            pass rate   steps  tools  time     cost / pass
+  skilled          100% (1/1)  –      0      193ms    –
+  terse            0% (0/1)    –      (0)    (202ms)  –
+  trials · terse
+  trial  result                          what happened                       steps  tools  time   cost
+  #1     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      202ms  –
 
-1 eval · 1 below
+1 eval · 0 passed · 1 failed gate (allPass)

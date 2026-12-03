@@ -1222,17 +1222,19 @@ describe('studio data server', () => {
     const record = await json<RunRecord>(await api.get(report.provenance.record as string))
     assert.equal(record.runId, runId)
     const links = report.trials.flatMap((a) => [
-      a.links.trajectory,
-      a.links.diff,
-      ...a.links.captures.map((c) => c.href),
+      a.finalState.files.trajectory,
+      a.finalState.files.diff,
+      a.finalState.files.execs,
+      a.finalState.files.workspace,
+      ...a.finalState.artifacts.map((c) => c.href),
     ])
-    const trajectories = report.trials.flatMap((a) => (a.links.trajectory ? [a] : []))
+    const trajectories = report.trials.flatMap((a) => (a.finalState.files.trajectory ? [a] : []))
     assert.equal(trajectories.length, report.trials.length, "artifacts: 'all' keeps every one")
     for (const href of links) {
       if (href) assert.equal((await api.get(href)).status, 200, href)
     }
     for (const a of trajectories) {
-      const href = a.links.trajectory as string
+      const href = a.finalState.files.trajectory as string
       const page = await json<TrajectoryPage>(await api.get(`${href}?cursor=0`))
       const raw = await (await api.get(href)).text()
       assert.deepEqual(page.items, JSON.parse(JSON.stringify(parseTrajectory(raw))), a.key)
@@ -1624,12 +1626,17 @@ export default defineEval({
     assert.equal(report.provenance.artifacts, 'evidence')
     assert.deepEqual(validate(reportSchema(), report), [])
     assert.deepEqual(readableRunReport(report), report)
-    const outcomes = report.trials.map((a) => [a.evalId, a.outcome, !!a.links.trajectory])
+    const outcomes = report.trials.map((a) => [
+      a.evalId,
+      a.outcome,
+      !!a.finalState.files.trajectory,
+    ])
     assert.deepEqual(outcomes.sort(), [
       ['hello', 'pass', false],
       ['writes-bye', 'fail', true],
     ])
-    const failed = report.trials.find((a) => a.outcome === 'fail')?.links.trajectory as string
+    const failed = report.trials.find((a) => a.outcome === 'fail')?.finalState.files
+      .trajectory as string
     const page = await json<TrajectoryPage>(
       await api.get(`${failed}?limit=${TRAJECTORY_LIMIT.max}`),
     )

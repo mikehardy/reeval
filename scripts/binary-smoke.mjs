@@ -76,7 +76,7 @@ function reeval(cwd, args, env = {}) {
   console.log(args.includes('--json') ? `${out.slice(0, 300)}…` : out)
   return { ...r, out }
 }
-/** The tally on the run's `Done in …` line, e.g. `1 eval · 1 report only` or `2 evals · 1 on target · 1 below`. */
+/** The tally on the run's `Done in …` line, e.g. `1 eval · 1 report-only` or `2 evals · 1 passed · 1 failed gate (allPass)`. */
 const outcome = (r) =>
   stripVTControlCharacters(r.out)
     .split('\n')
@@ -104,7 +104,7 @@ check(`the example plans (${evals} evals)`, plan.status === 0 && evals > 0)
 const run = reeval(example, ['run'])
 check(
   'the example runs',
-  run.status === 0 && /^(\d+) evals? · \1 report only$/.test(outcome(run) ?? ''),
+  run.status === 0 && /^(\d+) evals? · \1 report-only$/.test(outcome(run) ?? ''),
 )
 
 // follow-redirects, under @daytona/sdk, calls Error.captureStackTrace on an object that isn't an
@@ -135,7 +135,7 @@ if (values.docker) {
   const r = reeval(fixture, ['run'], env)
   check(
     'a Docker trial behind the gateway',
-    r.status === 1 && outcome(r) === '2 evals · 1 on target · 1 below',
+    r.status === 1 && outcome(r) === '2 evals · 1 passed · 1 failed gate (allPass)',
   )
 }
 
@@ -309,7 +309,7 @@ function bunInstall() {
       } else {
         check(
           `reeval run --bundle installs from ${name} as Bun, with no package manager`,
-          made.status === 0 && installed && r.status === 0 && outcome(r) === '1 eval · 1 on target',
+          made.status === 0 && installed && r.status === 0 && outcome(r) === '1 eval · 1 passed',
         )
       }
     }

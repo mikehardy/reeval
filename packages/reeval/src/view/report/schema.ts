@@ -40,7 +40,12 @@ import type {
   Quote,
   Rate,
   RegressionChanges,
+  ReportAgent,
+  ReportCell,
+  ReportCellMetrics,
   ReportClaim,
+  ReportFinalState,
+  ReportGate,
   RosterRow,
   RunHeader,
   RunReport,
@@ -170,6 +175,71 @@ const changeRowSchema: z.ZodType<ChangeRow> = z.strictObject({
   gate: z.boolean(),
 })
 
+const reportGateSchema: z.ZodType<ReportGate> = z.strictObject({
+  kind: z.enum(['all-pass', 'any-pass', 'pass-rate', 'min-lift']),
+  label: z.string(),
+  threshold: z.number().nullable(),
+  source: z.enum(['eval', 'suite']),
+  outcome: z.enum(['pass', 'fail', 'skipped']),
+  actual: z.number().nullable(),
+})
+
+const reportAgentSchema: z.ZodType<ReportAgent> = z.strictObject({
+  id: z.string(),
+  harness: z.string(),
+  model: z.string().nullable(),
+})
+
+const reportCellMetricsSchema: z.ZodType<ReportCellMetrics> = z.strictObject({
+  passRate: figureSchema,
+  passAtK: z.record(z.string(), figureSchema),
+  passHatK: figureSchema,
+  steps: figureSchema,
+  passingSteps: figureSchema,
+  toolCalls: figureSchema,
+  passingToolCalls: figureSchema,
+  durationMs: figureSchema,
+  passingDurationMs: figureSchema,
+  costUsd: figureSchema,
+  costPerSuccess: figureSchema,
+})
+
+const reportCellSchema: z.ZodType<ReportCell> = z.strictObject({
+  key: z.string(),
+  label: z.string(),
+  role: z.enum(['baseline', 'variant']),
+  agent: reportAgentSchema,
+  environment: z.string(),
+  sandbox: z.string(),
+  outcome: z.enum(['pass', 'fail', 'infra_error', 'skipped']),
+  gated: z.boolean(),
+  trials: z.number().int().nonnegative(),
+  passed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  infraError: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  metrics: reportCellMetricsSchema,
+})
+
+const reportFinalStateSchema: z.ZodType<ReportFinalState> = z.strictObject({
+  diff: z
+    .strictObject({
+      files: z.number().int().nonnegative(),
+      added: z.number().int().nullable(),
+      removed: z.number().int().nullable(),
+      text: z.string(),
+    })
+    .nullable(),
+  files: z.strictObject({
+    trajectory: z.string().nullable(),
+    diff: z.string().nullable(),
+    execs: z.string().nullable(),
+    workspace: z.string().nullable(),
+    questions: z.array(z.string()),
+  }),
+  artifacts: z.array(z.strictObject({ name: z.string(), href: z.string() })),
+})
+
 export const headlinePrimarySchema: z.ZodType<HeadlinePrimary> = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('pass-rate'),
@@ -234,9 +304,11 @@ export const headlinePrimarySchema: z.ZodType<HeadlinePrimary> = z.discriminated
     lead: changeRowSchema.nullable(),
   }),
   z.strictObject({
-    kind: z.literal('target'),
+    kind: z.literal('gate'),
     result: z.string(),
-    target: z.string(),
+    gateStatus: z.string(),
+    gates: z.array(reportGateSchema),
+    gated: z.boolean(),
     standing: z.enum(['pass', 'fail', 'report', 'infra', 'skipped']),
   }),
 ])
@@ -533,10 +605,10 @@ const evalSectionSchema = z.strictObject({
   qualitative: z.array(qualitativeAnswersSchema),
   captures: captureGallerySchema.nullable(),
   failures: failureClustersSchema.nullable(),
-  target: z.string().optional(),
-  scores: z
-    .strictObject({ meanScore: figureSchema, passAtK: figureSchema, passHatK: figureSchema })
-    .optional(),
+  minScore: z.number().min(0).max(1),
+  gated: z.boolean(),
+  gates: z.array(reportGateSchema),
+  cells: z.array(reportCellSchema),
 }) as z.ZodType<EvalSection>
 
 const runTallySchema: z.ZodType<RunTally> = z.strictObject({
@@ -688,12 +760,14 @@ const trialIndexRowSchema: z.ZodType<TrialIndexRow> = z.strictObject({
   id: z.string(),
   key: z.string(),
   evalId: z.string(),
+  agent: reportAgentSchema,
   harness: z.string(),
   environment: z.string().nullable(),
   case: z.string().nullable(),
   outcome: z.enum(['pass', 'fail', 'infra_error', 'canceled']),
   reclassified: z.boolean(),
   turnError: z.string().nullable(),
+  whatHappened: z.string(),
   failure: z
     .strictObject({
       reason: z.string(),
@@ -705,25 +779,14 @@ const trialIndexRowSchema: z.ZodType<TrialIndexRow> = z.strictObject({
     .optional(),
   tokens: figureSchema,
   agentMs: figureSchema,
+  durationMs: figureSchema,
   toolCalls: figureSchema,
-  llmCalls: figureSchema.optional(),
+  steps: figureSchema,
+  costUsd: figureSchema,
   facts: trialFactsSchema.optional(),
   score: z.number().min(0).max(1).optional(),
   grades: z.array(gradeRowSchema).optional(),
-  diff: z
-    .strictObject({
-      files: z.number().int().nonnegative(),
-      added: z.number().int().nullable(),
-      removed: z.number().int().nullable(),
-      text: z.string(),
-    })
-    .nullable(),
-  links: z.strictObject({
-    trajectory: z.string().nullable(),
-    diff: z.string().nullable(),
-    captures: z.array(z.strictObject({ name: z.string(), href: z.string() })),
-    questions: z.array(z.string()),
-  }),
+  finalState: reportFinalStateSchema,
   href: z.string(),
 })
 
@@ -754,6 +817,12 @@ export type _SameAsSchema = [
   Assert<Same<z.infer<typeof regressionChangesSchema>, RegressionChanges>>,
   Assert<Same<z.infer<typeof evalSectionSchema>, EvalSection>>,
   Assert<Same<z.infer<typeof gradeRowSchema>, GradeRow>>,
+  Assert<Same<z.infer<typeof reportGateSchema>, ReportGate>>,
+  Assert<Same<z.infer<typeof reportAgentSchema>, ReportAgent>>,
+  Assert<Same<z.infer<typeof reportCellMetricsSchema>, ReportCellMetrics>>,
+  Assert<Same<z.infer<typeof reportCellSchema>, ReportCell>>,
+  Assert<Same<z.infer<typeof reportFinalStateSchema>, ReportFinalState>>,
+  Assert<Same<z.infer<typeof trialIndexRowSchema>, TrialIndexRow>>,
   Assert<Same<z.infer<typeof runReportSchema>, RunReport>>,
 ]
 
@@ -811,7 +880,12 @@ export const REPORT_SCHEMAS: Record<string, z.ZodType> = {
   Quote: quoteSchema,
   Rate: rateSchema,
   RegressionChanges: regressionChangesSchema,
+  ReportAgent: reportAgentSchema,
+  ReportCell: reportCellSchema,
+  ReportCellMetrics: reportCellMetricsSchema,
   ReportClaim: reportClaimSchema,
+  ReportFinalState: reportFinalStateSchema,
+  ReportGate: reportGateSchema,
   RosterRow: rosterRowSchema,
   RunHeader: runHeaderSchema,
   RunReport: runReportSchema,

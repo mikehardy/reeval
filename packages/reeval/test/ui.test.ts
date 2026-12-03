@@ -278,30 +278,42 @@ function render(
 const lines = (...l: string[]) => `${l.join('\n')}\n`
 
 const LIST = [
-  ['✓ writes-greet-js              mean 100% · 1/1 trial at 100%           allPass()'],
+  ['✓ writes-greet-js              100% (1/1)                   gate: allPass() passed'],
   [
-    '✗ greets-in-french             mean 0% · 0/1 trial at 100%             allPass()',
-    '#1  0%  greet.js has no French greeting',
+    '✗ greets-in-french             0% (0/1)                     gate: allPass() failed',
+    'agent            pass rate  steps  tools  time     cost / pass',
+    'fake             0% (0/1)   –      (1)    (133ms)  –',
+    'trial  result  what happened                    steps  tools  time   cost',
+    '#1     Fail    greet.js has no French greeting  –      1      133ms  –',
     '  file: greet.js',
     '  exitCode: 1',
     '  after turn 1',
   ],
   [
-    '✗ explains-why-greet-js-fails  mean 67% · 1/2 trials ≥ 80%, worst 50%  passRate(0.8)',
-    '#1  83%  judge "How clearly does the answer name the root cause?" 50%',
-    '#2  50%  names-the-root-cause 0%, judge "How clearly does the answer name the root cause?" 50%',
+    '✗ explains-why-greet-js-fails  mean 67% · 1/2 trials ≥ 80%  gate: passRate(0.8) failed',
+    'agent            pass rate  pass^2  pass@2  steps  tools  time   cost / pass',
+    'fake             50% (1/2)  0%      100%    –      1      140ms  –',
+    'trial  result                             what happened  steps  tools  time   cost',
+    '#1     Pass                                              –      1      140ms  –',
+    '#2     Fail: judge:How clearly does the…  partly         –      1      106ms  –',
     'Observed:',
     '  answer  the name is null 1 · Docker is down 1',
   ],
   [
-    '· reads-the-fixture-repo       mean 0% · 0/1 trial at 100%             report-only',
-    '#1  0%  the fixture repo is missing',
+    '· reads-the-fixture-repo       0% (0/1)                     report-only',
+    'agent            pass rate  steps  tools  time     cost / pass',
+    'fake             0% (0/1)   –      (1)    (113ms)  –',
+    'trial  result  what happened                steps  tools  time   cost',
+    '#1     Fail    the fixture repo is missing  –      1      113ms  –',
     '  after turn 1',
     '  at task (evals/reads-the-fixture-repo.eval.ts:9:13)',
   ],
   [
-    '· starts-its-sandbox           infra error                             allPass()',
-    '#1  infra error  the fake sandbox fell over',
+    '· starts-its-sandbox           infra error',
+    'agent            pass rate      steps  tools  time  cost / pass',
+    'broken           1 infra error  –      –      –     –',
+    'trial  result       what happened               steps  tools  time  cost',
+    '#1     Infra error  the fake sandbox fell over  –      0      66ms  –',
   ],
   ['– greets-in-welsh              skipped'],
   ['– greets-in-klingon            skipped'],
@@ -318,7 +330,7 @@ const result = (glyphs: boolean) => [
     return [`${branch}${row}`, ...detail.map((line) => `${indent}${line}`)]
   }),
   '',
-  'Done in 6m 05s · 7 evals · 1 on target · 2 below · 1 report only · 1 infra error · 2 skipped',
+  'Done in 6m 05s · 7 evals · 1 passed · 2 failed gates (allPass, passRate) · 1 report-only · 1 infra error · 2 skipped',
   'Browse it: reeval studio · summary .reeval/runs/run-1/summary.md',
 ]
 
@@ -397,7 +409,7 @@ describe('plain renderer', () => {
     const out = render(events, options()).split('\n')
     const row = out.findIndex((l) => l.startsWith('├─ ✓ writes-greet-js'))
     assert.deepEqual(out.slice(row, row + 2), [
-      '├─ ✓ writes-greet-js              mean 100% · 1/1 trial at 100%           allPass()',
+      '├─ ✓ writes-greet-js              100% (1/1)                   gate: allPass() passed',
       '│    Worth knowing: served by Anthropic 2 · Amazon Bedrock 1; judge served by Google 1',
     ])
   })

@@ -31,7 +31,9 @@ import type {
   ProvenanceState,
   QualitativeAnswers,
   RegressionChanges,
+  ReportCell,
   ReportClaim,
+  ReportGate,
   RosterRow,
   RunHeader,
   RunReport,
@@ -75,11 +77,15 @@ function clipCell(s: string, max = 200): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
-function table(headers: string[], rows: string[][]): string {
+function table(headers: string[], rows: string[][], noClip?: ReadonlySet<number>): string {
   if (rows.length === 0) return ''
   const head = `| ${headers.map(escapeCell).join(' | ')} |`
   const sep = `| ${headers.map(() => '---').join(' | ')} |`
-  const body = rows.map((r) => `| ${r.map((c) => clipCell(c)).join(' | ')} |`).join('\n')
+  const body = rows
+    .map(
+      (r) => `| ${r.map((c, i) => (noClip?.has(i) ? escapeCell(c) : clipCell(c))).join(' | ')} |`,
+    )
+    .join('\n')
   return `${head}\n${sep}\n${body}`
 }
 
@@ -137,10 +143,10 @@ function headlineBold(primary: HeadlinePrimary): string {
       if (!primary.lead) return `**${counts}**`
       return `**${counts}: ${primary.lead.signal}, ${primary.lead.prior} to ${primary.lead.current}**`
     }
-    case 'target':
-      return primary.standing === 'skipped'
+    case 'gate':
+      return primary.standing === 'skipped' || primary.result === primary.gateStatus
         ? `**${primary.result}**`
-        : `**${primary.result}** · ${primary.target}`
+        : `**${primary.result}** (${primary.gateStatus})`
   }
 }
 
@@ -237,7 +243,7 @@ function measureCells(row: BreakdownRow | EnvironmentRow): string[] {
 }
 
 function assertionTable(columns: string[], rows: AssertionRow[]): string {
-  const headers = ['Assertion', 'Matcher', ...columns, 'Total']
+  const headers = ['Grader', 'Matcher', ...columns, 'Total']
   const body = rows.map((r) => [
     r.label,
     r.matcher,
@@ -245,6 +251,73 @@ function assertionTable(columns: string[], rows: AssertionRow[]): string {
     r.total.text,
   ])
   return table(headers, body)
+}
+
+function mdMetricFigure(
+  passing: { value: number | null; text: string },
+  all: { value: number | null; text: string },
+  hasPass: boolean,
+): string {
+  if (hasPass) return passing.value !== null ? passing.text : 'n/a'
+  return all.value !== null ? `(${all.text})` : 'n/a'
+}
+
+function gateListLine(gates: readonly ReportGate[]): string {
+  if (!gates.length) return 'Gates: report-only.'
+  const parts = gates.map((g) => {
+    const src = g.source === 'suite' ? ' [suite]' : ''
+    const word = g.outcome === 'pass' ? 'passed' : g.outcome === 'fail' ? 'failed' : 'skipped'
+    return `${g.label}${src} ${word}`
+  })
+  return `Gates: ${parts.join('; ')}.`
+}
+
+function cellsMarkdown(section: EvalSection, blockLevel: number): string[] {
+  if (!section.cells.length) return []
+  const lines: string[] = [h(blockLevel, 'Cell metrics'), '']
+  lines.push(gateListLine(section.gates), '')
+  const hasVariant = section.cells.some((c: ReportCell) => c.role === 'variant')
+  const maxK = Math.max(0, ...section.cells.map((c) => c.passed + c.failed))
+  const showK = maxK >= 2
+  const hasAnyPass = section.gates.some((g) => g.kind === 'any-pass')
+  const atK =
+    showK && !hasAnyPass && maxK >= 3 && section.cells.some((c) => c.metrics.passAtK['3'])
+      ? 3
+      : maxK
+  const headers = [
+    hasVariant ? 'Variant' : 'Agent',
+    'Pass rate',
+    ...(showK ? [`pass^${maxK}`, `pass@${atK}`] : []),
+    'Steps',
+    'Tools',
+    'Time',
+    'Cost / pass',
+  ]
+  const rows = section.cells.map((c) => {
+    const counted = c.passed + c.failed
+    const hasPass = c.passed > 0
+    const passRate =
+      counted > 0 && c.metrics.passRate.value !== null
+        ? `${c.metrics.passRate.text} (${c.passed}/${counted})`
+        : 'n/a'
+    const passHat =
+      showK && counted >= 2 && c.metrics.passHatK.value !== null ? c.metrics.passHatK.text : 'n/a'
+    const passAt =
+      showK && c.metrics.passAtK[String(atK)] ? c.metrics.passAtK[String(atK)]!.text : 'n/a'
+    const costPerPass =
+      hasPass && c.metrics.costPerSuccess.value !== null ? c.metrics.costPerSuccess.text : 'n/a'
+    return [
+      c.label,
+      passRate,
+      ...(showK ? [passHat, passAt] : []),
+      mdMetricFigure(c.metrics.passingSteps, c.metrics.steps, hasPass),
+      mdMetricFigure(c.metrics.passingToolCalls, c.metrics.toolCalls, hasPass),
+      mdMetricFigure(c.metrics.passingDurationMs, c.metrics.durationMs, hasPass),
+      costPerPass,
+    ]
+  })
+  lines.push(table(headers, rows), '')
+  return lines
 }
 
 function taskMarkdown(primary: TaskResults, blockLevel: number): string[] {
@@ -403,7 +476,7 @@ function regressionMarkdown(primary: RegressionChanges, blockLevel: number): str
 function choicesMarkdown(choices: ChoiceBreakdown[], blockLevel: number): string[] {
   const lines: string[] = []
   for (const c of choices) {
-    lines.push(h(blockLevel, `Choices: ${c.question}`), '')
+    lines.push(h(blockLevel, `Choices (report-only): ${c.question}`), '')
     lines.push(
       c.options.map((o) => `${o.label} ${o.count}`).join(', ') +
         (c.noPick ? `; ${c.noPick} without a pick` : ''),
@@ -538,7 +611,7 @@ function judgmentsMarkdown(j: JudgmentBreakdown, blockLevel: number): string[] {
 function qualitativeMarkdown(rows: QualitativeAnswers[], blockLevel: number): string[] {
   const lines: string[] = []
   for (const q of rows) {
-    lines.push(h(blockLevel, `Answers: ${q.question}`), '')
+    lines.push(h(blockLevel, `Answers (report-only): ${q.question}`), '')
     lines.push(`${q.answered.text} answered.`, '')
     const shown = q.entries.slice(0, 12)
     for (const e of shown) {
@@ -628,6 +701,7 @@ function evalSectionMarkdown(section: EvalSection, single: boolean): string {
     }
     lines.push('')
   }
+  lines.push(...cellsMarkdown(section, blockLevel))
   if (section.primary?.kind === 'task') lines.push(...taskMarkdown(section.primary, blockLevel))
   if (section.primary?.kind === 'comparison') {
     lines.push(...comparisonMarkdown(section.primary, blockLevel))
@@ -765,37 +839,45 @@ export const blockMarkdown: BlockMarkdown = {
         [
           'ID',
           'Eval',
-          'Coding harness',
+          'Agent',
           'Environment / Case',
           'Outcome',
-          'Tokens',
-          'Agent time',
+          'What happened',
+          'Steps',
           'Tools',
+          'Time',
+          'Cost',
           'Diff',
           'Evidence',
         ],
         rows.map((r) => {
           const evidence = [
-            r.links.trajectory ? `[trajectory](${r.links.trajectory})` : null,
-            r.links.diff ? `[diff](${r.links.diff})` : null,
-            ...r.links.captures.map((c) => `[${c.name}](${c.href})`),
-            ...r.links.questions.map((q, i) => `[q${i + 1}](${q})`),
+            r.finalState.files.trajectory ? `[trajectory](${r.finalState.files.trajectory})` : null,
+            r.finalState.files.diff ? `[diff](${r.finalState.files.diff})` : null,
+            r.finalState.files.execs ? `[execs](${r.finalState.files.execs})` : null,
+            r.finalState.files.workspace ? `[workspace](${r.finalState.files.workspace})` : null,
+            ...r.finalState.artifacts.map((a) => `[${a.name}](${a.href})`),
+            ...r.finalState.files.questions.map((q, i) => `[q${i + 1}](${q})`),
           ]
             .filter(Boolean)
             .join(', ')
+          const agentLabel = r.agent.model ? `${r.agent.harness} (${r.agent.model})` : r.agent.id
           return [
             `<a id="${trialAnchorId(r.key)}"></a>${r.id}`,
             r.evalId,
-            r.harness,
+            agentLabel,
             [r.environment, r.case].filter(Boolean).join(' / ') || 'n/a',
             r.reclassified ? `${r.outcome} (reclassified)` : r.outcome,
-            r.tokens.text,
-            r.agentMs.text,
+            r.whatHappened || 'n/a',
+            r.steps.value !== null ? r.steps.text : 'n/a',
             r.toolCalls.text,
-            r.diff?.text ?? 'not recorded',
+            r.durationMs.text,
+            r.costUsd.value !== null ? r.costUsd.text : 'n/a',
+            r.finalState.diff?.text ?? 'not recorded',
             evidence || 'n/a',
           ]
         }),
+        new Set([0, 11]),
       ),
       '',
     )

@@ -1,5 +1,5 @@
 import type { ArtifactLevel, RunRecord, RunScope } from '../../history/types.ts'
-import type { CompareCut, Outcome } from '../../types.ts'
+import type { CompareCut, GateResult, GateSource, Outcome } from '../../types.ts'
 import type { TrialFacts } from '../classify.ts'
 import type { CompareStatus } from '../compare.ts'
 import type { ActionKind, Confidence } from '../explain.ts'
@@ -149,6 +149,77 @@ export type RosterRow = {
   trials: number
 }
 
+/** One evaluated gate on an eval, carrying its source (`'eval'` or `'suite'`). */
+export type ReportGate = {
+  kind: GateResult['kind']
+  /** Human-readable gate form, e.g. `allPass()`, `passRate(0.8)`, `minLift(0.2)`. */
+  label: string
+  /** Gate threshold (`rate` or `min`), or null for `allPass()` / `anyPass()`. */
+  threshold: number | null
+  /** Whether the eval declared the gate or a suite added it. */
+  source: GateSource
+  outcome: 'pass' | 'fail' | 'skipped'
+  /** Observed rate or lift lower bound; null when skipped or uncounted. */
+  actual: number | null
+}
+
+/** Structured agent identity on a cell or trial (`id`, `harness`, `model`). */
+export type ReportAgent = {
+  /** Agent label (e.g. `claude-code` or a named agent profile). */
+  id: string
+  /** Harness kind (e.g. `claude-code`, `cursor`, `codex`, `fake`). */
+  harness: string
+  /** Configured model id, or null when unset. */
+  model: string | null
+}
+
+/** Per-cell pass, unbiased pass@k, pass^k, and passing/all-trial effort & cost metrics. */
+export type ReportCellMetrics = {
+  passRate: Figure
+  passAtK: Record<string, Figure>
+  passHatK: Figure
+  steps: Figure
+  passingSteps: Figure
+  toolCalls: Figure
+  passingToolCalls: Figure
+  durationMs: Figure
+  passingDurationMs: Figure
+  costUsd: Figure
+  costPerSuccess: Figure
+}
+
+/** One cell of an eval in the report: its agent, counts, and per-cell metrics. */
+export type ReportCell = {
+  key: string
+  label: string
+  role: 'baseline' | 'variant'
+  agent: ReportAgent
+  environment: string
+  sandbox: string
+  outcome: Outcome
+  gated: boolean
+  trials: number
+  passed: number
+  failed: number
+  infraError: number
+  skipped: number
+  metrics: ReportCellMetrics
+}
+
+/** What a trial produced: its diff summary, recorded files, and named artifacts. */
+export type ReportFinalState = {
+  /** Lines exclude lockfiles; null counts print `not recorded`. */
+  diff: { files: number; added: number | null; removed: number | null; text: string } | null
+  files: {
+    trajectory: string | null
+    diff: string | null
+    execs: string | null
+    workspace: string | null
+    questions: string[]
+  }
+  artifacts: Array<{ name: string; href: string }>
+}
+
 export type EvalSection = {
   /** `EvalEntry.key`. */
   id: string
@@ -170,10 +241,14 @@ export type EvalSection = {
   qualitative: QualitativeAnswers[]
   captures: CaptureGallery | null
   failures: FailureClusters | null
-  /** The eval's target as written, `regression(0.8)`; unset in reports built before targets. */
-  target?: string
-  /** Over the target's cells (`EvalEntry.scores`), each `75%` or `n/a`; unset before them. */
-  scores?: { meanScore: Figure; passAtK: Figure; passHatK: Figure }
+  /** Per-trial passing score threshold. */
+  minScore: number
+  /** Whether failing a gate fails the run. */
+  gated: boolean
+  /** Evaluated gates on this eval, each carrying its `source` (`'eval' | 'suite'`). */
+  gates: ReportGate[]
+  /** Per-cell pass, effort, and cost metrics. */
+  cells: ReportCell[]
 }
 
 export type EnvironmentRef = { id: string; label: string }
@@ -255,13 +330,17 @@ export type HeadlinePrimary =
       lead: ChangeRow | null
     }
   | {
-      /** A graded eval against its target, as `reeval run` words it. */
-      kind: 'target'
-      /** What it's judged on: `67% < 80%`, `2/3 cases hit 100% (pass@2)`, `infra error`. */
+      /** A graded eval against its gates, as `reeval run` words it. */
+      kind: 'gate'
+      /** Pass/score summary (`80% (4/5)`, `infra error`, `skipped`). */
       result: string
-      /** The target as written: `regression(0.8)`. */
-      target: string
-      /** `pass` and `fail` only for a target that blocks; `report` for one that only reports. */
+      /** Gate status line (`gate: allPass() failed`, `report-only`, …). */
+      gateStatus: string
+      /** Evaluated gates on this eval, each carrying its `source`. */
+      gates: ReportGate[]
+      /** Whether failing a gate fails the run. */
+      gated: boolean
+      /** `pass` and `fail` only for a gated eval; `report` for one that only reports. */
       standing: 'pass' | 'fail' | 'report' | 'infra' | 'skipped'
     }
 
@@ -559,19 +638,27 @@ export type TrialIndexRow = {
   /** `TrialRecord.key`. */
   key: string
   evalId: string
+  /** Structured agent identity (`id`, `harness`, `model`). */
+  agent: ReportAgent
   harness: string
   environment: string | null
   case: string | null
   outcome: Exclude<Outcome, 'skipped'> | 'canceled'
   reclassified: boolean
   turnError: string | null
+  /** Deterministic one-line failure reason; empty string on pass. */
+  whatHappened: string
   /** What its task threw (`TrialRecord.failure`); absent when it threw nothing. */
   failure?: ReportFailure
   tokens: Figure
   agentMs: Figure
+  /** Wall-clock trial duration (`trial.durationMs`). */
+  durationMs: Figure
   toolCalls: Figure
-  /** Its model calls (`activity.llmCalls`); absent in reports from before reeval counted them. */
-  llmCalls?: Figure
+  /** Model calls (`activity.llmCalls`). */
+  steps: Figure
+  /** Total known USD cost (agent + judge) for this trial. */
+  costUsd: Figure
   /**
    * What its trajectory shows it did, from the report's `facts`; absent when the report had none
    * for it, such as a passing trial whose trajectory `evidence` didn't keep.
@@ -581,14 +668,8 @@ export type TrialIndexRow = {
   score?: number
   /** Each of the trial's grades, in the eval's order; absent when no grader ran. */
   grades?: GradeRow[]
-  /** Lines exclude lockfiles; null counts print `not recorded`. */
-  diff: { files: number; added: number | null; removed: number | null; text: string } | null
-  links: {
-    trajectory: string | null
-    diff: string | null
-    captures: Array<{ name: string; href: string }>
-    questions: string[]
-  }
+  /** Trial final state: diff summary, recorded files, and named artifacts. */
+  finalState: ReportFinalState
   /** The target every `TrialRef` to this trial uses. */
   href: string
 }

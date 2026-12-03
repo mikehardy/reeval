@@ -131,9 +131,9 @@ for (const row of harnesses.filter((r) => !r.harness)) {
         })
         assert.ok(report.trials.length > 0, id)
         for (const a of report.trials) {
-          assert.ok(a.links.trajectory, `${id} ${a.key}: no trajectory link`)
+          assert.ok(a.finalState.files.trajectory, `${id} ${a.key}: no trajectory link`)
           assert.ok(a.facts, `${id} ${a.key}: no facts from its trajectory`)
-          const path = a.links.trajectory.slice(reportLinks(id).base.length)
+          const path = a.finalState.files.trajectory.slice(reportLinks(id).base.length)
           assert.ok(existsSync(join(run.dir, id, path)), `${id} ${a.key}: ${path}`)
         }
       }

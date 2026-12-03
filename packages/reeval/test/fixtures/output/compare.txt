@@ -2,7 +2,10 @@ can't compare    billing
   changed          environment
   base             20261202T171228Z_aea9fcf_cursor-agent_jppe  pass
   head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
-    #1  0%  succeeded:amount in minor units 0%
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (120ms)  –
+  trial  result                                 what happened                              steps  tools  time   cost
+  #1     Fail: succeeded:amount in minor units  succeeded:amount in minor units scored 0%  –      0      120ms  –
 
 fixed            buttons
   fixed            double
@@ -20,7 +23,10 @@ removed          side-base
 
 new              side-head
   head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
-    #1  0%  succeeded:spanish greeting 0%
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (102ms)  –
+  trial  result                            what happened                         steps  tools  time   cost
+  #1     Fail: succeeded:spanish greeting  succeeded:spanish greeting scored 0%  –      0      102ms  –
 
 +1 same
 

@@ -1,37 +1,13 @@
 // `reeval run`'s results as a status list: one row per eval, grouped under its file, each with
-// `✓` or `✗` (a blocking target's pass or miss) or `·`, its name, the number its target judges
-// (`86% ≥ 80%`, `4/5 trials at 100%, worst 70%`, `target.ts`) and the target, and a detail of plain
-// sentences from the record. The sentences come from fixed templates (no model), so the same run
-// always reads the same:
-//
-// - On a miss, a task that threw, or with `-v`, a row per case (of the target's cells: the
-//   variants on a compare) that cost the eval points, unmarked as in `reeval show`: its score, then
-//   what the task threw, the error it ended on, or the graders under 100% and the checks that
-//   failed, with an `EvalError`'s meta and the turn it threw after under it. Past eight rows, a
-//   count of the rest.
-// - A compare then reads its environments as `reeval show` prints them (`layout.ts`'s `environmentLines`): each
-//   environment's pass count and effect, the checks that failed in some environment and, when effort moved or the
-//   eval missed, the effort table; with `-v`, each cell's difference and 95% interval. Under an
-//   environment, the errors of its cells that no case row shows.
-// - An eval whose target doesn't block prints its answers (questions, `c.observe`) even in a list
-//   printed once.
-// - Under the case rows, what a row can't show: a turn's error, and the whole of an error that
-//   runs over several lines.
-// - `Worth knowing:` the eval's remarks, each its brief unless the detail is full, then each check
-//   that needed its retries (`"label" passed on try 2 of 3.`) and the first capture whose page had
-//   errors (`2 page errors in capture "home" → <file>`, with `(+N more captures)`), then the
-//   upstream providers a gateway named (`served by Anthropic 2; judge served by Google 1`, a line
-//   per harness when several); one item prints on the `Worth knowing:` line itself.
-//
-// Only the cells that decide the outcome count: the target's (the variants on a compare), or every
-// cell of a study.
+// `✓`, `✗`, `·` or `–`, its name, its pass summary and gate status line (`../view/gate-display.ts`),
+// per-cell rollup table, per-trial breakdown, questions (report-only), observations, and remarks.
 
 import stringWidth from 'string-width'
-import { gatesLabel } from '../gate.ts'
 import type { RunRecord } from '../history/types.ts'
 import { clip, formatDuration, plural } from '../text.ts'
 import type { ErrorKind } from '../types.ts'
 import { formatCost, runCost } from '../view/cost.ts'
+import { gateStatusLine, gateSummary, standing, tallyParts } from '../view/gate-display.ts'
 import { formatUsage } from '../view/model.ts'
 import { type ObservedTally, observedLine } from '../view/observations.ts'
 import type { Remark, RunRemarks } from '../view/remarks.ts'
@@ -43,19 +19,10 @@ import type {
   SuiteResult,
   TrialQuestionResult,
 } from '../view/suite.ts'
-import { standing, targetNumber } from '../view/target.ts'
 import { colors } from './colors.ts'
-import { labeler as cellLabeler, checkLabel, environmentLines, upstreamTexts } from './layout.ts'
+import { checkLabel, environmentLines, trialBreakdownEntries, upstreamTexts } from './layout.ts'
 import { shownRemarks } from './remarks.ts'
-import {
-  caseRows,
-  expands,
-  failureFacts,
-  location,
-  notRunCases,
-  rowPercent,
-  tallyParts,
-} from './target.ts'
+import { expands, failureFacts, location, notRunCases } from './target.ts'
 
 /** `failing`: still running, with a run that already failed; its outcome isn't decided yet. */
 export type StatusIcon =
@@ -133,7 +100,7 @@ export type StatusList = {
   files: StatusFile[]
   /** Errors outside any eval: an eval file that didn't load, a stray rejection. */
   errors: string[]
-  /** `Done in 1m 05s · 3 evals · 2 on target · 1 below · 232k in · 3,026 out`. */
+  /** `Done in 1m 05s · 3 evals · 2 passed · 1 failed gate (allPass) · 232k in · 3,026 out`. */
   done: string
   /** Incomplete, budget and interrupted notes, then where the results are. */
   notes: string[]
@@ -204,20 +171,8 @@ function messageLines(text: string, label = '', max = LINE_MAX): string[] {
     .map((l) => clip(l, max))
 }
 
-/** A failed command's first line on stderr, which usually says why, before what followed from it. */
-function stderrHead(message: string): string | undefined {
-  const section = /\n--- stderr ---\n([\s\S]*?)(?:\n--- stdout ---\n|$)/.exec(message)?.[1] ?? ''
-  return section
-    .split('\n')
-    .map((l) => l.trim())
-    .find(Boolean)
-}
-
-/** Cases the compact detail lists, a case row or case table's failed ones; the full detail lists every one. */
-const CASES_SHOWN = 8
-
 /**
- * What the case rows can't show of the errors no failed check explains: a turn's error, and the
+ * What the trial rows can't show of the errors no failed check explains: a turn's error, and the
  * whole of an error that runs over several lines. Never clipped: their remedy is often last.
  */
 function errorLines(cells: CellResult[], failedEval: boolean): DetailLine[] {
@@ -250,106 +205,30 @@ function errorLines(cells: CellResult[], failedEval: boolean): DetailLine[] {
 }
 
 /**
- * A row per case that cost the eval points (every case with `-v`): `#key  70%  why`, unmarked as
- * in `reeval show`, then what the task threw and a failed check's message, with a failed
- * command's first stderr line.
+ * Per-trial breakdown as `reeval show` prints it (`layout.ts`'s `trialBreakdownLines`),
+ * converted to `DetailLine[]`.
  */
-function caseDetail(e: EvalResult, cells: CellResult[], verbose: boolean): DetailLine[] {
-  const byKey = new Map(cells.map((c) => [c.key, c]))
-  const label = cellLabeler(
-    cells.filter((c) => e.scored.some((a) => a.cell === c.key)),
-    ['harness', 'environment', 'sandbox'],
-  )
-  const cellLabel = (key: string) => {
-    const cell = byKey.get(key)
-    return cell ? label(cell) : key
-  }
-  const rows = caseRows(e, cellLabel, verbose)
-  const table = columns(
-    rows.map((row) => [
-      row.label,
-      row.score === null ? row.status : rowPercent(e, row.score),
-      row.text,
-    ]),
-  )
-  const notRun = notRunCases(e).map(
-    (label): DetailLine => ({ depth: 0, text: `${label}  not run`, tone: 'dim' }),
-  )
-  const hidden = rows.length - CASES_SHOWN
-  const more: DetailLine[] =
-    hidden > 0
-      ? [
-          {
-            depth: 0,
-            text: `+${hidden} more ${hidden === 1 ? 'case' : 'cases'} (-v)`,
-            tone: 'dim',
-            only: 'compact',
-            ...(verbose ? {} : { capped: true }),
-          },
-        ]
-      : []
-  const caseLines = rows.flatMap((row, i): DetailLine[] => {
-    const lines: DetailLine[] = [{ depth: 0, text: table[i] ?? '' }]
-    if (row.failure) {
-      const f = failureFacts(row.failure)
-      for (const text of [...f.meta, f.turn]) {
-        lines.push({ depth: 1, text: clip(text, LINE_MAX), tone: 'dim' })
-      }
-      const only = row.failure.name ? {} : { only: 'full' as const }
-      for (const text of f.frames) lines.push({ depth: 1, text, tone: 'dim', ...only })
-    }
-    for (const k of row.checks) {
-      const [first, ...rest] = messageLines(k.message)
-      const said = k.label && first ? `"${k.label}": ${first}` : first
-      const shown = [said, k.at ? location(k.at) : ''].filter(Boolean).join(' · ')
-      if (shown) lines.push({ depth: 1, text: shown, tone: 'dim' })
-      const stderr = stderrHead(k.message)
-      if (stderr) lines.push({ depth: 1, text: `stderr: ${clip(stderr, LINE_MAX)}`, tone: 'dim' })
-      const after = stderr ? rest.filter((l) => l.trim() !== stderr) : rest
-      for (const line of after) lines.push({ depth: 1, text: line, tone: 'dim', only: 'full' })
-    }
-    const capped = verbose ? {} : { capped: true }
-    return i < CASES_SHOWN ? lines : lines.map((l) => ({ ...l, only: 'full' as const, ...capped }))
-  })
-  return [...notRun, ...caseLines, ...more]
-}
-
-/** The most of a stack's frames a throw shows. */
-const STACK_FRAMES = 5
-
-/**
- * A stack frame in the project's own files, whose paths the record made relative: not Node's, a
- * package's or reeval's.
- */
-const ownFrame = (line: string) =>
-  line.startsWith('at ') &&
-  /:\d+:\d+\)?$/.test(line) &&
-  !/node:|node_modules|file:|\(\/|^at \/|[A-Za-z]:\\/.test(line)
+const trialDetail = (e: EvalResult, cells: CellResult[], verbose: boolean): DetailLine[] =>
+  trialBreakdownEntries(colors(false), e, cells, verbose, 2).map((entry) => ({
+    depth: 0,
+    text: entry.text.slice(2),
+    ...(entry.full ? { only: 'full' as const } : entry.compact ? { only: 'compact' as const } : {}),
+    ...(entry.capped ? { capped: true } : {}),
+  }))
 
 /**
  * What the task threw, under its reason: an `EvalError`'s meta as `key: value`, the turn it
  * threw after, and its stack's frames in the project, which an `EvalError` shows only in full.
  */
 function failureLines(f: NonNullable<CellError['failure']>): DetailLine[] {
-  const meta = Object.entries(f.meta ?? {}).map(([key, value]) => {
-    const text = typeof value === 'string' ? value : JSON.stringify(value)
-    return {
-      depth: 2,
-      text: clip(`${key}: ${text.replace(/\s+/g, ' ').trim()}`, LINE_MAX),
-      tone: 'dim',
-    } as const
-  })
-  const frames = (f.stack ?? '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(ownFrame)
-    .slice(0, STACK_FRAMES)
-    .map((text) => ({ depth: 2, text, tone: 'dim', ...(f.name ? {} : { only: 'full' }) }) as const)
-  return [
-    ...meta,
-    { depth: 2, text: f.turn ? `after turn ${f.turn}` : 'before the first turn', tone: 'dim' },
-    ...frames,
-  ]
+  const facts = failureFacts(f)
+  const meta = facts.meta.map(
+    (text) => ({ depth: 2, text: clip(text, LINE_MAX), tone: 'dim' }) as const,
+  )
+  const frames = facts.frames.map(
+    (text) => ({ depth: 2, text, tone: 'dim', ...(f.name ? {} : { only: 'full' }) }) as const,
+  )
+  return [...meta, { depth: 2, text: facts.turn, tone: 'dim' }, ...frames]
 }
 
 /** `"npm test" passed on try 2 of 3.`: a check that needed its `c.exec` retries is flaky. */
@@ -427,6 +306,7 @@ export function evalRow(
   const decide = deciding(cells)
   const ran = decide.reduce((n, c) => n + c.passed + c.failed + c.infraError, 0)
   const compare = cells.some((c) => c.baseline)
+  const multiCell = new Set(cells.map((c) => c.key)).size > 1
   const failedEval = iconOf(e) === 'fail'
   const rowsShown = expands(e, verbose) || notRunCases(e).length > 0
   const target = cells.filter((c) => e.scored.some((a) => a.cell === c.key))
@@ -447,30 +327,33 @@ export function evalRow(
   ]
   const detail = ran
     ? [
-        ...(compare
-          ? [
-              ...(rowsShown ? caseDetail(e, cells, verbose) : []),
-              ...(rowsShown ? errorLines(target, failedEval) : []),
-              ...compareLines(e, verbose, explained),
-            ]
-          : [...caseDetail(e, cells, verbose), ...errorLines(decide, failedEval)]),
+        ...compareLines(e, verbose, explained),
+        ...(rowsShown ? trialDetail(e, cells, verbose) : []),
+        ...(rowsShown ? errorLines(compare ? target : decide, failedEval) : []),
         ...(failedEval ? snapshotLines(cells, host) : []),
         ...answers,
         ...remarkLines(remarks, notes),
       ]
     : remarkLines(remarks, [])
-  const judged = !e.todo && !e.notRun && e.outcome !== 'skipped' && e.outcome !== 'canceled'
+  const summary = gateSummary(e)
+  const gateLine = gateStatusLine(e)
+  const judged =
+    !e.todo &&
+    !e.notRun &&
+    e.outcome !== 'skipped' &&
+    e.outcome !== 'canceled' &&
+    gateLine !== summary
   return {
     id: e.id,
     name: nameOf(e),
     icon: iconOf(e),
-    summary: targetNumber(e),
-    ...(judged ? { target: gatesLabel(e.gates) || 'ungated' } : {}),
+    summary,
+    ...(judged ? { target: gateLine } : {}),
     ...(!compare && expands(e, false) ? { missed: true } : {}),
     detail,
     remarks: remarks.length + notes.length,
-    compare,
-    ...(ran && answers.length && !e.blocking ? { answers: true } : {}),
+    compare: compare || multiCell,
+    ...(ran && answers.length && !e.gated ? { answers: true } : {}),
   }
 }
 
@@ -488,70 +371,81 @@ const aligned = (
 
 /** Each question's answer: who won the pairs, the tally of choices, or the first answers. */
 function questionLines(questions: Array<QuestionResult | TrialQuestionResult>): DetailLine[] {
-  return questions.flatMap((q): DetailLine[] => {
-    const head = { depth: 0, text: `Question: ${clip(q.question, 100)}`, tone: 'heading' } as const
-    if (q.kind === 'trials') {
-      const failed: DetailLine[] =
-        q.error === null
-          ? []
-          : [
-              {
-                depth: 1,
-                text: `${q.failed} of ${q.asked} not answered: ${clip(q.error, 200)}`,
-                tone: 'red',
-              },
-            ]
-      if (q.choices) {
-        const tally = q.choices.map((t) => `${t.choice} ${t.n}`).join(' · ')
-        return [head, { depth: 1, text: tally }, ...failed]
+  if (!questions.length) return []
+  return [
+    { depth: 0, text: 'Questions (report-only):', tone: 'heading' },
+    ...questions.flatMap((q): DetailLine[] => {
+      const head = {
+        depth: 1,
+        text: `Question: ${clip(q.question, 100)}`,
+        tone: 'heading',
+      } as const
+      if (q.kind === 'trials') {
+        const failed: DetailLine[] =
+          q.error === null
+            ? []
+            : [
+                {
+                  depth: 2,
+                  text: `${q.failed} of ${q.asked} not answered: ${clip(q.error, 200)}`,
+                  tone: 'red',
+                },
+              ]
+        if (q.choices) {
+          const tally = q.choices.map((t) => `${t.choice} ${t.n}`).join(' · ')
+          return [head, { depth: 2, text: tally }, ...failed]
+        }
+        const shown = q.answers.slice(0, ANSWERS_SHOWN)
+        const more = q.answers.length - shown.length
+        return [
+          head,
+          ...aligned(
+            2,
+            shown.map((a) => [a.trial, clip(a.text.replace(/\s+/g, ' '), 100)] as const),
+          ),
+          ...(more
+            ? [{ depth: 2, text: `${more} more: reeval query trial_answers`, tone: 'dim' } as const]
+            : []),
+          ...failed,
+        ]
       }
-      const shown = q.answers.slice(0, ANSWERS_SHOWN)
-      const more = q.answers.length - shown.length
+      if (q.votes === 0 && q.error === null) {
+        return [
+          head,
+          {
+            depth: 2,
+            text: 'No pairs to judge: trials that failed their checks are left out.',
+            tone: 'dim',
+          },
+        ]
+      }
+      if (q.rates.length === 0 && q.error === null) {
+        return [
+          head,
+          { depth: 2, text: `${plural(q.votes, 'vote')}, every one a tie.`, tone: 'dim' },
+        ]
+      }
+      const cuts = new Set(q.rates.map((r) => r.cut)).size > 1
       return [
         head,
         ...aligned(
-          1,
-          shown.map((a) => [a.trial, clip(a.text.replace(/\s+/g, ' '), 100)] as const),
+          2,
+          q.rates.map(
+            (r) => [cuts ? `${r.name} (${r.cut})` : r.name, `won ${r.wins} of ${r.n}`] as const,
+          ),
         ),
-        ...(more
-          ? [{ depth: 1, text: `${more} more: reeval query trial_answers`, tone: 'dim' } as const]
-          : []),
-        ...failed,
+        ...(q.error === null
+          ? []
+          : [
+              {
+                depth: 2,
+                text: `The model call failed: ${clip(q.error, 200)}`,
+                tone: 'red',
+              } as const,
+            ]),
       ]
-    }
-    if (q.votes === 0 && q.error === null) {
-      return [
-        head,
-        {
-          depth: 1,
-          text: 'No pairs to judge: trials that failed their checks are left out.',
-          tone: 'dim',
-        },
-      ]
-    }
-    if (q.rates.length === 0 && q.error === null) {
-      return [head, { depth: 1, text: `${plural(q.votes, 'vote')}, every one a tie.`, tone: 'dim' }]
-    }
-    const cuts = new Set(q.rates.map((r) => r.cut)).size > 1
-    return [
-      head,
-      ...aligned(
-        1,
-        q.rates.map(
-          (r) => [cuts ? `${r.name} (${r.cut})` : r.name, `won ${r.wins} of ${r.n}`] as const,
-        ),
-      ),
-      ...(q.error === null
-        ? []
-        : [
-            {
-              depth: 1,
-              text: `The model call failed: ${clip(q.error, 200)}`,
-              tone: 'red',
-            } as const,
-          ]),
-    ]
-  })
+    }),
+  ]
 }
 
 /** Where a failed eval's first failed trial's final workspace snapshot is, to open it. */
@@ -593,7 +487,7 @@ function observedLines(
   return lines
 }
 
-/** `3 evals · 2 on target · 1 below`, from the suite's tally. */
+/** `3 evals · 2 passed · 1 failed gate (allPass)`, from the suite's tally. */
 export const tallyText = (suite: SuiteResult): string =>
   tallyParts(suite.tally)
     .map((p) => p.text)

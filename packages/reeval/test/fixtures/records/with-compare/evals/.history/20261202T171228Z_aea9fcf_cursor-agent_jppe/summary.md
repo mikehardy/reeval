@@ -18,28 +18,44 @@ Run `20261202T171228Z_aea9fcf_cursor-agent_jppe` by cursor-agent, 2026-12-02, re
 
 | Evaluation | Shape / environments | Primary result | Effort |
 | --- | --- | --- | --- |
-| [billing](#billing) | task; 1 coding harness, 1 trial | mean 100% · 1/1 trial at 100% · allPass() | not reported |
-| [buttons](#buttons) | task; 3 prompts, 1 coding harness, 3 trials | mean 67% · 2/3 trials at 100%, worst 0% · allPass() | not reported |
-| [greets-in-french](#greets-in-french) | task; 1 coding harness, 1 trial | mean 0% · 0/1 trial at 100% · allPass() | not reported |
-| [greets-in-the-house-style](#greets-in-the-house-style) | task; 1 coding harness, 1 trial | mean 100% · 1/1 trial at 100% · allPass() | not reported |
-| [side-base](#side-base) | task; 1 coding harness, 1 trial | mean 0% · 0/1 trial at 100% · allPass() | not reported |
-| [writes-greet-js](#writes-greet-js) | task; 1 coding harness, 1 trial | mean 100% · 1/1 trial at 100% · allPass() | not reported |
+| [billing](#billing) | task; 1 coding harness, 1 trial | 100% (1/1) (gate: allPass() passed) | not reported |
+| [buttons](#buttons) | task; 3 prompts, 1 coding harness, 3 trials | 67% (2/3) (gate: allPass() failed) | not reported |
+| [greets-in-french](#greets-in-french) | task; 1 coding harness, 1 trial | 0% (0/1) (gate: allPass() failed) | not reported |
+| [greets-in-the-house-style](#greets-in-the-house-style) | task; 1 coding harness, 1 trial | 100% (1/1) (gate: allPass() passed) | not reported |
+| [side-base](#side-base) | task; 1 coding harness, 1 trial | 0% (0/1) (gate: allPass() failed) | not reported |
+| [writes-greet-js](#writes-greet-js) | task; 1 coding harness, 1 trial | 100% (1/1) (gate: allPass() passed) | not reported |
 
 ## billing
 
 `evals/billing.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 100% · 1/1 trial at 100%** · allPass()
+**100% (1/1)** (gate: allPass() passed)
 
-On target. 1 counted trial, 1 coding harness.
+All gates passed. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() passed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 100% (1/1) | n/a | 0 | 111ms | n/a |
 
 ## buttons
 
 `evals/buttons.eval.ts`. Task. 3 prompts, 1 coding harness, 3 trials.
 
-**mean 67% · 2/3 trials at 100%, worst 0%** · allPass()
+**67% (2/3)** (gate: allPass() failed)
 
-Below target. 3 counted trials over 3 cases, 1 coding harness.
+Failed gate. 3 counted trials over 3 cases, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() failed.
+
+| Agent | Pass rate | pass^3 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fake | 67% (2/3) | 0% | 100% | n/a | 0 | 159ms | n/a |
 
 ### Failures and caveats
 
@@ -51,9 +67,17 @@ Below target. 3 counted trials over 3 cases, 1 coding harness.
 
 `evals/greets-in-french.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 0% · 0/1 trial at 100%** · allPass()
+**0% (0/1)** (gate: allPass() failed)
 
-Below target. 1 counted trial, 1 coding harness.
+Failed gate. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() failed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 0% (0/1) | n/a | (0) | (138ms) | n/a |
 
 ### Failures and caveats
 
@@ -65,17 +89,33 @@ Below target. 1 counted trial, 1 coding harness.
 
 `evals/greets-in-the-house-style.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 100% · 1/1 trial at 100%** · allPass()
+**100% (1/1)** (gate: allPass() passed)
 
-On target. 1 counted trial, 1 coding harness.
+All gates passed. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() passed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 100% (1/1) | n/a | 0 | 143ms | n/a |
 
 ## side-base
 
 `evals/side-base.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 0% · 0/1 trial at 100%** · allPass()
+**0% (0/1)** (gate: allPass() failed)
 
-Below target. 1 counted trial, 1 coding harness.
+Failed gate. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() failed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 0% (0/1) | n/a | (0) | (101ms) | n/a |
 
 ### Failures and caveats
 
@@ -87,9 +127,17 @@ Below target. 1 counted trial, 1 coding harness.
 
 `evals/writes-greet-js.eval.ts`. Task. 1 coding harness, 1 trial.
 
-**mean 100% · 1/1 trial at 100%** · allPass()
+**100% (1/1)** (gate: allPass() passed)
 
-On target. 1 counted trial, 1 coding harness.
+All gates passed. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() passed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 100% (1/1) | n/a | 0 | 85ms | n/a |
 
 ## State
 
@@ -109,13 +157,13 @@ On target. 1 counted trial, 1 coding harness.
 
 ## Trial index
 
-| ID | Eval | Coding harness | Environment / Case | Outcome | Tokens | Agent time | Tools | Diff | Evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="trial-billing-fake-with-doc-fake-1-715bcfba"></a>A1 | billing | fake | with-doc | pass | not reported | 1ms | 0 | 1 files, +1 / -0 | [diff](./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/diff.patch) |
-| <a id="trial-buttons-reset-fake-fake-1-79b4258d"></a>A2 | buttons | fake | - / reset | pass | not reported | 5ms | 0 | 1 files, +1 / -0 | [diff](./buttons-reset-79947d/fake-fake-70e87d/1/diff.patch) |
-| <a id="trial-buttons-double-fake-fake-1-58579e4c"></a>A3 | buttons | fake | - / double | fail | not reported | 4ms | 0 | 1 files, +1 / -0 | [trajectory](./buttons-double-03e95a/fake-fake-70e87d/1/trajectory.jsonl), [diff](./buttons-double-03e95a/fake-fake-70e87d/1/diff.patch) |
-| <a id="trial-buttons-clear-fake-fake-1-9076d506"></a>A4 | buttons | fake | - / clear | pass | not reported | 4ms | 0 | 1 files, +1 / -0 | [diff](./buttons-clear-52e7ab/fake-fake-70e87d/1/diff.patch) |
-| <a id="trial-greets-in-french-fake-fake-1-d9d28134"></a>A5 | greets-in-french | fake | - | fail | not reported | 1ms | 0 | 1 files, +1 / -0 | [trajectory](./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl), [diff](./greets-in-french-716bd9/fake-fake-70e87d/1/diff.patch) |
-| <a id="trial-greets-in-the-house-style-fake-fake-1-33d05863"></a>A6 | greets-in-the-house-style | fake | - | pass | not reported | 10ms | 0 | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-764206/fake-fake-70e87d/1/diff.patch) |
-| <a id="trial-side-base-fake-fake-1-36838fb7"></a>A7 | side-base | fake | - | fail | not reported | 1ms | 0 | 1 files, +1 / -0 | [trajectory](./side-base-b5dc66/fake-fake-70e87d/1/trajectory.jsonl), [diff](./side-base-b5dc66/fake-fake-70e87d/1/diff.patch) |
-| <a id="trial-writes-greet-js-fake-fake-1-8228ec94"></a>A8 | writes-greet-js | fake | - | pass | not reported | 1ms | 0 | 1 files, +1 / -0 | [diff](./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch) |
+| ID | Eval | Agent | Environment / Case | Outcome | What happened | Steps | Tools | Time | Cost | Diff | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="trial-billing-fake-with-doc-fake-1-715bcfba"></a>A1 | billing | fake | with-doc | pass | n/a | n/a | 0 | 111ms | n/a | 1 files, +1 / -0 | [diff](./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/diff.patch), [execs](./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/execs.jsonl), [workspace](./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/workspace.tar.gz) |
+| <a id="trial-buttons-reset-fake-fake-1-79b4258d"></a>A2 | buttons | fake | - / reset | pass | n/a | n/a | 0 | 161ms | n/a | 1 files, +1 / -0 | [diff](./buttons-reset-79947d/fake-fake-70e87d/1/diff.patch), [execs](./buttons-reset-79947d/fake-fake-70e87d/1/execs.jsonl), [workspace](./buttons-reset-79947d/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-buttons-double-fake-fake-1-58579e4c"></a>A3 | buttons | fake | - / double | fail | the task ran no c.exec labeled or running "types" (it ran "build") | n/a | 0 | 153ms | n/a | 1 files, +1 / -0 | [trajectory](./buttons-double-03e95a/fake-fake-70e87d/1/trajectory.jsonl), [diff](./buttons-double-03e95a/fake-fake-70e87d/1/diff.patch), [execs](./buttons-double-03e95a/fake-fake-70e87d/1/execs.jsonl), [workspace](./buttons-double-03e95a/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-buttons-clear-fake-fake-1-9076d506"></a>A4 | buttons | fake | - / clear | pass | n/a | n/a | 0 | 157ms | n/a | 1 files, +1 / -0 | [diff](./buttons-clear-52e7ab/fake-fake-70e87d/1/diff.patch), [execs](./buttons-clear-52e7ab/fake-fake-70e87d/1/execs.jsonl), [workspace](./buttons-clear-52e7ab/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-greets-in-french-fake-fake-1-d9d28134"></a>A5 | greets-in-french | fake | - | fail | succeeded:french greeting scored 0% | n/a | 0 | 138ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl), [diff](./greets-in-french-716bd9/fake-fake-70e87d/1/diff.patch), [execs](./greets-in-french-716bd9/fake-fake-70e87d/1/execs.jsonl), [workspace](./greets-in-french-716bd9/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-fake-1-33d05863"></a>A6 | greets-in-the-house-style | fake | - | pass | n/a | n/a | 0 | 143ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-764206/fake-fake-70e87d/1/diff.patch), [execs](./greets-in-the-house-style-764206/fake-fake-70e87d/1/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-side-base-fake-fake-1-36838fb7"></a>A7 | side-base | fake | - | fail | succeeded:german greeting scored 0% | n/a | 0 | 101ms | n/a | 1 files, +1 / -0 | [trajectory](./side-base-b5dc66/fake-fake-70e87d/1/trajectory.jsonl), [diff](./side-base-b5dc66/fake-fake-70e87d/1/diff.patch), [execs](./side-base-b5dc66/fake-fake-70e87d/1/execs.jsonl), [workspace](./side-base-b5dc66/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-writes-greet-js-fake-fake-1-8228ec94"></a>A8 | writes-greet-js | fake | - | pass | n/a | n/a | 0 | 85ms | n/a | 1 files, +1 / -0 | [diff](./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch), [workspace](./writes-greet-js-b165c7/fake-fake-70e87d/1/workspace.tar.gz) |

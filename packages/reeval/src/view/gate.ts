@@ -67,7 +67,8 @@ const meanNums = (xs: readonly number[]): number | null =>
 
 const micro = (usd: number) => Math.round(usd * 1e6) / 1e6
 
-function trialUsd(t: TrialRecord): number | null {
+/** Total known USD cost (agent + judge calls) for one trial; null when neither is reported. */
+export function trialCostUsd(t: TrialRecord): number | null {
   const judgeCalls = [...t.judgements, ...(t.grades ?? []).flatMap((g) => g.judge?.calls ?? [])]
   const hasAgent = t.cost !== undefined
   const hasJudge = judgeCalls.some((j) => j.cost !== undefined)
@@ -82,7 +83,9 @@ export function cellMetrics(
   trials: readonly TrialRecord[],
   cellCost?: CellRecord['cost'],
 ): CellMetrics {
-  const counted = trials.filter((t) => t.outcome === 'pass' || t.outcome === 'fail')
+  const counted = trials.filter(
+    (t) => (t.outcome === 'pass' || t.outcome === 'fail') && t.error?.kind !== 'aborted',
+  )
   const passing = counted.filter((t) => t.outcome === 'pass')
   const n = counted.length
   const c = passing.length
@@ -91,13 +94,13 @@ export function cellMetrics(
     median(list.flatMap((t) => (t.activity.llmCalls != null ? [t.activity.llmCalls] : [])))
 
   const countedCosts = counted.flatMap((t) => {
-    const usd = trialUsd(t)
+    const usd = trialCostUsd(t)
     return usd === null ? [] : [usd]
   })
   const costUsd = countedCosts.length ? micro(meanNums(countedCosts) as number) : null
 
   const allTrialCosts = trials.flatMap((t) => {
-    const usd = trialUsd(t)
+    const usd = trialCostUsd(t)
     return usd === null ? [] : [usd]
   })
   const totalKnownUsd =

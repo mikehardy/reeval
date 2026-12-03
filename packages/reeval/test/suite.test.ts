@@ -73,11 +73,11 @@ describe('suiteResult over the record corpus', () => {
           assert.equal((e.cells === null) !== (e.cases === null), true, 'cells or cases, not both')
           assert.equal(e.family, e.cases !== null)
         }
-        // Each eval counts once, where its target puts it.
+        // Each eval counts once, where its gate puts it.
         const t = s.tally
         assert.equal(t.evals, evals.length)
         assert.equal(
-          t.onTarget + t.below + t.reportOnly + t.infraError + t.canceled + t.skipped,
+          t.passed + t.failed + t.reportOnly + t.infraError + t.canceled + t.skipped,
           t.evals,
         )
         assert.equal(t.errors, record.errors?.length ?? 0)
@@ -340,8 +340,8 @@ describe('outcomes the record alone has', () => {
     const s = suiteResult(interrupted())
     assert.equal(evalOf(s, 'writes-greet-js')?.outcome, 'canceled')
     assert.equal(s.tally.canceled, 1)
-    assert.equal(s.tally.below, before.below, 'canary: the real misses still count as misses')
-    assert.equal(s.tally.onTarget + s.tally.reportOnly, before.onTarget + before.reportOnly - 1)
+    assert.equal(s.tally.failed, before.failed, 'canary: the real misses still count as misses')
+    assert.equal(s.tally.passed + s.tally.reportOnly, before.passed + before.reportOnly - 1)
     assert.equal(s.outcome, 'skipped', 'an interrupted run, as its exit code 130 has it')
     assert.match(text(s), /^○ writes-greet-js +canceled$/m)
     assert.match(text(s), /^\d+ evals · .* · 1 canceled · \d+ skipped$/m)
@@ -427,7 +427,7 @@ describe('outcomes the record alone has', () => {
     for (const a of first.trials) Object.assign(a, { outcome: 'skipped', error: null })
     const [k, other] = evalOf(suiteResult(record), family)?.cases ?? []
     assert.deepEqual([k?.notRun, other?.notRun], [true, false])
-    assert.match(text(suiteResult(record)), /^ {4}#Ada +not run$/m)
+    assert.match(text(suiteResult(record)), /^ {2}#Ada +not run$/m)
     first.skip = true
     assert.equal(evalOf(suiteResult(record), family)?.cases?.[0]?.notRun, false)
     assert.doesNotMatch(text(suiteResult(record)), /#Ada +not run/)
@@ -451,7 +451,11 @@ describe('outcomes the record alone has', () => {
       text(s)
         .split('\n\n')
         .find((b) => b.includes(family)) ?? ''
-    assert.match(block, /^ {2}with-skill +3 of 3 {2}helped$/m, 'the pooled row has the variant')
+    assert.match(
+      block,
+      /^ {2}with-skill +100% \(3\/3\) .*\+100 pts · helped$/m,
+      'the pooled row has the variant',
+    )
   })
 
   test("a family's questions are every case's, summed over the cases that answered them", () => {
@@ -528,12 +532,13 @@ export default defineEval({
     assert.deepEqual(s.tally, {
       errors: 0,
       evals: 1,
-      onTarget: 0,
-      below: 1,
+      passed: 0,
+      failed: 1,
       reportOnly: 0,
       infraError: 0,
       canceled: 0,
       skipped: 0,
+      failedGates: ['allPass'],
     })
     const e = s.files[0]?.evals[0]
     assert.equal(e?.across, 'change')

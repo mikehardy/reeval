@@ -1,20 +1,19 @@
-· learns-the-house-style-from-the-skill  mean 50% · 4/8 trials at 100%, worst 0%  report-only
-    #1–4 · terse  0%  succeeded:house greeting 0%
+· learns-the-house-style-from-the-skill  report-only
   learner
-    environment    pass
-    plain          0 of 4
+    variant        pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+    plain          0% (0/4)    0%      0%      –      (0)    (153ms)  –
       error  score 0.00 below 1: succeeded:house greeting scored 0.00 (4 trials)
-    with-skill     4 of 4  helped
-    effort         tools  time
-    plain          0      <0.1s
-    with-skill     0      <0.1s
+    with-skill     100% (4/4)  100%    100%    –      0      161ms    –            +100 pts · helped
   terse
-    environment    pass
-    plain          0 of 4
+    variant        pass rate  pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+    plain          0% (0/4)   0%      0%      –      (0)    (136ms)  –
       error  score 0.00 below 1: succeeded:house greeting scored 0.00 (4 trials)
-    with-skill     0 of 4  same
-    effort         tools  time
-    plain          0      <0.1s
-    with-skill     0      <0.1s
+    with-skill     0% (0/4)   0%      0%      –      (0)    (134ms)  –            same
+  trials · terse
+  trial  result                          what happened                       steps  tools  time   cost
+  #1     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      181ms  –
+  #2     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      115ms  –
+  #3     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      90ms   –
+  #4     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      148ms  –
 
-1 eval · 1 report only
+1 eval · 1 report-only

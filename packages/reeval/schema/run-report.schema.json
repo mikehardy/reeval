@@ -680,6 +680,13 @@
             }
           ]
         },
+        "cells": {
+          "description": "Per-cell pass, effort, and cost metrics.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportCell"
+          }
+        },
         "choices": {
           "type": "array",
           "items": {
@@ -709,6 +716,17 @@
         "file": {
           "type": "string"
         },
+        "gated": {
+          "description": "Whether failing a gate fails the run.",
+          "type": "boolean"
+        },
+        "gates": {
+          "description": "Evaluated gates on this eval, each carrying its `source` (`'eval' | 'suite'`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportGate"
+          }
+        },
         "headline": {
           "$ref": "#/$defs/EvalHeadline"
         },
@@ -731,6 +749,12 @@
               "type": "null"
             }
           ]
+        },
+        "minScore": {
+          "description": "Per-trial passing score threshold.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         },
         "name": {
           "description": "Unique in the report; `<name> (<file>)` when two evals share a name.",
@@ -763,46 +787,30 @@
             "$ref": "#/$defs/QualitativeAnswers"
           }
         },
-        "scores": {
-          "description": "Over the target's cells (`EvalEntry.scores`), each `75%` or `n/a`; unset before them.",
-          "type": "object",
-          "properties": {
-            "meanScore": {
-              "$ref": "#/$defs/Figure"
-            },
-            "passAtK": {
-              "$ref": "#/$defs/Figure"
-            },
-            "passHatK": {
-              "$ref": "#/$defs/Figure"
-            }
-          },
-          "required": ["meanScore", "passAtK", "passHatK"]
-        },
         "shapes": {
           "type": "array",
           "items": {
             "type": "string",
             "enum": ["task", "ab", "discoverability", "regression"]
           }
-        },
-        "target": {
-          "description": "The eval's target as written, `regression(0.8)`; unset in reports built before targets.",
-          "type": "string"
         }
       },
       "required": [
         "anchor",
         "captures",
+        "cells",
         "choices",
         "design",
         "discovery",
         "failures",
         "file",
+        "gated",
+        "gates",
         "headline",
         "id",
         "insights",
         "judgments",
+        "minScore",
         "name",
         "primary",
         "qualitative",
@@ -1283,26 +1291,37 @@
         {
           "type": "object",
           "properties": {
+            "gated": {
+              "description": "Whether failing a gate fails the run.",
+              "type": "boolean"
+            },
+            "gates": {
+              "description": "Evaluated gates on this eval, each carrying its `source`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ReportGate"
+              }
+            },
+            "gateStatus": {
+              "description": "Gate status line (`gate: allPass() failed`, `report-only`, …).",
+              "type": "string"
+            },
             "kind": {
-              "description": "A graded eval against its target, as `reeval run` words it.",
+              "description": "A graded eval against its gates, as `reeval run` words it.",
               "type": "string",
-              "const": "target"
+              "const": "gate"
             },
             "result": {
-              "description": "What it's judged on: `67% < 80%`, `2/3 cases hit 100% (pass@2)`, `infra error`.",
+              "description": "Pass/score summary (`80% (4/5)`, `infra error`, `skipped`).",
               "type": "string"
             },
             "standing": {
-              "description": "`pass` and `fail` only for a target that blocks; `report` for one that only reports.",
+              "description": "`pass` and `fail` only for a gated eval; `report` for one that only reports.",
               "type": "string",
               "enum": ["pass", "fail", "report", "infra", "skipped"]
-            },
-            "target": {
-              "description": "The target as written: `regression(0.8)`.",
-              "type": "string"
             }
           },
-          "required": ["kind", "result", "standing", "target"]
+          "required": ["gateStatus", "gated", "gates", "kind", "result", "standing"]
         }
       ]
     },
@@ -1840,6 +1859,159 @@
       },
       "required": ["baseRunId", "kind", "prior", "rows", "unchanged", "whatChanged"]
     },
+    "ReportAgent": {
+      "description": "Structured agent identity on a cell or trial (`id`, `harness`, `model`).",
+      "type": "object",
+      "properties": {
+        "harness": {
+          "description": "Harness kind (e.g. `claude-code`, `cursor`, `codex`, `fake`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Agent label (e.g. `claude-code` or a named agent profile).",
+          "type": "string"
+        },
+        "model": {
+          "description": "Configured model id, or null when unset.",
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["harness", "id", "model"]
+    },
+    "ReportCell": {
+      "description": "One cell of an eval in the report: its agent, counts, and per-cell metrics.",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/ReportAgent"
+        },
+        "environment": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "gated": {
+          "type": "boolean"
+        },
+        "infraError": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "metrics": {
+          "$ref": "#/$defs/ReportCellMetrics"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["pass", "fail", "infra_error", "skipped"]
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "role": {
+          "type": "string",
+          "enum": ["baseline", "variant"]
+        },
+        "sandbox": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "trials": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "agent",
+        "environment",
+        "failed",
+        "gated",
+        "infraError",
+        "key",
+        "label",
+        "metrics",
+        "outcome",
+        "passed",
+        "role",
+        "sandbox",
+        "skipped",
+        "trials"
+      ]
+    },
+    "ReportCellMetrics": {
+      "description": "Per-cell pass, unbiased pass@k, pass^k, and passing/all-trial effort & cost metrics.",
+      "type": "object",
+      "properties": {
+        "costPerSuccess": {
+          "$ref": "#/$defs/Figure"
+        },
+        "costUsd": {
+          "$ref": "#/$defs/Figure"
+        },
+        "durationMs": {
+          "$ref": "#/$defs/Figure"
+        },
+        "passAtK": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Figure"
+          }
+        },
+        "passHatK": {
+          "$ref": "#/$defs/Figure"
+        },
+        "passingDurationMs": {
+          "$ref": "#/$defs/Figure"
+        },
+        "passingSteps": {
+          "$ref": "#/$defs/Figure"
+        },
+        "passingToolCalls": {
+          "$ref": "#/$defs/Figure"
+        },
+        "passRate": {
+          "$ref": "#/$defs/Figure"
+        },
+        "steps": {
+          "$ref": "#/$defs/Figure"
+        },
+        "toolCalls": {
+          "$ref": "#/$defs/Figure"
+        }
+      },
+      "required": [
+        "costPerSuccess",
+        "costUsd",
+        "durationMs",
+        "passAtK",
+        "passHatK",
+        "passRate",
+        "passingDurationMs",
+        "passingSteps",
+        "passingToolCalls",
+        "steps",
+        "toolCalls"
+      ]
+    },
     "ReportClaim": {
       "type": "object",
       "properties": {
@@ -1888,6 +2060,130 @@
         }
       },
       "required": ["action", "cites", "confidence", "role", "text"]
+    },
+    "ReportFinalState": {
+      "description": "What a trial produced: its diff summary, recorded files, and named artifacts.",
+      "type": "object",
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "href": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["href", "name"]
+          }
+        },
+        "diff": {
+          "description": "Lines exclude lockfiles; null counts print `not recorded`.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "files": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "removed": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": ["added", "files", "removed", "text"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "type": "object",
+          "properties": {
+            "diff": {
+              "type": ["string", "null"]
+            },
+            "execs": {
+              "type": ["string", "null"]
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "trajectory": {
+              "type": ["string", "null"]
+            },
+            "workspace": {
+              "type": ["string", "null"]
+            }
+          },
+          "required": ["diff", "execs", "questions", "trajectory", "workspace"]
+        }
+      },
+      "required": ["artifacts", "diff", "files"]
+    },
+    "ReportGate": {
+      "description": "One evaluated gate on an eval, carrying its source (`'eval'` or `'suite'`).",
+      "type": "object",
+      "properties": {
+        "actual": {
+          "description": "Observed rate or lift lower bound; null when skipped or uncounted.",
+          "type": ["number", "null"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["all-pass", "any-pass", "pass-rate", "min-lift"]
+        },
+        "label": {
+          "description": "Human-readable gate form, e.g. `allPass()`, `passRate(0.8)`, `minLift(0.2)`.",
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "source": {
+          "description": "Whether the eval declared the gate or a suite added it.",
+          "type": "string",
+          "enum": ["eval", "suite"]
+        },
+        "threshold": {
+          "description": "Gate threshold (`rate` or `min`), or null for `allPass()` / `anyPass()`.",
+          "type": ["number", "null"]
+        }
+      },
+      "required": ["actual", "kind", "label", "outcome", "source", "threshold"]
     },
     "RosterRow": {
       "type": "object",
@@ -2392,57 +2688,23 @@
     "TrialIndexRow": {
       "type": "object",
       "properties": {
+        "agent": {
+          "description": "Structured agent identity (`id`, `harness`, `model`).",
+          "$ref": "#/$defs/ReportAgent"
+        },
         "agentMs": {
           "$ref": "#/$defs/Figure"
         },
         "case": {
           "type": ["string", "null"]
         },
-        "diff": {
-          "description": "Lines exclude lockfiles; null counts print `not recorded`.",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "added": {
-                  "anyOf": [
-                    {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "files": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
-                },
-                "removed": {
-                  "anyOf": [
-                    {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "text": {
-                  "type": "string"
-                }
-              },
-              "required": ["added", "files", "removed", "text"]
-            },
-            {
-              "type": "null"
-            }
-          ]
+        "costUsd": {
+          "description": "Total known USD cost (agent + judge) for this trial.",
+          "$ref": "#/$defs/Figure"
+        },
+        "durationMs": {
+          "description": "Wall-clock trial duration (`trial.durationMs`).",
+          "$ref": "#/$defs/Figure"
         },
         "environment": {
           "type": ["string", "null"]
@@ -2489,6 +2751,10 @@
             }
           },
           "required": ["meta", "name", "reason", "stack", "turn"]
+        },
+        "finalState": {
+          "description": "Trial final state: diff summary, recorded files, and named artifacts.",
+          "$ref": "#/$defs/ReportFinalState"
         },
         "grades": {
           "description": "Each of the trial's grades, in the eval's order; absent when no grader ran.",
@@ -2546,43 +2812,6 @@
           "description": "`TrialRecord.key`.",
           "type": "string"
         },
-        "links": {
-          "type": "object",
-          "properties": {
-            "captures": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "href": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": ["href", "name"]
-              }
-            },
-            "diff": {
-              "type": ["string", "null"]
-            },
-            "questions": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "trajectory": {
-              "type": ["string", "null"]
-            }
-          },
-          "required": ["captures", "diff", "questions", "trajectory"]
-        },
-        "llmCalls": {
-          "description": "Its model calls (`activity.llmCalls`); absent in reports from before reeval counted them.",
-          "$ref": "#/$defs/Figure"
-        },
         "outcome": {
           "type": "string",
           "enum": ["pass", "fail", "infra_error", "canceled"]
@@ -2596,6 +2825,10 @@
           "minimum": 0,
           "maximum": 1
         },
+        "steps": {
+          "description": "Model calls (`activity.llmCalls`).",
+          "$ref": "#/$defs/Figure"
+        },
         "tokens": {
           "$ref": "#/$defs/Figure"
         },
@@ -2604,24 +2837,32 @@
         },
         "turnError": {
           "type": ["string", "null"]
+        },
+        "whatHappened": {
+          "description": "Deterministic one-line failure reason; empty string on pass.",
+          "type": "string"
         }
       },
       "required": [
+        "agent",
         "agentMs",
         "case",
-        "diff",
+        "costUsd",
+        "durationMs",
         "environment",
         "evalId",
+        "finalState",
         "harness",
         "href",
         "id",
         "key",
-        "links",
         "outcome",
         "reclassified",
+        "steps",
         "tokens",
         "toolCalls",
-        "turnError"
+        "turnError",
+        "whatHappened"
       ]
     },
     "TrialRef": {
