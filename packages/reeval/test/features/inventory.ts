@@ -2919,6 +2919,12 @@ export const inventory: InventoryFeature[] = [
     unit: ['reeval/test/pack.test.ts'],
   },
   {
+    id: 'sessions',
+    area: 'CLI and runner',
+    name: 'Passive telemetry for interactive Claude Code and Cursor sessions (`reeval sessions init`, `report`, `to-eval`, and fail-open `_hook`)',
+    unit: ['reeval/test/sessions.test.ts'],
+  },
+  {
     id: 'sdk.python',
     area: 'CLI and runner',
     name: 'Python eval authoring SDK (conformance goldens and fake run)',

@@ -100,6 +100,10 @@ export const FLAGS = {
   regrades: { type: 'boolean' },
   questions: { type: 'boolean' },
   oracle: { type: 'string', optional: true },
+  'claude-code': { type: 'boolean' },
+  cursor: { type: 'boolean' },
+  harness: { type: 'string' },
+  spec: { type: 'string' },
 } as const satisfies Record<string, FlagSpec>
 
 export type FlagName = keyof typeof FLAGS
@@ -740,6 +744,58 @@ export const COMMANDS: Record<string, CommandSpec> = {
       },
     },
   },
+  sessions: {
+    flags: [],
+    positionals: 0,
+    group: 'Studio and agents',
+    groupOnly: true,
+    usage: 'sessions',
+    summary: 'Passive telemetry for interactive Claude Code and Cursor sessions',
+    sub: {
+      init: {
+        flags: ['claude-code', 'cursor', 'dry-run', 'json'],
+        positionals: 0,
+        usage: 'sessions init',
+        summary: 'Install fail-open project hooks for Claude Code and Cursor',
+        options: [
+          { flags: '--claude-code', help: 'Install hooks for Claude Code only' },
+          { flags: '--cursor', help: 'Install hooks for Cursor only' },
+          { flags: '--dry-run', help: 'Show what would be written without modifying files' },
+          { flags: '--json', help: 'Output as JSON' },
+        ],
+      },
+      report: {
+        flags: ['since', 'harness', 'spec', 'json'],
+        positionals: 0,
+        usage: 'sessions report',
+        summary: 'Report context, tool, thrash and spec insights from recorded sessions',
+        options: [
+          { flags: '--since <duration>', help: 'Only sessions in the last duration, e.g. 7d' },
+          { flags: '--harness <name>', help: 'Only claude-code or cursor' },
+          { flags: '--spec <name|path>', help: 'Evaluate sessions against a telemetry spec' },
+          { flags: '--json', help: 'Output as JSON' },
+        ],
+      },
+      'to-eval': {
+        flags: ['out', 'force', 'dry-run'],
+        positionals: 1,
+        usage: 'sessions to-eval <session-id>',
+        summary: 'Scaffold a deterministic eval skeleton from a session',
+        options: [
+          { flags: '--out <file>', help: 'Output eval path (default: evals/session-<id>.eval.ts)' },
+          { flags: '--force', help: 'Overwrite an existing eval file' },
+          { flags: '--dry-run', help: 'Print the generated eval without writing a file' },
+        ],
+      },
+      _hook: {
+        hidden: true,
+        flags: [],
+        positionals: 2,
+        usage: 'sessions _hook <harness> [event]',
+        summary: 'Internal fail-open hook entrypoint for Claude Code and Cursor',
+      },
+    },
+  },
   image: {
     flags: [],
     positionals: 0,
@@ -1061,6 +1117,8 @@ function checkOne(
       return 'reeval image needs a subcommand: reeval image build, list or clean'
     else if (command === 'cloud')
       return 'reeval cloud needs a subcommand: reeval cloud secrets, provider, gateway, push or run'
+    else if (command === 'sessions')
+      return 'reeval sessions needs a subcommand: reeval sessions init, report or to-eval'
   }
   const allowed = new Set<string>([...target.flags, ...GLOBAL])
   const positionals: string[] = []
@@ -1117,7 +1175,9 @@ export function commandSummary(): string[] {
   const line = (name: string, spec: Omit<CommandSpec, 'sub'>) =>
     `reeval ${name}${spec.positionals ? ' [args]' : ''}${spec.flags.length ? ` ${spec.flags.map((f) => `--${f}${FLAGS[f].type === 'string' ? ('optional' in FLAGS[f] && FLAGS[f].optional ? ' [v]' : ' <v>') : ''}`).join(' ')}` : ''}`
   return Object.entries(COMMANDS).flatMap(([name, spec]) => [
-    ...(name === 'image' || name === 'cloud' ? [] : [line(name, spec)]),
-    ...Object.entries(spec.sub ?? {}).map(([sub, s]) => line(`${name} ${sub}`, s)),
+    ...(spec.groupOnly ? [] : [line(name, spec)]),
+    ...Object.entries(spec.sub ?? {})
+      .filter(([sub]) => sub !== '_hook')
+      .map(([sub, s]) => line(`${name} ${sub}`, s)),
   ])
 }

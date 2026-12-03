@@ -27,6 +27,7 @@ Results:
 Studio and agents:
   mcp                       Serve run history over MCP
   studio [run]              Open runs in the studio
+  sessions                  Passive telemetry for interactive Claude Code and Cursor sessions
 
 Images:
   image                     Build, list and clean sandbox images

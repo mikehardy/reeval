@@ -469,6 +469,59 @@ Options:
 
 [//]: # (/generated:cli-help:studio)
 
+## `reeval sessions init`
+
+[//]: # (generated:cli-help:sessions-init)
+
+```text
+Usage: reeval sessions init [options]
+
+Install fail-open project hooks for Claude Code and Cursor
+
+Options:
+  --claude-code             Install hooks for Claude Code only
+  --cursor                  Install hooks for Cursor only
+  --dry-run                 Show what would be written without modifying files
+  --json                    Output as JSON
+```
+
+[//]: # (/generated:cli-help:sessions-init)
+
+## `reeval sessions report`
+
+[//]: # (generated:cli-help:sessions-report)
+
+```text
+Usage: reeval sessions report [options]
+
+Report context, tool, thrash and spec insights from recorded sessions
+
+Options:
+  --since <duration>        Only sessions in the last duration, e.g. 7d
+  --harness <name>          Only claude-code or cursor
+  --spec <name|path>        Evaluate sessions against a telemetry spec
+  --json                    Output as JSON
+```
+
+[//]: # (/generated:cli-help:sessions-report)
+
+## `reeval sessions to-eval`
+
+[//]: # (generated:cli-help:sessions-to-eval)
+
+```text
+Usage: reeval sessions to-eval <session-id> [options]
+
+Scaffold a deterministic eval skeleton from a session
+
+Options:
+  --out <file>              Output eval path (default: evals/session-<id>.eval.ts)
+  --force                   Overwrite an existing eval file
+  --dry-run                 Print the generated eval without writing a file
+```
+
+[//]: # (/generated:cli-help:sessions-to-eval)
+
 ## `reeval report`
 
 The `reeval report` command collects a redacted bug report. An omitted run is `latest`, and the default output directory is `.reeval/reports/<UTC timestamp>/`. The `report-logs.tar.gz` file is written only with log attachments. Nothing is uploaded without `--issue`, which files the issue with `gh` after you confirm, or prints the issue URL and opens it in an interactive terminal.
