@@ -35,7 +35,6 @@ description: "Options set how evaluations run. Each key is accepted in set place
 | [`secrets`](#secrets) | ✓ |  |  |
 | [`debug`](#debug) | ✓ |  |  |
 | [`explain`](#explain) | ✓ |  |  |
-| [`cloud`](#cloud) | ✓ |  |  |
 | [`provider`](#provider) | ✓ |  |  |
 | [`compare`](#compare) |  | ✓ | ✓ |
 | [`questions`](#questions) |  |  | ✓ |
@@ -845,7 +844,7 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 `concurrency` is the most trials that run in parallel.
 
 <Property name="concurrency" type="number" optional>
-  A whole number of at least 1, below `--concurrency` and `REEVAL_CONCURRENCY`. The default is at least 1 and otherwise the smallest of 8, the CPU count, and the whole gigabytes of memory; on `boat()`, the trials its VMs can run at once. A cloud run ignores it, and the cloud decides how many of its trials run at once.
+  A whole number of at least 1, below `--concurrency` and `REEVAL_CONCURRENCY`. The default is at least 1 and otherwise the smallest of 8, the CPU count, and the whole gigabytes of memory; on `boat()`, the trials its VMs can run at once.
 </Property>
 
 ## `record`
@@ -859,14 +858,6 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 ## `exports`
 
 <Property name="exports" type="'atif'[]" optional></Property>
-
-## `cloud`
-
-`cloud` runs `reeval run` in the cloud at [`REEVAL_CLOUD_URL`](/reference/environment-variables#reevalcloudurl), `https://cloud.reeval.ai` when that variable is unset, in the project `reeval link` linked; an unlinked project stops the run.
-
-<Property name="cloud" type="boolean" optional>
-  Default `false`. `--cloud` and `--local` take precedence, and a profile may [replace it](/reference/profiles#cloud). A `tart()` or `podman()` sandbox exits 2; a plan the platform can't run otherwise, such as one with `vertex()` or files a bundle can't carry, runs on this machine when the project is linked.
-</Property>
 
 ## `history`
 
@@ -898,7 +889,7 @@ For more information about each suite key, see [Profiles reference](/reference/p
 
 `defaultSuite` names the suite when neither `--suite` nor `REEVAL_SUITE` names one.
 
-<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
+<Property name="defaultSuite" type="{ ci?: string, local?: string }" optional>
   See [Profiles reference](/reference/profiles#defaultsuite).
 </Property>
 

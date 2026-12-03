@@ -1,5 +1,4 @@
-// cloud()'s VMs: boat.ts's pool on the VM service's API, under another name, with the service's
-// URL and token from the environment.
+// Remote VM sandbox pool configured by URL and token from the environment.
 
 import type { Check } from '../doctor.ts'
 import { redactSecrets, registerSecret } from '../redact.ts'
@@ -27,7 +26,7 @@ import type { NetworkSandbox } from './types.ts'
 
 export const VM_URL = 'REEVAL_VM_URL'
 export const VM_TOKEN = 'REEVAL_VM_TOKEN'
-/** The start of every cloud VM's name: hex follows it, never `run-`. */
+/** Prefix for remote VM names. */
 export const CLOUD_PREFIX = 'reeval'
 
 /** The machine type the service takes for each size. */

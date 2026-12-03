@@ -96,7 +96,7 @@ reeval exits with code 2 for a value that isn't a string or a non-empty list of 
 
 ## `judge`
 
-Infrastructure settings (`judge`, `gateway`, `provider`, `history`, `cloud`) live at the top level of `reeval.config.ts`, or can vary per suite inside a `defineConfig(({ suite }) => ...)` callback.
+Infrastructure settings (`judge`, `gateway`, `provider`, `history`) live at the top level of `reeval.config.ts`, or can vary per suite inside a `defineConfig(({ suite }) => ...)` callback.
 
 <Property name="judge" type="ConfigJudgeOptions" optional>
   Set at the top level of `defineConfig(...)`.
@@ -142,14 +142,6 @@ reeval exits with code 2 for any other `record` value.
 
 For more information about copying a run later, see [reeval record](/reference/cli#reeval-record).
 
-## `cloud`
-
-`cloud` is set at the top level of `reeval.config.ts` (or via `defineConfig(({ suite }) => ...)`). `--cloud` and `--local` take precedence.
-
-<Property name="cloud" type="boolean" optional>
-  Same values as [`cloud`](/reference/options#cloud).
-</Property>
-
 ## `tags`
 
 `tags` selects evaluations. Every suite filter must hold, and every `--tag` flag must hold.
@@ -180,8 +172,8 @@ For more information about tags on a group or evaluation, see [Options reference
 
 `reeval run` and `reeval image build` read `--suite`, then `REEVAL_SUITE`, then `defaultSuite`. Pass `--no-suite` to run without any suite.
 
-<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
-  `cloud` applies when `--cloud` or the config's `cloud` sends the run to the cloud, and wins over `ci` and `local`. `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no suite.
+<Property name="defaultSuite" type="{ ci?: string, local?: string }" optional>
+  `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no suite.
 </Property>
 
 A `defaultSuite` name that is not in `suites` exits with code 2 when the config loads.

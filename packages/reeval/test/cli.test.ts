@@ -91,7 +91,7 @@ describe('cli', () => {
     const studio = commandHelpText('V', ['studio'])
     assert.match(studio, /^Usage: reeval studio \[run\] \[options\]$/m)
     assert.match(studio, /--no-open/)
-    assert.match(studio, /^ {2}share \[run\] +Share /m)
+    assert.doesNotMatch(studio, /\bshare\b/)
     assert.doesNotMatch(studio, /--no-token|--revoke/)
     assert.equal(commandHelpText('V', ['run', 'greet']), commandHelpText('V', ['run']))
     assert.equal(commandHelpText('V', ['bogus']), helpText('V'))
@@ -112,10 +112,15 @@ describe('cli', () => {
       assert.doesNotMatch(help, new RegExp(`^ {2}${name}\\b`, 'm'), name)
       assert.match(commandHelpText('V', [name]), new RegExp(`^Usage: reeval ${name}\\b`, 'm'), name)
     }
+    assert.doesNotMatch(help, /\bshare\b/)
+    assert.ok(COMMANDS.studio?.sub?.share?.hidden, 'studio share')
+    assert.doesNotMatch(commandHelpText('V', ['studio']), /\bshare\b/)
+    assert.match(commandHelpText('V', ['studio', 'share']), /^Usage: reeval studio share\b/m)
     const run = commandHelpText('V', ['run'])
     for (const flag of ['--cloud', '--download', '--bundle', '--local']) {
       assert.doesNotMatch(run, new RegExp(`${flag}\\b`), flag)
     }
+    assert.doesNotMatch(commandHelpText('V', ['explain']), /--push\b/)
     assert.doesNotMatch(commandHelpText('V', ['attach']), /--download|--profile/)
     assert.doesNotMatch(commandHelpText('V', ['clean']), /--bundles/)
     assert.match(commandHelpText('V', ['clean']), /--staging/)
@@ -123,6 +128,11 @@ describe('cli', () => {
       cloud: true,
       download: true,
       local: true,
+    })
+    assert.deepEqual(parseCli(['explain', '--save', '--push']).values, { save: true, push: true })
+    assert.deepEqual(parseCli(['studio', 'share', '--public']), {
+      positionals: ['studio', 'share'],
+      values: { public: true },
     })
     assert.deepEqual(parseCli(['clean', '--bundles']).values, { bundles: true })
     assert.deepEqual(parseCli(['cloud', 'secrets', 'list', '--json']).positionals, [

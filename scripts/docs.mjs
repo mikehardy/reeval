@@ -36,8 +36,8 @@ const src = join(root, 'packages/reeval/src')
 const pythonSrc = join(root, 'packages/reeval-python/src')
 const cli = join(root, 'packages/reeval/dist/cli.js')
 const check = process.argv.includes('--check')
-/** Option keys reference/options has no entry for yet: left out of the option-keys table and its coverage check. */
-const UNDOCUMENTED_OPTIONS = ['revision']
+/** Option keys left out of the option-keys table and its coverage check. */
+const UNDOCUMENTED_OPTIONS = ['revision', 'cloud']
 const problems = []
 const read = (path) => readFileSync(path, 'utf8')
 
@@ -116,15 +116,19 @@ async function cliCommands() {
 /** Set by reeval in its own processes, or read only by internal API or reeval's maintainers, never by a user. */
 const INTERNAL_VARIABLES = [
   'REEVAL_BACKGROUND',
+  'REEVAL_CLOUD_URL',
   'REEVAL_DEV_CLI',
   'REEVAL_ENGINE',
   'REEVAL_FAKE_EXEC',
+  'REEVAL_NO_KEYCHAIN',
   'REEVAL_PROJECT_ROOT',
   'REEVAL_PYTHON',
   'REEVAL_PYTHON_SDK',
   'REEVAL_RUNNER',
   'REEVAL_RUNNER_TOKEN',
   'REEVAL_RUNNER_PROTOCOL',
+  'REEVAL_SECRETS_FILE',
+  'REEVAL_TOKEN',
   'REEVAL_VM_URL',
   'REEVAL_VM_TOKEN',
   'REEVAL_PLAN_TARGET',
