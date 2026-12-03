@@ -51,7 +51,7 @@ REEVAL v0.16.1  dry run
   ➜  Run:       …
   ➜  Harness:   cursor:composer-2.5 (effort: not checked)
   ➜  Sandbox:   docker
-  ➜  Scope:     1 eval file · 1 eval · 1 cell · 1 attempt
+  ➜  Scope:     1 eval file · 1 eval · 1 cell · 1 trial
   ➜  Est. Time: ~3m 00s (serial)
 ```
 
@@ -65,25 +65,25 @@ The document lists every cell, and any task set to `skip` or `todo`.
 
 ## Set the trials
 
-The `runs` option sets how many trials each cell gets, and it defaults to 1. Each trial runs in a fresh sandbox. In the `evals/camelcase.eval.ts` file, add `runs` to the options:
+The `trials` option sets how many trials each cell gets, and it defaults to 1. Each trial runs in a fresh sandbox. In the `evals/camelcase.eval.ts` file, add `trials` to the options:
 
 ```ts title="evals/camelcase/separators.eval.ts"
 export default defineEval({
   environment: camelcase,
-  runs: 4,
+  trials: 4,
   task: async (c) => {
     // ...
   },
 })
 ```
 
-To set it for one run, pass `--runs`, which replaces the option:
+To set it for one run, pass `--trials`, which replaces the option:
 
 ```bash
-npx reeval run --runs 4
+npx reeval run --trials 4
 ```
 
-A comparison below four counted trials a side seldom shows that its effect holds. For more information, see [Too few runs](/reference/statistics#too-few-runs).
+A comparison below four counted trials a side seldom shows that its effect holds. For more information, see [Too few runs](/reference/statistics#too-few-trials).
 
 ## Set concurrency
 
@@ -125,7 +125,7 @@ A second press quits without a record. The finished trials stay in `.reeval/stag
 
 ```text
 reeval: quit without writing run 20261030T131051Z_…'s record; its workers still destroy their sandboxes.
-  reeval run --resume 20261030T131051Z_… keeps the attempts that finished, runs the rest and writes the record.
+  reeval run --resume 20261030T131051Z_… keeps the trials that finished, runs the rest and writes the record.
   Deleting .reeval/staging/20261030T131051Z_… discards the run.
 ```
 
@@ -154,9 +154,9 @@ npx reeval run --retry-errors
 ```
 
 ```text
-retried 2 errored attempts: 1 now passes, 1 fails, 0 still error
+retried 2 errored trials: 1 now passes, 1 fails, 0 still error
 ```
 
 See [Retrying infrastructure errors](/reference/cli#retrying-infrastructure-errors).
 
-For trial budgets, every `reeval run` flag and every variable, see [Size runs with profiles](/evaluations/runs/profiles), [the `reeval run` command](/reference/cli#reeval-run) and [Environment variables](/reference/environment-variables).
+For trial budgets, every `reeval run` flag and every variable, see [Size runs with suites](/evaluations/runs/suites), [the `reeval run` command](/reference/cli#reeval-run) and [Environment variables](/reference/environment-variables).

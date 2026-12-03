@@ -1,0 +1,73 @@
+---
+title: "Gates"
+description: "Choose the gate that decides when an evaluation fails its run."
+---
+
+A [gate](/reference/glossary#gate) decides whether an evaluation fails its run. Without one, an evaluation only reports: its misses print, and the run still exits 0. Set the `gate` option on a task, a suite, or the config, and a miss exits the run with code 1.
+
+```ts title="evals/clamp.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
+
+export default defineEval({
+  gate: allPass(),
+  graders: [/* ... */],
+  task: async (c) => {
+    await c.send('Add clamp(n, min, max) to src/math.js.')
+  },
+})
+```
+
+## Choose a gate
+
+Each helper comes from `{{ pkg }}`. A gate is checked per gated cell, over its counted trials: the passed and failed ones. An errored or skipped trial doesn't count.
+
+| Helper | A gated cell passes when | Use it for |
+| :--- | :--- | :--- |
+| `allPass()` | Every counted trial passes | A task that must never miss |
+| `anyPass()` | At least one counted trial passes | Whether the agent can do the task at all |
+| `passRate(rate)` | Its passed trials are at least `rate` of the counted ones | A task the agent should get right most of the time, such as `passRate(0.75)` |
+| `minLift(min)` | The lower bound of its lift over the baseline is above `min` | Proving a variant beats its baseline |
+
+`minLift()` needs a `compare`: reeval refuses it on a task without one. With no argument, `minLift()` requires the lower bound above 0. With `min` above 0, the bound must reach `min`. On a task with `cases`, the gate reads the pooled lift over every case.
+
+A trial passes when its score reaches [`minScore`](/reference/options#minscore), which is 1 by default. Set `minScore: 0.8` to pass a trial with a judge score of 0.8. Every gate reads trials that way.
+
+## Gate a comparison
+
+Under `compare`, the gate applies to the variant cells only. The baseline reports its own pass rate and never fails the run. `minLift()` is the gate that compares a variant with its baseline.
+
+```ts title="evals/clamp.eval.ts"
+import { defineEval, minLift } from '{{ pkg }}'
+import { page, withSkill } from './environments.ts'
+
+export default defineEval({
+  compare: { baseline: page, variants: [withSkill] },
+  trials: 4,
+  gate: minLift(0.2),
+  // ...
+})
+```
+
+## Combine gates
+
+A list of gates passes only when every gate in it passes:
+
+```ts title="evals/clamp.eval.ts"
+gate: [allPass(), minLift()],
+```
+
+A suite's `gate` adds to the evaluation's gates, so both must pass. A suite can set `gate: false` to turn gating off for its run. For the suite keys, see [Suites](/reference/suites).
+
+## Read the result
+
+The header of each evaluation names its gate, and the tally counts the failed gates:
+
+```text
+gate: allPass() failed · minLift(0.2) passed
+```
+
+An evaluation with no gate prints `report-only`. The run exits 1 when a gate fails, and 3 on an infrastructure error. In CI, reeval also warns when an evaluation can't fail the job because it has no gate. For each exit code, see [Exit codes](/reference/cli#exit-codes).
+
+## Reference
+
+For every value of the `gate` option, see [`gate`](/reference/options#gate). For the helpers' signatures, see [Authoring API](/reference/authoring-api).
