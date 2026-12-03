@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS events (
   tool TEXT,
   command TEXT,
   program TEXT,
+  detail TEXT,
   exit_code INTEGER,
   ok INTEGER,
   skill_name TEXT,
@@ -146,10 +147,14 @@ export function openSessionsDb(repoRoot: string, dbPath = sessionsDbPath(repoRoo
   const db = new DatabaseSync(dbPath)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; PRAGMA synchronous = NORMAL;')
   db.exec(SCHEMA_SQL)
-  // Additive column migration for existing local sessions.db files created before `title`.
+  // Additive column migrations for existing local sessions.db files.
   const cols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name?: string }>
   if (!cols.some((c) => c.name === 'title')) {
     db.exec('ALTER TABLE sessions ADD COLUMN title TEXT')
+  }
+  const eventCols = db.prepare('PRAGMA table_info(events)').all() as Array<{ name?: string }>
+  if (!eventCols.some((c) => c.name === 'detail')) {
+    db.exec('ALTER TABLE events ADD COLUMN detail TEXT')
   }
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(
     'schema_version',
@@ -307,6 +312,7 @@ function rowToEvent(r: Record<string, unknown>): NormalizedEvent {
     ...(typeof r.tool === 'string' ? { tool: r.tool } : {}),
     ...(typeof r.command === 'string' ? { command: r.command } : {}),
     ...(typeof r.program === 'string' ? { program: r.program } : {}),
+    ...(typeof r.detail === 'string' ? { detail: r.detail } : {}),
     ...(r.exit_code !== null && r.exit_code !== undefined ? { exitCode: Number(r.exit_code) } : {}),
     ...(r.ok !== null && r.ok !== undefined ? { ok: Number(r.ok) === 1 } : {}),
     ...(typeof r.skill_name === 'string' ? { skillName: r.skill_name } : {}),
@@ -438,10 +444,10 @@ export function upsertSessionWithEvents(
     db.prepare('DELETE FROM events WHERE session_id = ?').run(session.sessionId)
     const insertEvent = db.prepare(
       `INSERT INTO events (
-        session_id, repo_root, seq, type, ts, turn, path, tool, command, program,
+        session_id, repo_root, seq, type, ts, turn, path, tool, command, program, detail,
         exit_code, ok, skill_name, load_reason, line_offset, line_limit,
         est_tokens, is_lazy_doc, duration_ms
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     for (let i = 0; i < events.length; i++) {
       const e = events[i] as NormalizedEvent
@@ -456,6 +462,7 @@ export function upsertSessionWithEvents(
         e.tool ?? null,
         e.command ?? null,
         e.program ?? null,
+        e.detail ?? null,
         e.exitCode ?? null,
         e.ok === undefined || e.ok === null ? null : e.ok ? 1 : 0,
         e.skillName ?? null,

@@ -8,6 +8,7 @@ import { parseCommandLine } from '../shell-commands.ts'
 
 const MAX_COMMAND_CHARS = 512
 const MAX_TITLE_CHARS = 80
+const MAX_TOOL_DETAIL_CHARS = 120
 
 const toPosix = (p: string) => p.split(sep).join('/')
 
@@ -157,6 +158,132 @@ export function sanitizeCommand(command: string): string {
   return redacted.length > MAX_COMMAND_CHARS
     ? `${redacted.slice(0, MAX_COMMAND_CHARS - 1)}…`
     : redacted
+}
+
+const INLINE_SECRET_RE =
+  /\b((?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|credential)\s*[:=]\s*|\bBearer\s+)([^\s'"&;,]+)/gi
+
+function cleanArg(value: unknown, max: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const collapsed = redactSecrets(
+    value.replace(/\s+/g, ' ').trim().replace(INLINE_SECRET_RE, '$1[REDACTED]'),
+  )
+  if (!collapsed) return undefined
+  return collapsed.length > max ? `${collapsed.slice(0, max - 1)}…` : collapsed
+}
+
+function safeUrlSummary(raw: string): string | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  try {
+    const parsed = new URL(trimmed)
+    const pathname = parsed.pathname === '/' ? '' : parsed.pathname
+    return cleanArg(`${parsed.host}${pathname}`, 90)
+  } catch {
+    return cleanArg(trimmed.split(/[?#]/)[0] ?? trimmed, 90)
+  }
+}
+
+const GREP_DETAIL_TOOLS = new Set([
+  'grep',
+  'rg',
+  'ripgrep',
+  'search',
+  'grep_search',
+  'codebase_search',
+])
+const GLOB_DETAIL_TOOLS = new Set(['glob', 'find_files', 'list_dir', 'ls'])
+const WEB_SEARCH_TOOLS = new Set(['websearch', 'web_search'])
+const WEB_FETCH_TOOLS = new Set(['webfetch', 'web_fetch', 'fetch'])
+const TASK_DETAIL_TOOLS = new Set(['task', 'agent', 'subagent'])
+
+/**
+ * Extracts a short, secret-scrubbed, metadata-only argument summary for non-file/shell tools
+ * (e.g. Grep pattern/path, Glob pattern/path, WebSearch query, WebFetch host/path, MCP args).
+ * Never retains file contents, prompt bodies, or secret values.
+ */
+export function summarizeToolDetail(
+  tool: string,
+  input: Record<string, unknown>,
+  repoRoot: string,
+): string | undefined {
+  const lower = tool.toLowerCase()
+
+  const normPath = (raw: unknown): string | undefined => {
+    if (typeof raw !== 'string' || !raw.trim()) return undefined
+    const norm = normalizeSessionPath(repoRoot, raw)
+    return norm ? cleanArg(norm, 60) : undefined
+  }
+
+  const finish = (parts: Array<string | undefined>): string | undefined => {
+    const joined = parts.filter((p): p is string => !!p).join(' ')
+    if (!joined) return undefined
+    return joined.length > MAX_TOOL_DETAIL_CHARS
+      ? `${joined.slice(0, MAX_TOOL_DETAIL_CHARS - 1)}…`
+      : joined
+  }
+
+  if (GREP_DETAIL_TOOLS.has(lower)) {
+    const pattern = cleanArg(input.pattern ?? input.query ?? input.regex ?? input.search_term, 60)
+    const path = normPath(input.path ?? input.directory ?? input.target_directory)
+    const glob = cleanArg(input.glob ?? input.file_pattern ?? input.type, 36)
+    return finish([pattern ? `"${pattern}"` : undefined, path, glob])
+  }
+
+  if (GLOB_DETAIL_TOOLS.has(lower)) {
+    const pattern = cleanArg(input.glob_pattern ?? input.pattern ?? input.glob, 60)
+    const path = normPath(input.target_directory ?? input.path ?? input.directory)
+    return finish([pattern, path])
+  }
+
+  if (WEB_SEARCH_TOOLS.has(lower)) {
+    const query = cleanArg(input.query ?? input.search_term ?? input.q, 90)
+    return query ? `"${query}"` : undefined
+  }
+
+  if (WEB_FETCH_TOOLS.has(lower)) {
+    const rawUrl =
+      typeof input.url === 'string' ? input.url : typeof input.uri === 'string' ? input.uri : ''
+    return rawUrl ? safeUrlSummary(rawUrl) : undefined
+  }
+
+  if (TASK_DETAIL_TOOLS.has(lower)) {
+    const sub = cleanArg(input.subagent_type, 30)
+    const desc = cleanArg(input.description, 80)
+    if (sub && desc) return finish([`${sub}: ${desc}`])
+    return finish([sub ?? desc])
+  }
+
+  // Generic/MCP fallback: inspect only an allowlist of safe metadata keys.
+  const parts: string[] = []
+  const urlVal =
+    typeof input.url === 'string' ? input.url : typeof input.uri === 'string' ? input.uri : ''
+  if (urlVal) {
+    const u = safeUrlSummary(urlVal)
+    if (u) parts.push(u)
+  }
+  const queryVal = cleanArg(input.query ?? input.pattern ?? input.search_term, 60)
+  if (queryVal) parts.push(`"${queryVal}"`)
+  const pathVal = normPath(
+    input.path ?? input.file_path ?? input.filePath ?? input.target_directory ?? input.directory,
+  )
+  if (pathVal) parts.push(pathVal)
+  const cmdVal = cleanArg(input.command ?? input.cmd, 60)
+  if (cmdVal) parts.push(cmdVal)
+  const owner = cleanArg(input.owner, 30)
+  const repo = cleanArg(input.repo, 40)
+  if (owner && repo) parts.push(`${owner}/${repo}`)
+  else if (repo) parts.push(repo)
+  if (parts.length < 2) {
+    for (const key of ['name', 'symbol', 'topic', 'title', 'id', 'branch']) {
+      const val = cleanArg(input[key], 50)
+      if (val) {
+        parts.push(val)
+        if (parts.length >= 2) break
+      }
+    }
+  }
+  return finish(parts.slice(0, 2))
 }
 
 /**

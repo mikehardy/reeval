@@ -118,6 +118,10 @@ function SessionsTuiApp({ initial, refresh, repoRoot, dbPath }: AppProps) {
     }
   }, [repoRoot, dbPath, doRefresh])
 
+  const columns = (stdout as { columns?: number }).columns || 80
+  const rows = (stdout as { rows?: number }).rows || 24
+  const bodyHeight = Math.max(4, rows - 7)
+
   useInput((input, key) => {
     if (!state.searchActive && input === 'r') {
       doRefresh()
@@ -128,30 +132,42 @@ function SessionsTuiApp({ initial, refresh, repoRoot, dbPath }: AppProps) {
         input,
         upArrow: key.upArrow,
         downArrow: key.downArrow,
+        leftArrow: key.leftArrow,
+        rightArrow: key.rightArrow,
+        pageUp: key.pageUp,
+        pageDown: key.pageDown,
         return: key.return,
         escape: key.escape,
         backspace: key.backspace,
         delete: key.delete,
         tab: key.tab,
         ctrl: key.ctrl,
+        pageSize: bodyHeight,
       }),
     )
   })
 
-  const columns = (stdout as { columns?: number }).columns || 80
-  const rows = (stdout as { rows?: number }).rows || 24
   const getColorDepth = (stdout as { getColorDepth?: () => number }).getColorDepth
   const depth = typeof getColorDepth === 'function' ? depthOf(getColorDepth.call(stdout)) : 4
   const c = colors(true, depth)
 
-  const { header, body, footer } = renderTuiFrame(state, columns, c, pulse)
-  const bodyHeight = Math.max(3, rows - header.length - footer.length - 1)
-  const visible = sliceViewport(
-    body,
-    state.tab === 'threads' ? state.selectedId : null,
-    bodyHeight,
-    state.tab === 'overview' ? state.overviewScroll : 0,
-  )
+  const { header, body, footer } = renderTuiFrame(state, columns, c, pulse, bodyHeight)
+  const actualBodyHeight = Math.max(4, rows - header.length - footer.length - 1)
+  const focusId =
+    state.tab === 'overview'
+      ? state.overviewSelectedKey
+      : state.detailSessionId !== null
+        ? null
+        : state.selectedId
+  const visible =
+    state.tab === 'threads' && state.detailSessionId !== null
+      ? body.slice(0, actualBodyHeight)
+      : sliceViewport(
+          body,
+          focusId,
+          actualBodyHeight,
+          state.tab === 'overview' ? state.overviewScroll : 0,
+        )
 
   return h(
     Box,

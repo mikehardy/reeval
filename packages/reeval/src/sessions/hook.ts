@@ -30,6 +30,7 @@ import {
   sessionsSpoolDir,
   skillNameFromPath,
   summarizeShellProgram,
+  summarizeToolDetail,
 } from './paths.ts'
 import { harnessLazyTokens, snapshotContext, snapshotLazyTokensForHarness } from './snapshot.ts'
 import { normalizeToolCall, parseTranscriptJsonl } from './transcript.ts'
@@ -779,6 +780,8 @@ function ingestCursor(
     const server = asString(payload.mcp_server_name) ?? asString(payload.server)
     const durationMs = asNumber(payload.duration_ms) ?? asNumber(payload.duration)
     const label = server ? `MCP:${server}:${toolName}` : `MCP:${toolName}`
+    const input = parseToolInput(payload.tool_input ?? payload.input ?? payload.arguments)
+    const detail = summarizeToolDetail(toolName, input, repoRoot)
     appendSpool(repoRoot, 'cursor', sessionId, {
       kind: 'event',
       event: {
@@ -786,6 +789,7 @@ function ingestCursor(
         ts,
         tool: label,
         ok: true,
+        ...(detail ? { detail } : {}),
         ...(durationMs !== undefined ? { durationMs } : {}),
       },
     })
@@ -886,7 +890,7 @@ function ingestCursor(
 }
 
 function eventDedupKey(e: NormalizedEvent): string {
-  return `${e.type}|${e.ts}|${e.tool ?? ''}|${e.path ?? ''}|${e.command ?? ''}|${e.loadReason ?? ''}`
+  return `${e.type}|${e.ts}|${e.tool ?? ''}|${e.path ?? ''}|${e.command ?? ''}|${e.detail ?? ''}|${e.loadReason ?? ''}`
 }
 
 /**
@@ -921,6 +925,9 @@ function computeActiveDurationFromEvents(events: readonly NormalizedEvent[]): nu
     }
     const ms = Date.parse(e.ts)
     if (!Number.isFinite(ms)) continue
+    if (e.type === 'turn_start' && segStartMs !== null && ((e.turn ?? 0) > 1 || segActive > 0)) {
+      flushSegment()
+    }
     if (segStartMs === null) {
       segStartMs = ms
       prevMs = ms
@@ -991,6 +998,25 @@ function materializeCursorSession(
   const transcriptPath = payload ? (asString(payload.transcript_path) ?? '') : ''
   const parsed = transcriptPath ? parseTranscriptJsonl(transcriptPath, repoRoot) : null
 
+  // Preserve events from prior ended turns when a Cursor session is resumed (`--resume`) after a
+  // previous `sessionEnd` deleted the earlier spool.
+  const prevPersisted = existing
+    ? listSessionEvents(db, sessionId).filter(
+        (e) =>
+          e.type !== 'session_start' &&
+          !(
+            e.type === 'file_read' &&
+            (e.loadReason === 'frontmatter_always_apply' ||
+              e.loadReason === 'frontmatter_glob_match')
+          ),
+      )
+    : []
+  const prevHasEndedTurn = prevPersisted.some((e) => e.type === 'session_end')
+  const prevMaxTurn = prevPersisted.reduce(
+    (max, e) => Math.max(max, e.turn ?? 0),
+    prevPersisted.filter((e) => e.type === 'session_end').length,
+  )
+
   let spoolTurns = 0
   let spoolToolCalls = 0
   let spoolToolErrors = 0
@@ -1005,17 +1031,29 @@ function materializeCursorSession(
   let model = existing?.model ?? (payload ? asString(payload.model) : undefined) ?? null
   let spoolTitle: string | null = null
   const spoolEvents: NormalizedEvent[] = []
+  let currentTurn = prevHasEndedTurn ? prevMaxTurn : 0
 
   for (const entry of spool) {
-    if (entry.kind === 'turn') spoolTurns++
-    else if (entry.kind === 'title') {
+    if (entry.kind === 'turn') {
+      spoolTurns++
+      currentTurn++
+      if (entry.ts) {
+        spoolEvents.push({ type: 'turn_start', ts: entry.ts, turn: currentTurn })
+      }
+    } else if (entry.kind === 'title') {
       if (spoolTitle === null) spoolTitle = entry.title
     } else if (entry.kind === 'pre_compact') preCompacts++
     else if (entry.kind === 'tool_call') {
       spoolToolCalls++
       if (!entry.ok) spoolToolErrors++
     } else if (entry.kind === 'event') {
-      spoolEvents.push(entry.event)
+      if (prevHasEndedTurn && currentTurn === prevMaxTurn) {
+        currentTurn = prevMaxTurn + 1
+        spoolEvents.push({ type: 'turn_start', ts: entry.event.ts, turn: currentTurn })
+      } else if (currentTurn === 0) {
+        currentTurn = 1
+      }
+      spoolEvents.push({ ...entry.event, turn: entry.event.turn ?? currentTurn })
     } else if (entry.kind === 'usage') {
       if (entry.model) model = entry.model
       const inp = entry.input ?? 0
@@ -1035,20 +1073,6 @@ function materializeCursorSession(
     }
   }
 
-  // Preserve events from prior ended turns when a Cursor session is resumed (`--resume`) after a
-  // previous `sessionEnd` deleted the earlier spool.
-  const prevPersisted = existing
-    ? listSessionEvents(db, sessionId).filter(
-        (e) =>
-          e.type !== 'session_start' &&
-          !(
-            e.type === 'file_read' &&
-            (e.loadReason === 'frontmatter_always_apply' ||
-              e.loadReason === 'frontmatter_glob_match')
-          ),
-      )
-    : []
-  const prevHasEndedTurn = prevPersisted.some((e) => e.type === 'session_end')
   const incomingEvents = spoolEvents.length > 0 ? spoolEvents : (parsed?.events ?? [])
   const rawMerged: NormalizedEvent[] = prevHasEndedTurn ? [...prevPersisted] : []
   const seenKeys = new Set(rawMerged.map(eventDedupKey))
@@ -1064,6 +1088,7 @@ function materializeCursorSession(
     (e) =>
       e.type !== 'session_end' &&
       e.type !== 'session_start' &&
+      e.type !== 'turn_start' &&
       !(e.type === 'file_read' && e.loadReason === 'attachment') &&
       !(e.type === 'skill_load' && e.loadReason === 'skill_file_read'),
   )

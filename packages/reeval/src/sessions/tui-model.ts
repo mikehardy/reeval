@@ -2,7 +2,7 @@
 // `reeval sessions report` live TUI. Zero React/Ink imports so it is fast and unit-testable.
 import { existsSync } from 'node:fs'
 import { formatDuration, plural } from '../text.ts'
-import type { Colors } from '../ui/colors.ts'
+import { type Colors, stripAnsi } from '../ui/colors.ts'
 import {
   listEventsForSessions,
   listSessions,
@@ -29,6 +29,8 @@ import type {
 
 const ACTIVE_SESSION_WINDOW_MS = 30 * 60_000
 const SLOW_TOOL_MS = 10_000
+const IDLE_DIVIDER_MIN_MS = 5_000
+const INLINE_TIMELINE_PREVIEW = 6
 
 const SYNTHETIC_READ_REASONS = new Set([
   'frontmatter_always_apply',
@@ -42,6 +44,7 @@ export type TuiDocRead = {
   reads: number
   estTokens: number
   isSkill: boolean
+  skillName?: string
 }
 
 export type TuiShellFailure = {
@@ -101,14 +104,33 @@ export type TuiSnapshot = {
 }
 
 export type TuiTab = 'threads' | 'overview'
+export type OverviewSectionId = 'tools' | 'docs' | 'shell' | 'unread'
+export type OverviewToolsSort = 'calls' | 'errors' | 'duration'
+export type OverviewDocsSort = 'reads' | 'tokens' | 'sessions'
+export type OverviewShellSort = 'calls' | 'errors' | 'duration'
+export type OverviewUnreadSort = 'tokens' | 'path'
+
+export type OverviewSortState = {
+  tools: OverviewToolsSort
+  docs: OverviewDocsSort
+  shell: OverviewShellSort
+  unread: OverviewUnreadSort
+}
 
 export type TuiState = {
   snapshot: TuiSnapshot
   tab: TuiTab
   selectedId: string | null
   expandedIds: Set<string>
+  /** When non-null on the Threads tab, renders the focused full scrollable timeline view. */
+  detailSessionId: string | null
+  timelineCursor: number
+  timelineScroll: number
   searchActive: boolean
   searchQuery: string
+  overviewSelectedKey: string | null
+  overviewExpandedKeys: Set<string>
+  overviewSort: OverviewSortState
   overviewScroll: number
   quit: boolean
 }
@@ -117,12 +139,72 @@ export type TuiKeyEvent = {
   input: string
   upArrow?: boolean
   downArrow?: boolean
+  leftArrow?: boolean
+  rightArrow?: boolean
+  pageUp?: boolean
+  pageDown?: boolean
   return?: boolean
   escape?: boolean
   backspace?: boolean
   delete?: boolean
   tab?: boolean
   ctrl?: boolean
+  /** Optional viewport page size for PageUp/PageDown scrolling. */
+  pageSize?: number
+}
+
+export type TimelineEntry =
+  | { kind: 'turn_divider'; turn: number; ts: string; idleMs: number | null }
+  | { kind: 'event'; event: NormalizedEvent; eventIndex: number }
+
+export type OverviewToolRow = {
+  key: string
+  tool: string
+  calls: number
+  errors: number
+  errorRatePct: number
+  avgDurationMs: number | null
+  maxDurationMs: number | null
+  sessions: number
+  slowestSample: { label: string; durationMs: number; sessionId: string } | null
+}
+
+export type OverviewDocRow = {
+  key: string
+  path: string
+  kind: string
+  reads: number
+  estTokensTotal: number
+  sessions: number
+  sessionPct: number
+}
+
+export type OverviewShellRow = {
+  key: string
+  program: string
+  calls: number
+  errors: number
+  failureRatePct: number
+  avgDurationMs: number | null
+  maxDurationMs: number | null
+  sampleCommand: string
+  sessions: number
+}
+
+export type OverviewUnreadRow = {
+  key: string
+  path: string
+  kind: string
+  lazyTokens: number
+  eagerTokensClaude: number
+  eagerTokensCursor: number
+}
+
+export type OverviewTables = {
+  tools: OverviewToolRow[]
+  docs: OverviewDocRow[]
+  shell: OverviewShellRow[]
+  unread: OverviewUnreadRow[]
 }
 
 function isRepoLocalMarkdown(path: string): boolean {
@@ -142,6 +224,27 @@ function isRepoLocalMarkdown(path: string): boolean {
   )
 }
 
+function isRealToolEvent(e: NormalizedEvent): boolean {
+  return (
+    !!e.tool &&
+    e.type !== 'session_start' &&
+    e.type !== 'session_end' &&
+    e.type !== 'turn_start' &&
+    e.tool !== 'afterFileEdit' &&
+    !(e.type === 'file_read' && e.loadReason && SYNTHETIC_READ_REASONS.has(e.loadReason)) &&
+    !(e.type === 'skill_load' && e.loadReason === 'skill_file_read')
+  )
+}
+
+function isEventFailed(e: NormalizedEvent): boolean {
+  return e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
+}
+
+function displayToolName(e: NormalizedEvent): string {
+  if (e.tool === 'afterShellExecution') return 'Shell'
+  return e.tool ?? e.type
+}
+
 function summarizeThreadDetails(
   events: readonly NormalizedEvent[],
   snapshotByPath: ReadonlyMap<string, ContextFileSnapshot>,
@@ -152,6 +255,7 @@ function summarizeThreadDetails(
   slowCalls: TuiSlowCall[]
   allPaths: string[]
   allPrograms: string[]
+  allDetails: string[]
 } {
   const docMap = new Map<string, TuiDocRead>()
   const editMap = new Map<string, number>()
@@ -159,25 +263,29 @@ function summarizeThreadDetails(
   const slowCalls: TuiSlowCall[] = []
   const allPaths = new Set<string>()
   const allPrograms = new Set<string>()
+  const allDetails = new Set<string>()
 
   for (const e of events) {
     if (e.path) allPaths.add(e.path)
-    const failed =
-      e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
+    if (e.detail) allDetails.add(e.detail)
+    const failed = isEventFailed(e)
 
     if (e.type === 'file_read' && e.path) {
-      const isContext =
-        snapshotByPath.has(e.path) || e.isLazyDoc || !!e.skillName || isRepoLocalMarkdown(e.path)
+      const snapFile = snapshotByPath.get(e.path)
+      const isContext = !!snapFile || e.isLazyDoc || !!e.skillName || isRepoLocalMarkdown(e.path)
       if (
         isContext &&
         e.loadReason !== 'frontmatter_always_apply' &&
         e.loadReason !== 'attachment'
       ) {
+        const isSkill = !!e.skillName || snapFile?.kind === 'skill'
+        const skillName = e.skillName ?? snapFile?.skillName
         const cur = docMap.get(e.path) ?? {
           path: e.path,
           reads: 0,
           estTokens: 0,
-          isSkill: !!e.skillName || snapshotByPath.get(e.path)?.kind === 'skill',
+          isSkill,
+          ...(skillName ? { skillName } : {}),
         }
         cur.reads++
         cur.estTokens += e.estTokens ?? 0
@@ -185,7 +293,13 @@ function summarizeThreadDetails(
       }
     } else if (e.type === 'skill_load' && e.skillName && !e.path) {
       const key = `skill:${e.skillName}`
-      const cur = docMap.get(key) ?? { path: key, reads: 0, estTokens: 0, isSkill: true }
+      const cur = docMap.get(key) ?? {
+        path: key,
+        reads: 0,
+        estTokens: 0,
+        isSkill: true,
+        skillName: e.skillName,
+      }
       cur.reads++
       docMap.set(key, cur)
     } else if (e.type === 'file_edit' && e.path) {
@@ -203,16 +317,13 @@ function summarizeThreadDetails(
       }
     }
 
-    const isRealTool =
-      !!e.tool &&
-      e.type !== 'session_start' &&
-      e.type !== 'session_end' &&
-      e.tool !== 'afterFileEdit' &&
-      !(e.type === 'file_read' && e.loadReason && SYNTHETIC_READ_REASONS.has(e.loadReason)) &&
-      !(e.type === 'skill_load' && e.loadReason === 'skill_file_read')
-
-    if (isRealTool && e.tool && e.durationMs !== undefined && e.durationMs >= SLOW_TOOL_MS) {
-      const toolName = e.tool === 'afterShellExecution' ? 'Shell' : e.tool
+    if (
+      isRealToolEvent(e) &&
+      e.tool &&
+      e.durationMs !== undefined &&
+      e.durationMs >= SLOW_TOOL_MS
+    ) {
+      const toolName = displayToolName(e)
       const label =
         e.type === 'shell_exec'
           ? e.command
@@ -222,7 +333,9 @@ function summarizeThreadDetails(
             ? e.path
             : e.type === 'skill_load' && e.skillName
               ? e.skillName
-              : toolName
+              : e.detail
+                ? e.detail
+                : toolName
       slowCalls.push({
         tool: toolName,
         label,
@@ -243,6 +356,7 @@ function summarizeThreadDetails(
     slowCalls: slowCalls.sort((a, b) => b.durationMs - a.durationMs),
     allPaths: [...allPaths],
     allPrograms: [...allPrograms],
+    allDetails: [...allDetails],
   }
 }
 
@@ -264,20 +378,32 @@ function buildThreadFromRecord(
   if (spoolOverlay) {
     const spoolEvents: NormalizedEvent[] = []
     let spoolTurns = 0
+    let overlayTurn = mergedEvents.reduce((m, e) => Math.max(m, e.turn ?? 0), 0)
     for (const entry of spoolOverlay.entries) {
       if (entry.kind === 'title' && !title) title = entry.title
-      else if (entry.kind === 'turn') spoolTurns++
-      else if (entry.kind === 'usage' && entry.model && !model) model = entry.model
-      else if (entry.kind === 'event') spoolEvents.push(entry.event)
+      else if (entry.kind === 'turn') {
+        spoolTurns++
+        overlayTurn++
+        if (entry.ts) {
+          spoolEvents.push({ type: 'turn_start', ts: entry.ts, turn: overlayTurn })
+        }
+      } else if (entry.kind === 'usage' && entry.model && !model) model = entry.model
+      else if (entry.kind === 'event') {
+        spoolEvents.push({
+          ...entry.event,
+          turn: entry.event.turn ?? Math.max(overlayTurn, 1),
+        })
+      }
     }
     if (spoolEvents.length > 0) {
       const seen = new Set(
         mergedEvents.map(
-          (e) => `${e.type}|${e.ts}|${e.tool ?? ''}|${e.path ?? ''}|${e.command ?? ''}`,
+          (e) =>
+            `${e.type}|${e.ts}|${e.tool ?? ''}|${e.path ?? ''}|${e.command ?? ''}|${e.detail ?? ''}`,
         ),
       )
       for (const e of spoolEvents) {
-        const key = `${e.type}|${e.ts}|${e.tool ?? ''}|${e.path ?? ''}|${e.command ?? ''}`
+        const key = `${e.type}|${e.ts}|${e.tool ?? ''}|${e.path ?? ''}|${e.command ?? ''}|${e.detail ?? ''}`
         if (!seen.has(key)) {
           seen.add(key)
           mergedEvents.push(e)
@@ -288,23 +414,9 @@ function buildThreadFromRecord(
       }
     }
     turns = Math.max(turns, spoolTurns)
-    const realTools = mergedEvents.filter(
-      (e) =>
-        !!e.tool &&
-        e.type !== 'session_start' &&
-        e.type !== 'session_end' &&
-        e.tool !== 'afterFileEdit' &&
-        !(e.type === 'file_read' && e.loadReason && SYNTHETIC_READ_REASONS.has(e.loadReason)) &&
-        !(e.type === 'skill_load' && e.loadReason === 'skill_file_read'),
-    )
+    const realTools = mergedEvents.filter(isRealToolEvent)
     toolCalls = Math.max(toolCalls, realTools.length)
-    toolErrors = Math.max(
-      toolErrors,
-      realTools.filter(
-        (e) =>
-          e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0),
-      ).length,
-    )
+    toolErrors = Math.max(toolErrors, realTools.filter(isEventFailed).length)
     const spoolIso = new Date(spoolOverlay.mtimeMs).toISOString()
     if (spoolIso > updatedAt) updatedAt = spoolIso
   }
@@ -320,6 +432,7 @@ function buildThreadFromRecord(
     session.gitBranch ?? '',
     ...details.allPaths,
     ...details.allPrograms,
+    ...details.allDetails,
   ]
     .join(' ')
     .toLowerCase()
@@ -377,13 +490,14 @@ function buildThreadFromSpoolOnly(
     } else if (entry.kind === 'turn') {
       turns++
       if (!firstTs && entry.ts) firstTs = entry.ts
+      if (entry.ts) events.push({ type: 'turn_start', ts: entry.ts, turn: turns })
     } else if (entry.kind === 'usage' && entry.model) {
       model = entry.model
     } else if (entry.kind === 'tool_call') {
       toolCalls++
       if (!entry.ok) toolErrors++
     } else if (entry.kind === 'event') {
-      events.push(entry.event)
+      events.push({ ...entry.event, turn: entry.event.turn ?? Math.max(turns, 1) })
       if (!firstTs) firstTs = entry.event.ts
     }
   }
@@ -530,6 +644,292 @@ export function loadTuiSnapshot(options: {
   }
 }
 
+/** Builds ordered timeline entries for a thread, inserting turn dividers between turns. */
+export function buildTimelineEntries(t: TuiThread): TimelineEntry[] {
+  const entries: TimelineEntry[] = []
+  let currentTurn = 1
+  let lastActivityMs: number | null = null
+  let sawSessionEnd = false
+  let sawAnyEvent = false
+  let eventIndex = 0
+
+  const pushDivider = (turn: number, ts: string) => {
+    const startMs = Date.parse(ts)
+    const idleMs =
+      lastActivityMs !== null && Number.isFinite(startMs) && startMs >= lastActivityMs
+        ? startMs - lastActivityMs
+        : null
+    entries.push({ kind: 'turn_divider', turn, ts, idleMs })
+    currentTurn = turn
+    sawSessionEnd = false
+  }
+
+  for (const e of t.events) {
+    if (e.type === 'session_start') continue
+    if (e.type === 'session_end') {
+      const endMs = Date.parse(e.ts)
+      if (Number.isFinite(endMs)) {
+        lastActivityMs = lastActivityMs !== null ? Math.max(lastActivityMs, endMs) : endMs
+      }
+      sawSessionEnd = true
+      continue
+    }
+    if (e.type === 'turn_start') {
+      const turnNum = e.turn ?? currentTurn + 1
+      if (sawAnyEvent && turnNum > currentTurn) {
+        pushDivider(turnNum, e.ts)
+      } else if (turnNum > currentTurn) {
+        currentTurn = turnNum
+      }
+      continue
+    }
+    if (
+      e.loadReason === 'frontmatter_always_apply' ||
+      (e.type === 'skill_load' && e.loadReason === 'skill_file_read')
+    ) {
+      continue
+    }
+
+    if (sawAnyEvent) {
+      if (e.turn !== undefined && e.turn > currentTurn) {
+        pushDivider(e.turn, e.ts)
+      } else if (sawSessionEnd) {
+        pushDivider(currentTurn + 1, e.ts)
+      }
+    } else if (e.turn !== undefined && e.turn > 1) {
+      currentTurn = e.turn
+    }
+
+    entries.push({ kind: 'event', event: e, eventIndex: eventIndex++ })
+    sawAnyEvent = true
+    sawSessionEnd = false
+    const eMs = Date.parse(e.ts)
+    if (Number.isFinite(eMs)) {
+      const endMs = eMs + (e.durationMs ?? 0)
+      lastActivityMs = lastActivityMs !== null ? Math.max(lastActivityMs, endMs) : endMs
+    }
+  }
+
+  return entries
+}
+
+/** Builds structured Overview tables directly from snapshot threads + aggregate report. */
+export function buildOverviewTables(
+  snapshot: TuiSnapshot,
+  sort: OverviewSortState,
+): OverviewTables {
+  const allThreads = [...snapshot.active, ...snapshot.historic]
+  const totalSessions = Math.max(snapshot.report.totalSessions, allThreads.length)
+
+  const toolMap = new Map<
+    string,
+    {
+      calls: number
+      errors: number
+      durSum: number
+      durCount: number
+      maxDur: number | null
+      sessions: Set<string>
+      slowestSample: { label: string; durationMs: number; sessionId: string } | null
+    }
+  >()
+  const shellMap = new Map<
+    string,
+    {
+      calls: number
+      errors: number
+      durSum: number
+      durCount: number
+      maxDur: number | null
+      sampleCommand: string
+      sessions: Set<string>
+    }
+  >()
+
+  for (const t of allThreads) {
+    for (const e of t.events) {
+      const failed = isEventFailed(e)
+      if (isRealToolEvent(e) && e.tool) {
+        const name = displayToolName(e)
+        const cur = toolMap.get(name) ?? {
+          calls: 0,
+          errors: 0,
+          durSum: 0,
+          durCount: 0,
+          maxDur: null,
+          sessions: new Set<string>(),
+          slowestSample: null,
+        }
+        cur.calls++
+        if (failed) cur.errors++
+        cur.sessions.add(t.sessionId)
+        if (e.durationMs !== undefined && e.durationMs >= 0) {
+          cur.durSum += e.durationMs
+          cur.durCount++
+          if (cur.maxDur === null || e.durationMs > cur.maxDur) {
+            cur.maxDur = e.durationMs
+            const label =
+              e.type === 'shell_exec'
+                ? e.command
+                  ? summarizeShellProgram(e.command)
+                  : e.program || name
+                : (e.path ?? e.detail ?? e.skillName ?? name)
+            cur.slowestSample = { label, durationMs: e.durationMs, sessionId: t.sessionId }
+          }
+        }
+        toolMap.set(name, cur)
+      }
+
+      if (e.type === 'shell_exec') {
+        const prog = e.command ? summarizeShellProgram(e.command) : e.program || '(shell)'
+        const cur = shellMap.get(prog) ?? {
+          calls: 0,
+          errors: 0,
+          durSum: 0,
+          durCount: 0,
+          maxDur: null,
+          sampleCommand: e.command ?? prog,
+          sessions: new Set<string>(),
+        }
+        cur.calls++
+        if (failed) {
+          cur.errors++
+          if (e.command) cur.sampleCommand = e.command
+        }
+        cur.sessions.add(t.sessionId)
+        if (e.durationMs !== undefined && e.durationMs >= 0) {
+          cur.durSum += e.durationMs
+          cur.durCount++
+          if (cur.maxDur === null || e.durationMs > cur.maxDur) cur.maxDur = e.durationMs
+        }
+        shellMap.set(prog, cur)
+      }
+    }
+  }
+
+  // Fallback to report breakdown if threads have no hydrated events.
+  if (toolMap.size === 0) {
+    for (const tb of snapshot.report.toolBreakdown) {
+      toolMap.set(tb.tool, {
+        calls: tb.calls,
+        errors: tb.errors,
+        durSum: 0,
+        durCount: 0,
+        maxDur: null,
+        sessions: new Set<string>(),
+        slowestSample: null,
+      })
+    }
+  }
+
+  const pct1 = (part: number, whole: number) =>
+    whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0
+
+  const tools: OverviewToolRow[] = [...toolMap.entries()].map(([tool, s]) => ({
+    key: `tool:${tool}`,
+    tool,
+    calls: s.calls,
+    errors: s.errors,
+    errorRatePct: pct1(s.errors, s.calls),
+    avgDurationMs: s.durCount > 0 ? Math.round(s.durSum / s.durCount) : null,
+    maxDurationMs: s.maxDur,
+    sessions: s.sessions.size,
+    slowestSample: s.slowestSample,
+  }))
+  tools.sort((a, b) => {
+    if (sort.tools === 'errors') {
+      return b.errors - a.errors || b.calls - a.calls || a.tool.localeCompare(b.tool)
+    }
+    if (sort.tools === 'duration') {
+      return (
+        (b.maxDurationMs ?? -1) - (a.maxDurationMs ?? -1) ||
+        (b.avgDurationMs ?? -1) - (a.avgDurationMs ?? -1) ||
+        b.calls - a.calls
+      )
+    }
+    return b.calls - a.calls || b.errors - a.errors || a.tool.localeCompare(b.tool)
+  })
+
+  const docs: OverviewDocRow[] = snapshot.report.topReadDocs.map((d) => ({
+    key: `doc:${d.path}`,
+    path: d.path,
+    kind: d.kind,
+    reads: d.reads,
+    estTokensTotal: d.estTokensTotal,
+    sessions: d.sessions,
+    sessionPct: totalSessions > 0 ? pct1(d.sessions, totalSessions) : d.sessionPct,
+  }))
+  docs.sort((a, b) => {
+    if (sort.docs === 'tokens') {
+      return (
+        b.estTokensTotal - a.estTokensTotal || b.reads - a.reads || a.path.localeCompare(b.path)
+      )
+    }
+    if (sort.docs === 'sessions') {
+      return b.sessions - a.sessions || b.reads - a.reads || a.path.localeCompare(b.path)
+    }
+    return b.reads - a.reads || b.estTokensTotal - a.estTokensTotal || a.path.localeCompare(b.path)
+  })
+
+  const shell: OverviewShellRow[] = [...shellMap.entries()].map(([program, s]) => ({
+    key: `shell:${program}`,
+    program,
+    calls: s.calls,
+    errors: s.errors,
+    failureRatePct: pct1(s.errors, s.calls),
+    avgDurationMs: s.durCount > 0 ? Math.round(s.durSum / s.durCount) : null,
+    maxDurationMs: s.maxDur,
+    sampleCommand: s.sampleCommand,
+    sessions: s.sessions.size,
+  }))
+  shell.sort((a, b) => {
+    if (sort.shell === 'errors') {
+      return b.errors - a.errors || b.calls - a.calls || a.program.localeCompare(b.program)
+    }
+    if (sort.shell === 'duration') {
+      return (
+        (b.maxDurationMs ?? -1) - (a.maxDurationMs ?? -1) ||
+        (b.avgDurationMs ?? -1) - (a.avgDurationMs ?? -1) ||
+        b.calls - a.calls
+      )
+    }
+    return b.calls - a.calls || b.errors - a.errors || a.program.localeCompare(b.program)
+  })
+
+  const unread: OverviewUnreadRow[] = snapshot.report.deadAssets.map((a) => ({
+    key: `unread:${a.path}`,
+    path: a.path,
+    kind: a.kind,
+    lazyTokens: a.lazyTokens,
+    eagerTokensClaude: a.eagerTokensClaude,
+    eagerTokensCursor: a.eagerTokensCursor,
+  }))
+  unread.sort((a, b) => {
+    if (sort.unread === 'path') return a.path.localeCompare(b.path)
+    return b.lazyTokens - a.lazyTokens || a.path.localeCompare(b.path)
+  })
+
+  return { tools, docs, shell, unread }
+}
+
+function overviewRowOrder(
+  tables: OverviewTables,
+): Array<{ key: string; section: OverviewSectionId }> {
+  return [
+    ...tables.tools.map((r) => ({ key: r.key, section: 'tools' as const })),
+    ...tables.docs.map((r) => ({ key: r.key, section: 'docs' as const })),
+    ...tables.shell.map((r) => ({ key: r.key, section: 'shell' as const })),
+    ...tables.unread.map((r) => ({ key: r.key, section: 'unread' as const })),
+  ]
+}
+
+const DEFAULT_OVERVIEW_SORT: OverviewSortState = {
+  tools: 'calls',
+  docs: 'reads',
+  shell: 'calls',
+  unread: 'tokens',
+}
+
 /** Filters threads case-insensitively across title, harness, model, branch, read docs/files, and commands. */
 export function filterTuiThreads(threads: readonly TuiThread[], query: string): TuiThread[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -547,15 +947,32 @@ export function visibleThreads(state: TuiState): {
   return { active, historic, ordered: [...active, ...historic] }
 }
 
+function findThreadById(snapshot: TuiSnapshot, sessionId: string | null): TuiThread | null {
+  if (!sessionId) return null
+  return (
+    snapshot.active.find((t) => t.sessionId === sessionId) ??
+    snapshot.historic.find((t) => t.sessionId === sessionId) ??
+    null
+  )
+}
+
 export function createInitialTuiState(snapshot: TuiSnapshot): TuiState {
   const first = snapshot.active[0] ?? snapshot.historic[0] ?? null
+  const tables = buildOverviewTables(snapshot, DEFAULT_OVERVIEW_SORT)
+  const firstOverview = overviewRowOrder(tables)[0]?.key ?? null
   return {
     snapshot,
     tab: 'threads',
     selectedId: first?.sessionId ?? null,
     expandedIds: new Set<string>(),
+    detailSessionId: null,
+    timelineCursor: 0,
+    timelineScroll: 0,
     searchActive: false,
     searchQuery: '',
+    overviewSelectedKey: firstOverview,
+    overviewExpandedKeys: new Set<string>(),
+    overviewSort: { ...DEFAULT_OVERVIEW_SORT },
     overviewScroll: 0,
     quit: false,
   }
@@ -565,13 +982,47 @@ export function applyTuiSnapshot(state: TuiState, snapshot: TuiSnapshot): TuiSta
   const next: TuiState = { ...state, snapshot }
   const { ordered } = visibleThreads(next)
   const keepSelection = next.selectedId && ordered.some((t) => t.sessionId === next.selectedId)
+  const detailThread = findThreadById(snapshot, next.detailSessionId)
+  const detailEntries = detailThread ? buildTimelineEntries(detailThread) : []
+  const maxCursor = Math.max(0, detailEntries.length - 1)
+
+  const tables = buildOverviewTables(snapshot, next.overviewSort)
+  const overviewKeys = overviewRowOrder(tables)
+  const keepOverview =
+    next.overviewSelectedKey && overviewKeys.some((r) => r.key === next.overviewSelectedKey)
+
   return {
     ...next,
     selectedId: keepSelection ? next.selectedId : (ordered[0]?.sessionId ?? null),
+    detailSessionId: detailThread ? next.detailSessionId : null,
+    timelineCursor: detailThread ? Math.min(next.timelineCursor, maxCursor) : 0,
+    timelineScroll: detailThread ? Math.min(next.timelineScroll, maxCursor) : 0,
+    overviewSelectedKey: keepOverview ? next.overviewSelectedKey : (overviewKeys[0]?.key ?? null),
   }
 }
 
-/** Pure keyboard state reducer for the live TUI. */
+function cycleOverviewSort(sort: OverviewSortState, section: OverviewSectionId): OverviewSortState {
+  if (section === 'tools') {
+    const order: OverviewToolsSort[] = ['calls', 'errors', 'duration']
+    const next = order[(order.indexOf(sort.tools) + 1) % order.length] as OverviewToolsSort
+    return { ...sort, tools: next }
+  }
+  if (section === 'docs') {
+    const order: OverviewDocsSort[] = ['reads', 'tokens', 'sessions']
+    const next = order[(order.indexOf(sort.docs) + 1) % order.length] as OverviewDocsSort
+    return { ...sort, docs: next }
+  }
+  if (section === 'shell') {
+    const order: OverviewShellSort[] = ['calls', 'errors', 'duration']
+    const next = order[(order.indexOf(sort.shell) + 1) % order.length] as OverviewShellSort
+    return { ...sort, shell: next }
+  }
+  const order: OverviewUnreadSort[] = ['tokens', 'path']
+  const next = order[(order.indexOf(sort.unread) + 1) % order.length] as OverviewUnreadSort
+  return { ...sort, unread: next }
+}
+
+/** Pure keyboard state reducer for the live TUI (aligned with `reeval run` arrow conventions). */
 export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
   if (key.ctrl && key.input.toLowerCase() === 'c') {
     return { ...state, quit: true }
@@ -595,7 +1046,12 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
     }
     if (key.input && !key.ctrl && key.input.length === 1 && key.input >= ' ') {
       const nextQuery = state.searchQuery + key.input
-      const next: TuiState = { ...state, searchQuery: nextQuery, tab: 'threads' }
+      const next: TuiState = {
+        ...state,
+        searchQuery: nextQuery,
+        tab: 'threads',
+        detailSessionId: null,
+      }
       const { ordered } = visibleThreads(next)
       const keep = next.selectedId && ordered.some((t) => t.sessionId === next.selectedId)
       return { ...next, selectedId: keep ? next.selectedId : (ordered[0]?.sessionId ?? null) }
@@ -607,25 +1063,149 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
     return { ...state, quit: true }
   }
   if (key.tab) {
-    return { ...state, tab: state.tab === 'threads' ? 'overview' : 'threads' }
+    const nextTab: TuiTab = state.tab === 'threads' ? 'overview' : 'threads'
+    if (nextTab === 'overview' && !state.overviewSelectedKey) {
+      const tables = buildOverviewTables(state.snapshot, state.overviewSort)
+      const first = overviewRowOrder(tables)[0]?.key ?? null
+      return { ...state, tab: nextTab, overviewSelectedKey: first }
+    }
+    return { ...state, tab: nextTab }
   }
   if (key.input === '/') {
-    return { ...state, tab: 'threads', searchActive: true }
+    return { ...state, tab: 'threads', detailSessionId: null, searchActive: true }
   }
+
+  // Interactive Overview tab controls.
+  if (state.tab === 'overview') {
+    const tables = buildOverviewTables(state.snapshot, state.overviewSort)
+    const rows = overviewRowOrder(tables)
+    if (!rows.length) {
+      if (key.downArrow || key.input === 'j') {
+        return { ...state, overviewScroll: state.overviewScroll + 1 }
+      }
+      if (key.upArrow || key.input === 'k') {
+        return { ...state, overviewScroll: Math.max(0, state.overviewScroll - 1) }
+      }
+      return state
+    }
+
+    const curIdx = Math.max(
+      0,
+      rows.findIndex((r) => r.key === state.overviewSelectedKey),
+    )
+    const currentRow = rows[curIdx] ?? rows[0]!
+    const pageStep = Math.max(3, (key.pageSize ?? 12) - 2)
+
+    if (key.downArrow || key.input === 'j') {
+      const nextIdx = Math.min(rows.length - 1, curIdx + 1)
+      return { ...state, overviewSelectedKey: rows[nextIdx]?.key ?? currentRow.key }
+    }
+    if (key.upArrow || key.input === 'k') {
+      const nextIdx = Math.max(0, curIdx - 1)
+      return { ...state, overviewSelectedKey: rows[nextIdx]?.key ?? currentRow.key }
+    }
+    if (key.pageDown || key.input === 'd') {
+      const nextIdx = Math.min(rows.length - 1, curIdx + pageStep)
+      return { ...state, overviewSelectedKey: rows[nextIdx]?.key ?? currentRow.key }
+    }
+    if (key.pageUp || key.input === 'u') {
+      const nextIdx = Math.max(0, curIdx - pageStep)
+      return { ...state, overviewSelectedKey: rows[nextIdx]?.key ?? currentRow.key }
+    }
+    if (key.rightArrow) {
+      const nextExpanded = new Set(state.overviewExpandedKeys)
+      nextExpanded.add(currentRow.key)
+      return { ...state, overviewExpandedKeys: nextExpanded }
+    }
+    if (key.leftArrow || key.escape) {
+      if (state.overviewExpandedKeys.has(currentRow.key)) {
+        const nextExpanded = new Set(state.overviewExpandedKeys)
+        nextExpanded.delete(currentRow.key)
+        return { ...state, overviewExpandedKeys: nextExpanded }
+      }
+      return state
+    }
+    if (key.return || key.input === ' ') {
+      const nextExpanded = new Set(state.overviewExpandedKeys)
+      if (nextExpanded.has(currentRow.key)) nextExpanded.delete(currentRow.key)
+      else nextExpanded.add(currentRow.key)
+      return { ...state, overviewExpandedKeys: nextExpanded }
+    }
+    if (key.input === 's') {
+      const nextSort = cycleOverviewSort(state.overviewSort, currentRow.section)
+      return { ...state, overviewSort: nextSort }
+    }
+    // Jump directly to a section via `1`-`4` or `[` / `]`.
+    const presentSections = [...new Set(rows.map((r) => r.section))]
+    const jumpToSection = (section: OverviewSectionId | undefined): TuiState => {
+      if (!section) return state
+      const target = rows.find((r) => r.section === section)
+      return target ? { ...state, overviewSelectedKey: target.key } : state
+    }
+    if (key.input === ']' || key.input === '[') {
+      const secIdx = presentSections.indexOf(currentRow.section)
+      const delta = key.input === ']' ? 1 : -1
+      const nextSec =
+        presentSections[(secIdx + delta + presentSections.length) % presentSections.length]
+      return jumpToSection(nextSec)
+    }
+    if (key.input >= '1' && key.input <= '4') {
+      return jumpToSection(presentSections[Number(key.input) - 1])
+    }
+    return state
+  }
+
+  // Full scrollable Thread Detail / Timeline view.
+  if (state.detailSessionId !== null) {
+    if (key.leftArrow || key.escape) {
+      return { ...state, detailSessionId: null, timelineCursor: 0, timelineScroll: 0 }
+    }
+    const thread = findThreadById(state.snapshot, state.detailSessionId)
+    if (!thread) {
+      return { ...state, detailSessionId: null, timelineCursor: 0, timelineScroll: 0 }
+    }
+    const entries = buildTimelineEntries(thread)
+    const maxIdx = Math.max(0, entries.length - 1)
+    const cap = Math.max(4, (key.pageSize ?? 16) - 8)
+    const pageStep = Math.max(3, cap - 1)
+
+    const moveTimeline = (nextCursor: number): TuiState => {
+      const clamped = Math.max(0, Math.min(maxIdx, nextCursor))
+      let nextScroll = Math.max(
+        0,
+        Math.min(state.timelineScroll, Math.max(0, entries.length - cap)),
+      )
+      if (clamped < nextScroll) nextScroll = clamped
+      else if (clamped >= nextScroll + cap) nextScroll = clamped - cap + 1
+      return { ...state, timelineCursor: clamped, timelineScroll: nextScroll }
+    }
+
+    if (key.downArrow || key.input === 'j') {
+      return moveTimeline(state.timelineCursor + 1)
+    }
+    if (key.upArrow || key.input === 'k') {
+      return moveTimeline(state.timelineCursor - 1)
+    }
+    if (key.pageDown || key.input === 'd') {
+      return moveTimeline(state.timelineCursor + pageStep)
+    }
+    if (key.pageUp || key.input === 'u') {
+      return moveTimeline(state.timelineCursor - pageStep)
+    }
+    if (key.input === 'g') {
+      return { ...state, timelineCursor: 0, timelineScroll: 0 }
+    }
+    if (key.input === 'G') {
+      return moveTimeline(maxIdx)
+    }
+    return state
+  }
+
+  // Threads list mode: matches `reeval run`'s `ink-list.ts` (`→` open -> `→` full timeline, `←` step back).
   if (key.escape && state.searchQuery) {
     const cleared: TuiState = { ...state, searchQuery: '' }
     const { ordered } = visibleThreads(cleared)
     return { ...cleared, selectedId: ordered[0]?.sessionId ?? null }
-  }
-
-  if (state.tab === 'overview') {
-    if (key.downArrow || key.input === 'j') {
-      return { ...state, overviewScroll: state.overviewScroll + 1 }
-    }
-    if (key.upArrow || key.input === 'k') {
-      return { ...state, overviewScroll: Math.max(0, state.overviewScroll - 1) }
-    }
-    return state
   }
 
   const { ordered } = visibleThreads(state)
@@ -634,6 +1214,8 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
     0,
     ordered.findIndex((t) => t.sessionId === state.selectedId),
   )
+  const target = ordered[currentIdx]
+  if (!target) return state
 
   if (key.downArrow || key.input === 'j') {
     const nextIdx = Math.min(ordered.length - 1, currentIdx + 1)
@@ -643,9 +1225,29 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
     const nextIdx = Math.max(0, currentIdx - 1)
     return { ...state, selectedId: ordered[nextIdx]?.sessionId ?? state.selectedId }
   }
+  if (key.rightArrow) {
+    if (state.expandedIds.has(target.sessionId)) {
+      return {
+        ...state,
+        selectedId: target.sessionId,
+        detailSessionId: target.sessionId,
+        timelineCursor: 0,
+        timelineScroll: 0,
+      }
+    }
+    const nextExpanded = new Set(state.expandedIds)
+    nextExpanded.add(target.sessionId)
+    return { ...state, selectedId: target.sessionId, expandedIds: nextExpanded }
+  }
+  if (key.leftArrow || key.escape) {
+    if (state.expandedIds.has(target.sessionId)) {
+      const nextExpanded = new Set(state.expandedIds)
+      nextExpanded.delete(target.sessionId)
+      return { ...state, selectedId: target.sessionId, expandedIds: nextExpanded }
+    }
+    return state
+  }
   if (key.return || key.input === ' ') {
-    const target = ordered[currentIdx]
-    if (!target) return state
     const nextExpanded = new Set(state.expandedIds)
     if (nextExpanded.has(target.sessionId)) nextExpanded.delete(target.sessionId)
     else nextExpanded.add(target.sessionId)
@@ -657,15 +1259,43 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
 
 const formatNum = (n: number) => n.toLocaleString('en-US')
 
-const formatShortDuration = (ms: number | null): string => {
+export const formatShortDuration = (ms: number | null): string => {
   if (ms === null || ms < 0) return '—'
   if (ms < 1000) return `${Math.round(ms)}ms`
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
   return formatDuration(ms)
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** Formats an ISO timestamp as wall-clock `HH:MM`. */
+export function formatClockHHMM(ts: string): string {
+  const ms = Date.parse(ts)
+  if (!Number.isFinite(ms)) return '--:--'
+  const d = new Date(ms)
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+/** Formats an ISO timestamp as wall-clock `HH:MM:SS`. */
+export function formatClockHHMMSS(ts: string): string {
+  const ms = Date.parse(ts)
+  if (!Number.isFinite(ms)) return '--:--:--'
+  const d = new Date(ms)
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+}
+
 const clip = (text: string, max: number): string =>
   max <= 1 ? '' : text.length > max ? `${text.slice(0, max - 1)}…` : text
+
+const padVisual = (text: string, width: number): string => {
+  const vis = stripAnsi(text).length
+  return vis >= width ? text : `${text}${' '.repeat(width - vis)}`
+}
+
+const padVisualStart = (text: string, width: number): string => {
+  const vis = stripAnsi(text).length
+  return vis >= width ? text : `${' '.repeat(width - vis)}${text}`
+}
 
 export type RenderedLine = {
   text: string
@@ -678,12 +1308,13 @@ export function renderTuiFrame(
   columns: number,
   c: Colors,
   pulseFrame = 0,
+  bodyHeight = 16,
 ): { header: string[]; body: RenderedLine[]; footer: string[] } {
-  const width = Math.max(40, columns)
+  const width = Math.max(48, columns)
   const r = state.snapshot.report
   const { active, historic } = visibleThreads(state)
+  const totalVisible = active.length + historic.length
 
-  // Header: title + pinned compact repo overview + tabs + search bar.
   const scopeParts = [
     state.snapshot.sinceLabel ? `since ${state.snapshot.sinceLabel}` : null,
     state.snapshot.harnessFilter ? `harness=${state.snapshot.harnessFilter}` : null,
@@ -695,65 +1326,76 @@ export function renderTuiFrame(
       ? `  ${liveDot} ${c.green(`${state.snapshot.active.length} live`)}`
       : ''
 
+  // Line 1: Clean identity & repo path (matching `reeval run`'s ◆ mark).
+  const repoDisplay = clip(state.snapshot.repoRoot, Math.max(20, width - 38))
+  const titleLine = `  ${c.teal('◆')}  ${c.bold(c.brand('reeval sessions'))}${c.dim(scope)}${liveBadge}   ${c.muted(repoDisplay)}`
+
+  // Line 2: Tab bar (plus breadcrumb when focused inside full thread detail).
+  const detailThread =
+    state.tab === 'threads' ? findThreadById(state.snapshot, state.detailSessionId) : null
   const threadsTab =
     state.tab === 'threads'
-      ? c.bold(c.brand(`[Threads ${active.length + historic.length}]`))
-      : c.muted(` Threads ${active.length + historic.length} `)
+      ? `${c.brand('▸')} ${c.bold(c.brand('Threads'))} ${c.dim(`(${totalVisible})`)}`
+      : c.muted(`  Threads (${totalVisible})`)
   const overviewTab =
-    state.tab === 'overview' ? c.bold(c.brand('[Overview]')) : c.muted(' Overview ')
+    state.tab === 'overview'
+      ? `${c.brand('▸')} ${c.bold(c.brand('Overview'))}`
+      : c.muted('  Overview')
+  const breadcrumb = detailThread
+    ? `   ${c.dim('›')} ${c.bold(clip(detailThread.title, Math.max(18, width - 40)))}`
+    : ''
+  const tabLine = `  ${threadsTab}    ${overviewTab}${breadcrumb}`
 
-  const eagerSummary = [
+  // Line 3: De-squashed crisp summary metrics with clear label vs value contrast.
+  // Unread count is strictly neutral/informational (progressive disclosure means 0 reads is normal).
+  const eagerParts = [
     r.contextTokens.medianEagerClaude !== null
       ? `cc ~${formatNum(r.contextTokens.medianEagerClaude)}`
       : null,
     r.contextTokens.medianEagerCursor !== null
       ? `cursor ~${formatNum(r.contextTokens.medianEagerCursor)}`
       : null,
-  ]
-    .filter(Boolean)
-    .join(' / ')
+  ].filter(Boolean)
+  const errDisplay =
+    r.totalToolErrors > 0 ? c.red(` (${r.totalToolErrors} err)`) : c.dim(' (0 err)')
+  const summaryParts = [
+    `${c.dim('Sessions')} ${c.bold(String(r.totalSessions))}`,
+    `${c.dim('Tools')} ${c.bold(formatNum(r.totalToolCalls))}${errDisplay}`,
+    eagerParts.length > 0 ? `${c.dim('Eager')} ${c.teal(`${eagerParts.join(' / ')} tok`)}` : null,
+    `${c.dim('Lazy read')} ${c.teal(`~${formatNum(r.contextTokens.medianLazyRead)} tok`)} ${c.dim(`/ ~${formatNum(r.contextTokens.latestLazyAvailable)} avail`)}`,
+    r.deadAssets.length > 0 ? `${c.dim('Unread')} ${c.muted(String(r.deadAssets.length))}` : null,
+  ].filter(Boolean)
+  const summaryLine = `  ${summaryParts.join(c.dim('  ·  '))}`
 
-  const topDoc = r.topReadDocs[0]
-  const topFail = r.topFailingCommands[0]
-  const pinnedLine = [
-    c.dim(`Sessions: ${r.totalSessions}`),
-    c.dim(`Tools: ${formatNum(r.totalToolCalls)} (${r.totalToolErrors} err)`),
-    eagerSummary ? c.dim(`Eager: ${eagerSummary} tok`) : null,
-    c.dim(`Lazy avail: ~${formatNum(r.contextTokens.latestLazyAvailable)} tok`),
-    r.deadAssets.length > 0 ? c.yellow(`Unread: ${r.deadAssets.length}`) : null,
-    topDoc ? c.teal(`Top doc: ${topDoc.path}`) : null,
-    topFail ? c.red(`Top fail: ${topFail.program} (${topFail.failures}/${topFail.total})`) : null,
-  ]
-    .filter(Boolean)
-    .join(c.dim(' · '))
+  // Line 4: Search bar (when active/filtering) or clean subtle rule.
+  const dividerLine =
+    state.searchActive || state.searchQuery
+      ? `  ${c.bold(c.teal('/'))} ${state.searchQuery}${state.searchActive ? c.brand('▏') : ''}${c.dim(`  (${totalVisible}/${state.snapshot.active.length + state.snapshot.historic.length} matching)`)}`
+      : c.dim('─'.repeat(Math.min(width, 120)))
 
-  const header: string[] = [
-    `${c.bold(c.brand('reeval sessions'))}${c.dim(scope)}${liveBadge}  ${c.dim(state.snapshot.repoRoot)}`,
-    `${threadsTab}  ${overviewTab}    ${pinnedLine}`,
-  ]
+  const header: string[] = [titleLine, tabLine, summaryLine, dividerLine]
 
-  if (state.searchActive || state.searchQuery) {
-    const cursor = state.searchActive ? c.brand('▏') : ''
-    const matchInfo = c.dim(
-      ` (${active.length + historic.length}/${state.snapshot.active.length + state.snapshot.historic.length})`,
-    )
-    header.push(`${c.bold(c.teal('/'))} ${state.searchQuery}${cursor}${matchInfo}`)
+  let body: RenderedLine[]
+  let footerHint: string
+
+  if (state.tab === 'overview') {
+    body = renderOverviewLines(state, width, c)
+    footerHint =
+      '↑↓ move  ·  → open  ·  ← close  ·  s sort  ·  1-4 section  ·  Tab threads  ·  r refresh  ·  q quit'
+  } else if (detailThread) {
+    body = renderThreadDetailView(detailThread, state, width, bodyHeight, c)
+    footerHint =
+      '↑↓/j/k scroll  ·  PgUp/PgDn page  ·  g/G top/bottom  ·  ← back  ·  Tab overview  ·  r refresh  ·  q quit'
   } else {
-    header.push(c.dim('─'.repeat(Math.min(width, 120))))
+    body = renderThreadsLines(state, active, historic, width, c, pulseFrame)
+    const selectedExpanded = !!state.selectedId && state.expandedIds.has(state.selectedId)
+    const stepHint = selectedExpanded ? '→ timeline' : '→ open'
+    footerHint = state.searchActive
+      ? 'Type to filter  ·  Enter confirm  ·  Esc clear  ·  Ctrl+C quit'
+      : `↑↓ move  ·  ${stepHint}  ·  ← close  ·  / search  ·  Tab overview  ·  r refresh  ·  q quit`
   }
 
-  const body: RenderedLine[] =
-    state.tab === 'overview'
-      ? renderOverviewLines(r, c)
-      : renderThreadsLines(state, active, historic, width, c, pulseFrame)
-
-  const footer = [
-    state.searchActive
-      ? c.dim('Type to filter  ·  Enter confirm  ·  Esc clear  ·  Ctrl+C quit')
-      : c.dim(
-          '↑/↓ j/k navigate  ·  Enter/Space expand  ·  / search  ·  Tab overview  ·  r refresh  ·  q quit',
-        ),
-  ]
+  const footer = [c.dim('─'.repeat(Math.min(width, 120))), `  ${c.dim(footerHint)}`]
 
   return { header, body, footer }
 }
@@ -771,10 +1413,8 @@ function renderThreadsLines(
   if (!active.length && !historic.length) {
     lines.push({
       text: state.searchQuery
-        ? c.muted(`No threads match "${state.searchQuery}". Press Esc to clear.`)
-        : c.muted(
-            'No sessions recorded yet. Start a Claude Code or Cursor session to stream live.',
-          ),
+        ? `  ${c.muted(`No threads match "${state.searchQuery}". Press Esc to clear.`)}`
+        : `  ${c.muted('No sessions recorded yet. Start a Claude Code or Cursor session to stream live.')}`,
     })
     return lines
   }
@@ -782,28 +1422,28 @@ function renderThreadsLines(
   const renderSection = (label: string, items: readonly TuiThread[], liveSection: boolean) => {
     if (!items.length) return
     const dot = liveSection ? (pulseFrame % 2 === 0 ? c.green('● ') : c.teal('◉ ')) : ''
-    lines.push({ text: `${dot}${c.bold(liveSection ? c.green(label) : c.muted(label))}` })
+    lines.push({ text: `  ${dot}${c.bold(liveSection ? c.green(label) : c.muted(label))}` })
     for (const t of items) {
       const selected = t.sessionId === state.selectedId
       const expanded = state.expandedIds.has(t.sessionId)
-      const pointer = selected ? c.brand('›') : ' '
+      const pointer = selected ? c.blue('❯') : ' '
       const caret = expanded ? '▾' : '▸'
       const harnessBadge = t.harness === 'claude-code' ? c.orange('[claude]') : c.blue('[cursor]')
       const liveTag = t.isLive ? ` ${c.green('LIVE')}` : ''
-      const errTag = t.toolErrors > 0 ? c.red(` ${t.toolErrors}err`) : ''
-      const slowTag = t.slowCalls.length > 0 ? c.yellow(` ${t.slowCalls.length}slow`) : ''
+      const errTag = t.toolErrors > 0 ? c.red(` ${t.toolErrors} err`) : ''
+      const slowTag = t.slowCalls.length > 0 ? c.yellow(` ${t.slowCalls.length} slow`) : ''
       const modTag = t.bundleModified ? c.yellow(' bundle*') : ''
       const meta = [
-        `${t.turns}t`,
-        `${t.toolCalls} tools`,
+        plural(t.turns, 'turn'),
+        plural(t.toolCalls, 'tool'),
         formatShortDuration(t.durationMs),
-        t.lazyTokensRead > 0 ? `~${formatNum(t.lazyTokensRead)} lazy` : null,
+        t.lazyTokensRead > 0 ? `~${formatNum(t.lazyTokensRead)} tok read` : null,
       ]
         .filter(Boolean)
         .join(' · ')
-      const titleBudget = Math.max(18, width - 54)
+      const titleBudget = Math.max(18, width - 64)
       const titleText = clip(t.title, titleBudget)
-      const rowText = `${pointer} ${c.dim(caret)} ${harnessBadge}${liveTag} ${selected ? c.bold(titleText) : titleText}  ${c.dim(meta)}${errTag}${slowTag}${modTag}`
+      const rowText = `  ${pointer} ${c.dim(caret)} ${harnessBadge}${liveTag} ${selected ? c.bold(titleText) : titleText}  ${c.dim(meta)}${errTag}${slowTag}${modTag}`
       lines.push({ text: rowText, itemId: t.sessionId })
 
       if (expanded) {
@@ -820,33 +1460,56 @@ function renderThreadsLines(
   return lines
 }
 
-function renderExpandedThread(t: TuiThread, width: number, c: Colors): RenderedLine[] {
+function renderThreadMetaLines(t: TuiThread, pad: string, c: Colors): RenderedLine[] {
   const out: RenderedLine[] = []
-  const pad = '      '
   const idShort = t.sessionId.slice(0, 12)
   const branchInfo = t.gitBranch
     ? `${t.gitBranch}${t.gitSha ? `@${t.gitSha.slice(0, 7)}` : ''}`
     : (t.gitSha?.slice(0, 7) ?? '—')
-  const costStr = t.costUsd !== null ? `  |  Cost: $${t.costUsd.toFixed(4)}` : ''
-  out.push({
-    text: `${pad}${c.dim(`ID: ${idShort}  |  Model: ${t.model ?? '(unknown)'}  |  Branch: ${branchInfo}${costStr}`)}`,
-    itemId: t.sessionId,
-  })
-  out.push({
-    text: `${pad}${c.dim(`Tokens: eager ~${formatNum(t.eagerTokens)}  |  lazy read ~${formatNum(t.lazyTokensRead)} / ~${formatNum(t.lazyTokensAvailable)} avail${t.bundleHashStart ? `  |  Bundle: ${t.bundleHashStart.slice(0, 8)}${t.bundleModified ? ' (modified!)' : ''}` : ''}`)}`,
-    itemId: t.sessionId,
-  })
+  const metaParts = [
+    `${c.dim('ID')} ${c.muted(idShort)}`,
+    `${c.dim('Model')} ${t.model ?? c.dim('(unknown)')}`,
+    `${c.dim('Branch')} ${c.muted(branchInfo)}`,
+    t.costUsd !== null ? `${c.dim('Cost')} ${c.green(`$${t.costUsd.toFixed(4)}`)}` : null,
+  ].filter(Boolean)
+  out.push({ text: `${pad}${metaParts.join(c.dim('  ·  '))}`, itemId: t.sessionId })
 
-  if (t.docReads.length > 0) {
-    const docs = t.docReads
+  const tokenParts = [
+    `${c.dim('Eager')} ${c.teal(`~${formatNum(t.eagerTokens)} tok`)}`,
+    `${c.dim('Lazy read')} ${c.teal(`~${formatNum(t.lazyTokensRead)} tok`)} ${c.dim(`of ~${formatNum(t.lazyTokensAvailable)} tok avail`)}`,
+    t.bundleHashStart
+      ? `${c.dim('Bundle')} ${c.muted(t.bundleHashStart.slice(0, 8))}${t.bundleModified ? c.yellow(' (modified)') : ''}`
+      : null,
+  ].filter(Boolean)
+  out.push({ text: `${pad}${tokenParts.join(c.dim('  ·  '))}`, itemId: t.sessionId })
+
+  const docs = t.docReads.filter((d) => !d.isSkill)
+  const skills = t.docReads.filter((d) => d.isSkill)
+
+  if (docs.length > 0) {
+    const rendered = docs
       .slice(0, 5)
       .map(
         (d) =>
-          `${d.isSkill ? c.teal(d.path) : d.path} (${d.reads}x${d.estTokens > 0 ? `, ~${formatNum(d.estTokens)}t` : ''})`,
+          `${d.path} ${c.dim(`(${plural(d.reads, 'read')}${d.estTokens > 0 ? `, ~${formatNum(d.estTokens)} tok` : ''})`)}`,
       )
       .join(', ')
     out.push({
-      text: `${pad}${c.bold('Docs/Skills:')} ${docs}${t.docReads.length > 5 ? c.dim(` +${t.docReads.length - 5} more`) : ''}`,
+      text: `${pad}${c.bold('Docs read:')} ${rendered}${docs.length > 5 ? c.dim(` +${docs.length - 5} more`) : ''}`,
+      itemId: t.sessionId,
+    })
+  }
+
+  if (skills.length > 0) {
+    const rendered = skills
+      .slice(0, 5)
+      .map((s) => {
+        const label = s.skillName ?? s.path
+        return `${c.teal(label)} ${c.dim(`(${plural(s.reads, 'read')}${s.estTokens > 0 ? `, ~${formatNum(s.estTokens)} tok` : ''})`)}`
+      })
+      .join(', ')
+    out.push({
+      text: `${pad}${c.bold('Skills:')} ${rendered}${skills.length > 5 ? c.dim(` +${skills.length - 5} more`) : ''}`,
       itemId: t.sessionId,
     })
   }
@@ -854,7 +1517,7 @@ function renderExpandedThread(t: TuiThread, width: number, c: Colors): RenderedL
   if (t.shellFailures.length > 0) {
     const fails = t.shellFailures
       .slice(0, 4)
-      .map((f) => `${c.red(f.program)}${f.exitCode !== null ? ` (exit ${f.exitCode})` : ''}`)
+      .map((f) => `${c.red(f.program)}${f.exitCode !== null ? c.dim(` (exit ${f.exitCode})`) : ''}`)
       .join(', ')
     out.push({ text: `${pad}${c.bold(c.red('Shell failures:'))} ${fails}`, itemId: t.sessionId })
   }
@@ -862,51 +1525,113 @@ function renderExpandedThread(t: TuiThread, width: number, c: Colors): RenderedL
   if (t.slowCalls.length > 0) {
     const slows = t.slowCalls
       .slice(0, 4)
-      .map((s) => `${c.yellow(formatShortDuration(s.durationMs))} ${s.tool}(${s.label})`)
+      .map((s) => `${c.yellow(formatShortDuration(s.durationMs))} ${s.tool} ${c.dim(s.label)}`)
       .join(', ')
     out.push({ text: `${pad}${c.bold(c.yellow('Slow calls:'))} ${slows}`, itemId: t.sessionId })
   }
 
-  const timeline = t.events.filter(
-    (e) =>
-      e.type !== 'session_start' &&
-      e.type !== 'session_end' &&
-      e.loadReason !== 'frontmatter_always_apply' &&
-      !(e.type === 'skill_load' && e.loadReason === 'skill_file_read'),
-  )
-  if (timeline.length > 0) {
+  return out
+}
+
+function formatTimelineEventDetail(e: NormalizedEvent, maxDetailWidth: number, c: Colors): string {
+  if (e.type === 'shell_exec') {
+    const raw = e.command ?? e.program ?? ''
+    return raw ? c.dim(clip(raw, maxDetailWidth)) : ''
+  }
+  if ((e.type === 'file_read' || e.type === 'file_edit') && e.path) {
+    const range =
+      e.lineOffset !== undefined && e.lineLimit !== undefined
+        ? `:${e.lineOffset}-${e.lineOffset + e.lineLimit - 1}`
+        : ''
+    const tokSuffix = e.estTokens && e.estTokens > 0 ? ` (~${formatNum(e.estTokens)} tok)` : ''
+    const pathPart = clip(`${e.path}${range}`, Math.max(12, maxDetailWidth - tokSuffix.length))
+    return `${c.muted(pathPart)}${tokSuffix ? c.dim(tokSuffix) : ''}`
+  }
+  if (e.type === 'skill_load') {
+    const label = e.skillName ?? e.path ?? ''
+    return label ? c.dim(clip(label, maxDetailWidth)) : ''
+  }
+  if (e.detail) {
+    return c.dim(clip(e.detail, maxDetailWidth))
+  }
+  return ''
+}
+
+function renderTimelineEntryLine(
+  entry: TimelineEntry,
+  pad: string,
+  width: number,
+  c: Colors,
+  selected = false,
+): string {
+  if (entry.kind === 'turn_divider') {
+    const idlePart =
+      entry.idleMs !== null && entry.idleMs >= IDLE_DIVIDER_MIN_MS
+        ? ` (after ${formatShortDuration(entry.idleMs)} idle)`
+        : ''
+    const label = ` Turn ${entry.turn} · ${formatClockHHMMSS(entry.ts)}${idlePart} `
+    const avail = Math.max(20, width - pad.length - 2)
+    const sideLen = Math.max(3, Math.floor((avail - label.length) / 2))
+    const rightLen = Math.max(3, avail - label.length - sideLen)
+    const prefix = selected ? `${c.blue('❯')} ` : '  '
+    return `${pad}${prefix}${c.dim('─'.repeat(sideLen))}${c.muted(label)}${c.dim('─'.repeat(rightLen))}`
+  }
+
+  const e = entry.event
+  const failed = isEventFailed(e)
+  const clock = c.dim(formatClockHHMMSS(e.ts))
+  const status = failed ? c.red('✗') : c.green('✓')
+  const toolRaw = displayToolName(e)
+  const toolWidth = 11
+  const toolText = clip(toolRaw, toolWidth).padEnd(toolWidth)
+  const toolStyled = failed
+    ? c.red(toolText)
+    : selected
+      ? c.bold(c.teal(toolText))
+      : c.teal(toolText)
+
+  const durRaw = e.durationMs !== undefined ? formatShortDuration(e.durationMs) : '—'
+  const durWidth = 7
+  const durPadded = durRaw.padStart(durWidth)
+  const durStyled =
+    e.durationMs !== undefined && e.durationMs >= SLOW_TOOL_MS
+      ? c.yellow(durPadded)
+      : c.dim(durPadded)
+
+  const fixedChars = pad.length + 2 + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
+  const detailBudget = Math.max(14, width - fixedChars)
+  const detailStyled = formatTimelineEventDetail(e, detailBudget, c)
+  const detailCol = padVisual(detailStyled, detailBudget)
+  const pointer = selected ? `${c.blue('❯')} ` : '  '
+
+  return `${pad}${pointer}${clock}  ${status}  ${toolStyled}  ${detailCol}  ${durStyled}`
+}
+
+function renderExpandedThread(t: TuiThread, width: number, c: Colors): RenderedLine[] {
+  const pad = '        '
+  const out = renderThreadMetaLines(t, pad, c)
+  const entries = buildTimelineEntries(t)
+  const eventCount = entries.filter((e) => e.kind === 'event').length
+
+  if (entries.length > 0) {
+    const startClock = formatClockHHMM(t.startedAt)
+    const durPart = t.durationMs !== null ? ` · ${formatShortDuration(t.durationMs)} total` : ''
     out.push({
-      text: `${pad}${c.dim(`Timeline (${timeline.length} events):`)}`,
+      text: `${pad}${c.bold('Timeline')} ${c.dim(`(${plural(eventCount, 'event')}${durPart} · started ${startClock})`)}`,
       itemId: t.sessionId,
     })
-    const shown = timeline.slice(-8)
-    const startMs = Date.parse(t.startedAt)
-    for (const e of shown) {
-      const eMs = Date.parse(e.ts)
-      const rel =
-        Number.isFinite(startMs) && Number.isFinite(eMs) && eMs >= startMs
-          ? `+${formatShortDuration(eMs - startMs)}`.padStart(7)
-          : '       '
-      const failed =
-        e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
-      const status = failed ? c.red('✗') : c.green('✓')
-      const detail =
-        e.type === 'shell_exec'
-          ? `${e.program ?? 'shell'}  ${c.dim(clip(e.command ?? '', Math.max(20, width - 48)))}`
-          : e.path
-            ? `${e.tool ?? e.type}  ${e.path}${e.estTokens ? c.dim(` (~${formatNum(e.estTokens)}t)`) : ''}`
-            : e.skillName
-              ? `skill:${e.skillName}`
-              : (e.tool ?? e.type)
-      const dur =
-        e.durationMs !== undefined && e.durationMs >= 500
-          ? c.dim(` [${formatShortDuration(e.durationMs)}]`)
-          : ''
-      out.push({ text: `${pad}  ${c.dim(rel)} ${status} ${detail}${dur}`, itemId: t.sessionId })
+    const shown = entries.slice(-INLINE_TIMELINE_PREVIEW)
+    for (const entry of shown) {
+      out.push({ text: renderTimelineEntryLine(entry, pad, width, c, false), itemId: t.sessionId })
     }
-    if (timeline.length > shown.length) {
+    if (entries.length > shown.length) {
       out.push({
-        text: `${pad}  ${c.dim(`… ${timeline.length - shown.length} earlier events`)}`,
+        text: `${pad}  ${c.teal(`→ open full scrollable timeline (${plural(eventCount, 'event')})`)}`,
+        itemId: t.sessionId,
+      })
+    } else {
+      out.push({
+        text: `${pad}  ${c.dim('→ open full timeline view')}`,
         itemId: t.sessionId,
       })
     }
@@ -914,113 +1639,269 @@ function renderExpandedThread(t: TuiThread, width: number, c: Colors): RenderedL
   return out
 }
 
-function renderOverviewLines(r: SessionsReport, c: Colors): RenderedLine[] {
-  const lines: RenderedLine[] = []
-  const push = (text: string) => lines.push({ text })
+function renderThreadDetailView(
+  t: TuiThread,
+  state: TuiState,
+  width: number,
+  bodyHeight: number,
+  c: Colors,
+): RenderedLine[] {
+  const pad = '  '
+  const harnessBadge = t.harness === 'claude-code' ? c.orange('[claude]') : c.blue('[cursor]')
+  const liveTag = t.isLive ? ` ${c.green('LIVE')}` : ''
+  const out: RenderedLine[] = [
+    {
+      text: `${pad}${harnessBadge}${liveTag} ${c.bold(clip(t.title, Math.max(20, width - 26)))}  ${c.dim(`${plural(t.turns, 'turn')} · ${plural(t.toolCalls, 'tool')} · ${formatShortDuration(t.durationMs)}`)}`,
+    },
+    ...renderThreadMetaLines(t, `${pad}  `, c),
+    { text: '' },
+  ]
 
-  if (r.totalSessions === 0) {
-    push(c.muted('No sessions recorded yet. Run `reeval sessions init` to install hooks.'))
+  const entries = buildTimelineEntries(t)
+  const eventCount = entries.filter((e) => e.kind === 'event').length
+  const startClock = formatClockHHMM(t.startedAt)
+  const durPart = t.durationMs !== null ? ` · ${formatShortDuration(t.durationMs)} total` : ''
+
+  if (entries.length === 0) {
+    out.push({
+      text: `${pad}${c.bold('Timeline')} ${c.dim(`(0 events${durPart} · started ${startClock})`)}`,
+    })
+    out.push({ text: `${pad}  ${c.muted('No tool events recorded in this session.')}` })
+    return out
+  }
+
+  // Reserve space for the summary lines above + timeline header + column header.
+  const timelineCap = Math.max(4, bodyHeight - out.length - 2)
+  const cursor = Math.max(0, Math.min(state.timelineCursor, entries.length - 1))
+  let start = Math.max(0, Math.min(state.timelineScroll, Math.max(0, entries.length - timelineCap)))
+  if (cursor < start) start = cursor
+  else if (cursor >= start + timelineCap) start = cursor - timelineCap + 1
+  const end = Math.min(entries.length, start + timelineCap)
+
+  const rangeLabel = `${start + 1}–${end} of ${entries.length}`
+  out.push({
+    text: `${pad}${c.bold('Timeline')} ${c.brand(`(${rangeLabel}`)}${c.dim(` · ${plural(eventCount, 'event')}${durPart} · started ${startClock})`)}`,
+  })
+
+  // Column header matching renderTimelineEntryLine.
+  const toolWidth = 11
+  const durWidth = 7
+  const fixedChars = pad.length + 2 + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
+  const detailBudget = Math.max(14, width - fixedChars)
+  out.push({
+    text: `${pad}  ${c.dim(`${'Time'.padEnd(8)}  ${' '}  ${'Tool'.padEnd(toolWidth)}  ${'Details'.padEnd(detailBudget)}  ${'Dur'.padStart(durWidth)}`)}`,
+  })
+
+  for (let i = start; i < end; i++) {
+    const entry = entries[i]!
+    out.push({ text: renderTimelineEntryLine(entry, pad, width, c, i === cursor) })
+  }
+
+  return out
+}
+
+function renderOverviewLines(state: TuiState, width: number, c: Colors): RenderedLine[] {
+  const r = state.snapshot.report
+  const lines: RenderedLine[] = []
+  const push = (text: string, itemId?: string) => lines.push(itemId ? { text, itemId } : { text })
+
+  if (r.totalSessions === 0 && state.snapshot.active.length === 0) {
+    push(`  ${c.muted('No sessions recorded yet. Run `reeval sessions init` to install hooks.')}`)
     return lines
   }
 
+  const tables = buildOverviewTables(state.snapshot, state.overviewSort)
+  const selectedKey = state.overviewSelectedKey
+  const expandedKeys = state.overviewExpandedKeys
+
+  // Top summary strip with clear visual hierarchy.
   const cc = r.harnessSplit['claude-code']
   const cur = r.harnessSplit.cursor
-  push(c.bold(c.brand('Overview')))
+  const harnessLine = [
+    cc.count > 0
+      ? `${c.orange('claude-code')} ${c.bold(String(cc.count))} ${c.dim(`(${cc.pct}%)`)}`
+      : null,
+    cur.count > 0
+      ? `${c.blue('cursor')} ${c.bold(String(cur.count))} ${c.dim(`(${cur.pct}%)`)}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(c.dim('  ·  '))
+  const errPctColor = r.totalToolErrors > 0 ? c.red : c.green
+  const costPart =
+    r.totalCostUsd !== null
+      ? `  ${c.dim('·')}  ${c.dim('Cost')} ${c.green(`$${r.totalCostUsd.toFixed(3)}`)}`
+      : ''
   push(
-    `  Sessions:       ${r.totalSessions}  (claude-code: ${cc.count} [${cc.pct}%], cursor: ${cur.count} [${cur.pct}%])`,
+    `  ${c.bold(c.brand('Summary'))}   ${c.dim('Sessions')} ${c.bold(String(r.totalSessions))}${harnessLine ? `  ${c.dim('[')}${harnessLine}${c.dim(']')}` : ''}  ${c.dim('·')}  ${c.dim('Median')} ${c.bold(plural(r.medianTurns, 'turn'))}${r.medianDurationMs !== null ? `, ${c.bold(formatDuration(r.medianDurationMs))}` : ''}`,
   )
   push(
-    `  Median turns:   ${r.medianTurns}${r.medianDurationMs !== null ? `  |  Median active duration: ${formatDuration(r.medianDurationMs)}` : ''}`,
-  )
-  push(
-    `  Tool calls:     ${formatNum(r.totalToolCalls)}  (${plural(r.totalToolErrors, 'error')}, ${r.toolErrorRatePct}%)${r.totalCostUsd !== null ? `  |  Cost: $${r.totalCostUsd.toFixed(3)}` : ''}`,
+    `            ${c.dim('Tools')} ${c.bold(formatNum(r.totalToolCalls))}  ${errPctColor(`(${plural(r.totalToolErrors, 'error')}, ${r.toolErrorRatePct}%)`)}${costPart}  ${c.dim('·')}  ${c.dim('Bundles')} ${c.muted(`${r.contextTokens.distinctBundleHashes} distinct`)}${r.contextTokens.midSessionBundleEdits > 0 ? c.yellow(`, ${r.contextTokens.midSessionBundleEdits} edited`) : ''}`,
   )
   if (r.models.length > 0) {
-    push(`  Models:         ${r.models.map((m) => `${m.model} (${m.sessions})`).join(', ')}`)
+    const modelStr = r.models.map((m) => `${m.model} ${c.dim(`(${m.sessions})`)}`).join(', ')
+    push(`            ${c.dim('Models')} ${modelStr}`)
   }
 
-  if (r.toolBreakdown.length > 0 || r.topShellPrograms.length > 0) {
+  const sortMark = (active: boolean, label: string) =>
+    active ? c.brand(`${label} ▼`) : c.dim(label)
+
+  let sectionNum = 0
+
+  // 1. Tool breakdown table.
+  if (tables.tools.length > 0) {
+    sectionNum++
     push('')
-    push(c.bold(c.brand('Tool breakdown')))
-    if (r.toolBreakdown.length > 0) {
+    push(
+      `  ${c.dim(`[${sectionNum}]`)} ${c.bold(c.brand('Tool breakdown'))}  ${c.dim(`(${tables.tools.length} tools · sorted by ${state.overviewSort.tools})`)}`,
+    )
+    const nameW = Math.min(26, Math.max(12, width - 52))
+    push(
+      `      ${c.dim('Tool'.padEnd(nameW))}  ${padVisualStart(sortMark(state.overviewSort.tools === 'calls', 'Calls'), 8)}  ${padVisualStart(sortMark(state.overviewSort.tools === 'errors', 'Errors'), 9)}  ${c.dim('Avg dur'.padStart(8))}  ${padVisualStart(sortMark(state.overviewSort.tools === 'duration', 'Max dur'), 9)}`,
+    )
+    for (const row of tables.tools) {
+      const sel = row.key === selectedKey
+      const exp = expandedKeys.has(row.key)
+      const ptr = sel ? c.blue('❯') : ' '
+      const caret = exp ? '▾' : '▸'
+      const toolLabel = clip(row.tool, nameW).padEnd(nameW)
+      const callsStr = formatNum(row.calls).padStart(8)
+      const errRaw = row.errors > 0 ? String(row.errors) : '0'
+      const errStr = (row.errors > 0 ? c.red : c.dim)(errRaw.padStart(9))
+      const avgStr = c.dim(formatShortDuration(row.avgDurationMs).padStart(8))
+      const maxRaw = formatShortDuration(row.maxDurationMs).padStart(9)
+      const maxStr =
+        row.maxDurationMs !== null && row.maxDurationMs >= SLOW_TOOL_MS
+          ? c.yellow(maxRaw)
+          : c.dim(maxRaw)
       push(
-        `  Tools:          ${r.toolBreakdown.map((t) => `${t.tool}: ${t.calls}${t.errors > 0 ? c.red(` (${t.errors} err)`) : ''}`).join(', ')}`,
+        `  ${ptr} ${c.dim(caret)} ${sel ? c.bold(c.teal(toolLabel)) : c.teal(toolLabel)}  ${c.bold(callsStr)}  ${errStr}  ${avgStr}  ${maxStr}`,
+        row.key,
       )
+      if (exp) {
+        const extra = [
+          `${c.dim('Error rate')} ${row.errors > 0 ? c.red(`${row.errorRatePct}%`) : c.green('0%')}`,
+          `${c.dim('Sessions')} ${c.muted(String(row.sessions))}`,
+          row.slowestSample
+            ? `${c.dim('Slowest')} ${c.yellow(formatShortDuration(row.slowestSample.durationMs))} ${c.muted(clip(row.slowestSample.label, 36))} ${c.dim(`[${row.slowestSample.sessionId.slice(0, 8)}]`)}`
+            : null,
+        ].filter(Boolean)
+        push(`        ${extra.join(c.dim('  ·  '))}`, row.key)
+      }
     }
-    if (r.topShellPrograms.length > 0) {
+  }
+
+  // 2. Files & docs read table.
+  if (tables.docs.length > 0) {
+    sectionNum++
+    push('')
+    push(
+      `  ${c.dim(`[${sectionNum}]`)} ${c.bold(c.brand('Files & docs read'))}  ${c.dim(`(${tables.docs.length} paths · sorted by ${state.overviewSort.docs})`)}`,
+    )
+    const pathW = Math.min(44, Math.max(20, width - 48))
+    push(
+      `      ${c.dim('Path'.padEnd(pathW))}  ${c.dim('Kind'.padEnd(8))}  ${padVisualStart(sortMark(state.overviewSort.docs === 'reads', 'Reads'), 7)}  ${padVisualStart(sortMark(state.overviewSort.docs === 'sessions', 'Sessions'), 10)}  ${padVisualStart(sortMark(state.overviewSort.docs === 'tokens', 'Est tok'), 10)}`,
+    )
+    for (const row of tables.docs) {
+      const sel = row.key === selectedKey
+      const exp = expandedKeys.has(row.key)
+      const ptr = sel ? c.blue('❯') : ' '
+      const caret = exp ? '▾' : '▸'
+      const pLabel = clip(row.path, pathW).padEnd(pathW)
+      const kindStr = (row.kind === 'skill' ? c.teal : c.dim)(row.kind.padEnd(8))
+      const readsStr = String(row.reads).padStart(7)
+      const sessStr = `${row.sessions}/${r.totalSessions}`.padStart(10)
+      const tokStr =
+        row.estTokensTotal > 0 ? `~${formatNum(row.estTokensTotal)}`.padStart(10) : '—'.padStart(10)
       push(
-        `  Shell programs: ${r.topShellPrograms.map((p) => `${p.program}: ${p.calls}${p.errors > 0 ? c.red(` (${p.errors} err)`) : ''}`).join(', ')}`,
+        `  ${ptr} ${c.dim(caret)} ${sel ? c.bold(pLabel) : pLabel}  ${kindStr}  ${c.bold(readsStr)}  ${c.dim(sessStr)}  ${c.teal(tokStr)}`,
+        row.key,
       )
+      if (exp) {
+        const avgTok = row.reads > 0 ? Math.round(row.estTokensTotal / row.reads) : 0
+        push(
+          `        ${c.dim('Coverage')} ${c.muted(`${row.sessionPct}% of sessions`)}  ${c.dim('·')}  ${c.dim('Avg per read')} ${c.teal(`~${formatNum(avgTok)} tok`)}  ${c.dim('·')}  ${c.dim('Total')} ${c.teal(`~${formatNum(row.estTokensTotal)} tok`)}`,
+          row.key,
+        )
+      }
     }
   }
 
-  const eagerParts = [
-    r.contextTokens.medianEagerClaude !== null
-      ? `claude-code ~${formatNum(r.contextTokens.medianEagerClaude)} tok`
-      : null,
-    r.contextTokens.medianEagerCursor !== null
-      ? `cursor ~${formatNum(r.contextTokens.medianEagerCursor)} tok`
-      : null,
-  ].filter(Boolean)
-  push('')
-  push(c.bold(c.brand('Context tokens (eager vs lazy)')))
-  push(`  Eager at start: ${eagerParts.join('  |  ') || '0 tok'}`)
-  push(
-    `  Lazy available: ~${formatNum(r.contextTokens.latestLazyAvailable)} tok  |  Lazy read: median ~${formatNum(r.contextTokens.medianLazyRead)} tok (max ~${formatNum(r.contextTokens.maxLazyRead)} tok)`,
-  )
-  push(
-    `  Bundle hashes:  ${r.contextTokens.distinctBundleHashes} distinct  |  Mid-session edits: ${r.contextTokens.midSessionBundleEdits}`,
-  )
-
-  if (r.topReadDocs.length > 0) {
+  // 3. Shell / command breakdown table.
+  if (tables.shell.length > 0) {
+    sectionNum++
     push('')
-    push(c.bold(c.brand('Top-read docs & skills')))
-    for (const d of r.topReadDocs) {
-      const tok = d.estTokensTotal > 0 ? c.dim(`  ~${formatNum(d.estTokensTotal)} tok`) : ''
+    push(
+      `  ${c.dim(`[${sectionNum}]`)} ${c.bold(c.brand('Shell commands'))}  ${c.dim(`(${tables.shell.length} programs · sorted by ${state.overviewSort.shell})`)}`,
+    )
+    const progW = Math.min(28, Math.max(14, width - 54))
+    push(
+      `      ${c.dim('Program'.padEnd(progW))}  ${padVisualStart(sortMark(state.overviewSort.shell === 'calls', 'Calls'), 7)}  ${padVisualStart(sortMark(state.overviewSort.shell === 'errors', 'Errors'), 8)}  ${c.dim('Fail %'.padStart(7))}  ${padVisualStart(sortMark(state.overviewSort.shell === 'duration', 'Max dur'), 9)}`,
+    )
+    for (const row of tables.shell) {
+      const sel = row.key === selectedKey
+      const exp = expandedKeys.has(row.key)
+      const ptr = sel ? c.blue('❯') : ' '
+      const caret = exp ? '▾' : '▸'
+      const pLabel = clip(row.program, progW).padEnd(progW)
+      const callsStr = String(row.calls).padStart(7)
+      const errStr = (row.errors > 0 ? c.red : c.dim)(String(row.errors).padStart(8))
+      const failPctStr = (row.errors > 0 ? c.red : c.dim)(`${row.failureRatePct}%`.padStart(7))
+      const maxRaw = formatShortDuration(row.maxDurationMs).padStart(9)
+      const maxStr =
+        row.maxDurationMs !== null && row.maxDurationMs >= SLOW_TOOL_MS
+          ? c.yellow(maxRaw)
+          : c.dim(maxRaw)
       push(
-        `  ${d.path.padEnd(44)} ${String(d.reads).padStart(3)} ${d.reads === 1 ? 'read ' : 'reads'}  ${d.sessions}/${r.totalSessions} (${d.sessionPct}%)${tok}`,
+        `  ${ptr} ${c.dim(caret)} ${sel ? c.bold(pLabel) : pLabel}  ${c.bold(callsStr)}  ${errStr}  ${failPctStr}  ${maxStr}`,
+        row.key,
       )
+      if (exp) {
+        push(
+          `        ${c.dim('Sample')} ${c.muted(clip(row.sampleCommand, Math.max(20, width - 38)))}  ${c.dim('·')}  ${c.dim('Avg')} ${c.dim(formatShortDuration(row.avgDurationMs))}  ${c.dim('·')}  ${c.dim('Sessions')} ${c.muted(String(row.sessions))}`,
+          row.key,
+        )
+      }
     }
   }
 
-  if (r.deadAssets.length > 0) {
+  // 4. Unread context files (strictly neutral/informational — never yellow warning!).
+  if (tables.unread.length > 0) {
+    sectionNum++
     push('')
-    const heading =
-      r.totalSessions < 5
-        ? `Unread rules & skills (0 reads across ${plural(r.totalSessions, 'session')} — small sample)`
-        : `Dead rules & skills (0 reads across ${plural(r.totalSessions, 'session')})`
-    push(c.bold(c.yellow(heading)))
-    for (const a of r.deadAssets.slice(0, 10)) {
-      push(`  ${a.path.padEnd(44)} ${c.dim(`[${a.kind}]`)}  ~${formatNum(a.lazyTokens)} tok`)
-    }
-    if (r.deadAssets.length > 10) push(c.dim(`  … and ${r.deadAssets.length - 10} more`))
-  }
-
-  if (r.topFailingCommands.length > 0) {
-    push('')
-    push(c.bold(c.red('Top failing shell commands')))
-    for (const f of r.topFailingCommands) {
-      push(`  ${f.program.padEnd(28)} ${f.failures}/${f.total} failed (${f.failureRatePct}%)`)
-    }
-  }
-
-  if (r.slowToolCalls.length > 0) {
-    push('')
-    push(c.bold(c.yellow('Slow tool calls (>= 10s)')))
-    for (const s of r.slowToolCalls) {
-      const name = s.label !== s.tool ? `${s.tool} (${s.label})` : s.tool
+    push(
+      `  ${c.dim(`[${sectionNum}]`)} ${c.bold(c.muted('Unread context files'))}  ${c.dim(`(${tables.unread.length} with 0 reads · sorted by ${state.overviewSort.unread})`)}`,
+    )
+    const pathW = Math.min(48, Math.max(20, width - 38))
+    push(
+      `      ${padVisual(sortMark(state.overviewSort.unread === 'path', 'Path'), pathW)}  ${c.dim('Kind'.padEnd(8))}  ${padVisualStart(sortMark(state.overviewSort.unread === 'tokens', 'Lazy tok'), 11)}`,
+    )
+    for (const row of tables.unread) {
+      const sel = row.key === selectedKey
+      const exp = expandedKeys.has(row.key)
+      const ptr = sel ? c.blue('❯') : ' '
+      const caret = exp ? '▾' : '▸'
+      const pLabel = clip(row.path, pathW).padEnd(pathW)
+      const tokStr = `~${formatNum(row.lazyTokens)} tok`.padStart(11)
       push(
-        `  ${formatShortDuration(s.durationMs).padStart(7)}  ${name.padEnd(36)} ${c.dim(`[${s.sessionId.slice(0, 12)}]`)}${s.ok === false ? c.red(' (failed)') : ''}`,
+        `  ${ptr} ${c.dim(caret)} ${sel ? c.bold(pLabel) : c.muted(pLabel)}  ${c.dim(row.kind.padEnd(8))}  ${c.dim(tokStr)}`,
+        row.key,
       )
+      if (exp) {
+        push(
+          `        ${c.dim('0 reads across this window (progressive disclosure: on-demand docs stay unread when not needed)')}`,
+          row.key,
+        )
+      }
     }
   }
 
   if (r.thrashFiles.length > 0) {
     push('')
-    push(c.bold(c.brand('Most re-edited files (thrash)')))
+    push(`  ${c.bold(c.brand('Most re-edited files (thrash)'))}`)
     for (const f of r.thrashFiles) {
       push(
-        `  ${f.path.padEnd(44)} max ${plural(f.maxEditsInSession, 'edit')}/session (${f.totalEdits} total)`,
+        `      ${f.path.padEnd(44)} max ${plural(f.maxEditsInSession, 'edit')}/session (${f.totalEdits} total)`,
       )
     }
   }

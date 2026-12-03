@@ -10,6 +10,7 @@ export const isSessionHarness = (value: string): value is SessionHarness =>
 
 export type SessionEventType =
   | 'session_start'
+  | 'turn_start'
   | 'file_read'
   | 'file_edit'
   | 'shell_exec'
@@ -61,6 +62,8 @@ export type NormalizedEvent = {
   command?: string
   /** Normalized primary program/script (e.g. `pnpm lint`, `yarn test:e2e`). */
   program?: string
+  /** Redacted, clipped short argument summary for non-file/shell tools (e.g. Grep pattern/path). */
+  detail?: string
   exitCode?: number | null
   ok?: boolean | null
   skillName?: string

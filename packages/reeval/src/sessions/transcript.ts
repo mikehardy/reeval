@@ -8,6 +8,7 @@ import {
   sanitizeSessionTitle,
   skillNameFromPath,
   summarizeShellProgram,
+  summarizeToolDetail,
 } from './paths.ts'
 import type { NormalizedEvent } from './types.ts'
 
@@ -151,7 +152,10 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     ok: boolean | null
     exitCode: number | null
   }
-  const pendingTools: PendingTool[] = []
+  type TimelineItem =
+    | { kind: 'turn_start'; ts: string; turn: number }
+    | { kind: 'tool'; tool: PendingTool }
+  const timelineItems: TimelineItem[] = []
   const toolById = new Map<string, PendingTool>()
 
   for (const line of raw.split('\n')) {
@@ -246,6 +250,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
       if (hasNonToolContent && !hasToolResult) {
         flushTurnDuration()
         turns++
+        timelineItems.push({ kind: 'turn_start', ts, turn: turns })
         if (title === null && firstPromptText !== null) {
           title = sanitizeSessionTitle(firstPromptText)
         }
@@ -304,7 +309,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
           if (!isObj(block) || block.type !== 'tool_use') continue
           const name = asString(block.name)
           if (!name) continue
-          const id = asString(block.id) ?? `tool_${pendingTools.length}`
+          const id = asString(block.id) ?? `tool_${timelineItems.length}`
           // Deduplicate tool_use blocks emitted across streamed assistant chunks for the same id.
           if (toolById.has(id)) continue
           toolCalls++
@@ -319,7 +324,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
             ok: true,
             exitCode: null,
           }
-          pendingTools.push(entry)
+          timelineItems.push({ kind: 'tool', tool: entry })
           toolById.set(id, entry)
         }
       }
@@ -338,7 +343,12 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
   }
 
   const events: NormalizedEvent[] = []
-  for (const t of pendingTools) {
+  for (const item of timelineItems) {
+    if (item.kind === 'turn_start') {
+      events.push({ type: 'turn_start', ts: item.ts, turn: item.turn })
+      continue
+    }
+    const t = item.tool
     const normalized = normalizeToolCall({
       tool: t.tool,
       input: t.input,
@@ -480,6 +490,7 @@ export function normalizeToolCall(args: {
   }
 
   // Record metadata-only tool_call for other tools (Grep, Glob, WebSearch, MCP, Task, etc.)
-  // without retaining arguments or output.
-  return [{ ...base, type: 'tool_call' }]
+  // with a short redacted summary string and never file contents or raw output.
+  const detail = summarizeToolDetail(args.tool, args.input, args.repoRoot)
+  return [{ ...base, type: 'tool_call', ...(detail ? { detail } : {}) }]
 }
