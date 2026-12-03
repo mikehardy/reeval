@@ -14,7 +14,7 @@ e  codex:gpt-5.6-sol/-/docker                 baseline  ungated  ×1  effort med
    cursor:gpt-5.6-luna/-/docker               baseline  ungated  ×1  effort medium
 excluded: —
 image docker · codex · 1 evals
-  base  reeval-sandbox:codex-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:codex-0.1.15  (reeval's image: pulled or built when missing or when its key changed)
 image docker · claude-code · 1 evals
   base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)
 image docker · antigravity · 1 evals

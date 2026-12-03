@@ -553,7 +553,7 @@ importers:
         specifier: workspace:0.1.17
         version: link:../harness-antigravity
       '@reeval/harness-codex':
-        specifier: workspace:0.1.14
+        specifier: workspace:0.1.15
         version: link:../harness-codex
       '@reeval/harness-cursor-sdk':
         specifier: workspace:0.1.9
@@ -636,7 +636,7 @@ importers:
     dependencies:
       '@ai-sdk/harness':
         specifier: 1.0.172
-        version: 1.0.172(ws@8.22.1)(zod@4.6.7)
+        version: 1.0.172(ws@8.22.0)(zod@4.6.7)
       '@ai-sdk/harness-acp':
         specifier: 1.0.112
         version: 1.0.112(zod@4.6.7)
@@ -888,7 +888,7 @@ importers:
         specifier: workspace:0.1.17
         version: link:../harness-antigravity
       '@reeval/harness-codex':
-        specifier: workspace:0.1.14
+        specifier: workspace:0.1.15
         version: link:../harness-codex
       '@reeval/harness-cursor-sdk':
         specifier: workspace:0.1.9

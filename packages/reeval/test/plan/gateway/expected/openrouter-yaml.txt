@@ -5,6 +5,6 @@ greets  codex:gpt-5.4-mini/-/docker   baseline  ungated  ×1  effort medium · g
 pinned  b/-/docker                    baseline  ungated  ×1  gateway: b → direct · gateway: openrouter() fallbacks on: reeval's own calls may fail over to another upstream provider; the agents' calls take OpenRouter's own routing
 excluded: —
 image docker · codex · 1 evals
-  base  reeval-sandbox:codex-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:codex-0.1.15  (reeval's image: pulled or built when missing or when its key changed)
 image docker · cursor · 2 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
