@@ -7,7 +7,7 @@ AI agents are now first-class users of your software. They read your docs, call 
 
 **reeval** is an open-source TypeScript evaluation harness, and your evals and results live alongside your code in git.
 
-reeval tests agents the way they use your product. You write a [task](/reference/glossary#task): the prompt an agent gets, and the graders that check what it leaves behind. reeval runs real coding agents on the task, with each [trial](/reference/glossary#trial) in its own [sandbox](/reference/glossary#sandbox), and each [trajectory](/reference/glossary#trajectory) shows the step where an agent went wrong.
+reeval tests agents the way they use your product. You write a [task](/reference/glossary#task): the prompt an agent gets, and the graders that check what it leaves behind. reeval runs real coding agents on the task, with each [trial](/reference/glossary#trial) in its own [sandbox](/reference/glossary#sandbox), and each [trajectory](/reference/glossary#trajectory) records every step the agent took.
 
 Install it and follow the [Quickstart](/getting-started/quickstart):
 
@@ -15,7 +15,7 @@ Install it and follow the [Quickstart](/getting-started/quickstart):
 npm install -D reeval
 ```
 
-Each run pinpoints where and why agents fail, so you can fix your product until agents succeed more reliably, in fewer steps, and at lower cost. The same evals catch regressions as your product and your agents change.
+Each run shows which trials fail and which checks they missed, and reports each setup's tokens, tool calls, steps, time, and cost, so you can compare changes. Run the same evals after each change to catch regressions as your product and your agents change.
 
 ## What you can find out
 
