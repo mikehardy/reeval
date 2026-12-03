@@ -577,7 +577,8 @@ test('the packed package installs into a clean project and runs reeval', {
   )
   const cliChunk = dispatched.find((f) => /^cli-[\w-]+\.js$/.test(f))
   const workerChunk = dispatched.find((f) => /^worker-entry-[\w-]+\.js$/.test(f))
-  assert.ok(cliChunk && workerChunk && dispatched.length === 2, dispatched.join(', '))
+  const hookChunk = dispatched.find((f) => /^hook-entry-[\w-]+\.js$/.test(f))
+  assert.ok(cliChunk && workerChunk && hookChunk && dispatched.length === 3, dispatched.join(', '))
   const imports = (file: string) =>
     [...source(file).matchAll(/\bfrom\s*"(\.\.?\/[^"]+)"/g)].map((m) =>
       posix.join(posix.dirname(file), m[1] as string),
@@ -594,8 +595,8 @@ test('the packed package installs into a clean project and runs reeval', {
   ])
   assert.equal(loaded.status, 0, loaded.stderr)
 
-  // What users and reeval's workers load (every export, and the worker's chunk) never reaches the
-  // CLI's chunk, whose import runs the CLI, following import() as well as static imports.
+  // What users, workers, and session hooks load never reaches the CLI's chunk, whose import runs
+  // the CLI, following import() as well as static imports.
   const reached = (entry: string, dynamic = true) => {
     const via = new Map<string, string | null>([[entry, null]])
     const pattern = dynamic
@@ -614,6 +615,7 @@ test('the packed package installs into a clean project and runs reeval', {
       (target) => (typeof target === 'string' ? [] : [target.default.replace(/^\.\/dist\//, '')]),
     ),
     workerChunk,
+    hookChunk,
   ]
   assert.ok(entries.includes('agent.js') && entries.includes('view/index.js'), entries.join())
   for (const entry of entries) {
