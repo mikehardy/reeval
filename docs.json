@@ -76,7 +76,8 @@
     "/evals/compare": "/results/compare/lift",
     "/results/regressions": "/results/compare/past-runs",
     "/evals/statistics": "/reference/statistics",
-    "/results/analysis": "/results/analyze",
+    "/results/analysis": "/results/explain",
+    "/results/analyze": "/results/explain",
     "/sandboxes": "/configuration/sandboxes",
     "/sandboxes/toolchains": "/configuration/environments/toolchains",
     "/sandboxes/docker": "/configuration/sandboxes/docker",
@@ -105,19 +106,19 @@
     "/history/queries": "/results/inspection/queries",
     "/history/studio": "/results/inspection/studio",
     "/concepts": "/reference/glossary",
-    "/concepts/attempt-lifecycle": "/evaluations/evaluate",
+    "/concepts/trial-lifecycle": "/evaluations/evaluate",
     "/concepts/concurrency": "/evaluations/runs/running",
     "/concepts/credential-brokering": "/configuration/environments/secrets",
     "/concepts/egress": "/configuration/environments/egress",
     "/concepts/fingerprints": "/results/compare/past-runs",
-    "/concepts/insights": "/results/analyze",
+    "/concepts/insights": "/results/explain",
     "/concepts/judges": "/evaluations/grading/judgments",
     "/concepts/lift": "/results/compare/lift",
     "/concepts/matrix": "/reference/glossary",
     "/concepts/options": "/reference/options",
     "/concepts/output": "/results/output",
-    "/guide/analysis": "/results/analyze",
-    "/guide/analyze": "/results/analyze",
+    "/guide/analysis": "/results/explain",
+    "/guide/analyze": "/results/explain",
     "/guide/binary": "/getting-started/quickstart",
     "/guide/ci": "/evaluations/runs/ci",
     "/guide/compare": "/results/compare/lift",
@@ -242,7 +243,7 @@
     "/results/debugging": "/results/inspection/debugging",
     "/results/queries": "/results/inspection/queries",
     "/reference/api": "/reference/authoring-api",
-    "/reference/context": "/reference/attempt-context",
+    "/reference/context": "/reference/trial-context",
     "/reference/environment": "/reference/environment-helpers",
     "/reference/config": "/reference/configuration",
     "/reference/env-vars": "/reference/environment-variables",
@@ -577,8 +578,8 @@
           ]
         },
         {
-          "title": "Analyze",
-          "href": "/results/analyze"
+          "title": "Explain",
+          "href": "/results/explain"
         },
         {
           "group": "Inspection",
@@ -620,8 +621,8 @@
           "href": "/reference/authoring-api"
         },
         {
-          "title": "Attempt context",
-          "href": "/reference/attempt-context"
+          "title": "Trial context",
+          "href": "/reference/trial-context"
         },
         {
           "title": "Options",
