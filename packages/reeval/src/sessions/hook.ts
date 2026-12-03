@@ -354,11 +354,21 @@ function resolveEventName(payload: Record<string, unknown>, cliEvent?: string): 
 
 function parseToolInput(raw: unknown): Record<string, unknown> {
   if (isObj(raw)) return raw
-  if (typeof raw === 'string' && raw.trim().startsWith('{')) {
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (isObj(parsed)) return parsed
-    } catch {}
+  if (typeof raw === 'string') {
+    let text = raw.trim()
+    for (let depth = 0; depth < 2 && text.length > 0; depth++) {
+      try {
+        const parsed: unknown = JSON.parse(text)
+        if (isObj(parsed)) return parsed
+        if (typeof parsed === 'string') {
+          text = parsed.trim()
+          continue
+        }
+      } catch {
+        break
+      }
+      break
+    }
   }
   return {}
 }
@@ -727,7 +737,14 @@ function ingestCursor(
     appendSpool(repoRoot, 'cursor', sessionId, { kind: 'tool_call', ok })
     const tool = asString(payload.tool_name) ?? asString(payload.toolName) ?? asString(payload.tool)
     if (!tool) return
-    const input = parseToolInput(payload.tool_input ?? payload.input)
+    const input = parseToolInput(
+      payload.tool_input ??
+        payload.toolInput ??
+        payload.input ??
+        payload.arguments ??
+        payload.args ??
+        payload.parameters,
+    )
     const durationMs = asNumber(payload.duration_ms) ?? asNumber(payload.duration)
     const normalized = normalizeToolCall({
       tool,
@@ -780,7 +797,14 @@ function ingestCursor(
     const server = asString(payload.mcp_server_name) ?? asString(payload.server)
     const durationMs = asNumber(payload.duration_ms) ?? asNumber(payload.duration)
     const label = server ? `MCP:${server}:${toolName}` : `MCP:${toolName}`
-    const input = parseToolInput(payload.tool_input ?? payload.input ?? payload.arguments)
+    const input = parseToolInput(
+      payload.tool_input ??
+        payload.toolInput ??
+        payload.input ??
+        payload.arguments ??
+        payload.args ??
+        payload.parameters,
+    )
     const detail = summarizeToolDetail(toolName, input, repoRoot)
     appendSpool(repoRoot, 'cursor', sessionId, {
       kind: 'event',

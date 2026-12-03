@@ -31,6 +31,8 @@ const ACTIVE_SESSION_WINDOW_MS = 30 * 60_000
 const SLOW_TOOL_MS = 10_000
 const IDLE_DIVIDER_MIN_MS = 5_000
 const INLINE_TIMELINE_PREVIEW = 6
+const INLINE_UNREAD_CAP = 5
+const DETAIL_UNREAD_CAP = 3
 
 const SYNTHETIC_READ_REASONS = new Set([
   'frontmatter_always_apply',
@@ -45,6 +47,21 @@ export type TuiDocRead = {
   estTokens: number
   isSkill: boolean
   skillName?: string
+}
+
+export type TuiContextItem = {
+  path: string
+  status: 'eager' | 'read' | 'unread'
+  reads: number
+  estTokens: number
+}
+
+export type TuiSkillItem = {
+  name: string
+  path?: string
+  status: 'read' | 'unread'
+  reads: number
+  estTokens: number
 }
 
 export type TuiShellFailure = {
@@ -85,6 +102,8 @@ export type TuiThread = {
   bundleHashEnd: string | null
   bundleModified: boolean
   docReads: TuiDocRead[]
+  contextItems: TuiContextItem[]
+  skillItems: TuiSkillItem[]
   editedFiles: Array<{ path: string; edits: number }>
   shellFailures: TuiShellFailure[]
   slowCalls: TuiSlowCall[]
@@ -126,6 +145,8 @@ export type TuiState = {
   detailSessionId: string | null
   timelineCursor: number
   timelineScroll: number
+  /** Entry indices expanded inline inside the full scrollable timeline view. */
+  timelineExpandedIndices: Set<number>
   searchActive: boolean
   searchQuery: string
   overviewSelectedKey: string | null
@@ -240,9 +261,98 @@ function isEventFailed(e: NormalizedEvent): boolean {
   return e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
 }
 
+const TOOL_DISPLAY_ALIASES: Record<string, string> = {
+  read: 'read',
+  read_file: 'read',
+  readfile: 'read',
+  view_file: 'read',
+  view: 'read',
+  cat: 'read',
+  notebookread: 'read',
+  file_read: 'read',
+  edit: 'edit',
+  edit_file: 'edit',
+  editfile: 'edit',
+  strreplace: 'edit',
+  str_replace: 'edit',
+  search_replace: 'edit',
+  multiedit: 'edit',
+  multi_edit: 'edit',
+  patch: 'edit',
+  apply_patch: 'edit',
+  afterfileedit: 'edit',
+  file_edit: 'edit',
+  write: 'write',
+  write_file: 'write',
+  writefile: 'write',
+  create_file: 'write',
+  delete: 'delete',
+  delete_file: 'delete',
+  shell: 'shell',
+  aftershellexecution: 'shell',
+  shell_exec: 'shell',
+  run_terminal_cmd: 'shell',
+  run_command: 'shell',
+  execute_command: 'shell',
+  terminal: 'shell',
+  exec: 'shell',
+  bash: 'bash',
+  grep: 'grep',
+  rg: 'grep',
+  ripgrep: 'grep',
+  grep_search: 'grep',
+  ripgrep_search: 'grep',
+  codebase_search: 'codebase_search',
+  semantic_search: 'codebase_search',
+  glob: 'glob',
+  find_files: 'glob',
+  file_search: 'glob',
+  list_dir: 'list_dir',
+  ls: 'list_dir',
+  skill: 'skill',
+  load_skill: 'skill',
+  skill_load: 'skill',
+  websearch: 'web_search',
+  web_search: 'web_search',
+  webfetch: 'web_fetch',
+  web_fetch: 'web_fetch',
+  fetch: 'web_fetch',
+  task: 'task',
+  agent: 'task',
+  subagent: 'task',
+  todowrite: 'todo_write',
+  todo_write: 'todo_write',
+  notebookedit: 'notebook_edit',
+  notebook_edit: 'notebook_edit',
+  askuserquestion: 'ask_question',
+  ask_question: 'ask_question',
+  tool_call: 'tool',
+}
+
+/** Normalizes any raw tool name or event type into a consistent lowercase display name. */
+export function normalizeToolDisplayName(
+  rawTool: string | undefined,
+  eventType?: NormalizedEvent['type'],
+): string {
+  const candidate = (rawTool ?? eventType ?? 'tool').trim()
+  if (!candidate) return 'tool'
+  const lower = candidate.toLowerCase()
+  const direct = TOOL_DISPLAY_ALIASES[lower]
+  if (direct) return direct
+  // Preserve structured MCP / namespaced labels as lowercase; convert PascalCase/camelCase to snake_case.
+  if (candidate.includes(':') || candidate.includes('__') || candidate.includes('/')) {
+    return lower
+  }
+  const snake = candidate
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase()
+  return TOOL_DISPLAY_ALIASES[snake] ?? snake
+}
+
 function displayToolName(e: NormalizedEvent): string {
-  if (e.tool === 'afterShellExecution') return 'Shell'
-  return e.tool ?? e.type
+  return normalizeToolDisplayName(e.tool, e.type)
 }
 
 function summarizeThreadDetails(
@@ -360,6 +470,147 @@ function summarizeThreadDetails(
   }
 }
 
+function isContextFileRelevantToHarness(f: ContextFileSnapshot, harness: SessionHarness): boolean {
+  const lower = f.path.toLowerCase()
+  if (harness === 'claude-code') {
+    if (lower.startsWith('.cursor/') || lower === '.cursorrules') return false
+    return true
+  }
+  if (
+    lower.startsWith('.claude/rules/') ||
+    lower === 'claude.md' ||
+    lower === '.claude/claude.md'
+  ) {
+    return false
+  }
+  return true
+}
+
+function buildThreadContextAndSkills(
+  harness: SessionHarness,
+  docReads: readonly TuiDocRead[],
+  snapshotByPath: ReadonlyMap<string, ContextFileSnapshot>,
+): { contextItems: TuiContextItem[]; skillItems: TuiSkillItem[] } {
+  const readByPath = new Map<string, TuiDocRead>()
+  const readSkillByName = new Map<string, TuiDocRead>()
+  for (const d of docReads) {
+    if (d.isSkill) {
+      const name = d.skillName ?? d.path
+      const prev = readSkillByName.get(name)
+      if (prev) {
+        readSkillByName.set(name, {
+          ...prev,
+          reads: prev.reads + d.reads,
+          estTokens: Math.max(prev.estTokens, d.estTokens),
+        })
+      } else {
+        readSkillByName.set(name, d)
+      }
+    } else {
+      readByPath.set(d.path, d)
+    }
+  }
+
+  const contextByPath = new Map<string, TuiContextItem>()
+  const skillByName = new Map<string, TuiSkillItem>()
+
+  for (const snap of snapshotByPath.values()) {
+    if (snap.kind === 'mcp') continue
+    if (snap.kind === 'skill') {
+      const name = snap.skillName ?? snap.path
+      const read = readSkillByName.get(name)
+      if (read) {
+        skillByName.set(name, {
+          name,
+          path: snap.path,
+          status: 'read',
+          reads: read.reads,
+          estTokens: read.estTokens > 0 ? read.estTokens : snap.lazyTokens,
+        })
+      } else if (!skillByName.has(name)) {
+        skillByName.set(name, {
+          name,
+          path: snap.path,
+          status: 'unread',
+          reads: 0,
+          estTokens: snap.lazyTokens,
+        })
+      }
+      continue
+    }
+
+    const eagerTok = harness === 'claude-code' ? snap.eagerTokensClaude : snap.eagerTokensCursor
+    const read = readByPath.get(snap.path)
+    if (eagerTok > 0) {
+      contextByPath.set(snap.path, {
+        path: snap.path,
+        status: 'eager',
+        reads: read?.reads ?? 0,
+        estTokens: eagerTok,
+      })
+    } else if (read) {
+      contextByPath.set(snap.path, {
+        path: snap.path,
+        status: 'read',
+        reads: read.reads,
+        estTokens: read.estTokens > 0 ? read.estTokens : snap.lazyTokens,
+      })
+    } else if (snap.lazyTokens > 0 && isContextFileRelevantToHarness(snap, harness)) {
+      contextByPath.set(snap.path, {
+        path: snap.path,
+        status: 'unread',
+        reads: 0,
+        estTokens: snap.lazyTokens,
+      })
+    }
+  }
+
+  // Include any non-snapshot repo markdown docs read during the session (e.g. README.md).
+  for (const d of readByPath.values()) {
+    if (!contextByPath.has(d.path)) {
+      contextByPath.set(d.path, {
+        path: d.path,
+        status: 'read',
+        reads: d.reads,
+        estTokens: d.estTokens,
+      })
+    }
+  }
+
+  // Include any invoked skills not present in the snapshot.
+  for (const [name, d] of readSkillByName.entries()) {
+    if (!skillByName.has(name)) {
+      skillByName.set(name, {
+        name,
+        ...(d.path && !d.path.startsWith('skill:') ? { path: d.path } : {}),
+        status: 'read',
+        reads: d.reads,
+        estTokens: d.estTokens,
+      })
+    }
+  }
+
+  const contextOrder: Record<TuiContextItem['status'], number> = { eager: 0, read: 1, unread: 2 }
+  const contextItems = [...contextByPath.values()].sort(
+    (a, b) =>
+      contextOrder[a.status] - contextOrder[b.status] ||
+      b.reads - a.reads ||
+      b.estTokens - a.estTokens ||
+      a.path.localeCompare(b.path),
+  )
+
+  const skillOrder: Record<TuiSkillItem['status'], number> = { read: 0, unread: 1 }
+  const skillItems = [...skillByName.values()].sort(
+    (a, b) =>
+      skillOrder[a.status] - skillOrder[b.status] ||
+      b.reads - a.reads ||
+      b.estTokens - a.estTokens ||
+      a.name.localeCompare(b.name),
+  )
+
+  return { contextItems, skillItems }
+}
+
 function buildThreadFromRecord(
   session: SessionRecord,
   events: readonly NormalizedEvent[],
@@ -422,6 +673,11 @@ function buildThreadFromRecord(
   }
 
   const details = summarizeThreadDetails(mergedEvents, snapshotByPath)
+  const { contextItems, skillItems } = buildThreadContextAndSkills(
+    session.harness,
+    details.docReads,
+    snapshotByPath,
+  )
   const hasExplicitTitle = !!title
   const displayTitle = title || synthesizeFallbackTitle(session.gitBranch, mergedEvents)
   const searchHaystack = [
@@ -461,6 +717,8 @@ function buildThreadFromRecord(
     bundleHashEnd: session.bundleHashEnd,
     bundleModified: session.bundleModified,
     docReads: details.docReads,
+    contextItems,
+    skillItems,
     editedFiles: details.editedFiles,
     shellFailures: details.shellFailures,
     slowCalls: details.slowCalls,
@@ -810,15 +1068,19 @@ export function buildOverviewTables(
   // Fallback to report breakdown if threads have no hydrated events.
   if (toolMap.size === 0) {
     for (const tb of snapshot.report.toolBreakdown) {
-      toolMap.set(tb.tool, {
-        calls: tb.calls,
-        errors: tb.errors,
+      const normalized = normalizeToolDisplayName(tb.tool)
+      const prev = toolMap.get(normalized) ?? {
+        calls: 0,
+        errors: 0,
         durSum: 0,
         durCount: 0,
         maxDur: null,
         sessions: new Set<string>(),
         slowestSample: null,
-      })
+      }
+      prev.calls += tb.calls
+      prev.errors += tb.errors
+      toolMap.set(normalized, prev)
     }
   }
 
@@ -968,6 +1230,7 @@ export function createInitialTuiState(snapshot: TuiSnapshot): TuiState {
     detailSessionId: null,
     timelineCursor: 0,
     timelineScroll: 0,
+    timelineExpandedIndices: new Set<number>(),
     searchActive: false,
     searchQuery: '',
     overviewSelectedKey: firstOverview,
@@ -991,12 +1254,22 @@ export function applyTuiSnapshot(state: TuiState, snapshot: TuiSnapshot): TuiSta
   const keepOverview =
     next.overviewSelectedKey && overviewKeys.some((r) => r.key === next.overviewSelectedKey)
 
+  const keptTimelineExpanded = new Set<number>()
+  if (detailThread) {
+    for (const idx of next.timelineExpandedIndices) {
+      if (idx >= 0 && idx < detailEntries.length && detailEntries[idx]?.kind === 'event') {
+        keptTimelineExpanded.add(idx)
+      }
+    }
+  }
+
   return {
     ...next,
     selectedId: keepSelection ? next.selectedId : (ordered[0]?.sessionId ?? null),
     detailSessionId: detailThread ? next.detailSessionId : null,
     timelineCursor: detailThread ? Math.min(next.timelineCursor, maxCursor) : 0,
     timelineScroll: detailThread ? Math.min(next.timelineScroll, maxCursor) : 0,
+    timelineExpandedIndices: keptTimelineExpanded,
     overviewSelectedKey: keepOverview ? next.overviewSelectedKey : (overviewKeys[0]?.key ?? null),
   }
 }
@@ -1157,15 +1430,70 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
 
   // Full scrollable Thread Detail / Timeline view.
   if (state.detailSessionId !== null) {
-    if (key.leftArrow || key.escape) {
-      return { ...state, detailSessionId: null, timelineCursor: 0, timelineScroll: 0 }
-    }
     const thread = findThreadById(state.snapshot, state.detailSessionId)
     if (!thread) {
-      return { ...state, detailSessionId: null, timelineCursor: 0, timelineScroll: 0 }
+      return {
+        ...state,
+        detailSessionId: null,
+        timelineCursor: 0,
+        timelineScroll: 0,
+        timelineExpandedIndices: new Set<number>(),
+      }
     }
     const entries = buildTimelineEntries(thread)
     const maxIdx = Math.max(0, entries.length - 1)
+    const curIdx = Math.max(0, Math.min(state.timelineCursor, maxIdx))
+    const curEntry = entries[curIdx]
+
+    if (key.rightArrow) {
+      if (curEntry?.kind === 'event') {
+        const nextExpanded = new Set(state.timelineExpandedIndices)
+        nextExpanded.add(curIdx)
+        return { ...state, timelineCursor: curIdx, timelineExpandedIndices: nextExpanded }
+      }
+      return state
+    }
+    if (key.return || key.input === ' ') {
+      if (curEntry?.kind === 'event') {
+        const nextExpanded = new Set(state.timelineExpandedIndices)
+        if (nextExpanded.has(curIdx)) nextExpanded.delete(curIdx)
+        else nextExpanded.add(curIdx)
+        return { ...state, timelineCursor: curIdx, timelineExpandedIndices: nextExpanded }
+      }
+      return state
+    }
+    if (key.leftArrow) {
+      if (state.timelineExpandedIndices.has(curIdx)) {
+        const nextExpanded = new Set(state.timelineExpandedIndices)
+        nextExpanded.delete(curIdx)
+        return { ...state, timelineCursor: curIdx, timelineExpandedIndices: nextExpanded }
+      }
+      return {
+        ...state,
+        detailSessionId: null,
+        timelineCursor: 0,
+        timelineScroll: 0,
+        timelineExpandedIndices: new Set<number>(),
+      }
+    }
+    if (key.escape) {
+      if (state.timelineExpandedIndices.has(curIdx)) {
+        const nextExpanded = new Set(state.timelineExpandedIndices)
+        nextExpanded.delete(curIdx)
+        return { ...state, timelineCursor: curIdx, timelineExpandedIndices: nextExpanded }
+      }
+      if (state.timelineExpandedIndices.size > 0) {
+        return { ...state, timelineExpandedIndices: new Set<number>() }
+      }
+      return {
+        ...state,
+        detailSessionId: null,
+        timelineCursor: 0,
+        timelineScroll: 0,
+        timelineExpandedIndices: new Set<number>(),
+      }
+    }
+
     const cap = Math.max(4, (key.pageSize ?? 16) - 8)
     const pageStep = Math.max(3, cap - 1)
 
@@ -1181,16 +1509,16 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
     }
 
     if (key.downArrow || key.input === 'j') {
-      return moveTimeline(state.timelineCursor + 1)
+      return moveTimeline(curIdx + 1)
     }
     if (key.upArrow || key.input === 'k') {
-      return moveTimeline(state.timelineCursor - 1)
+      return moveTimeline(curIdx - 1)
     }
     if (key.pageDown || key.input === 'd') {
-      return moveTimeline(state.timelineCursor + pageStep)
+      return moveTimeline(curIdx + pageStep)
     }
     if (key.pageUp || key.input === 'u') {
-      return moveTimeline(state.timelineCursor - pageStep)
+      return moveTimeline(curIdx - pageStep)
     }
     if (key.input === 'g') {
       return { ...state, timelineCursor: 0, timelineScroll: 0 }
@@ -1233,6 +1561,7 @@ export function reduceTuiKey(state: TuiState, key: TuiKeyEvent): TuiState {
         detailSessionId: target.sessionId,
         timelineCursor: 0,
         timelineScroll: 0,
+        timelineExpandedIndices: new Set<number>(),
       }
     }
     const nextExpanded = new Set(state.expandedIds)
@@ -1282,6 +1611,30 @@ export function formatClockHHMMSS(ts: string): string {
   if (!Number.isFinite(ms)) return '--:--:--'
   const d = new Date(ms)
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+}
+
+/** Formats an ISO timestamp as `YYYY-MM-DD HH:MM:SS` for expanded detail blocks. */
+function formatFullClock(ts: string): string {
+  const ms = Date.parse(ts)
+  if (!Number.isFinite(ms)) return ts
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+}
+
+/** Wraps plain text across lines of at most `maxWidth` characters without dropping content. */
+function wrapText(text: string, maxWidth: number): string[] {
+  const limit = Math.max(16, maxWidth)
+  if (text.length <= limit) return [text]
+  const out: string[] = []
+  let rest = text
+  while (rest.length > limit) {
+    let split = rest.lastIndexOf(' ', limit)
+    if (split < Math.floor(limit * 0.4)) split = limit
+    out.push(rest.slice(0, split).trimEnd())
+    rest = rest.slice(split).trimStart()
+  }
+  if (rest.length > 0) out.push(rest)
+  return out
 }
 
 const clip = (text: string, max: number): string =>
@@ -1384,8 +1737,16 @@ export function renderTuiFrame(
       '↑↓ move  ·  → open  ·  ← close  ·  s sort  ·  1-4 section  ·  Tab threads  ·  r refresh  ·  q quit'
   } else if (detailThread) {
     body = renderThreadDetailView(detailThread, state, width, bodyHeight, c)
-    footerHint =
-      '↑↓/j/k scroll  ·  PgUp/PgDn page  ·  g/G top/bottom  ·  ← back  ·  Tab overview  ·  r refresh  ·  q quit'
+    const entries = buildTimelineEntries(detailThread)
+    const curIdx = Math.max(0, Math.min(state.timelineCursor, Math.max(0, entries.length - 1)))
+    const curEntry = entries[curIdx]
+    const isExpanded = state.timelineExpandedIndices.has(curIdx)
+    const stepHints = isExpanded
+      ? '← close'
+      : curEntry?.kind === 'event'
+        ? '→ details  ·  ← back'
+        : '← back'
+    footerHint = `↑↓ select  ·  ${stepHints}  ·  PgUp/PgDn scroll  ·  g/G top/end  ·  Tab overview  ·  r refresh  ·  q quit`
   } else {
     body = renderThreadsLines(state, active, historic, width, c, pulseFrame)
     const selectedExpanded = !!state.selectedId && state.expandedIds.has(state.selectedId)
@@ -1460,7 +1821,15 @@ function renderThreadsLines(
   return lines
 }
 
-function renderThreadMetaLines(t: TuiThread, pad: string, c: Colors): RenderedLine[] {
+function renderThreadMetaLines(
+  t: TuiThread,
+  pad: string,
+  width: number,
+  c: Colors,
+  options?: { unreadCap?: number; showLists?: boolean },
+): RenderedLine[] {
+  const unreadCap = options?.unreadCap ?? INLINE_UNREAD_CAP
+  const showLists = options?.showLists ?? true
   const out: RenderedLine[] = []
   const idShort = t.sessionId.slice(0, 12)
   const branchInfo = t.gitBranch
@@ -1483,35 +1852,99 @@ function renderThreadMetaLines(t: TuiThread, pad: string, c: Colors): RenderedLi
   ].filter(Boolean)
   out.push({ text: `${pad}${tokenParts.join(c.dim('  ·  '))}`, itemId: t.sessionId })
 
-  const docs = t.docReads.filter((d) => !d.isSkill)
-  const skills = t.docReads.filter((d) => d.isSkill)
+  if (showLists && (t.contextItems.length > 0 || t.skillItems.length > 0)) {
+    const loadedContext = t.contextItems.filter((item) => item.status !== 'unread')
+    const unreadContext = t.contextItems.filter((item) => item.status === 'unread')
+    const shownContextLoaded = loadedContext.slice(0, 8)
+    const shownContextUnread = unreadContext.slice(0, unreadCap)
 
-  if (docs.length > 0) {
-    const rendered = docs
-      .slice(0, 5)
-      .map(
-        (d) =>
-          `${d.path} ${c.dim(`(${plural(d.reads, 'read')}${d.estTokens > 0 ? `, ~${formatNum(d.estTokens)} tok` : ''})`)}`,
-      )
-      .join(', ')
-    out.push({
-      text: `${pad}${c.bold('Docs read:')} ${rendered}${docs.length > 5 ? c.dim(` +${docs.length - 5} more`) : ''}`,
-      itemId: t.sessionId,
-    })
+    const loadedSkills = t.skillItems.filter((item) => item.status !== 'unread')
+    const unreadSkills = t.skillItems.filter((item) => item.status === 'unread')
+    const shownSkillsLoaded = loadedSkills.slice(0, 8)
+    const shownSkillsUnread = unreadSkills.slice(0, unreadCap)
+
+    const allLabels = [
+      ...shownContextLoaded.map((i) => i.path),
+      ...shownContextUnread.map((i) => i.path),
+      ...shownSkillsLoaded.map((i) => i.name),
+      ...shownSkillsUnread.map((i) => i.name),
+    ]
+    const maxLabel = allLabels.reduce((m, s) => Math.max(m, s.length), 16)
+    const maxBudget = Math.max(18, width - pad.length - 30)
+    const nameColW = Math.min(Math.max(18, maxLabel), maxBudget)
+
+    if (t.contextItems.length > 0) {
+      out.push({ text: '', itemId: t.sessionId })
+      out.push({ text: `${pad}${c.bold('Context:')}`, itemId: t.sessionId })
+      for (const item of shownContextLoaded) {
+        const label = clip(item.path, nameColW).padEnd(nameColW)
+        const status =
+          item.status === 'eager'
+            ? `${c.teal(`eager (~${formatNum(item.estTokens)} tok)`)}${item.reads > 0 ? c.dim(`, ${plural(item.reads, 'read')}`) : ''}`
+            : `${c.muted(plural(item.reads, 'read'))}${item.estTokens > 0 ? c.dim(`, ~${formatNum(item.estTokens)} tok`) : ''}`
+        out.push({
+          text: `${pad}  ${c.green('✓')} ${label}  ${status}`,
+          itemId: t.sessionId,
+        })
+      }
+      if (loadedContext.length > shownContextLoaded.length) {
+        out.push({
+          text: `${pad}  ${c.dim(`… ${loadedContext.length - shownContextLoaded.length} more loaded`)}`,
+          itemId: t.sessionId,
+        })
+      }
+      for (const item of shownContextUnread) {
+        const label = clip(item.path, nameColW).padEnd(nameColW)
+        out.push({
+          text: `${pad}  ${c.dim('·')} ${c.dim(label)}  ${c.dim('not loaded')}`,
+          itemId: t.sessionId,
+        })
+      }
+      if (unreadContext.length > shownContextUnread.length) {
+        out.push({
+          text: `${pad}  ${c.dim(`… ${unreadContext.length - shownContextUnread.length} more not loaded`)}`,
+          itemId: t.sessionId,
+        })
+      }
+    }
+
+    if (t.skillItems.length > 0) {
+      out.push({ text: '', itemId: t.sessionId })
+      out.push({ text: `${pad}${c.bold('Skills:')}`, itemId: t.sessionId })
+      for (const item of shownSkillsLoaded) {
+        const label = clip(item.name, nameColW).padEnd(nameColW)
+        const status = `${c.muted(plural(item.reads, 'read'))}${item.estTokens > 0 ? c.dim(`, ~${formatNum(item.estTokens)} tok`) : ''}`
+        out.push({
+          text: `${pad}  ${c.green('✓')} ${c.teal(label)}  ${status}`,
+          itemId: t.sessionId,
+        })
+      }
+      if (loadedSkills.length > shownSkillsLoaded.length) {
+        out.push({
+          text: `${pad}  ${c.dim(`… ${loadedSkills.length - shownSkillsLoaded.length} more loaded`)}`,
+          itemId: t.sessionId,
+        })
+      }
+      for (const item of shownSkillsUnread) {
+        const label = clip(item.name, nameColW).padEnd(nameColW)
+        out.push({
+          text: `${pad}  ${c.dim('·')} ${c.dim(label)}  ${c.dim('not loaded')}`,
+          itemId: t.sessionId,
+        })
+      }
+      if (unreadSkills.length > shownSkillsUnread.length) {
+        out.push({
+          text: `${pad}  ${c.dim(`… ${unreadSkills.length - shownSkillsUnread.length} more not loaded`)}`,
+          itemId: t.sessionId,
+        })
+      }
+    }
   }
 
-  if (skills.length > 0) {
-    const rendered = skills
-      .slice(0, 5)
-      .map((s) => {
-        const label = s.skillName ?? s.path
-        return `${c.teal(label)} ${c.dim(`(${plural(s.reads, 'read')}${s.estTokens > 0 ? `, ~${formatNum(s.estTokens)} tok` : ''})`)}`
-      })
-      .join(', ')
-    out.push({
-      text: `${pad}${c.bold('Skills:')} ${rendered}${skills.length > 5 ? c.dim(` +${skills.length - 5} more`) : ''}`,
-      itemId: t.sessionId,
-    })
+  if (t.shellFailures.length > 0 || t.slowCalls.length > 0) {
+    if (showLists && (t.contextItems.length > 0 || t.skillItems.length > 0)) {
+      out.push({ text: '', itemId: t.sessionId })
+    }
   }
 
   if (t.shellFailures.length > 0) {
@@ -1563,17 +1996,28 @@ function renderTimelineEntryLine(
   width: number,
   c: Colors,
   selected = false,
+  options?: { selectable?: boolean; expanded?: boolean },
 ): string {
+  const selectable = options?.selectable === true
+  const expanded = options?.expanded === true
+
   if (entry.kind === 'turn_divider') {
     const idlePart =
       entry.idleMs !== null && entry.idleMs >= IDLE_DIVIDER_MIN_MS
         ? ` (after ${formatShortDuration(entry.idleMs)} idle)`
         : ''
     const label = ` Turn ${entry.turn} · ${formatClockHHMMSS(entry.ts)}${idlePart} `
-    const avail = Math.max(20, width - pad.length - 2)
+    const prefixCols = selectable ? 4 : 2
+    const avail = Math.max(20, width - pad.length - prefixCols)
     const sideLen = Math.max(3, Math.floor((avail - label.length) / 2))
     const rightLen = Math.max(3, avail - label.length - sideLen)
-    const prefix = selected ? `${c.blue('❯')} ` : '  '
+    const prefix = selectable
+      ? selected
+        ? `${c.blue('❯')}   `
+        : '    '
+      : selected
+        ? `${c.blue('❯')} `
+        : '  '
     return `${pad}${prefix}${c.dim('─'.repeat(sideLen))}${c.muted(label)}${c.dim('─'.repeat(rightLen))}`
   }
 
@@ -1598,26 +2042,124 @@ function renderTimelineEntryLine(
       ? c.yellow(durPadded)
       : c.dim(durPadded)
 
-  const fixedChars = pad.length + 2 + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
+  const prefixCols = selectable ? 4 : 2
+  const fixedChars = pad.length + prefixCols + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
   const detailBudget = Math.max(14, width - fixedChars)
   const detailStyled = formatTimelineEventDetail(e, detailBudget, c)
   const detailCol = padVisual(detailStyled, detailBudget)
-  const pointer = selected ? `${c.blue('❯')} ` : '  '
+  const pointer = selected ? c.blue('❯') : ' '
+  const prefix = selectable ? `${pointer} ${c.dim(expanded ? '▾' : '▸')} ` : `${pointer} `
 
-  return `${pad}${pointer}${clock}  ${status}  ${toolStyled}  ${detailCol}  ${durStyled}`
+  return `${pad}${prefix}${clock}  ${status}  ${toolStyled}  ${detailCol}  ${durStyled}`
+}
+
+function renderTimelineEventDetailBlock(
+  e: NormalizedEvent,
+  pad: string,
+  width: number,
+  c: Colors,
+): string[] {
+  const gutter = `${pad}      ${c.dim('│')} `
+  const gutterCols = pad.length + 8
+  const contentWidth = Math.max(24, width - gutterCols)
+  const lines: string[] = []
+
+  const pushLabeled = (label: string, value: string, style: (s: string) => string = (s) => s) => {
+    const labelStr = `${label}: `
+    const wrapped = wrapText(value, Math.max(16, contentWidth - labelStr.length))
+    for (let idx = 0; idx < wrapped.length; idx++) {
+      const prefix = idx === 0 ? c.dim(labelStr) : ' '.repeat(labelStr.length)
+      lines.push(`${gutter}${prefix}${style(wrapped[idx]!)}`)
+    }
+  }
+
+  if (e.type === 'shell_exec' && e.command) {
+    pushLabeled('Command', e.command)
+  }
+  if (e.detail) {
+    pushLabeled('Args', e.detail)
+  }
+  if (e.path) {
+    let rangeStr = ''
+    if (e.lineOffset !== undefined && e.lineLimit !== undefined) {
+      const endLine = e.lineOffset + e.lineLimit - 1
+      rangeStr = ` (lines ${e.lineOffset}–${endLine})`
+    } else if (e.lineOffset !== undefined) {
+      rangeStr = ` (from line ${e.lineOffset})`
+    } else if (e.lineLimit !== undefined) {
+      rangeStr = ` (${plural(e.lineLimit, 'line')})`
+    }
+    pushLabeled('Path', `${e.path}${rangeStr}`, c.muted)
+  }
+  if (e.skillName) {
+    pushLabeled('Skill', e.skillName, c.teal)
+  }
+
+  const failed = isEventFailed(e)
+  const metaParts: string[] = []
+  const statusText = failed ? c.red('failed') : c.green('ok')
+  const exitText =
+    e.exitCode !== undefined && e.exitCode !== null
+      ? ` ${e.exitCode === 0 ? c.dim('(exit 0)') : c.red(`(exit ${e.exitCode})`)}`
+      : ''
+  metaParts.push(`${c.dim('Status')} ${statusText}${exitText}`)
+  metaParts.push(
+    `${c.dim('Duration')} ${e.durationMs !== undefined && e.durationMs >= SLOW_TOOL_MS ? c.yellow(formatShortDuration(e.durationMs)) : c.muted(formatShortDuration(e.durationMs ?? null))}`,
+  )
+  if (e.estTokens !== undefined && e.estTokens > 0) {
+    metaParts.push(`${c.dim('Est tok')} ${c.teal(`~${formatNum(e.estTokens)} tok`)}`)
+  }
+  if (e.turn !== undefined) {
+    metaParts.push(`${c.dim('Turn')} ${c.muted(String(e.turn))}`)
+  }
+  metaParts.push(`${c.dim('Time')} ${c.muted(formatFullClock(e.ts))}`)
+  if (e.loadReason) {
+    metaParts.push(`${c.dim('Reason')} ${c.muted(e.loadReason)}`)
+  }
+  if (e.isLazyDoc) {
+    metaParts.push(c.teal('lazy doc'))
+  }
+
+  // Split meta strip cleanly into lines that fit `contentWidth`.
+  const sep = c.dim('  ·  ')
+  let curLine = ''
+  for (const part of metaParts) {
+    const candidate = curLine ? `${curLine}${sep}${part}` : part
+    if (curLine && stripAnsi(candidate).length > contentWidth) {
+      lines.push(`${gutter}${curLine}`)
+      curLine = part
+    } else {
+      curLine = candidate
+    }
+  }
+  if (curLine) lines.push(`${gutter}${curLine}`)
+
+  return lines
 }
 
 function renderExpandedThread(t: TuiThread, width: number, c: Colors): RenderedLine[] {
   const pad = '        '
-  const out = renderThreadMetaLines(t, pad, c)
+  const out = renderThreadMetaLines(t, pad, width, c, {
+    unreadCap: INLINE_UNREAD_CAP,
+    showLists: true,
+  })
   const entries = buildTimelineEntries(t)
   const eventCount = entries.filter((e) => e.kind === 'event').length
 
   if (entries.length > 0) {
     const startClock = formatClockHHMM(t.startedAt)
     const durPart = t.durationMs !== null ? ` · ${formatShortDuration(t.durationMs)} total` : ''
+    out.push({ text: '', itemId: t.sessionId })
     out.push({
       text: `${pad}${c.bold('Timeline')} ${c.dim(`(${plural(eventCount, 'event')}${durPart} · started ${startClock})`)}`,
+      itemId: t.sessionId,
+    })
+    const toolWidth = 11
+    const durWidth = 7
+    const fixedChars = pad.length + 2 + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
+    const detailBudget = Math.max(14, width - fixedChars)
+    out.push({
+      text: `${pad}  ${c.dim(`${'Time'.padEnd(8)}  ${' '}  ${'Tool'.padEnd(toolWidth)}  ${'Details'.padEnd(detailBudget)}  ${'Dur'.padStart(durWidth)}`)}`,
       itemId: t.sessionId,
     })
     const shown = entries.slice(-INLINE_TIMELINE_PREVIEW)
@@ -1653,7 +2195,10 @@ function renderThreadDetailView(
     {
       text: `${pad}${harnessBadge}${liveTag} ${c.bold(clip(t.title, Math.max(20, width - 26)))}  ${c.dim(`${plural(t.turns, 'turn')} · ${plural(t.toolCalls, 'tool')} · ${formatShortDuration(t.durationMs)}`)}`,
     },
-    ...renderThreadMetaLines(t, `${pad}  `, c),
+    ...renderThreadMetaLines(t, `${pad}  `, width, c, {
+      unreadCap: bodyHeight >= 28 ? DETAIL_UNREAD_CAP : 0,
+      showLists: bodyHeight >= 24,
+    }),
     { text: '' },
   ]
 
@@ -1673,28 +2218,64 @@ function renderThreadDetailView(
   // Reserve space for the summary lines above + timeline header + column header.
   const timelineCap = Math.max(4, bodyHeight - out.length - 2)
   const cursor = Math.max(0, Math.min(state.timelineCursor, entries.length - 1))
-  let start = Math.max(0, Math.min(state.timelineScroll, Math.max(0, entries.length - timelineCap)))
-  if (cursor < start) start = cursor
-  else if (cursor >= start + timelineCap) start = cursor - timelineCap + 1
-  const end = Math.min(entries.length, start + timelineCap)
+
+  const renderEntryRows = (idx: number): string[] => {
+    const entry = entries[idx]!
+    const isExpanded = entry.kind === 'event' && state.timelineExpandedIndices.has(idx)
+    const main = renderTimelineEntryLine(entry, pad, width, c, idx === cursor, {
+      selectable: true,
+      expanded: isExpanded,
+    })
+    if (!isExpanded || entry.kind !== 'event') return [main]
+    return [main, ...renderTimelineEventDetailBlock(entry.event, pad, width, c)]
+  }
+
+  // Keep `cursor` (and its expanded detail block) inside the line budget without overflowing `bodyHeight`.
+  const cache = new Map<number, string[]>()
+  const rowsFor = (idx: number): string[] => {
+    const hit = cache.get(idx)
+    if (hit) return hit
+    const built = renderEntryRows(idx)
+    cache.set(idx, built)
+    return built
+  }
+
+  let start = Math.max(0, Math.min(state.timelineScroll, cursor))
+  // Advance `start` until `start..cursor` fits within `timelineCap`.
+  while (start < cursor) {
+    let linesNeeded = 0
+    for (let i = start; i <= cursor; i++) linesNeeded += rowsFor(i).length
+    if (linesNeeded <= timelineCap) break
+    start++
+  }
+
+  const visibleLines: string[] = []
+  let end = start
+  while (end < entries.length) {
+    const entryLines = rowsFor(end)
+    if (visibleLines.length > 0 && visibleLines.length + entryLines.length > timelineCap) {
+      break
+    }
+    visibleLines.push(...entryLines)
+    end++
+  }
 
   const rangeLabel = `${start + 1}–${end} of ${entries.length}`
   out.push({
     text: `${pad}${c.bold('Timeline')} ${c.brand(`(${rangeLabel}`)}${c.dim(` · ${plural(eventCount, 'event')}${durPart} · started ${startClock})`)}`,
   })
 
-  // Column header matching renderTimelineEntryLine.
+  // Column header matching renderTimelineEntryLine (with `selectable: true` 4-char prefix).
   const toolWidth = 11
   const durWidth = 7
-  const fixedChars = pad.length + 2 + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
+  const fixedChars = pad.length + 4 + 8 + 2 + 1 + 2 + toolWidth + 2 + 2 + durWidth
   const detailBudget = Math.max(14, width - fixedChars)
   out.push({
-    text: `${pad}  ${c.dim(`${'Time'.padEnd(8)}  ${' '}  ${'Tool'.padEnd(toolWidth)}  ${'Details'.padEnd(detailBudget)}  ${'Dur'.padStart(durWidth)}`)}`,
+    text: `${pad}    ${c.dim(`${'Time'.padEnd(8)}  ${' '}  ${'Tool'.padEnd(toolWidth)}  ${'Details'.padEnd(detailBudget)}  ${'Dur'.padStart(durWidth)}`)}`,
   })
 
-  for (let i = start; i < end; i++) {
-    const entry = entries[i]!
-    out.push({ text: renderTimelineEntryLine(entry, pad, width, c, i === cursor) })
+  for (const line of visibleLines) {
+    out.push({ text: line })
   }
 
   return out

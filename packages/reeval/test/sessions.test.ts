@@ -43,6 +43,7 @@ import {
   createInitialTuiState,
   filterTuiThreads,
   loadTuiSnapshot,
+  normalizeToolDisplayName,
   reduceTuiKey,
   renderTuiFrame,
 } from '../src/sessions/tui-model.ts'
@@ -2409,10 +2410,16 @@ describe('sessions title, live TUI model, and agent selection', () => {
     //    a 4m 12s idle gap before Turn 2, and a tiny 1s gap before Turn 3.
     const repo = makeTempRepo({
       'CLAUDE.md':
-        '# Guide\nUse pnpm.\nSee [Auth](docs/auth.md) and [Unused](docs/unused-guide.md).\n',
+        '# Guide\nUse pnpm.\nSee [Auth](docs/auth.md), [Unused](docs/unused-guide.md), [E1](docs/extra-1.md), [E2](docs/extra-2.md), [E3](docs/extra-3.md), [E4](docs/extra-4.md), [E5](docs/extra-5.md).\n',
       'docs/auth.md': '# Auth\nUse OAuth.\n',
       'docs/unused-guide.md': '# Unused\nOnly read when needed.\n',
+      'docs/extra-1.md': '# Extra 1\nNotes.\n',
+      'docs/extra-2.md': '# Extra 2\nNotes.\n',
+      'docs/extra-3.md': '# Extra 3\nNotes.\n',
+      'docs/extra-4.md': '# Extra 4\nNotes.\n',
+      'docs/extra-5.md': '# Extra 5\nNotes.\n',
       '.claude/skills/ios-build/SKILL.md': '---\nname: ios-build\n---\n# iOS\n',
+      '.claude/skills/release/SKILL.md': '---\nname: release\n---\n# Release\n',
       'src/app.ts': 'export const app = 1\n',
     })
     const homeDir = makeTempRepo({}, false)
@@ -2694,12 +2701,25 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(st.detailSessionId, null)
 
     const expanded = renderTuiFrame(st, 110, colors(false))
+    const expandedColored = renderTuiFrame(st, 110, colors(true))
     const expandedText = expanded.body.map((l) => l.text).join('\n')
-    assert.ok(expandedText.includes('Docs read:'))
+    assert.ok(expandedText.includes('Context:'))
+    assert.ok(expandedText.includes('✓ CLAUDE.md'))
+    assert.ok(expandedText.includes('eager (~'))
+    assert.ok(expandedText.includes('✓ docs/auth.md'))
+    assert.ok(expandedText.includes('· docs/unused-guide.md'))
+    assert.ok(expandedText.includes('… 1 more not loaded'))
+    assert.ok(expandedText.includes('not loaded'))
     assert.ok(expandedText.includes('Skills:'))
+    assert.ok(expandedText.includes('✓ ios-build'))
+    assert.ok(expandedText.includes('· release'))
     assert.ok(expandedText.includes('1 read'))
+    assert.ok(!expandedText.includes('Docs read:'))
     assert.ok(!expandedText.includes('Docs/Skills:'))
     assert.ok(!expandedText.includes('1x'))
+    // Unread context rows must never use yellow warning ANSI.
+    const unusedLine = expandedColored.body.find((l) => l.text.includes('docs/unused-guide.md'))
+    assert.ok(unusedLine && !unusedLine.text.includes('\u001b[33m'))
     assert.ok(expandedText.includes('started '))
     assert.ok(expandedText.includes('→ open full scrollable timeline'))
     assert.ok(expanded.footer.join('\n').includes('→ timeline'))
@@ -2790,6 +2810,235 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(st.overviewSort.docs, 'reads')
     st = reduceTuiKey(st, { input: 's' })
     assert.equal(st.overviewSort.docs, 'tokens')
+  })
+
+  test('TUI follow-up: Cursor/Claude Grep variants & JSON tool_input, expandable timeline rows, and lowercase tool names', () => {
+    // 1. Consistent lowercase tool name normalization.
+    assert.equal(normalizeToolDisplayName('Read'), 'read')
+    assert.equal(normalizeToolDisplayName(undefined, 'file_read'), 'read')
+    assert.equal(normalizeToolDisplayName('StrReplace'), 'edit')
+    assert.equal(normalizeToolDisplayName('afterFileEdit', 'file_edit'), 'edit')
+    assert.equal(normalizeToolDisplayName('Shell'), 'shell')
+    assert.equal(normalizeToolDisplayName('afterShellExecution', 'shell_exec'), 'shell')
+    assert.equal(normalizeToolDisplayName('Bash'), 'bash')
+    assert.equal(normalizeToolDisplayName('Grep'), 'grep')
+    assert.equal(normalizeToolDisplayName('ripgrep'), 'grep')
+    assert.equal(normalizeToolDisplayName('Glob'), 'glob')
+    assert.equal(normalizeToolDisplayName('Skill', 'skill_load'), 'skill')
+    assert.equal(normalizeToolDisplayName('WebSearch'), 'web_search')
+    assert.equal(normalizeToolDisplayName('WebFetch'), 'web_fetch')
+    assert.equal(normalizeToolDisplayName('Task'), 'task')
+    assert.equal(normalizeToolDisplayName('MCP:GitHub:SearchCode'), 'mcp:github:searchcode')
+    assert.equal(normalizeToolDisplayName('EnterPlanMode'), 'enter_plan_mode')
+
+    // 2. summarizeToolDetail covers all Grep variants & argument keys.
+    const repoRoot = '/tmp/grep-app'
+    assert.equal(
+      summarizeToolDetail(
+        'rg',
+        {
+          regex: 'useEffect\\(',
+          search: 'fallback',
+          target_directory: '/tmp/grep-app/src',
+          include: '*.tsx',
+        },
+        repoRoot,
+      ),
+      '"useEffect\\(" src *.tsx',
+    )
+    assert.equal(
+      summarizeToolDetail(
+        'ripgrep',
+        { search: 'firebaseAuth', path: '/tmp/grep-app/packages/auth' },
+        repoRoot,
+      ),
+      '"firebaseAuth" packages/auth',
+    )
+    assert.equal(
+      summarizeToolDetail(
+        'codebase_search',
+        { query: 'how are hooks installed', target_directories: ['/tmp/grep-app/src/sessions'] },
+        repoRoot,
+      ),
+      '"how are hooks installed" src/sessions',
+    )
+
+    // 3. Cursor postToolUse with JSON-string, double-encoded, and object tool_input + long shell command & ranged Read.
+    const repo = makeTempRepo({
+      'AGENTS.md': '# Repo\n',
+      'src/index.ts': `${Array.from({ length: 220 }, (_, i) => `export const line${i} = ${i}`).join('\n')}\n`,
+    })
+    const homeDir = makeTempRepo({}, false)
+    process.env.REEVAL_SESSIONS_HOME = homeDir
+
+    const longCmd =
+      'pnpm --filter @react-native-firebase/auth test -- --runInBand --testPathPattern=oauth-pkce-refresh-token-flow-integration-spec'
+
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'cur-detail-1',
+        workspace_roots: [repo],
+        model: 'composer-2.5',
+        prompt: 'Inspect grep and expand timeline rows',
+        timestamp: '2026-12-03T18:00:00Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    // Cursor Grep with JSON-string tool_input.
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'cur-detail-1',
+        workspace_roots: [repo],
+        tool_name: 'Grep',
+        tool_input: JSON.stringify({ pattern: 'line42', path: join(repo, 'src'), glob: '*.ts' }),
+        duration: 85,
+        timestamp: '2026-12-03T18:00:01Z',
+      },
+      'postToolUse',
+    )
+    // Cursor codebase_search with camelCase toolInput and target_directories array.
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'cur-detail-1',
+        workspace_roots: [repo],
+        toolName: 'codebase_search',
+        toolInput: JSON.stringify(
+          JSON.stringify({ query: 'oauth token refresh', target_directories: [join(repo, 'src')] }),
+        ),
+        duration: 210,
+        timestamp: '2026-12-03T18:00:02Z',
+      },
+      'postToolUse',
+    )
+    // Ranged Read (lines 1-200) with content_length for token estimate.
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'cur-detail-1',
+        workspace_roots: [repo],
+        tool_name: 'Read',
+        tool_input: { file_path: join(repo, 'src/index.ts'), offset: 1, limit: 200 },
+        tool_output: JSON.stringify({ content_length: 4800 }),
+        duration: 45,
+        timestamp: '2026-12-03T18:00:03Z',
+      },
+      'postToolUse',
+    )
+    // Failed Shell with long untruncated command and exit code 1.
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'cur-detail-1',
+        workspace_roots: [repo],
+        tool_name: 'Shell',
+        tool_input: { command: longCmd },
+        exit_code: 1,
+        duration: 11_400,
+        timestamp: '2026-12-03T18:00:15Z',
+      },
+      'postToolUseFailure',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'cur-detail-1',
+        workspace_roots: [repo],
+        status: 'completed',
+        timestamp: '2026-12-03T18:00:16Z',
+      },
+      'stop',
+    )
+
+    const db = openSessionsDb(repo)
+    const events = listSessionEvents(db, 'cur-detail-1')
+    db.close()
+    assert.ok(events.some((e) => e.tool === 'Grep' && e.detail === '"line42" src *.ts'))
+    assert.ok(
+      events.some((e) => e.tool === 'codebase_search' && e.detail === '"oauth token refresh" src'),
+    )
+
+    const snap = loadTuiSnapshot({ cwd: repo, nowMs: Date.parse('2026-12-03T18:01:00Z') })
+    let st = createInitialTuiState(snap)
+
+    // Overview table uses consistent lowercase tool names (no uppercase Grep/Read/Shell).
+    const tables = buildOverviewTables(snap, st.overviewSort)
+    const toolNames = tables.tools.map((t) => t.tool)
+    assert.ok(toolNames.includes('grep'))
+    assert.ok(toolNames.includes('codebase_search'))
+    assert.ok(toolNames.includes('read'))
+    assert.ok(toolNames.includes('shell'))
+    assert.ok(toolNames.every((name) => name === name.toLowerCase()))
+
+    // Open thread -> verify Skills: is omitted when repo has no skills & no skills loaded, then open full timeline view.
+    st = reduceTuiKey(st, { input: '', rightArrow: true })
+    const expandedNoSkills = renderTuiFrame(st, 96, colors(false), 0, 22)
+      .body.map((l) => l.text)
+      .join('\n')
+    assert.ok(expandedNoSkills.includes('Context:'))
+    assert.ok(expandedNoSkills.includes('✓ AGENTS.md'))
+    assert.ok(!expandedNoSkills.includes('Skills:'))
+
+    st = reduceTuiKey(st, { input: '', rightArrow: true })
+    assert.equal(st.detailSessionId, 'cur-detail-1')
+    assert.equal(st.timelineCursor, 0)
+
+    // Footer shows `↑↓ select  ·  → details  ·  ← back` on an unexpanded tool row.
+    const collapsedDetail = renderTuiFrame(st, 96, colors(false), 0, 22)
+    assert.ok(collapsedDetail.footer.join('\n').includes('↑↓ select'))
+    assert.ok(collapsedDetail.footer.join('\n').includes('→ details'))
+    assert.ok(collapsedDetail.footer.join('\n').includes('← back'))
+    const collapsedBody = collapsedDetail.body.map((l) => l.text).join('\n')
+    assert.ok(collapsedBody.includes('grep'))
+    assert.ok(collapsedBody.includes('"line42" src *.ts'))
+    assert.ok(!collapsedBody.includes('Grep'))
+
+    // Expand row 0 (grep) with →: shows Args, Status ok, Duration 85ms, Turn 1, wall-clock Time.
+    st = reduceTuiKey(st, { input: '', rightArrow: true })
+    assert.equal(st.timelineExpandedIndices.has(0), true)
+    const grepExpandedFrame = renderTuiFrame(st, 96, colors(false), 0, 22)
+    assert.ok(grepExpandedFrame.footer.join('\n').includes('← close'))
+    const grepExpandedText = grepExpandedFrame.body.map((l) => l.text).join('\n')
+    assert.ok(grepExpandedText.includes('Args: "line42" src *.ts'))
+    assert.ok(grepExpandedText.includes('Status ok'))
+    assert.ok(grepExpandedText.includes('Duration 85ms'))
+    assert.ok(grepExpandedText.includes('Turn 1'))
+    assert.ok(grepExpandedText.includes('2026-12-03'))
+
+    // Move to row 2 (read with lines 1–200) and expand with Enter.
+    st = reduceTuiKey(st, { input: '', downArrow: true })
+    st = reduceTuiKey(st, { input: '', downArrow: true })
+    assert.equal(st.timelineCursor, 2)
+    st = reduceTuiKey(st, { input: '', return: true })
+    const readExpandedText = renderTuiFrame(st, 96, colors(false), 0, 26)
+      .body.map((l) => l.text)
+      .join('\n')
+    assert.ok(readExpandedText.includes('Path: src/index.ts (lines 1–200)'))
+    assert.ok(readExpandedText.includes('Duration 45ms'))
+
+    // Move to row 3 (failed shell with long command) and expand with Space.
+    st = reduceTuiKey(st, { input: '', downArrow: true })
+    assert.equal(st.timelineCursor, 3)
+    st = reduceTuiKey(st, { input: ' ' })
+    const shellExpandedText = renderTuiFrame(st, 96, colors(false), 0, 26)
+      .body.map((l) => l.text)
+      .join('\n')
+    assert.ok(shellExpandedText.includes('Command:'))
+    assert.ok(shellExpandedText.includes('oauth-pkce-refresh-token-flow-integration-spec'))
+    assert.ok(shellExpandedText.includes('Status failed (exit 1)'))
+    assert.ok(shellExpandedText.includes('Duration 11.4s'))
+
+    // Pressing ← collapses the selected expanded tool row FIRST (staying in full timeline view).
+    st = reduceTuiKey(st, { input: '', leftArrow: true })
+    assert.equal(st.detailSessionId, 'cur-detail-1')
+    assert.equal(st.timelineExpandedIndices.has(3), false)
+
+    // Pressing ← a SECOND time exits back to Threads list.
+    st = reduceTuiKey(st, { input: '', leftArrow: true })
+    assert.equal(st.detailSessionId, null)
+    assert.equal(st.expandedIds.has('cur-detail-1'), true)
   })
 
   test('routes sessions report to TUI only on TTY without --plain/--json, and supports -a/--agent, TTY picker, and uninstall on init', async () => {

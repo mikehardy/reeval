@@ -8,7 +8,7 @@ import { parseCommandLine } from '../shell-commands.ts'
 
 const MAX_COMMAND_CHARS = 512
 const MAX_TITLE_CHARS = 80
-const MAX_TOOL_DETAIL_CHARS = 120
+const MAX_TOOL_DETAIL_CHARS = 256
 
 const toPosix = (p: string) => p.split(sep).join('/')
 
@@ -190,9 +190,12 @@ const GREP_DETAIL_TOOLS = new Set([
   'ripgrep',
   'search',
   'grep_search',
+  'ripgrep_search',
   'codebase_search',
+  'search_files',
+  'semantic_search',
 ])
-const GLOB_DETAIL_TOOLS = new Set(['glob', 'find_files', 'list_dir', 'ls'])
+const GLOB_DETAIL_TOOLS = new Set(['glob', 'find_files', 'file_search', 'list_dir', 'ls'])
 const WEB_SEARCH_TOOLS = new Set(['websearch', 'web_search'])
 const WEB_FETCH_TOOLS = new Set(['webfetch', 'web_fetch', 'fetch'])
 const TASK_DETAIL_TOOLS = new Set(['task', 'agent', 'subagent'])
@@ -210,9 +213,19 @@ export function summarizeToolDetail(
   const lower = tool.toLowerCase()
 
   const normPath = (raw: unknown): string | undefined => {
-    if (typeof raw !== 'string' || !raw.trim()) return undefined
-    const norm = normalizeSessionPath(repoRoot, raw)
-    return norm ? cleanArg(norm, 60) : undefined
+    if (typeof raw === 'string' && raw.trim()) {
+      const norm = normalizeSessionPath(repoRoot, raw)
+      return norm ? cleanArg(norm, 120) : undefined
+    }
+    if (Array.isArray(raw)) {
+      const paths = raw
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 2)
+        .map((p) => normalizeSessionPath(repoRoot, p))
+        .filter(Boolean)
+      if (paths.length > 0) return cleanArg(paths.join(', '), 120)
+    }
+    return undefined
   }
 
   const finish = (parts: Array<string | undefined>): string | undefined => {
@@ -224,15 +237,46 @@ export function summarizeToolDetail(
   }
 
   if (GREP_DETAIL_TOOLS.has(lower)) {
-    const pattern = cleanArg(input.pattern ?? input.query ?? input.regex ?? input.search_term, 60)
-    const path = normPath(input.path ?? input.directory ?? input.target_directory)
-    const glob = cleanArg(input.glob ?? input.file_pattern ?? input.type, 36)
+    const pattern = cleanArg(
+      input.pattern ??
+        input.query ??
+        input.regex ??
+        input.search ??
+        input.search_term ??
+        input.text ??
+        input.needle,
+      120,
+    )
+    const path = normPath(
+      input.path ??
+        input.directory ??
+        input.target_directory ??
+        input.target_directories ??
+        input.search_path ??
+        input.dir ??
+        input.cwd,
+    )
+    const glob = cleanArg(
+      input.glob ??
+        input.glob_pattern ??
+        input.file_pattern ??
+        input.include ??
+        input.include_pattern ??
+        input.type,
+      60,
+    )
     return finish([pattern ? `"${pattern}"` : undefined, path, glob])
   }
 
   if (GLOB_DETAIL_TOOLS.has(lower)) {
-    const pattern = cleanArg(input.glob_pattern ?? input.pattern ?? input.glob, 60)
-    const path = normPath(input.target_directory ?? input.path ?? input.directory)
+    const pattern = cleanArg(input.glob_pattern ?? input.pattern ?? input.glob ?? input.query, 120)
+    const path = normPath(
+      input.target_directory ??
+        input.path ??
+        input.directory ??
+        input.dir ??
+        input.target_directories,
+    )
     return finish([pattern, path])
   }
 

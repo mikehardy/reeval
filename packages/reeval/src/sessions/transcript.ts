@@ -46,6 +46,17 @@ type UsageBucket = {
   cacheWrite: number
 }
 
+const parseBlockInput = (raw: unknown): Record<string, unknown> => {
+  if (isObj(raw)) return raw
+  if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (isObj(parsed)) return parsed
+    } catch {}
+  }
+  return {}
+}
+
 const READ_TOOLS = new Set(['read', 'read_file', 'readfile', 'notebookread', 'view_file'])
 const EDIT_TOOLS = new Set([
   'edit',
@@ -320,7 +331,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
             startMs: Number.isFinite(rowMs) ? rowMs : null,
             durationMs: null,
             turn: Math.max(turns, 1),
-            input: isObj(block.input) ? block.input : {},
+            input: parseBlockInput(block.input),
             ok: true,
             exitCode: null,
           }
