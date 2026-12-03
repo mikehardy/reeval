@@ -738,11 +738,13 @@ export const suiteSays = defineGrader('suite-says', {
 import { defineConfig, defineEnvironment, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeJudge } from 'reeval/judge'
+import { fakeSandbox } from 'reeval/sandbox'
 import { suiteSays } from './evals/suite-grader.ts'
 export default defineConfig(({ command, suite }) => {
   appendFileSync('config-calls.log', JSON.stringify({ command, suite: suite ?? null }) + '\\n')
   return {
     agents: fakeAgent({ files: { 'out.txt': 'hello\\n' } }),
+    sandbox: fakeSandbox(),
     environment: defineEnvironment('fake', {}),
     judge: { model: fakeJudge() },
     history: { artifacts: 'all' },

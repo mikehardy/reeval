@@ -28,6 +28,7 @@ import type { ResolvedConfig, VercelSandboxDescriptor } from '../src/types.ts'
 import { fakeVercel } from './support/vercel.ts'
 
 const fromEnv = (from: string) => ({ kind: 'secret' as const, from })
+const oldNode = isNodeTooOldForVercel() && '@vercel/sandbox requires Node >= 22.19'
 
 const savedEnv = {
   token: process.env.VERCEL_TOKEN,
@@ -137,6 +138,26 @@ describe('helpers and Node version floor', () => {
     assert.equal(isNodeTooOldForVercel('v22.19.1'), false)
   })
 
+  test('checkVercel, prepareVercel, and openVercelPool refuse Node < 22.19 before loading the SDK', {
+    skip: !isNodeTooOldForVercel() && 'running on Node >= 22.19',
+  }, async () => {
+    await assert.rejects(() => checkVercel(vercel(), process.cwd(), false), /Node >= 22\.19/)
+    await assert.rejects(
+      () =>
+        prepareVercel(vercel(), fakeAgent(), {
+          root: process.cwd(),
+          signal: AbortSignal.timeout(5_000),
+          log: () => {},
+          retry: (step) => step(),
+        }),
+      /Node >= 22\.19/,
+    )
+    await assert.rejects(
+      () => openVercelPool(vercel(), { runId: 'run-old-node', root: process.cwd() }),
+      /Node >= 22\.19/,
+    )
+  })
+
   test('resolveVercelPath expands ~ and ~/ against the agent home', () => {
     assert.equal(resolveVercelPath('~', '/workspace', '/home/reeval'), '/home/reeval')
     assert.equal(
@@ -228,7 +249,9 @@ describe('auth and project auto-creation', () => {
     )
   })
 
-  test('checkVercel offline mode does not make network calls or auto-create a project', async () => {
+  test('checkVercel offline mode does not make network calls or auto-create a project', {
+    skip: oldNode,
+  }, async () => {
     let calls = 0
     setVercelFetch(async () => {
       calls++
@@ -272,7 +295,7 @@ describe('auth and project auto-creation', () => {
     assert.equal(postCount, 1, 'in-flight project lookup is deduplicated')
   })
 
-  test('checkVercel reports 401 token refusal as a UsageError', async () => {
+  test('checkVercel reports 401 token refusal as a UsageError', { skip: oldNode }, async () => {
     const fake = fakeVercel({ runtime: 'local' })
     setVercelFetch(fake.fetch)
     process.env.VERCEL_TOKEN = 'vrc_wrong'
@@ -290,7 +313,9 @@ describe('auth and project auto-creation', () => {
 })
 
 describe('region failover, 429 retries, pooled snapshot caching, and cleanup', () => {
-  test('fails over across failoverRegions on 503 capacity errors and retries 429 with Retry-After', async () => {
+  test('fails over across failoverRegions on 503 capacity errors and retries 429 with Retry-After', {
+    skip: oldNode,
+  }, async () => {
     const fake = fakeVercel({
       runtime: 'local',
       capacityFailRegions: ['iad1'],
@@ -346,7 +371,9 @@ describe('region failover, 429 retries, pooled snapshot caching, and cleanup', (
     }
   })
 
-  test('openVercelPool + removeRunSandboxes cleans only the target run', async () => {
+  test('openVercelPool + removeRunSandboxes cleans only the target run', {
+    skip: oldNode,
+  }, async () => {
     const fake = fakeVercel({ runtime: 'local' })
     setVercelFetch(fake.fetch)
     process.env.VERCEL_TOKEN = fake.token
@@ -376,7 +403,7 @@ describe('region failover, 429 retries, pooled snapshot caching, and cleanup', (
     }
   })
 
-  test('vercelProvider().key and prepareVercel support oracle agents (TargetHarness)', async () => {
+  test('vercelProvider().key supports oracle agents (TargetHarness)', () => {
     const provider = vercelProvider()
     const desc = vercel({ trialsPerMachine: 2 })
     const oracleAgent = { harness: 'fake' as const, id: 'oracle:base' }
@@ -384,7 +411,11 @@ describe('region failover, 429 retries, pooled snapshot caching, and cleanup', (
     const oracleKey = JSON.parse(provider.key(desc, oracleAgent)) as { harness: string }
     assert.equal(fakeKey.harness, 'cursor')
     assert.equal(oracleKey.harness, 'oracle')
+  })
 
+  test('prepareVercel supports oracle agents (TargetHarness)', { skip: oldNode }, async () => {
+    const desc = vercel({ trialsPerMachine: 2 })
+    const oracleAgent = { harness: 'fake' as const, id: 'oracle:base' }
     const fake = fakeVercel({ runtime: 'local' })
     setVercelFetch(fake.fetch)
     process.env.VERCEL_TOKEN = fake.token

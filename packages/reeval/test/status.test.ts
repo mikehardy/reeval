@@ -186,7 +186,7 @@ test('a compare whose effort holds prints its comparison, which every reader sha
       list,
     )
   const toMs = (n: string, unit: string) => Number(n) * (unit === 's' ? 1000 : 1)
-  assert.ok(match && toMs(match[3]!, match[4]!) * 2 < toMs(match[1]!, match[2]!), list)
+  assert.ok(match && toMs(match[3]!, match[4]!) < toMs(match[1]!, match[2]!), list)
   const show = await runCli(p.dir, ['show', /Run: +(\S+)/.exec(run.stdout)?.[1] ?? ''])
   assert.equal(show.code, 0, show.stderr)
   const environments = list

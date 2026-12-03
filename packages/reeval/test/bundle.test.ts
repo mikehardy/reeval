@@ -1110,8 +1110,10 @@ describe('reeval bundle --no-suite', () => {
     const p = await project('bundle-no-suite', {
       'reeval.config.ts': `import { defineConfig, defineEnvironment, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
+import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent({ files: { 'out.txt': 'ok\\n' } }),
+  sandbox: fakeSandbox(),
   environment: defineEnvironment('fake', {}),
   defaultSuite: { ci: 'only-a' },
   suites: [defineSuite('only-a', { evals: ['a'] })],

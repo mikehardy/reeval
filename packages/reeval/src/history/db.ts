@@ -556,7 +556,8 @@ function insertRun(
   recorded: boolean,
   trajectories: Map<string, string>,
 ): void {
-  const run = (sql: string, ...values: SQLInputValue[]) => db.prepare(sql).run(...values)
+  const run = (sql: string, ...values: Array<SQLInputValue | undefined>) =>
+    db.prepare(sql).run(...values.map((v) => v ?? null))
   const { runner, summary, git } = record
   run(
     `INSERT INTO runs VALUES (${Array(27).fill('?').join(', ')})`,
@@ -630,9 +631,9 @@ function insertRun(
       json(e.sources),
       e.caseCount ?? null,
       e.todo ? 'todo' : e.skip ? 'skip' : null,
-      e.minScore,
+      e.minScore ?? null,
       e.gated ? 1 : 0,
-      e.gates.length ? gatesLabel(e.gates) : null,
+      e.gates?.length ? gatesLabel(e.gates) : null,
     )
     if ((e.caseCount ?? 0) < 2)
       for (const c of e.cells)
@@ -848,7 +849,7 @@ function insertRun(
         a.effort ?? null,
         a.servedEffort ?? null,
         filesChanged(a.finalState.changedFiles),
-        a.activity.reasoningMs,
+        a.activity.reasoningMs ?? null,
         a.case ?? null,
         a.timeSplit?.modelMs ?? null,
         a.timeSplit?.toolMs ?? null,
@@ -871,7 +872,7 @@ function insertRun(
         a.resources?.usage?.throttling?.periods ?? null,
         a.resources?.usage?.throttling?.throttledPeriods ?? null,
         a.resources?.usage?.throttling?.throttledSeconds ?? null,
-        a.activity.llmCalls,
+        a.activity.llmCalls ?? null,
         a.failure?.reason ?? null,
         a.score ?? null,
       )
@@ -1116,7 +1117,7 @@ function insertRun(
 }
 
 function insertMeasures(
-  run: (sql: string, ...values: SQLInputValue[]) => unknown,
+  run: (sql: string, ...values: Array<SQLInputValue | undefined>) => unknown,
   runId: string,
   evalKey: string,
   pooled: boolean,

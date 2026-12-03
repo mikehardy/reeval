@@ -2341,8 +2341,10 @@ export default defineEval({
       'reeval.config.ts': `
 import { allPass, defineConfig, defineEnvironment, defineSuite, passRate } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
+import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent({ files: { 'out.txt': 'ok\\n' } }),
+  sandbox: fakeSandbox(),
   environment: defineEnvironment('fake', {}),
   defaultSuite: { local: 'narrow' },
   suites: [
@@ -2415,8 +2417,10 @@ export default defineEval({
       'reeval.config.ts': `
 import { defineConfig, defineEnvironment, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
+import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent({}),
+  sandbox: fakeSandbox(),
   environment: defineEnvironment('fake', {}),
   suites: [defineSuite('ungated', { gate: false })],
 })

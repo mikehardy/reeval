@@ -25,7 +25,12 @@ import type { PrepareContext, PreparedHandle } from '../src/sandbox/provider.ts'
 import { boatProvider, daytonaProvider, sandboxBase } from '../src/sandbox/providers.ts'
 import { vmPrefix } from '../src/sandbox/tart.ts'
 import { hasNetworkSession, type Sandbox } from '../src/sandbox/types.ts'
-import { clearVercelCaches, setVercelFetch, vercelRunPrefix } from '../src/sandbox/vercel.ts'
+import {
+  clearVercelCaches,
+  isNodeTooOldForVercel,
+  setVercelFetch,
+  vercelRunPrefix,
+} from '../src/sandbox/vercel.ts'
 import { openSpan, type SpanInput, setLocalSpanSink, withTrialSpan } from '../src/trace/spans.ts'
 import { parseProbe, probeScript } from '../src/trial/serve.ts'
 import { type FakeBoat, fakeBoat } from './support/boat.ts'
@@ -263,7 +268,7 @@ const BACKENDS: Record<MachineKind, Backend> = {
     slotUsers: true,
   },
   vercel: {
-    skip: sshVmSkip,
+    skip: isNodeTooOldForVercel() ? '@vercel/sandbox requires Node >= 22.19' : sshVmSkip,
     async start() {
       buildFakeVercelVmImage()
       vercelApi = fakeVercel({ runtime: 'docker' })
