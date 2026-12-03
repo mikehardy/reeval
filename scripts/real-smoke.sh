@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The weekly real-agent smoke: the real-tier feature fixtures, then test/real-agents' smoke
-# profile. Needs CURSOR_API_KEY, Docker and reeval's image (reeval image build); the smoke also needs
+# suite. Needs CURSOR_API_KEY, Docker and reeval's image (reeval image build); the smoke also needs
 # GOOGLE_GENERATIVE_AI_API_KEY, for its Gemini eval. Asked for, it never skips: a
 # missing key fails it, naming the variable.
 set -euo pipefail
@@ -15,4 +15,4 @@ pnpm build
 pnpm --filter reeval test:real
 # The built CLI, not the reeval bin: pnpm links a bin only if it existed at install time.
 cd packages/reeval/test/real-agents
-node ../../dist/cli.js run --profile smoke
+node ../../dist/cli.js run --suite smoke

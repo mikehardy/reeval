@@ -7,7 +7,7 @@
 #                        pinned agent versions
 #   contract (latest)    the version-drift leg: the same but the e2e and the core contract, on the newest agy, @cursor/sdk,
 #                        OpenCode, Goose, pi, Codex, fx and Grok Build
-#   real agents (Cursor) test/real-agents' smoke profile, then its compare questions on a real
+#   real agents (Cursor) test/real-agents' smoke suite, then its compare questions on a real
 #                        model (test/questions-real.test.ts)
 # Each job ends by recording its runs to the CI history on R2 (scripts/record-real-runs.sh, the
 # R2_* secrets and variables), as well as uploading them as an artifact.
@@ -186,12 +186,12 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm build
       - uses: ./.github/actions/sandbox-images
-      # The real-tier fixtures ran in the contract legs; this is test/real-agents' smoke profile.
+      # The real-tier fixtures ran in the contract legs; this is test/real-agents' smoke suite.
       # Without either key, reeval run exits 2 naming it.
       - name: real-agents smoke
         working-directory: packages/reeval/test/real-agents
-        run: node ../../dist/cli.js run --profile smoke
-      # test/real-agents' questions profile: its compare question answered by a real model. Checks
+        run: node ../../dist/cli.js run --suite smoke
+      # test/real-agents' questions suite: its compare question answered by a real model. Checks
       # the record's structure only (both orders of every pair, rates, no position bias), no retries.
       - name: compare questions (real model)
         if: ${{ !cancelled() }}
@@ -204,7 +204,7 @@ jobs:
           mkdir -p "$TMPDIR"
           node --test --test-timeout=1800000 --experimental-strip-types --no-warnings test/questions-real.test.ts
       # Every run this job left, recorded into the CI history on R2 (test/real-agents' `ci`
-      # profile: every artifact and the debug data, kept indefinitely), alongside the artifact
+      # suite: every artifact and the debug data, kept indefinitely), alongside the artifact
       # below. Only this step has the R2 keys, so no eval code sees them.
       - if: ${{ !cancelled() }}
         name: record the runs to the CI history

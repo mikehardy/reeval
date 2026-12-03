@@ -16,7 +16,7 @@ runs="$project/.reeval/runs"
 debug="$project/.reeval/debug"
 mkdir -p "$runs" "$debug"
 
-(cd "$project" && node "$cli" sync --profile ci --push-only) || exit $?
+(cd "$project" && node "$cli" sync --suite ci --push-only) || exit $?
 
 ids=()
 for dir in "$@"; do
@@ -38,7 +38,7 @@ done
 failed=0
 for id in $(printf '%s\n' "${ids[@]}" | sort -u); do
   [ -n "$id" ] || continue
-  (cd "$project" && node "$cli" record --profile ci --allow-incomplete "$id")
+  (cd "$project" && node "$cli" record --suite ci --allow-incomplete "$id")
   case $? in
     0) ;;
     1 | 2) echo "::warning title=reeval: run not recorded::$id wasn't recorded to the CI history (see the log above)" ;;
