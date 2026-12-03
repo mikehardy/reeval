@@ -72,7 +72,7 @@ const SSH_WORD = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/
 /** An IPv6 address in an `ssh://` URL's brackets. */
 const IPV6 = /^\[[0-9A-Fa-f:.]+\]$/
 
-const HOST_EXAMPLES = `'mac-studio', 'elliot@mac-mini.local' or 'ssh://ci@10.0.0.5:2222'`
+const HOST_EXAMPLES = `'mac-studio', 'runner@mac-mini.local' or 'ssh://ci@10.0.0.5:2222'`
 
 /** `host`, one of `tart({ hosts })`, parsed; a sentence saying what's wrong with it otherwise. */
 export function parseTartHost(host: TartHost): ParsedTartHost | string {

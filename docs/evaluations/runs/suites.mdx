@@ -55,7 +55,7 @@ The `defaultSuite` option chooses a suite when neither `--suite`, `--no-suite`, 
   defaultSuite: { ci: 'pr' },
 ```
 
-reeval picks `defaultSuite.cloud` for a run going to the cloud, then `defaultSuite.ci` when the `CI` variable is set and `defaultSuite.local` when it is not. Without a match, the run has no suite. The header's `Suite:` line reports the choice as `pr (auto: CI is set)`. reeval exits with code 2 and lists the suites in the `reeval.config.ts` file when no suite defines the requested name.
+reeval picks `defaultSuite.ci` when the `CI` variable is set and `defaultSuite.local` when it is not. Without a match, the run has no suite. The header's `Suite:` line reports the choice as `pr (auto: CI is set)`. reeval exits with code 2 and lists the suites in the `reeval.config.ts` file when no suite defines the requested name.
 
 ## Limit a suite
 

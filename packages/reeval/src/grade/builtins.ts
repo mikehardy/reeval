@@ -155,7 +155,7 @@ function measure(c: C, limits: Limits): Measured {
   return out
 }
 
-/** Whether what was measured stayed within each limit, as `toStayWithin` checks it. */
+/** Whether what was measured stayed within each limit, as `withinLimits` checks it. */
 const within = (m: Measured, limits: Limits): boolean =>
   overLimits(
     {

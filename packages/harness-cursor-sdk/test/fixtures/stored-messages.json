@@ -169,7 +169,7 @@
                       {
                         "title": "",
                         "url": "https://www.rfc-editor.org/rfc/rfc6761.html",
-                        "chunk": "Full page text written to file: /home/ubuntu/.cursor/projects/tmp-csdk-msg-i4jVW1/agent-tools/50701b30-fba8-4794-a7bf-bff3a9cabdb8.txt\nSize: 28.2 KB, 654 lines\nUse shell / grep / read_file on this path to inspect the page; no follow-up fetch is needed."
+                        "chunk": "Full page text written to file: /tmp/cursor/projects/example/agent-tools/50701b30-fba8-4794-a7bf-bff3a9cabdb8.txt\nSize: 28.2 KB, 654 lines\nUse shell / grep / read_file on this path to inspect the page; no follow-up fetch is needed."
                       }
                     ]
                   }

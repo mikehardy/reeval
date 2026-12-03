@@ -31,6 +31,8 @@ codex({ model: 'gpt-5.6-luna', commands: ['ls'] })
 pi({ model: 'anthropic/claude-sonnet-5', tools: ['webSearch'] })
 // @ts-expect-error tools are the common names, not a harness's own
 claudeCode({ model: 'claude-sonnet-5', tools: ['Bash'] })
+// @ts-expect-error Claude Code effort is narrowed to ClaudeCodeEffort
+claudeCode({ model: 'claude-sonnet-5', effort: 'huge' })
 
 const agents = [
   claudeCode({ model: 'claude-sonnet-5' }),

@@ -19,7 +19,7 @@
 //
 // The version is pinned because Vale's results change with it: before 3.18.0 it
 // ignored BlockIgnores and TokenIgnores in a section named by a path
-// (`[docs/overview.mdx]`) and honoured them only under a file-name glob, so the
+// (`[docs/overview.mdx]`) and honored them only under a file-name glob, so the
 // exemption for the Overview lead failed there and 3.25.1 passed it. The
 // run stops with exit 2 on any other version, or when vale is missing.
 //

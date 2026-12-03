@@ -65,10 +65,10 @@ async function withEnv<T>(env: NodeJS.ProcessEnv, fn: () => Promise<T>): Promise
 describe('a host of tart({ hosts })', () => {
   test('an alias, user@host, an ssh:// URL or its parts; 2 VMs each by default', () => {
     assert.deepEqual(parsed('mac-studio'), { label: 'mac-studio', host: 'mac-studio', vms: 2 })
-    assert.deepEqual(parsed('elliot@mac-mini.local'), {
-      label: 'elliot@mac-mini.local',
+    assert.deepEqual(parsed('runner@mac-mini.local'), {
+      label: 'runner@mac-mini.local',
       host: 'mac-mini.local',
-      user: 'elliot',
+      user: 'runner',
       vms: 2,
     })
     assert.deepEqual(parsed('ssh://ci@10.0.0.5:2222'), {
@@ -273,10 +273,10 @@ describe('preflight on each host', { skip: !posix && 'the fake ssh is a bash scr
     const fake = fakeTartHosts({ gone: { unreachable: true }, linux: { system: 'Linux-x86_64' } })
     await withEnv(fake.env, async () => {
       await assert.rejects(
-        probeHost(parsed('elliot@gone'), {}),
+        probeHost(parsed('runner@gone'), {}),
         (error: Error) =>
           error instanceof HostRefusal &&
-          /^tart\(\) host elliot@gone doesn't answer over SSH: ssh: Could not resolve hostname gone.*check that ssh elliot@gone true works.*passwords aren't supported/.test(
+          /^tart\(\) host runner@gone doesn't answer over SSH: ssh: Could not resolve hostname gone.*check that ssh runner@gone true works.*passwords aren't supported/.test(
             error.message,
           ),
       )

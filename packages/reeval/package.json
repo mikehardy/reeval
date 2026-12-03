@@ -2,6 +2,18 @@
   "name": "reeval",
   "version": "0.32.0",
   "description": "Evaluation harness for SDKs, CLIs, MCP servers, and docs.",
+  "keywords": [
+    "evals",
+    "ai-agents",
+    "coding-agents",
+    "benchmarks",
+    "llm",
+    "mcp",
+    "claude-code",
+    "codex",
+    "cursor",
+    "testing"
+  ],
   "license": "Apache-2.0",
   "author": "Invertase <oss@invertase.io>",
   "repository": {
@@ -175,7 +187,7 @@
     "commander": "15.0.0",
     "diff": "9.0.0",
     "get-tsconfig": "4.14.3",
-    "google-auth-library": "^11.3.1",
+    "google-auth-library": "11.3.1",
     "hono": "4.13.17",
     "ink": "8.0.0",
     "jiti": "2.7.0",

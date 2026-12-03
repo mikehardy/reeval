@@ -19,7 +19,6 @@ import type { ExcludedPair, ResolvedGate } from '../types.ts'
 import { EFFORT_ALPHA, type EffortSample, effortSample } from '../view/effort.ts'
 import { liftPassesMin } from '../view/gate.ts'
 import type {
-  CellRecord,
   EvalEntry,
   FamilyEffort,
   FamilyEffortMetric,

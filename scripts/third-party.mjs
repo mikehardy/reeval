@@ -154,7 +154,10 @@ export function renderNotices(name, packages, copied) {
     '| Package | Version | License | Inlined into |',
     '|---|---|---|---|',
     ...sorted.map((p) => `| ${p.name} | ${p.version} | ${p.license} | ${p.where.join(', ')} |`),
-    ...copied.map((c) => `| ${c.title} | | ${c.license} | ${c.files.length} source files |`),
+    ...copied.map(
+      (c) =>
+        `| ${c.title} | | ${c.license} | ${c.files.length} ${c.files.length === 1 ? 'source file' : 'source files'} |`,
+    ),
   ]
   for (const p of sorted) {
     lines.push('', `## ${p.name}@${p.version}`, '')
@@ -169,7 +172,7 @@ export function renderNotices(name, packages, copied) {
     lines.push('', `## ${c.title}`, '')
     lines.push(`- License: ${c.license}`, `- Source: ${c.source}`)
     lines.push(
-      `- Copied${c.modified ? ', then modified,' : ''} into these source files of ${c.into}:`,
+      `- Copied${c.modified ? ', then modified,' : ''} into ${c.files.length === 1 ? 'this source file' : 'these source files'} of ${c.into}:`,
     )
     lines.push(...c.files.map((f) => `  - \`${f}\``))
     lines.push('', fence(c.licenseText.trim()))

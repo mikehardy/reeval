@@ -35,7 +35,6 @@ description: "Options set how evaluations run. Each key is accepted in set place
 | [`secrets`](#secrets) | ✓ |  |  |
 | [`debug`](#debug) | ✓ |  |  |
 | [`explain`](#explain) | ✓ |  |  |
-| [`cloud`](#cloud) | ✓ |  |  |
 | [`provider`](#provider) | ✓ |  |  |
 | [`compare`](#compare) |  | ✓ | ✓ |
 | [`questions`](#questions) |  |  | ✓ |
@@ -112,7 +111,7 @@ Each factory in this table runs an agent and requires `model`. All but `fx()` ta
 | Factory | `model` | `effort` |
 |---|---|---|
 | `cursor()` | A model id `Cursor.models.list()` returns for the key. | Mapped onto the catalog parameter the model names, `reasoning`, `reasoning_effort` or `effort`. A model with no such parameter refuses it at plan time. |
-| `claudeCode()` | A model id or alias the `claude` CLI accepts. | `low`, `medium`, `high`, `xhigh`, or `max`, for the Agent SDK `/effort` control. The Claude Code UI labels `xhigh` as Extra. reeval refuses any other value, and any value on a model Claude Code sends none to, such as `claude-haiku-4-5`. On Vertex AI, Claude Code sends an effort only to the models its own catalog lists, so reeval refuses one there on a model it doesn't list, such as `claude-haiku-5-5`, and runs that model with none. reeval refuses the `sonnet` and `opusplan` aliases on Vertex AI: Claude Code resolves them there to Sonnet 4.5 (`opusplan` outside plan mode), which Anthropic retires on 2026-11-30, so name the model, such as `claude-sonnet-5-5`. |
+| `claudeCode()` | A model id or alias the `claude` CLI accepts. | `low`, `medium`, `high`, `xhigh`, or `max`, for the Agent SDK `/effort` control. The Claude Code UI labels `xhigh` as Extra. reeval refuses any other value, and any value on a model Claude Code sends none to, such as `claude-haiku-4-5`. On Vertex AI, Claude Code sends an effort only to the models its own catalog lists, so reeval refuses one there on a model it doesn't list, such as `claude-haiku-5-5`, and runs that model with none. reeval refuses the `sonnet` and `opusplan` aliases on Vertex AI: Claude Code resolves them there to Sonnet 4.5 (`opusplan` outside plan mode), which Anthropic retired on 2026-11-30, so name the model, such as `claude-sonnet-5-5`. |
 | `antigravity()` | A slug `agy models` lists for the key, such as `<model>-medium`. A `-low`, `-medium`, or `-high` suffix sets effort in the slug, and reeval refuses `effort` beside one. | Passed as `agy --effort`, such as `low`, `medium`, `high`, or `max`. The cell's `effort` field copies it. |
 | `codex()` | An OpenAI model id with no provider prefix, passed as `--model`. | Written as `model_reasoning_effort` in `~/.codex/config.toml`: `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`. |
 | `goose()` | `<provider>/<model>`, using letters, digits, `_`, `.`, and `-`. The provider is Goose's `google`, `anthropic`, `openai`, or `xai` on its own key, or any the gateway serves on `vercel()` or `openrouter()`. | Passed as `GOOSE_THINKING_EFFORT`: `off`, `low`, `medium`, `high`, or `max`. |
@@ -606,7 +605,7 @@ For more information about sandbox factories, see [Choose a sandbox](/configurat
 </Property>
 
 <Property name="tart.hosts" type="(string | { host: string; user?: string; port?: number; identityFile?: string; vms?: number })[]" optional>
-  Run the VMs on these Macs over SSH instead of this one: `'mac-studio'` (an `~/.ssh/config` alias), `'elliot@mac-mini.local'`, `'ssh://ci@10.0.0.5:2222'`, or an object. Each needs `tart` and must answer plain `ssh` with no prompt (an alias, the SSH agent or `identityFile`; no passwords). `vms` is how many of the run's VMs it runs at once, `1` or `2`, and `2` by default. The egress gateway and the keys stay on this machine. Each host must have `image` (`reeval image build` pulls it on every host); preflight bakes harness images on each host, refuses one that doesn't answer or a tag that's a different image on two hosts, and skips one short of disk or memory or whose pull or bake fails. The run starts as many VMs at once as the hosts it kept have room for.
+  Run the VMs on these Macs over SSH instead of this one: `'mac-studio'` (an `~/.ssh/config` alias), `'runner@mac-mini.local'`, `'ssh://ci@10.0.0.5:2222'`, or an object. Each needs `tart` and must answer plain `ssh` with no prompt (an alias, the SSH agent or `identityFile`; no passwords). `vms` is how many of the run's VMs it runs at once, `1` or `2`, and `2` by default. The egress gateway and the keys stay on this machine. Each host must have `image` (`reeval image build` pulls it on every host); preflight bakes harness images on each host, refuses one that doesn't answer or a tag that's a different image on two hosts, and skips one short of disk or memory or whose pull or bake fails. The run starts as many VMs at once as the hosts it kept have room for.
 </Property>
 
 ## `boat()`
@@ -844,7 +843,7 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 `concurrency` is the most trials that run in parallel.
 
 <Property name="concurrency" type="number" optional>
-  A whole number of at least 1, below `--concurrency` and `REEVAL_CONCURRENCY`. The default is at least 1 and otherwise the smallest of 8, the CPU count, and the whole gigabytes of memory; on `boat()`, the trials its VMs can run at once. A cloud run ignores it, and the cloud decides how many of its trials run at once.
+  A whole number of at least 1, below `--concurrency` and `REEVAL_CONCURRENCY`. The default is at least 1 and otherwise the smallest of 8, the CPU count, and the whole gigabytes of memory; on `boat()`, the trials its VMs can run at once.
 </Property>
 
 ## `record`
@@ -858,14 +857,6 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 ## `exports`
 
 <Property name="exports" type="'atif'[]" optional></Property>
-
-## `cloud`
-
-`cloud` runs `reeval run` in the cloud at [`REEVAL_CLOUD_URL`](/reference/environment-variables#reevalcloudurl), `https://cloud.reeval.ai` when that variable is unset, in the project `reeval link` linked; an unlinked project stops the run.
-
-<Property name="cloud" type="boolean" optional>
-  Default `false`. `--cloud` and `--local` take precedence, . A `tart()` or `podman()` sandbox exits 2; a plan the platform can't run otherwise, such as one with `vertex()` or files a bundle can't carry, runs on this machine when the project is linked.
-</Property>
 
 ## `history`
 
@@ -897,7 +888,7 @@ For more information about each suite key, see [Suites reference](/reference/sui
 
 `defaultSuite` names the suite when neither `--suite` nor `REEVAL_SUITE` names one.
 
-<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
+<Property name="defaultSuite" type="{ ci?: string, local?: string }" optional>
   See [Suites reference](/reference/suites#defaultsuite).
 </Property>
 

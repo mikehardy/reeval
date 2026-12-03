@@ -13,11 +13,11 @@
 A project without TypeScript can write `reeval.yaml` (or `.yml`) instead, with no callbacks:
 
 ```yaml
-agents: { kind: cursor, model: composer-2.5 }
-judge: { model: typesafe-ai/jev-1.14.0 }   # or { kind: fake-judge, score: 0.9 }
+agents: { harness: cursor, model: composer-2.5 }
+judge: { model: typesafe-ai/jev-1.14.0 }   # or judge: { model: { kind: fake-judge, score: 0.9 } }
 env:
   NPM_TOKEN: { kind: secret, hosts: [registry.npmjs.org] }
-environments:
+environment:
   kind: environment
   name: base
   layers: [{ name: base, spec: { setup: [npm ci] } }]
@@ -35,16 +35,15 @@ whether it comes from a helper (`file()`, `skill.local()`, `skill.npm()`, `git()
 
 | Where the sandbox comes from | When |
 |---|---|
-| The environment's `sandbox` | It sets one; `extendEnvironment` keeps the parent's when the child omits it |
+| The environment's `sandbox` | It sets one; `extend` keeps the parent's when the child omits it |
 | The cascaded `sandbox` option (`defineConfig({ sandbox })`) | The resolved environment omits it; it's the default machine, not an environment |
 | Implicit Docker (reeval's image: Node 26, git, pnpm, the agent CLI) | Neither is set |
 
 A named env is a total override: no skills, files or sandbox inherit from the config
-environment. A fake profile or config puts `sandbox: fakeSandbox()` on `defaults` or
-`defineConfig` so `plain` and skill variants run without Docker; that's for trying configs, not
-for validating checks (an environment's own `docker()` still wins). Don't put `fakeSandbox()`
-on `plain` itself: real Cursor runs need Docker. An oracle or canary profile sets only
-`defaults.agents`, so each eval keeps its sandbox: see
+environment. A fake config puts `sandbox: fakeSandbox()` on `defineConfig` so `plain` and skill
+variants run without Docker; that's for trying configs, not for validating checks (an environment's
+own `docker()` still wins). Don't put `fakeSandbox()` on `plain` itself: real Cursor runs need
+Docker. An oracle or canary suite sets only `agents`, so each eval keeps its sandbox: see
 [evals.md](evals.md#trustworthy-evals).
 
 ## Harnesses, keys and effort
@@ -94,7 +93,7 @@ with no key: reeval mints a token from Application Default Credentials on the ho
 gateway adds it (OpenCode's Gemini model runs as `google-vertex/<id>`, Grok Build's xAI model as `xai/<id>` on Vertex's Chat Completions API).
 There Claude Code sends `effort` only to the models its own catalog lists, so `effort` on one it
 doesn't, such as `claude-haiku-5-5`, falls through, and with none set that model runs with no effort. The `sonnet`
-and `opusplan` aliases fall through too: Claude Code resolves them on Vertex AI to Sonnet 4.5, which Anthropic retires on 2026-11-30, so name
+and `opusplan` aliases fall through too: Claude Code resolves them on Vertex AI to Sonnet 4.5, which Anthropic retired on 2026-11-30, so name
 `claude-sonnet-5-5` instead. Claude ids work in
 either form (`claude-opus-4-5-20251101` is sent as Vertex's `claude-opus-4-5@20251101`), so one
 string works through `[vertex()]` and its `direct()` fallback; `google/*` and `anthropic/*` judge and analysis models run there
@@ -121,26 +120,38 @@ ids as `anthropic/…`, never `openrouter/…` or `vercel/…`.
   pin a language-model judge to `gateway: 'direct'`. Always a provider prefix.
   With a `gateway` list set, a judge model takes the first listed gateway that serves it, and only
   that gateway's key.
-- Imports: `reeval` (`defineConfig`, `defineEnvironment`, `defineEval`, `defineGrader`, `EvalError`,
-  `regression`, `capability`, `DEFAULT_EGRESS_ALLOW`, `DEFAULT_SKILL_EXCLUDE`, types), `/agent`,
-  `/graders` (the built-in graders and `judge`), `/gateway` (`direct`, `vercel`), `/sandbox`
-  (`docker`, `fakeSandbox`), `/judge` (`fakeJudge`, `RECOMMENDED_JUDGE_MODEL`). There is no `test`, `describe`, `baseline`, `secret` or `skill` export.
+- Imports: `reeval` (`defineConfig`, `defineEnvironment`, `defineEval`, `defineGrader`,
+  `defineGraders`, `defineOracle`, `defineSuite`, `allPass`, `anyPass`, `passRate`, `minLift`,
+  `shellCommands`, `EvalError`, `HarnessCapabilityError`, `DEFAULT_DIRECTORY_IGNORES`,
+  `DEFAULT_EGRESS_ALLOW`, `DEFAULT_SKILL_EXCLUDE`, types), `/agent` (harness factories,
+  `withOptions` and `fakeAgent`), `/graders` (the built-in graders and `judge`),
+  `/graders/match` (matcher helpers for `defineGrader`), `/gateway` (`direct`, `vercel`,
+  `openrouter`, `vertex`), `/sandbox` (`docker`, `podman`, `tart`, `fakeSandbox`),
+  `/provider/boat`, `/provider/daytona`, `/provider/vercel`, `/store/local`, `/store/s3`, `/judge`
+  (`fakeJudge`, `fakeExplain`, `RECOMMENDED_JUDGE_MODEL`). There is no `test`, `describe`,
+  `baseline`, `secret` or `skill` export.
 
 ## Options and the cascade
 
-`defineConfig`, `group` and `evaluate` take the same options, and inner levels win:
+`defineConfig` and `defineEval` take the shared options, and `defineEval` wins; a selected suite
+(`defineSuite`, chosen with `--suite` or `defaultSuite`) narrows selection and strictness (`files`,
+`tags`, `evals`, `trials`, `maxTrials`, `compare`, `agents`, `budget`, `record`, `history`,
+`graders`, `gate`, `oracle`). An eval's `pin` protects `'agents'`, `'trials'` or `'compare'` from
+suite overrides (not `graders` or `gate`):
 
 | Option | Cascades as |
 |---|---|
-| `harness` | One or a list, or an edit of the inherited list: `{ add: h }`, `{ only: 'cursor:composer-2.5' }` or a function |
+| `agents` | One or a list, or an edit of the inherited list: `{ add: a }`, `{ only: 'cursor:composer-2.5' }` or a function |
 | `sandbox` | The default machine when the resolved env omits one |
-| `environment` | One; a named env is a total override of the config environment |
+| `environment` | One or a list; a named env is a total override of the config environment |
 | `env` | Merged by name |
 | `judge` | Merged by field |
 | `capture` | Shallow-merged camera defaults (`viewport`, `timeout`, `browser`, `model`, the vision model); `viewport` replaces the value, and the port is not an option |
-| `trials`, `target`, `egress`, `timeout` | Replaced (`trials` unset everywhere: 4 for a compare with variants, else 1) |
+| `trials`, `minScore`, `egress`, `timeout`, `snapshot` | Replaced (`trials` unset everywhere: 4 for a compare with variants, else 1) |
+| `gate` | Replaced from config to eval; a suite's `gate` appends (AND), or `false` disables gating |
 | `tags`, `pin` | Unioned |
-| `compare` | Groups and evals only |
+| `compare` | Evals only (`compare: false` on a suite strips variants) |
+| `questions`, `cases`, `where` | Evals only |
 
 Options are plain objects, never functions. Unknown keys are errors with a hint (`repeat` → "Did
 you mean trials?").

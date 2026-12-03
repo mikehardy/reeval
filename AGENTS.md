@@ -511,7 +511,7 @@ harness, CLI command or flag, exit code, `reeval query` view, record field or en
 updates its page in the docs' Reference tab (`docs/reference/`), only through generated blocks,
 inline corrections to existing text, or the bare entry `pnpm docs:check` requires. Then run
 `pnpm build && pnpm docs:gen` and `pnpm docs:check` (below). `skills/reeval/` takes inline
-corrections only. Elliot writes new prose in the docs and the skill.
+corrections only. Maintainers write new prose in the docs and the skill.
 
 ### Docs
 

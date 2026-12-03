@@ -72,7 +72,6 @@ import type {
   DaytonaSandboxDescriptor,
   Egress,
   EgressPolicy,
-  FakeJudgeModel,
   GatewayName,
   PlannedEgress,
   ResolvedConfig,

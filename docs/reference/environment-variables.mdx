@@ -5,7 +5,7 @@ description: "Every public REEVAL_* variable, provider key, and CI variable reev
 
 Where a flag and a variable set the same thing, the flag takes precedence. `REEVAL_SUITE` and `REEVAL_CONCURRENCY` then take precedence over the matching config key. A variable already in the environment takes precedence over the `.env.local` file, which takes precedence over the `.env` file, from the config file's directory.
 
-`reeval run` reads `REEVAL_UI`, `REEVAL_LOG_ORDER`, `REEVAL_LOG_PREFIX`, `REEVAL_OUTPUT_LOGS`, and `REEVAL_HEARTBEAT` before the `.env.local` file and the `.env` file load. For each of those four, `auto` or no value uses the default, and a value outside its own list stops the command: `plain` or `agent` for `REEVAL_UI`; `stream` or `grouped` for `REEVAL_LOG_ORDER`; `task` or `none` for `REEVAL_LOG_PREFIX`; `full`, `errors-only`, or `none` for `REEVAL_OUTPUT_LOGS`.
+`reeval run` reads `REEVAL_UI`, `REEVAL_LOG_ORDER`, `REEVAL_LOG_PREFIX`, `REEVAL_OUTPUT_LOGS`, and `REEVAL_HEARTBEAT` before the `.env.local` file and the `.env` file load. For the first four, `auto` or no value uses the default, and a value outside its own list stops the command: `plain` or `agent` for `REEVAL_UI`; `stream` or `grouped` for `REEVAL_LOG_ORDER`; `task` or `none` for `REEVAL_LOG_PREFIX`; `full`, `errors-only`, or `none` for `REEVAL_OUTPUT_LOGS`.
 
 Whitespace or a control character in a harness, judge, or `question` credential stops the run. A missing credential for a harness, a judge, or a `question` stops the run. A missing `analysis.model` credential stops `reeval explain`, and a run only when a question falls back to `analysis.model`.
 
@@ -13,31 +13,15 @@ For more information about config keys, see [Options](/reference/options). For m
 
 ## `REEVAL_SUITE`
 
-`REEVAL_SUITE` names the suite (`--suite` on `reeval run`, `reeval image build` and `reeval attach --download`). With both unset, `defaultSuite.cloud` applies to a run going to the cloud, then `defaultSuite.ci` applies when `CI` is set to a value other than `false`, and `defaultSuite.local` applies when `CI` is unset or `false`. Omitting the applicable default selects no suite. An empty or unknown suite name in `defaultSuite` stops config loading; an unknown `--suite` or `REEVAL_SUITE` name stops the command.
+`REEVAL_SUITE` names the suite (`--suite` on `reeval run` and `reeval image build`). With both unset, `defaultSuite.ci` applies when `CI` is set to a value other than `false`, and `defaultSuite.local` applies when `CI` is unset or `false`. Omitting the applicable default selects no suite. An empty or unknown suite name in `defaultSuite` stops config loading; an unknown `--suite` or `REEVAL_SUITE` name stops the command.
 
 ## `REEVAL_CONCURRENCY`
 
-`REEVAL_CONCURRENCY` is how many trials run together (`--concurrency`, then the `concurrency` key). Unset, the cap is 8, one per CPU and per GB of memory where the sandboxes run, and at least 1. A cloud run ignores it. A value that is not a whole number of at least 1 stops the command.
+`REEVAL_CONCURRENCY` is how many trials run together (`--concurrency`, then the `concurrency` key). Unset, the cap is 8, one per CPU and per GB of memory where the sandboxes run, and at least 1. A value that is not a whole number of at least 1 stops the command.
 
 ## `REEVAL_PRICES`
 
 `REEVAL_PRICES` names a JSON file of custom model prices for the `reeval run --dry-run` cost estimate and a recorded run's estimated costs. Its prices take precedence over models.dev's. `none` shows tokens only, with no cost. A file reeval can't read or parse stops a dry run, and a recorded run warns and records no estimates.
-
-## `REEVAL_CLOUD_URL`
-
-`REEVAL_CLOUD_URL` is the cloud platform's http or https URL, which a run with [`cloud`](/reference/options#cloud) or `--cloud`, `reeval attach` with a cloud run's id or `--download`, `reeval login`, `reeval logout`, `reeval whoami`, `reeval cloud` and `reeval studio`, whose studio page is its `/studio`, use. Unset, it is `https://cloud.reeval.ai`. A value that is not an http or https URL, or a URL with a user name or password, stops the command.
-
-## `REEVAL_TOKEN`
-
-`REEVAL_TOKEN` is sent as a bearer token on every request a cloud run, `reeval attach` or `--download` makes to the platform, in place of the token `reeval login` stored.
-
-## `REEVAL_NO_KEYCHAIN`
-
-`REEVAL_NO_KEYCHAIN` set to any value keeps the token `reeval login` stores in `credentials.json`, mode `0600`, instead of the OS keychain.
-
-## `REEVAL_SECRETS_FILE`
-
-`REEVAL_SECRETS_FILE` names a JSON file of secrets, each with its mode: `brokered`, `filled`, `sandbox` or `readable`, and a `filler` that a `filled` secret's requests go to. reeval reads it as it starts and deletes it.
 
 ## `REEVAL_CAPTURE_BROWSER`
 

@@ -653,7 +653,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       },
       { flags: '--eval <filter>', help: 'Only matching evals' },
       { flags: '--save', help: "Save the explanation to the run's history folder" },
-      { flags: '--push', help: 'With --save, also upload it to the cloud studio' },
+      { flags: '--push', help: 'With --save, also upload it to the cloud studio', hidden: true },
       { flags: '--context', help: 'Print the digest for your own agent, without calling a model' },
       { flags: '--dry-run', help: 'Show the digest size and cache key' },
       { flags: '--json', help: 'Output as JSON' },
@@ -698,7 +698,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     runRef: true,
     group: 'Studio and agents',
     usage: 'studio [run]',
-    summary: 'Open runs in the studio, or share them',
+    summary: 'Open runs in the studio',
     description: 'Open local runs in the studio (default: newest)',
     options: [
       { flags: '--port <n>', help: 'First port to try (default: 4984)' },
@@ -708,6 +708,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
     sub: {
       share: {
+        hidden: true,
         flags: [
           'full',
           'public',

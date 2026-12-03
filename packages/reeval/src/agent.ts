@@ -1,8 +1,7 @@
 // `reeval/agent`: the agents an eval runs on, each a descriptor of the harness that drives it.
 // The implementations load lazily in workers.
-import { splitModel } from '@reeval/harness-opencode/providers'
-import { directOffPin, ROUTING_GATEWAY_NAMES } from './contract/gateway.ts'
-import { FACTORY, harnessProblem } from './contract/harness.ts'
+import { directOffPin } from './contract/gateway.ts'
+import { FACTORY, harnessProblem, opencodeModelError } from './contract/harness.ts'
 import { UsageError } from './errors.ts'
 import type {
   Agent,
@@ -22,10 +21,9 @@ import type {
 } from './types.ts'
 
 /** A factory's options: the descriptor's, with `gateway` pinned by name or by its helper. */
-type Options<D extends Agent, Omitted extends string = never> = Omit<
-  D,
-  'harness' | 'gateway' | Omitted
-> & { gateway?: GatewayName | GatewayDescriptor }
+type Options<D extends Agent> = Omit<D, 'harness' | 'gateway'> & {
+  gateway?: GatewayName | GatewayDescriptor
+}
 
 /** `options` as a descriptor of `harness`, checked; throws its factory's sentence for the first problem. */
 function make<D extends Agent>(harness: D['harness'], options: unknown): D {
@@ -58,9 +56,8 @@ export const cursor = (options: Options<CursorAgent>): CursorAgent => make('curs
  * cell; it defaults to `claude-code:<model>`, or `claude-code:<model>[effort=<value>]` when
  * `effort` is set.
  */
-export const claudeCode = (
-  options: Options<ClaudeCodeAgent, 'effort'> & { effort?: string },
-): ClaudeCodeAgent => make('claude-code', options)
+export const claudeCode = (options: Options<ClaudeCodeAgent>): ClaudeCodeAgent =>
+  make('claude-code', options)
 
 /**
  * The Antigravity CLI, with a Gemini API key. `model` is required, since the CLI's default
@@ -83,22 +80,6 @@ export const opencode = (options: Options<OpenCodeAgent>): OpenCodeAgent => {
   const why = opencodeModelError(options?.model)
   if (why) throw new UsageError(`opencode(): ${why}`)
   return make('opencode', options)
-}
-
-/** Why `model` can't run on OpenCode, or undefined when it can. */
-export function opencodeModelError(model: unknown): string | undefined {
-  if (typeof model !== 'string' || !model) {
-    return `needs a model, <provider>/<model>, e.g. opencode({ model: 'google/gemini-3.8-flash' }) (got ${JSON.stringify(model)})`
-  }
-  for (const gateway of ROUTING_GATEWAY_NAMES) {
-    if (model.startsWith(`${gateway}/`)) {
-      return `${/^[aeiou]/.test(gateway) ? 'an' : 'a'} ${gateway}/… id would bypass the config's gateway list: write the model as '${model.slice(gateway.length + 1)}' and add ${gateway}() to gateway (got ${JSON.stringify(model)})`
-    }
-  }
-  // The provider table gates direct() only: on a gateway any <provider>/<model> runs.
-  return splitModel(model)
-    ? undefined
-    : `an OpenCode model id names its provider, <provider>/<model>, such as 'google/gemini-3.8-flash' or 'anthropic/claude-haiku-4-5' (got ${JSON.stringify(model)})`
 }
 
 /**

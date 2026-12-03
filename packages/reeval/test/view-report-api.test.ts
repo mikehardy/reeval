@@ -20,7 +20,7 @@ async function loadExport(subpath: string): Promise<Record<string, unknown>> {
   return (await import(pathToFileURL(file).href)) as Record<string, unknown>
 }
 
-/** Symbols reeval-components and check-text must be able to import from the package. */
+/** Public runtime symbols report consumers import from the package. */
 const CONSUMER_RUNTIME = [
   'buildRunReport',
   'runReportSchema',

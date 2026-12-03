@@ -788,7 +788,7 @@ test('a check with retries says which try it ended on', () => {
 
 const header: RunHeader = {
   version: '0.16.1',
-  runId: '20261029T144346Z_77bb468_elliot-hesp_72sn',
+  runId: '20261029T144346Z_77bb468_alex-rivera_72sn',
   dryRun: false,
   suite: { name: 'smoke', reason: '--suite' },
   harnesses: ['cursor:composer-2.5'],
@@ -804,7 +804,7 @@ const header: RunHeader = {
   budget: { trials: 15 },
   estimateMs: 910_000,
   concurrency: 8,
-  record: '.reeval/runs/20261029T144346Z_77bb468_elliot-hesp_72sn.json',
+  record: '.reeval/runs/20261029T144346Z_77bb468_alex-rivera_72sn.json',
 }
 
 const unpinned = (repo: string) =>

@@ -22,26 +22,26 @@ does not layer, inherit or extend. Share setup first (the example is in SKILL.md
   side a lift verdict needs (the plan notes `trials 4 (compare default)`); anything else runs once,
   including a compare with two or more `cases`: its lift pairs cases, so add cases rather than
   trials (the plan notes `trials 1 a case`).
-  Any level that sets `trials`, `trials: 1` and `--trials` included, replaces it, and a profile's
-  `limit.trials` caps it. A compare with `cases` runs each case once: its lift pools over the cases.
+  Any level that sets `trials`, `trials: 1` and `--trials` included, replaces it, and a suite's
+  `maxTrials` caps it. A compare with `cases` runs each case once: its lift pools over the cases.
   Don't set `trials: 1` in the config unless you mean every compare to run once.
-- `parent.extendEnvironment(name, spec)` appends the child's spec as a new layer. The child wins
+- `parent.extend(name, spec)` appends the child's spec as a new layer. The child wins
   on shared keys; `setup` concatenates. Call it before `compare`. Two stacks that should not
   share are two `defineEnvironment` calls, then `{ baseline, variants }`.
-- `environments` beside `compare` (on the same object) is exit 2: move it to `compare.baseline`.
-  An inherited `environments` is not applied as files, skills or variables. A side that omits
+- `environment` beside `compare` (on the same object) is exit 2: move it to `compare.baseline`.
+  An inherited `environment` is not applied as files, skills or variables. A side that omits
   `sandbox` uses the cascaded `sandbox` option, else implicit Docker; `.extend()` keeps the
   parent env's sandbox when the child omits it.
-- There is no `strategy` field. A profile's `limit.compare: false` strips variants and runs
-  the baseline, which then gates like an eval without compare (as does `maxVariants: 0`). `compare: false` on `evaluate` or `group` is an error.
+- There is no `strategy` field. A suite's `compare: false` strips variants and runs
+  the baseline, which then gates like an eval without compare. `compare: false` on `defineEval` is an error.
 
 ## Gates and lift
 
-- Only variant cells gate, by the eval's `target`. A baseline's misses
-  show in its environment's count (`plain  0 of 2`) and never fail the run. `compare.agents: [cursor({ model: 'composer-2.5' })]` compares on some harnesses only.
-- With `trials > 1` and `target: regression()`, a cell passes only if every counted trial passes
-  (pass^k), and the default `capability()` passes when one does (pass@k) and only reports. `minLift` needs a target
-  that can fail the run. Infra errors don't count; a cell is `infra_error`
+- Only variant cells gate, by the eval's `gate`. A baseline's misses
+  show in its environment's count (`plain  0 of 4`) and never fail the run. `compare.agents: [cursor({ model: 'composer-2.5' })]` compares on some harnesses only.
+- With `trials > 1` and `gate: allPass()`, a cell passes only if every counted trial passes
+  (pass^k); `anyPass()` passes when at least one does (pass@k), `passRate(r)` when the pass rate
+  reaches `r`, and unset `gate` only reports. Infra errors don't count; a cell is `infra_error`
   only when nothing counted.
 - **Lift** is the variant's mean score minus the baseline's, with a 95% interval. The result block
   prints it as an effect word after the variant's count: `helped`, `made it worse`, or `can't
@@ -50,8 +50,8 @@ does not layer, inherit or extend. Share setup first (the example is in SKILL.md
   it the lift is `insufficient` (not measured), never a results line. When the eval's sources changed across the compared runs, that
   difference is `not comparable: the eval changed`, not an effect, and mixed counts such as
   `6/10 vs 8/9` are not a results line.
-- `compare: { baseline, variants: [x], minLift: 0 }` fails a variant whose interval's lower
-  bound is below 0.
+- `gate: minLift(0)` (or `minLift(0.2)`) fails a variant whose lift interval's lower bound is
+  below the minimum (`low > 0` for `minLift(0)`).
 
 ## Effort and contrasts
 
@@ -72,7 +72,7 @@ does not layer, inherit or extend. Share setup first (the example is in SKILL.md
   but 3 trials a side can't confirm it; 4 is the least that can"). A question counts votes, both
   orders of each pair, as its standings do ("in 8 of 8 votes (4 of 4 decisive pairs)"). Each measure keeps its own 0.05, so with identical environments some measure reads
   better or worse by chance in about 1 run in 14 at 4 a side, and 1 in 7 at 8 or more. The status list prints the ones that hold under the
-  variant (`Same pass rate · 5× faster.`), `reeval compare -v` the leans too, and
+  variant (`Same pass rate · 5× faster.`), `reeval diff -v` the leans too, and
   `reeval query measure_effects` has a row per measure. When both environments pass every run, a measure
   that holds is the result (no remark), one that leans raises `too-few-trials` with the runs, and
   all the same raises `cant-tell-apart`.
@@ -97,78 +97,33 @@ does not layer, inherit or extend. Share setup first (the example is in SKILL.md
 export default defineEval({
   compare: { baseline: plain, variants: [houseStyle] },
   questions: [
-    // asked of each trial as it ends: free text, or a pick from choices
-    { question: 'How did the agent pick its greeting?', trajectory: true },
-    {
-      question: 'Does greet.js handle a missing name?',
-      diff: true,
-      choices: ['yes', 'no'],
-    },
-    // pairwise: which side did better, after the run
+    // freeform: synthesizes across all trials of the eval after they finish
+    'Why did trials fail, and what patterns appear across variants?',
+    // pairwise: blinded, order-swapped comparison over matched baseline/variant pairs
     {
       question: 'Which greet.js reads more like our house style?',
-      across: 'environment',
-      diff: true,
-    },
-    {
-      question: 'Which sign-in page matches the mock?',
-      across: 'environment',
-      artifacts: ['sign-in'],
+      pairwise: true,
     },
   ],
   task: async (c) => { /* … */ },
 })
 ```
 
-- `questions` sits beside `compare`, on an eval (never the config or a
-  profile), and works without a `compare` too. It's always a list of objects:
-  `{ question, across?, choices?, model?, turns?, …inputs }`, with at least one input
-  turned on (`task`, `output`, `files`, `diff`, `trajectory`, `checks`, `artifacts`;
-  no `contents`, the workspaces are gone). There are no default inputs: an entry with
-  none exits 2 at plan time.
-- **No `across`: asked of each trial** as it ends with a pass or a fail (infra
-  errors and skipped trials aren't asked), while the run goes on. `choices`
-  (two or more) makes the model pick one, with a reason; the result block prints
-  the tally (`yes 8 · no 4`), else the first few answers. Answers land on
-  `evals[].trials[].answers` and in `reeval query trial_answers` (with the
-  trial's outcome, `harness`, `environment` and `role`, so you can split
-  answers by harness, environment or pass/fail).
-  Ask these where a baseline is expected to fail: every trial is asked.
-- **`across`: pairwise.** `'environment'` pairs two environments on one harness;
-  `'agent'` two agents on one environment; a list asks both pair kinds.
-  The factor must vary in the eval (else exit 2); a profile that narrows it away
-  drops the question (`1 pairwise question off (profile …)`). `choices` with
-  `across` exits 2. `--dry-run` shows the pair count. The result block prints
-  each side's wins (`with-house-greeting  won 4 of 4`). Each pair is voted in
-  both orders; one whose orders disagree is a split (the position decided). With
-  three environments or more, read `reeval query question_pairs` (head to head, with
-  splits), not the pooled wins, which count a split as a win for each side. A
-  vote may carry a short `reason` (capped); do not gate on its wording.
-- Questions annotate and never gate: pass, fail and the exit code stay the
-  checks'. `reeval explain` puts each answer in the digest as annotation, not a
-  results line. Their model is the entry's `model`, else the cascaded
-  `question.model`, else `analysis.model`, else the run's judge (a profile's
-  included) when it's a language model (not `typesafe-ai/*`); with none, `reeval run` exits 2 at plan
-  time while `--dry-run` still lists them. Keep deterministic checks for pass or
-  fail.
-- Each side shows only the entry's inputs (`diff: ['src/**']`,
-  `trajectory: 'tools', checks: ['npm test']`); `turns` defaults to `'all'`. Keep
-  `output` off for pairwise questions, since the more confident summary wins on
-  wording. For UI evals, `artifacts: ['sign-in']` (or `true`) sends each trial's
-  own capture of that name as an image. The `question` option takes only `model`
-  (config → profile → eval → entry). A pairwise question showing
-  `trajectory` across agents warns (tool names unblind them): ask it with
-  `across: 'environment'`.
-- Pairwise questions are answered on the host once all of an eval's trials
-  end. Trials that failed their checks (a judge failure doesn't count) are
-  left out of the pairs: a pairwise question on a compare whose baseline is
-  expected to fail gets no pairs, so ask it of each trial instead. Each pair
-  goes to the model twice, order swapped, labeled A and B; the record's
-  `evals[].answers` has every vote and each side's `wins`/`n` over decided
-  votes, per pair kind. A model error is stored on the answer as `error` and
-  warned about; it never changes an outcome. To see what a question was shown,
-  open its `input`: `<eval-slug>/questions/<n>.json` for a pairwise one (each
-  pair and order's masked prompt, which side was A, screenshot refs), or
-  `questions/<n>.json` in the trial's directory. Test with
-  `fakeAnalysis({ vote: 'A' | 'B' | 'tie' | (pair) => … | { error } })` and
-  `fakeAnalysis({ answer: 'text' | { choice, text } | (q) => … | { error } })`.
+- `questions` sits beside `compare`, on an eval (never the config or a suite), and works without a
+  `compare` too. Each entry is a non-empty string or `{ question, pairwise?: true, model? }`.
+  Eval-level questions use tools to inspect diffs, transcripts, text files and graders on
+  demand, so there are no `across`, `choices` or input keys (`diff`, `trajectory`, etc.). For
+  visual checks of `c.capture()` screenshots, use `judge(..., { inputs: { artifacts: ... } })`.
+- **Freeform (default):** synthesizes across every finished trial of the eval after the trials
+  complete. Answers land in `reeval query eval_answers`.
+- **`pairwise: true` (compare evals only):** pairs each baseline trial with its matching variant
+  trial (`pass` and `fail` alike, skipping `infra_error` and `skipped`), blinds candidate names to
+  `Candidate A` and `Candidate B`, and queries the model in both orders (`A/B` and `B/A`). Read
+  per-pair verdicts in `reeval query pairwise_results` and win/loss/tie/inconsistent summaries in
+  `reeval query question_pairs`.
+- Questions annotate and never gate: pass, fail and the exit code stay the graders'. Their model
+  is the entry's `model`, else `explain.model`, else the run's judge when it's a language model
+  (not `typesafe-ai/*`); with none, `reeval run` exits 2 at plan time while `--dry-run` still lists
+  them. Test with `fakeExplain({ vote: 'A' | 'B' | 'tie' | (pair) => … | { error } })` and
+  `fakeExplain({ answer: 'text' | { answer, citations? } | (q) => … | { error } })` from
+  `reeval/judge`.

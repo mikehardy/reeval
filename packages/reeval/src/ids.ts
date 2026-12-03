@@ -53,7 +53,7 @@ export { evalSlug, slugify } from './slug.ts'
 export const RUN_STAMP_LENGTH = 16
 
 /**
- * `20260924T152700Z_009763c_elliot-hesp_k3f9`. Sorting by name sorts by UTC start time; the SHA
+ * `20260924T152700Z_009763c_alex_k3f9`. Sorting by name sorts by UTC start time; the SHA
  * and author keep runs from different people or branches apart, and the random suffix keeps
  * runs that start in the same second anywhere (other projects, CI shards) apart.
  */

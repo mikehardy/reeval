@@ -26,14 +26,8 @@
       ],
       "project": ["src/**/*.ts", "test/**/*.{ts,mjs}", "scripts/**/*.ts"],
       "ignore": ["test/fixtures/records/**", "test/features/grade/sandboxed/hidden/**"],
-      "ignoreBinaries": ["uv", "podman", "go", "pwsh", "tart", "pgrep", "script"],
-      "ignoreDependencies": [
-        "@ai-sdk/harness-acp",
-        "@ai-sdk/harness-claude-code",
-        "@ai-sdk/provider",
-        "@balena/dockerignore",
-        "@vercel/sandbox"
-      ]
+      "ignoreBinaries": ["uv", "podman", "go", "pwsh", "script"],
+      "ignoreDependencies": ["@ai-sdk/harness-acp", "@balena/dockerignore", "@vercel/sandbox"]
     },
     "packages/agents": {
       "entry": ["test/**/*.ts"]
@@ -72,7 +66,7 @@
     },
     "examples/with-*": {
       "entry": ["*.eval.ts", "reeval*.config.ts"],
-      "ignore": ["*/**"]
+      "project": ["*.{ts,mts,cts,js,mjs,cjs}"]
     }
   },
   "ignoreFiles": ["scripts/third-party.d.mts"]

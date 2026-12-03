@@ -45,7 +45,7 @@ import type {
 
 export type { BlockMarkdown } from '../view/report/types.ts'
 
-/** Shared by summary tests and reeval-components check-text. */
+/** Output patterns disallowed in rendered reports and summaries. */
 export const FORBIDDEN_OUTPUT = [
   { name: 'em or en dash', pattern: /[\u2013\u2014]/ },
   { name: 'arrow', pattern: /[\u2190-\u21ff\u27f0-\u27ff]|-[>]|=[>]/ },

@@ -65,7 +65,7 @@ import {
 import { readableRunReport } from '../src/view/report/index.ts'
 import { baseEnv, fakeConfig, pkgRoot, project, runCli } from './helpers.ts'
 
-const RUN = '20260924T220414Z_f7e1b53_elliot-hesp_k3f9'
+const RUN = '20260924T220414Z_f7e1b53_alex_k3f9'
 
 // A real history: three recorded runs of the fake agent (pass, fail, a baseline and a variant ×
 // two runs, with a compare question) and one scratch run.

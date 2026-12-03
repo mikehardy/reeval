@@ -34,7 +34,7 @@ const subject = (c: Turns): Subject => ({
 
 const trajectory = (c: Turns) => c.turns.flatMap((t) => t.trajectory)
 
-/** Whether a tool call used the skill `name`, as `toHaveCalledSkill` decides it. */
+/** Whether a tool call used the skill `name`, as `usedSkill` decides it. */
 export function calledSkill(c: Turns, name: string): boolean {
   return skillCalls(trajectory(c), name).length > 0
 }

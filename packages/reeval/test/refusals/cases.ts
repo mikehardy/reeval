@@ -634,7 +634,7 @@ export const CASES: Record<string, Case[]> = {
     ['hosts: an unknown key', any(tart, { image: SEQUOIA, hosts: [{ host: 'mac', name: 'm' }] })],
     [
       'hosts: the same Mac twice',
-      any(tart, { image: SEQUOIA, hosts: ['elliot@mac-mini', 'ssh://elliot@mac-mini'] }),
+      any(tart, { image: SEQUOIA, hosts: ['runner@mac-mini', 'ssh://runner@mac-mini'] }),
     ],
     [
       'hosts: more at once than they take',

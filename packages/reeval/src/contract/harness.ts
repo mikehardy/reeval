@@ -11,6 +11,7 @@ import {
   type SharedOption,
   TOOL_NAMES,
 } from '@reeval/agents/options'
+import { splitModel } from '@reeval/harness-opencode/providers'
 import { z } from 'zod'
 import { MAX_TIMER_MS, TIMER_LIMIT } from '../duration.ts'
 import type {
@@ -28,7 +29,7 @@ import type {
   PiAgent,
   RealAgent,
 } from '../types.ts'
-import { GATEWAY_NAMES, gatewayNameSchema } from './gateway.ts'
+import { GATEWAY_NAMES, gatewayNameSchema, ROUTING_GATEWAY_NAMES } from './gateway.ts'
 import {
   type Assert,
   closest,
@@ -41,6 +42,22 @@ import {
   type Same,
   tokenUsageSchema,
 } from './shared.ts'
+
+/** Why `model` can't run on OpenCode, or undefined when it can. */
+export function opencodeModelError(model: unknown): string | undefined {
+  if (typeof model !== 'string' || !model) {
+    return `needs a model, <provider>/<model>, e.g. opencode({ model: 'google/gemini-3.8-flash' }) (got ${JSON.stringify(model)})`
+  }
+  for (const gateway of ROUTING_GATEWAY_NAMES) {
+    if (model.startsWith(`${gateway}/`)) {
+      return `${/^[aeiou]/.test(gateway) ? 'an' : 'a'} ${gateway}/… id would bypass the config's gateway list: write the model as '${model.slice(gateway.length + 1)}' and add ${gateway}() to gateway (got ${JSON.stringify(model)})`
+    }
+  }
+  // The provider table gates direct() only: on a gateway any <provider>/<model> runs.
+  return splitModel(model)
+    ? undefined
+    : `an OpenCode model id names its provider, <provider>/<model>, such as 'google/gemini-3.8-flash' or 'anthropic/claude-haiku-4-5' (got ${JSON.stringify(model)})`
+}
 
 /** A model id with no provider prefix. */
 const BARE_MODEL = /^[\w.-]+$/

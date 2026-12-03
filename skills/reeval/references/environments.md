@@ -23,7 +23,7 @@ export const houseStyle = defineEnvironment('house-style', ({ skill }) => ({
   skills: [skill.local('../skills/house-style')],
 }))
 
-export const withDocs = houseStyle.extendEnvironment(
+export const withDocs = houseStyle.extend(
   'with-docs',
   ({ file, mcp }) => ({
     // written into the workspace
@@ -82,7 +82,7 @@ Submodules and LFS files aren't fetched.
 Skills: `skill.local | git | npm | registry | inline` (pin git refs; `placement: 'workspace'`
 writes them into the repo's skill directory). A git, npm or plugin source URL with a password or
 token in it is refused: reeval fetches on the host with its own git and npm credentials.
-`extendEnvironment` is the only composition; the child wins on shared keys and **replaces**
+`extend` is the only composition; the child wins on shared keys and **replaces**
 `sandbox` entirely when it sets one (install is not merged onto the parent image).
 
 A skill is a directory whose `SKILL.md` has YAML frontmatter
@@ -144,9 +144,9 @@ option and confines the container the same way (bridge network, Docker's seccomp
 
 `tart({ image })` (an OCI macOS image or a local Tart VM) runs each trial in a cloned macOS VM
 on an Apple Silicon Mac, at most two at once. It needs `egress: 'allow-all'`: under the default
-`proxy` or a restricted policy the plan exits 2. Of the real harnesses only `cursor()` runs in it
-so far (any other exits 2 at plan time), and it needs Node 22.21 or later in the image; the fake
-harness runs too.
+`proxy` or a restricted policy the plan exits 2. Every real harness and `fakeAgent()` run in it:
+`reeval image build` pulls the base image and bakes each harness's CLI and pnpm into a copy that
+trials clone (`cursor()` needs Node 22.21 or later in the image).
 `reeval run` never pulls the image: one `tart list` doesn't show exits 2, naming `tart pull
 <image>`. Run `npx reeval image build` first, which pulls every `tart()` image the plan needs (and
 refuses, exit 3, when the disk can't hold them even once Tart prunes its cache). Pin a digest
@@ -156,23 +156,38 @@ cloned in `vmImage`.
 
 ```ts
 import { boat, createBoat } from 'reeval/provider/boat'
-// in reeval.config.ts or a profile: each docker() sandbox on a boat.dev VM per trial, over SSH
+import { daytona, createDaytona } from 'reeval/provider/daytona'
+import { vercel, createVercel } from 'reeval/provider/vercel'
+// in reeval.config.ts: each docker() sandbox on a remote provider per trial
 // (the cell id stays the sandbox's, such as `docker`)
 export default defineConfig({ provider: boat({ type: 'large' }) })
 ```
 
-`boat()` needs `npm i @boatdev/sdk`, `BOAT_API_KEY` (or `createBoat({ apiKey, prefix })` for
-another account) and an OpenSSH client. Preflight saves the `docker()` sandbox's image, or reeval's
-image for the harness without `image`, `from`, `dockerfile` or `install`, in a Boat snapshot and
-each trial runs in a container of it, under any egress policy.
+- `boat()` (`reeval/provider/boat`) needs `npm i @boatdev/sdk`, `BOAT_API_KEY` (or
+  `createBoat({ apiKey, prefix })` for another account) and an OpenSSH client. Preflight saves the
+  `docker()` sandbox's image, or reeval's image for the harness without `image`, `from`,
+  `dockerfile` or `install`, in a Boat snapshot and each trial runs in a container of it, under any
+  egress policy.
+- `daytona()` (`reeval/provider/daytona`) needs `npm i @daytona/sdk`, `DAYTONA_API_KEY` (or
+  `createDaytona({ apiKey, prefix })`), an OpenSSH client, and `egress: 'allow-all'` (the sandbox
+  keeps Daytona's network; brokered secrets and harness keys still stay on the host behind the
+  egress gateway). Takes `size` (`'small'`, `'medium'` default, `'large'`), `maxConcurrent`,
+  `reuse`, and `trialsPerMachine` (1–8; harnesses with a fixed-port bridge refuse `> 1`). Preflight
+  builds the `docker()` image recipe into a content-keyed Daytona snapshot.
+- `vercel()` (`reeval/provider/vercel`) needs `npm i @vercel/sandbox`, Node 22.19 or later, and
+  `VERCEL_TOKEN` + `VERCEL_TEAM_ID` (or `createVercel({ token, teamId, projectId, prefix })`, or
+  local CLI/OIDC auth). Takes `vcpus` (1 or even 2–32), `region`, `failoverRegions`,
+  `maxConcurrent`, `reuse`, and `trialsPerMachine` (default `1`, one trial per Firecracker microVM;
+  `> 1` runs pooled Docker containers on a regional snapshot, required for `from`/`dockerfile`/`install`).
+  Enforces any egress policy and brokers credentials over an authenticated WebSocket egress gateway.
 
 The agent, setup and `c.exec` run as `reeval` (home `/home/reeval`) with no capabilities; builds
 run as root. `root: true` or `capabilities` print a warning at the start of every run, so prefer
 `install`. A process killed at the memory limit makes the trial an infra error
 (`error.resource.cause: 'oom'`), not a failed check: raise `memory` rather than loosening it.
 
-Put a specific machine on `defineEnvironment`, or `sandbox` on `defineConfig`, a profile, group
-or eval as the default when the resolved env omits one. A list is an error. `npx reeval image
+Put a specific machine on `defineEnvironment`, or `sandbox` on `defineConfig` or `defineEval` as
+the default when the resolved env omits one. A list is an error. `npx reeval image
 build` builds every image the plan needs.
 
 The cell key includes the image (`from`, `dockerfile`, `install`), so Node 22 and 24 can't share
@@ -193,8 +208,8 @@ defineEnvironment('gemini', ({ secret }) => ({
 ```
 
 With `hosts`, the sandbox only sees a placeholder and reeval's gateway swaps in the real value on
-HTTPS requests to those hosts. `{ to: 'checks' }` keeps it out of the agent's own environment
-(only `c.exec` and setup steps get it). Without `hosts`, a process a setup step leaves running (a
+HTTPS requests to those hosts. `{ to: 'graders' }` keeps it out of the agent's own environment
+(only `c.exec`, graders and setup steps get it). Without `hosts`, a process a setup step leaves running (a
 server the checks call) holds the real value while the agent works, where the agent, as the same
 user, can read it: broker it with `hosts`, or start the process from `c.exec` after the turn. The
 `setup-process-secret` remark flags it.

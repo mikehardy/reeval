@@ -21,7 +21,7 @@ export const plain = defineEnvironment('plain', {
 })
 
 /** The same, with this repo's billing skill. */
-export const withSkill = plain.extendEnvironment('with-billing-skill', ({ skill }) => ({
+export const withSkill = plain.extend('with-billing-skill', ({ skill }) => ({
   skills: [skill.local('../skills/acme-billing')],
 }))
 ```
@@ -58,45 +58,42 @@ export default defineEval({
 
 Read the skill you're evaluating and choose its own most specific rules that a file or a command
 can check; the example's rules are only a shape. A rule every agent already follows shows no
-lift (both environments `2 of 2`), which is a real answer but a dull first run.
+lift (both environments `4 of 4`), which is a real answer but a dull first run.
 
-The canary and the oracle: profiles in `reeval.config.ts` whose fake agent writes a wrong and a
+The canary and the oracle: suites in `reeval.config.ts` whose fake agent writes a wrong and a
 right answer. Write the oracle's answer differently from the one you had in mind (other column
 names, another order, `bigint` for `integer`, `public.` before the table), so it catches a check
 that wants one spelling.
 Add `fakeAgent` to the harness import.
 
 ```ts
+import { defineConfig, defineSuite } from 'reeval'
 import { cursor, fakeAgent } from 'reeval/agent'
-// … inside defineConfig({ … profiles: { …
+// … inside defineConfig({ … suites: [ …
     // A fake agent that stores the total as numeric: every eval must fail.
-    canary: {
-      defaults: {
-        agents: fakeAgent({
-          files: {
-            'migrations/001_invoices.sql':
-              'create table invoices (id int, total numeric(10,2));\n',
-          },
-          text: 'Done.',
-        }),
-      },
-    },
+    defineSuite('canary', {
+      agents: fakeAgent({
+        files: {
+          'migrations/001_invoices.sql':
+            'create table invoices (id int, total numeric(10,2));\n',
+        },
+        text: 'Done.',
+      }),
+    }),
     // A fake agent with a right answer: every eval must pass.
-    oracle: {
-      defaults: {
-        agents: fakeAgent({
-          files: {
-            'migrations/001_invoices.sql':
-              'CREATE TABLE public.invoices (\n  id bigserial PRIMARY KEY,\n' +
-              '  currency_code varchar(3) NOT NULL,\n  total_amount_cents bigint NOT NULL\n);\n',
-          },
-          text: 'Done.',
-        }),
-      },
-    },
+    defineSuite('oracle', {
+      agents: fakeAgent({
+        files: {
+          'migrations/001_invoices.sql':
+            'CREATE TABLE public.invoices (\n  id bigserial PRIMARY KEY,\n' +
+            '  currency_code varchar(3) NOT NULL,\n  total_amount_cents bigint NOT NULL\n);\n',
+        },
+        text: 'Done.',
+      }),
+    }),
 ```
 
-`npx reeval run --profile canary invoice` and `--profile oracle` run them in the
+`npx reeval run --suite canary invoice` and `--suite oracle` run them in the
 real Docker sandbox with no keys (after `npx reeval image build`): the canary must score under
 100% and the oracle 100%. Name the eval (`invoice` matches its name): the fake agent writes these files for
 every eval, so with a second eval, give it its own `canary-<name>` and `oracle-<name>`. One of
@@ -158,7 +155,7 @@ export default defineEval({
 - An install script that downloads a browser (puppeteer, Playwright) can fail in the sandbox.
   `npm ci --ignore-scripts` skips it, and the typecheck and most tests still run.
 
-## D. A rules file, with and without
+## C. A rules file, with and without
 
 The repo has no skills, but it has agent rules (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). The
 baseline works in the repo without them; the variant gets the same file back as `rules`, which
@@ -179,7 +176,7 @@ export const repo = defineEnvironment('repo', ({ directory }) => ({
 }))
 
 /** The same repository with its AGENTS.md. */
-export const withRules = repo.extendEnvironment('with-agents-md', ({ file }) => ({
+export const withRules = repo.extend('with-agents-md', ({ file }) => ({
   rules: file('../AGENTS.md'),
 }))
 ```
@@ -212,10 +209,10 @@ export default defineEval({
   across models and harnesses.
 - The prompt asks for the change, never for a changelog line or a test: that's what the rules
   file should add.
-- `inDiff` reads the trial's diff, so it needs no oracle; a `compiles` check needs
-  none either.
+- `inDiff` reads the trial's diff, so it needs no oracle; a `succeeded('npx tsc --noEmit')` check
+  needs none either.
 
-## C. A subject you researched
+## D. A subject you researched
 
 The user wants to know whether agents use Zod 4 correctly. Research found that Zod 4 moved string
 formats to the top level (`z.email()`, not `z.string().email()`). The variant gets a short skill
@@ -243,7 +240,7 @@ export const zod = defineEnvironment('zod-4', {
   setup: [{ run: 'npm i zod@4.1.12 --no-audit --no-fund', timeout: '3m' }],
 })
 
-export const withZodSkill = zod.extendEnvironment('with-zod-skill', ({ skill }) => ({
+export const withZodSkill = zod.extend('with-zod-skill', ({ skill }) => ({
   skills: [skill.local('../skills/zod-4')],
 }))
 ```
