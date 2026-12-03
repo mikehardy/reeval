@@ -16,8 +16,8 @@ Create the `evals/sdk.eval.ts` file with the environment, the instruction, a gra
 import {
   defineEnvironment,
   defineEval,
+  allPass,
   defineGrader,
-  regression,
 } from '{{ pkg }}'
 import { judge } from '{{ pkg }}/graders'
 import { docker } from '{{ pkg }}/sandbox'
@@ -45,7 +45,7 @@ const checkClient = defineGrader('check-client', ({ file }) => ({
 
 export default defineEval({
   environment: app,
-  target: regression(),
+  gate: allPass(),
   graders: [
     checkClient,
     judge('Does forecast() use client.retry rather than its own loop?', {
@@ -65,7 +65,7 @@ export default defineEval({
 
 `directory('./acme-sdk', { into: 'vendor/acme' })` copies the SDK and its `README.md` into the workspace. For more information about seeding files, see [Place files](/configuration/environments/files).
 
-The `check-client` grader runs `check-client.mjs` in a sandbox of its own after the agent harness finishes, so the agent harness never sees it. The script runs `forecast()` against a stand-in API that answers `503` once. The model grader asks the one question a command can't answer. For more information about natural-language assertions, see [Grade with a model grader](/evaluations/grading/judgments).
+The `check-client` grader runs `check-client.mjs` in a sandbox of its own after the agent harness finishes, so the agent harness never sees it. The script runs `forecast()` against a stand-in API that answers `503` once. The model grader asks the one question a command can't answer. For more information about natural-language assertions, see [Graders](/evaluations/grading/graders).
 
 </Step>
 <Step title="Run the task">
@@ -76,7 +76,7 @@ From the directory that contains the `reeval.config.ts` file, run the `evals/sdk
 npx reeval run sdk
 ```
 
-The run needs an API key for the agent harness and for the model grader. For more information about each agent harness's key, see [Choose an agent](/configuration/agents). For more information about the model grader's key, see [Grade with a model grader](/evaluations/grading/judgments).
+The run needs an API key for the agent harness and for the model grader. For more information about each agent harness's key, see [Choose an agent](/configuration/agents). For more information about the model grader's key, see [Graders](/evaluations/grading/graders).
 
 </Step>
 <Step title="Read the final state">
@@ -84,7 +84,7 @@ The run needs an API key for the agent harness and for the model grader. For mor
 When both graders pass, the block for `sdk` is one line. A `forecast()` that calls the SDK without retrying fails the check script.
 
 ```text
-└─ ✗ sdk  mean 0% · 0/1 trial at 100%  regression(1)
+✗ sdk  gate: allPass() failed
      #1  0%  check-client 0% (required)
 ```
 
@@ -105,4 +105,4 @@ For more information about final state words, see [Read the final states](/resul
 
 ## Next
 
-For more information about file, command and trajectory assertions, see [Assertions](/evaluations/grading/assertions).
+For more information about file, command and trajectory assertions, see [Graders](/evaluations/grading/graders).

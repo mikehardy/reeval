@@ -23,7 +23,7 @@ In the `reeval.config.ts` file, set `agents` to a list and set `judge.model`. Ea
 +  judge: { model: 'typesafe-ai/jev-1.14.0' },
 ```
 
-Add each harness key and `TYPESAFE_AI_API_KEY` to the `.env.local` file. For more information about each harness and its key, see [Choose an agent](/configuration/agents). For more information about the judge model, see [Set the model](/evaluations/grading/judgments#set-the-model).
+Add each harness key and `TYPESAFE_AI_API_KEY` to the `.env.local` file. For more information about each harness and its key, see [Choose an agent](/configuration/agents). For more information about the judge model, see [Set the model](/evaluations/grading/graders#grade-with-a-model).
 
 </Step>
 <Step title="Write the questions">
@@ -64,7 +64,7 @@ export default defineEval({
 })
 ```
 
-The open question names no library, so a pass means the harness reached for yours. `cases` runs the task once per rival and pools them into one mean score. For more information about cases, see [Evaluate many cases](/evaluations/task/cases). For more information about the judge question and the model, see [Judge agent work](/evaluations/grading/judgments).
+The open question names no library, so a pass means the harness reached for yours. `cases` runs the task once per rival and pools them into one mean score. For more information about cases, see [Evaluate many cases](/evaluations/task/cases). For more information about the judge question and the model, see [Graders](/evaluations/grading/graders).
 
 </Step>
 <Step title="Run the tasks">
@@ -81,7 +81,7 @@ npx reeval run choose
 Read the block `reeval run -v` prints. The block for the task with `cases` has one row per case. Each row is the case's mean score. This capture is from one agent harness; with a list, each row splits by agent harness.
 
 ```text
-└─ · choose/recommends-genkit  mean 100% · 4/4 cases hit 100% (pass@1)  capability(1)
+· choose/recommends-genkit  report-only
      #open               100%
      #LangChain          100%
      #LlamaIndex         100%

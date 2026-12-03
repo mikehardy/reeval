@@ -19,7 +19,7 @@ export const app = defineEnvironment('acme-cli', ({ directory }) => ({
   files: directory('./project'),
 }))
 
-export const withReleases = app.extendEnvironment(
+export const withReleases = app.extend(
   'releases',
   ({ file, mcp }) => ({
     files: { 'mcp/releases.mjs': file('./mcp/releases.mjs') },
@@ -41,7 +41,7 @@ import { calledMcp, hasFile } from '{{ pkg }}/graders'
 import { app, withReleases } from './environments.ts'
 
 export default defineEval({
-  compare: { control: app, variants: [withReleases] }, runs: 4,
+  compare: { baseline: app, variants: [withReleases] }, trials: 4,
   graders: [
     calledMcp('releases', 'latest_version', { weight: 0 }),
     hasFile('package.json', /"version": "2\.4\.0"/),
@@ -54,7 +54,7 @@ export default defineEval({
 })
 ```
 
-The prompt doesn't name the server, so the file grader passes on the baseline only when the agent harness finds the version another way. The baseline has no server to call, so `weight: 0` records the call without scoring it. `runs: 4` gives each cell four trials. Below four counted trials a side, the `too-few-tries` remark often says the effect doesn't hold yet.
+The prompt doesn't name the server, so the file grader passes on the baseline only when the agent harness finds the version another way. The baseline has no server to call, so `weight: 0` records the call without scoring it. `trials: 4` gives each cell four trials. Below four counted trials a side, the `too-few-trials` remark often says the effect doesn't hold yet.
 
 </Step>
 <Step title="Run the comparison">

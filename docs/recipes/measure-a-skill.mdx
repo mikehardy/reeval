@@ -19,7 +19,7 @@ export const math = defineEnvironment('math', ({ directory }) => ({
   files: directory('./project'),
 }))
 
-export const withSkill = math.extendEnvironment('changelog', ({ skill }) => ({
+export const withSkill = math.extend('changelog', ({ skill }) => ({
   skills: [skill.local('./skills/changelog')],
 }))
 ```
@@ -37,8 +37,8 @@ import { hasFile, succeeded } from '{{ pkg }}/graders'
 import { math, withSkill } from './environments.ts'
 
 export default defineEval({
-  compare: { control: math, variants: [withSkill] },
-  runs: 4,
+  compare: { baseline: math, variants: [withSkill] },
+  trials: 4,
   graders: [
     succeeded('node --test'),
     hasFile('CHANGELOG.md', /## Unreleased\s+- feat: /, {
@@ -52,7 +52,7 @@ export default defineEval({
 })
 ```
 
-`runs: 4` gives each cell four trials, the fewest that can read `helped`. The variant passes when one of its 4 trials passes, under the default target, `capability()`. To also record whether the variant loaded the skill, add `usedSkill('changelog', { weight: 0 })`, which scores nothing, since the baseline has no skill to load ([Give the agent skills](/configuration/environments/skills#check-the-agent-used-the-skill)).
+`trials: 4` gives each cell four trials, the fewest that can read `helped`. The variant passes when one of its 4 trials passes. With no gate, the task only reports that. To also record whether the variant loaded the skill, add `usedSkill('changelog', { weight: 0 })`, which scores nothing, since the baseline has no skill to load ([Give the agent skills](/configuration/environments/skills#check-the-agent-used-the-skill)).
 
 </Step>
 <Step title="Run the comparison">
@@ -69,7 +69,7 @@ npx reeval run changelog
 The run prints a block like this one:
 
 ```text
-└─ · changelog  mean 100% · 4/4 runs at 100% (pass@4)  capability(1)
+· changelog  report-only
      arm              pass
      math             0 of 4
        error  score 0.50 below 1: changelog-entry scored 0.00 (4 runs)
@@ -85,4 +85,4 @@ The `changelog-entry` grader scored 0 on the baseline and passed on the variant,
 
 For more information about every `compare` key, see [the `compare` option](/reference/options#compare).
 
-To compare two commits of a skill instead, pin each commit with `ref` on its own environment, then set one as `compare.control` and the other in `compare.variants`. For more information about pinning, see [the `skill.git` helper](/reference/environment-helpers#skillgit).
+To compare two commits of a skill instead, pin each commit with `ref` on its own environment, then set one as `compare.baseline` and the other in `compare.variants`. For more information about pinning, see [the `skill.git` helper](/reference/environment-helpers#skillgit).

@@ -57,9 +57,9 @@ export default defineEval({
 })
 ```
 
-`c.exec` runs a command in the sandbox after `c.send` returns. The task confirms the image has `jq`, and throws an `EvalError`, which fails the trial, when it doesn't. The task observes what the agent harness's script prints, and the `observed` grader compares it with the expected count. For more information about `c.exec` and graders, see [Assertions](/evaluations/grading/assertions).
+`c.exec` runs a command in the sandbox after `c.send` returns. The task confirms the image has `jq`, and throws an `EvalError`, which fails the trial, when it doesn't. The task observes what the agent harness's script prints, and the `observed` grader compares it with the expected count. For more information about `c.exec` and graders, see [Graders](/evaluations/grading/graders).
 
-To check the commands the agent harness ran during the turn, use the `ran` grader. For more information, see [Check what the agent did](/evaluations/grading/assertions#check-what-the-agent-did).
+To check the commands the agent harness ran during the turn, use the `ran` grader. For more information, see [Graders](/evaluations/grading/graders#grade-files-and-commands).
 
 </Step>
 <Step title="Run the task">

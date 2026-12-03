@@ -19,7 +19,7 @@ export const plain = defineEnvironment('plain', {
   setup: ['npm install ai'],
 })
 
-export const withDocs = plain.extendEnvironment('with-docs', {
+export const withDocs = plain.extend('with-docs', {
   rules: `Call streamText from the Vercel AI SDK.
 Do not buffer the whole response.
 `,
@@ -44,7 +44,7 @@ import { hasFile } from '{{ pkg }}/graders'
 import { plain, withDocs } from './environments.ts'
 
 export default defineEval({
-  runs: 4, compare: { control: plain, variants: [withDocs] },
+  trials: 4, compare: { baseline: plain, variants: [withDocs] },
   graders: [hasFile('src/chat.ts', /streamText/)],
   task: async (c) => {
     await c.send('Stream the chat reply from src/chat.ts.')
@@ -54,7 +54,7 @@ export default defineEval({
 
 The rules text names `streamText` from the Vercel AI SDK. The prompt does not name `streamText`, so the grader passes only when the docs lead the agent harness to call it.
 
-`runs: 4` gives each cell four trials. Below four counted trials a side, the `too-few-tries` remark often says the effect doesn't hold yet.
+`trials: 4` gives each cell four trials. Below four counted trials a side, the `too-few-trials` remark often says the effect doesn't hold yet.
 
 </Step>
 <Step title="Run the comparison">

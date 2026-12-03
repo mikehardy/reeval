@@ -3,11 +3,11 @@ title: "Fail a pull request"
 description: "Fail a pull request when a task regresses."
 ---
 
-A pull request fails when a task that passed on its base commit fails on its head. For the workflow file that sets this up, including the recording profile, the API key, the run, and the compare, see [CI](/evaluations/runs/ci). For a runnable project, see [`with-github-pr-gate`](https://github.com/reeval-ai/reeval/tree/main/examples/with-github-pr-gate).
+A pull request fails when a task that passed on its base commit fails on its head. For the workflow file that sets this up, including the recording suite, the API key, the run, and the compare, see [CI](/evaluations/runs/ci). For a runnable project, see [`with-github-pr-gate`](https://github.com/reeval-ai/reeval/tree/main/examples/with-github-pr-gate).
 
 ## Read the job result
 
-The job summary holds the diff between the head and the base. A regressed task lists the assertions whose final states changed:
+The job summary holds the diff between the head and the base. A regressed task lists the graders whose final states changed:
 
 ```text
 regressed        adds a LangGraph node

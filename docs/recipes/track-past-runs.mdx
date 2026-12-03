@@ -8,33 +8,29 @@ You follow each task's final states across the runs you keep in Git, and you fin
 ## Follow final states across recorded runs
 
 <Steps>
-<Step title="Add a recording profile">
+<Step title="Add a recording suite">
 
-In the `reeval.config.ts` file, add a profile named `track`. Leave every other key in the `reeval.config.ts` file in place.
+In the `reeval.config.ts` file, add a suite named `track`. Leave every other key in the `reeval.config.ts` file in place.
 
 ```ts title="reeval.config.ts"
-import { defineConfig } from '{{ pkg }}'
+import { defineConfig, defineSuite } from '{{ pkg }}'
 
 export default defineConfig({
-  profiles: {
-    track: {
-      record: 'always',
-    },
-  },
+  suites: [defineSuite('track', { record: 'always' })],
 })
 ```
 
-A run that uses the `track` profile is copied into the history folder when its status is `complete` or `budget`. Tasks that fail still leave the run `complete`. An interrupted run stays in the `.reeval/runs` directory.
+A run that uses the `track` suite is copied into the history folder when its status is `complete` or `budget`. Tasks that fail still leave the run `complete`. An interrupted run stays in the `.reeval/runs` directory.
 
-With the default include patterns, the history folder is the `evals/.history` directory. For more information about profiles, see [Profiles](/evaluations/runs/profiles).
+With the default include patterns, the history folder is the `evals/.history` directory. For more information about suites, see [Suites](/evaluations/runs/suites).
 
 </Step>
-<Step title="Run the profile">
+<Step title="Run the suite">
 
-Run the tasks with the `track` profile:
+Run the tasks with the `track` suite:
 
 ```bash
-npx reeval run --profile track
+npx reeval run --suite track
 ```
 
 The final output line confirms the copied record:
