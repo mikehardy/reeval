@@ -1369,13 +1369,13 @@ describe('package boundary', () => {
       e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
     )
 
-  test('imports only Node built-ins, @ai-sdk/harness, @balena/dockerignore and its own files', () => {
+  test('imports only Node built-ins, @ai-sdk/harness, @balena/dockerignore, ws and its own files', () => {
     for (const file of files(join(root, 'src'))) {
       const source = readFileSync(file, 'utf8')
       for (const [, spec] of source.matchAll(/(?:from |import\()'([^']+)'/g)) {
         assert.match(
           spec ?? '',
-          /^(node:|\.\.?\/|@ai-sdk\/harness(\/|$)|@balena\/dockerignore$)/,
+          /^(node:|\.\.?\/|@ai-sdk\/harness(\/|$)|@balena\/dockerignore$|ws$)/,
           `${file} imports ${spec}`,
         )
       }

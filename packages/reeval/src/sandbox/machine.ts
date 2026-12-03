@@ -8,6 +8,7 @@ import type {
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
   TartSandboxDescriptor,
+  VercelSandboxDescriptor,
 } from '../types.ts'
 import type { SandboxOptions } from './index.ts'
 import type { HostPath, SandboxHooks, SandboxKind, SandboxPrivileges } from './kinds.ts'
@@ -19,6 +20,7 @@ export type MachineDescriptor =
   | TartSandboxDescriptor
   | BoatSandboxDescriptor
   | DaytonaSandboxDescriptor
+  | VercelSandboxDescriptor
   | CloudSandboxDescriptor
 
 export interface MachineProvider<D extends MachineDescriptor> extends SandboxHooks<D> {

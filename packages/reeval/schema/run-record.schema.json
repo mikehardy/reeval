@@ -3942,8 +3942,12 @@
           "type": "boolean"
         },
         "provider": {
-          "description": "Who keeps the snapshot: `boat`.",
-          "const": "boat"
+          "description": "Who keeps the snapshot: `boat` or `vercel`.",
+          "enum": ["boat", "vercel"]
+        },
+        "region": {
+          "description": "The region the snapshot lives in, when regional (e.g. `vercel`).",
+          "type": "string"
         },
         "snapshot": {
           "description": "The snapshot's name.",

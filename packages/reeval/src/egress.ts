@@ -182,7 +182,8 @@ export function egressNeeds(planned: PlannedPhaseEgress): EgressCapabilities['en
 
 const LEVELS: EgressCapabilities['enforce'][] = ['none', 'all-or-nothing', 'allowlist']
 
-const onProvider = (s: SandboxDescriptor) => s.kind === 'boat' || s.kind === 'daytona'
+const onProvider = (s: SandboxDescriptor) =>
+  s.kind === 'boat' || s.kind === 'daytona' || s.kind === 'vercel'
 /** The sandbox in a refusal: a placed one by its provider. */
 const named = (s: SandboxDescriptor) => (onProvider(s) ? `${s.kind}()` : `the ${s.kind} sandbox`)
 /** Where else the trial could run: off its provider, else in a sandbox that `fits`. */

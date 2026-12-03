@@ -7550,8 +7550,12 @@
           "type": "boolean"
         },
         "provider": {
-          "description": "Who keeps the snapshot: `boat`.",
-          "const": "boat"
+          "description": "Who keeps the snapshot: `boat` or `vercel`.",
+          "enum": ["boat", "vercel"]
+        },
+        "region": {
+          "description": "The region the snapshot lives in, when regional (e.g. `vercel`).",
+          "type": "string"
         },
         "snapshot": {
           "description": "The snapshot's name.",
@@ -7580,6 +7584,9 @@
         },
         {
           "$ref": "#/$defs/TartSandboxDescriptor"
+        },
+        {
+          "$ref": "#/$defs/VercelSandboxDescriptor"
         }
       ]
     },
@@ -9468,6 +9475,95 @@
         }
       },
       "required": ["calls", "provider"]
+    },
+    "VercelSandboxDescriptor": {
+      "description": "A sandbox placed on Vercel Sandbox: a `docker()` sandbox on the `vercel()` provider.",
+      "type": "object",
+      "properties": {
+        "dockerfile": {
+          "description": "A Dockerfile path; used in pooled mode (`trialsPerMachine > 1`).",
+          "type": "string"
+        },
+        "failoverRegions": {
+          "description": "Fallback regions tried in order when `region` fails with a capacity error.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "from": {
+          "description": "A Debian or Ubuntu based toolchain image; used in pooled mode (`trialsPerMachine > 1`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Cell id; defaults to `vercel`, or `vercel:<image>` for a recipe as for `docker()`, then `:<vcpus>vcpu` with `vcpus`.",
+          "type": "string"
+        },
+        "image": {
+          "description": "An image in a registry that Vercel Sandbox or its pooled Docker engine can pull.",
+          "type": "string"
+        },
+        "install": {
+          "description": "Baked into the image in order, on `from` or reeval's sandbox image: no secrets, no workspace.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InstallStep"
+          }
+        },
+        "kind": {
+          "const": "vercel"
+        },
+        "maxConcurrent": {
+          "description": "The most trials on Vercel at once, across the run: machines times `trialsPerMachine`.",
+          "type": "number"
+        },
+        "prefix": {
+          "description": "The start of every sandbox name reeval gives Vercel, so a run's cleanup finds only its own: lowercase letters, digits and dashes.",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "Vercel project id override; defaults to `VERCEL_PROJECT_ID`, else auto-creates a `reeval-sandbox` project under the team.",
+          "type": "string"
+        },
+        "region": {
+          "description": "Preferred Vercel Sandbox region (for example `'iad1'` or `'sfo1'`).",
+          "type": "string"
+        },
+        "reuse": {
+          "description": "A machine takes another of the run's trials once one ends, instead of being stopped. Default false, one trial per slot.",
+          "type": "boolean"
+        },
+        "teamId": {
+          "description": "Vercel team id override; defaults to `VERCEL_TEAM_ID` or local CLI auth.",
+          "type": "string"
+        },
+        "token": {
+          "description": "The host variable with the Vercel API token, read on the host only. When omitted, reads `VERCEL_TOKEN` if set, else falls back to `@vercel/sandbox`'s CLI or OIDC auth.",
+          "$ref": "#/$defs/VercelToken"
+        },
+        "trialsPerMachine": {
+          "description": "The trials one machine runs at once. Default `1` (1:1 Firecracker microVM); values `2`..`8` run a pooled Docker-enabled VM snapshot with one container per trial.",
+          "type": "number"
+        },
+        "vcpus": {
+          "description": "vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`.",
+          "enum": [1, 10, 12, 14, 16, 18, 2, 20, 22, 24, 26, 28, 30, 32, 4, 6, 8]
+        }
+      },
+      "required": ["kind", "prefix"]
+    },
+    "VercelToken": {
+      "description": "The host variable holding a Vercel API token, made by `secret.fromEnv`. Optional: when omitted, `vercel()` reads `VERCEL_TOKEN` if set, otherwise falls back to `@vercel/sandbox`'s local CLI or OIDC authentication.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "secret"
+        }
+      },
+      "required": ["from", "kind"]
     },
     "VmImage": {
       "description": "The image a `tart()` trial's VM was cloned from.",

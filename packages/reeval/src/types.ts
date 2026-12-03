@@ -1476,8 +1476,136 @@ export type DaytonaProviderDescriptor = {
    */
   trialsPerMachine?: number
 }
-/** The machines a run's sandboxes run on, made by `boat()` or `daytona()`. */
-export type ProviderDescriptor = BoatProviderDescriptor | DaytonaProviderDescriptor
+/**
+ * The host variable holding a Vercel API token, made by `secret.fromEnv`.
+ * Optional: when omitted, `vercel()` reads `VERCEL_TOKEN` if set, otherwise falls back to
+ * `@vercel/sandbox`'s local CLI or OIDC authentication.
+ */
+export type VercelToken = { kind: 'secret'; from: string }
+/**
+ * A Vercel Sandbox vCPU count: `1`, or an even number from `2` to `32` (2 GB RAM per vCPU).
+ */
+export type VercelVcpus =
+  | 1
+  | 2
+  | 4
+  | 6
+  | 8
+  | 10
+  | 12
+  | 14
+  | 16
+  | 18
+  | 20
+  | 22
+  | 24
+  | 26
+  | 28
+  | 30
+  | 32
+/**
+ * A sandbox placed on Vercel Sandbox: a `docker()` sandbox on the `vercel()` provider.
+ *
+ * @internal Not part of reeval's public API: `place()` makes it from the sandbox and provider.
+ */
+export type VercelSandboxDescriptor = {
+  kind: 'vercel'
+  /** Cell id; defaults to `vercel`, or `vercel:<image>` for a recipe as for `docker()`, then `:<vcpus>vcpu` with `vcpus`. */
+  id?: string
+  /**
+   * The host variable with the Vercel API token, read on the host only. When omitted, reads
+   * `VERCEL_TOKEN` if set, else falls back to `@vercel/sandbox`'s CLI or OIDC auth.
+   */
+  token?: VercelToken
+  /** Vercel team id override; defaults to `VERCEL_TEAM_ID` or local CLI auth. */
+  teamId?: string
+  /**
+   * Vercel project id override; defaults to `VERCEL_PROJECT_ID`, else auto-creates a
+   * `reeval-sandbox` project under the team.
+   */
+  projectId?: string
+  /**
+   * The start of every sandbox name reeval gives Vercel, so a run's cleanup finds only its own:
+   * lowercase letters, digits and dashes.
+   */
+  prefix: string
+  /** An image in a registry that Vercel Sandbox or its pooled Docker engine can pull. */
+  image?: string
+  /** A Debian or Ubuntu based toolchain image; used in pooled mode (`trialsPerMachine > 1`). */
+  from?: string
+  /** A Dockerfile path; used in pooled mode (`trialsPerMachine > 1`). */
+  dockerfile?: string
+  /** Baked into the image in order, on `from` or reeval's sandbox image: no secrets, no workspace. */
+  install?: InstallStep[]
+  /** vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`. */
+  vcpus?: VercelVcpus
+  /** Preferred Vercel Sandbox region (for example `'iad1'` or `'sfo1'`). */
+  region?: string
+  /** Fallback regions tried in order when `region` fails with a capacity error. */
+  failoverRegions?: string[]
+  /** The most trials on Vercel at once, across the run: machines times `trialsPerMachine`. */
+  maxConcurrent?: number
+  /**
+   * A machine takes another of the run's trials once one ends, instead of being stopped.
+   * Default false, one trial per slot.
+   */
+  reuse?: boolean
+  /**
+   * The trials one machine runs at once. Default `1` (1:1 Firecracker microVM); values `2`..`8`
+   * run a pooled Docker-enabled VM snapshot with one container per trial.
+   */
+  trialsPerMachine?: number
+}
+/**
+ * Vercel Sandboxes that run each trial's sandbox, made by `vercel()` from
+ * `reeval/provider/vercel`.
+ */
+export type VercelProviderDescriptor = {
+  kind: 'vercel'
+  /**
+   * The host variable with the Vercel API token, read on the host only. When omitted, reads
+   * `VERCEL_TOKEN` if set, else falls back to `@vercel/sandbox`'s CLI or OIDC auth.
+   */
+  token?: VercelToken
+  /** Vercel team id override; defaults to `VERCEL_TEAM_ID` or local CLI auth. */
+  teamId?: string
+  /**
+   * Vercel project id override; defaults to `VERCEL_PROJECT_ID`, else auto-creates a
+   * `reeval-sandbox` project under the team.
+   */
+  projectId?: string
+  /**
+   * The start of every sandbox name reeval gives Vercel, so a run's cleanup finds only its own:
+   * lowercase letters, digits and dashes.
+   */
+  prefix: string
+  /** vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`. */
+  vcpus?: VercelVcpus
+  /** Preferred Vercel Sandbox region (for example `'iad1'` or `'sfo1'`). */
+  region?: string
+  /** Fallback regions tried in order when `region` fails with a capacity error. */
+  failoverRegions?: string[]
+  /**
+   * The most trials on Vercel at once, across the run: machines times `trialsPerMachine`.
+   * The sandbox's `maxConcurrent` when unset.
+   */
+  maxConcurrent?: number
+  /**
+   * A machine takes another of the run's trials once one ends, instead of being stopped.
+   * Default false, one trial per slot.
+   */
+  reuse?: boolean
+  /**
+   * The trials one machine runs at once. Default `1` (1:1 Firecracker microVM); values `2`..`8`
+   * run a pooled Docker-enabled VM snapshot with one container per trial.
+   */
+  trialsPerMachine?: number
+}
+/** The machines a run's sandboxes run on, made by `boat()`, `daytona()` or `vercel()`. */
+export type ProviderDescriptor =
+  | BoatProviderDescriptor
+  | DaytonaProviderDescriptor
+  | VercelProviderDescriptor
 /** A cloud VM's size: `small` is 2 vCPUs and 4 GB. @internal */
 export type CloudMachineSize = 'small' | 'medium' | 'large' | 'xlarge'
 /**
@@ -1543,7 +1671,11 @@ export type DeclaredSandbox =
   | CloudSandboxDescriptor
 
 /** Where a trial runs: its declared sandbox, or the one `place()` made of it on the run's provider. */
-export type SandboxDescriptor = DeclaredSandbox | BoatSandboxDescriptor | DaytonaSandboxDescriptor
+export type SandboxDescriptor =
+  | DeclaredSandbox
+  | BoatSandboxDescriptor
+  | DaytonaSandboxDescriptor
+  | VercelSandboxDescriptor
 
 /**
  * A host environment variable, redacted everywhere reeval writes and recorded by name only. Made by
@@ -3254,12 +3386,14 @@ export type TrialImage = {
  * the image in it that the trial's container ran, built from the sandbox's image recipe.
  */
 export type SandboxBase = {
-  /** Who keeps the snapshot: `boat`. */
-  provider: 'boat'
+  /** Who keeps the snapshot: `boat` or `vercel`. */
+  provider: 'boat' | 'vercel'
   /** The snapshot's name. */
   snapshot: string
   /** The image in the snapshot the trial's container ran. */
   image: string
+  /** The region the snapshot lives in, when regional (e.g. `vercel`). */
+  region?: string
   /** The recipe's content key, which names both. */
   key: string
   /** False when a base image couldn't be resolved to a digest, so the key names its tag. */

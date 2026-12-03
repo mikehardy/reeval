@@ -36,7 +36,7 @@ export interface ExecProcess {
  */
 export type ExecTransport = {
   /** Starts `command` in the sandbox and leaves it running. */
-  spawn(command: readonly string[]): ExecProcess
+  spawn(command: readonly string[], options?: { env?: Record<string, string> }): ExecProcess
   /** Runs `command` to its end with `input` on stdin. */
   run(
     command: readonly string[],

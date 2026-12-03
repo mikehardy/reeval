@@ -184,7 +184,7 @@ export function checkDockerOptions(options: DockerOptions, engine?: 'docker' | '
 }
 
 /** The sentence for a provider's descriptor where a sandbox goes. */
-export const providerAsSandbox = (kind: 'boat' | 'daytona') =>
+export const providerAsSandbox = (kind: 'boat' | 'daytona' | 'vercel') =>
   `${kind}() is a provider, not a sandbox: set provider: ${kind}() in the config or a profile, and the image in docker()`
 
 /**
@@ -193,7 +193,9 @@ export const providerAsSandbox = (kind: 'boat' | 'daytona') =>
  */
 export function sandboxProblem(value: SandboxDescriptor) {
   if (value.kind === 'tart') return tartProblem(value)
-  if (value.kind === 'boat' || value.kind === 'daytona') return providerAsSandbox(value.kind)
+  if (value.kind === 'boat' || value.kind === 'daytona' || value.kind === 'vercel') {
+    return providerAsSandbox(value.kind)
+  }
   if (value.kind === 'cloud') return cloudProblem(value)
   return value.kind === 'docker'
     ? named(

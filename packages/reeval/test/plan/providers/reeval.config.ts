@@ -2,6 +2,7 @@ import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { boat, createBoat } from 'reeval/provider/boat'
 import { createDaytona, daytona } from 'reeval/provider/daytona'
+import { createVercel, vercel } from 'reeval/provider/vercel'
 
 const providers = {
   boat: boat(),
@@ -10,6 +11,12 @@ const providers = {
   daytona: daytona(),
   'daytona-shared': createDaytona({ prefix: 'team' })({
     size: 'small',
+    reuse: true,
+    trialsPerMachine: 2,
+  }),
+  vercel: vercel({ vcpus: 4, region: 'iad1', failoverRegions: ['sfo1'] }),
+  'vercel-pooled': createVercel({ prefix: 'team' })({
+    vcpus: 4,
     reuse: true,
     trialsPerMachine: 2,
   }),

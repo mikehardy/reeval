@@ -77,6 +77,7 @@ import type {
   PlannedEgress,
   ResolvedConfig,
   SandboxDescriptor,
+  VercelSandboxDescriptor,
 } from './types.ts'
 import { colors } from './ui/colors.ts'
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
@@ -141,6 +142,11 @@ export type DoctorDeps = {
     root: string,
     online: boolean,
   ) => Promise<void>
+  /**
+   * Loads `@vercel/sandbox` for `root` and, `online`, checks that Vercel Sandbox accepts the
+   * configured credentials; throws with why not.
+   */
+  vercelAccount: (sandbox: VercelSandboxDescriptor, root: string, online: boolean) => Promise<void>
 }
 
 const run = (command: string, args: string[], cwd?: string) =>
@@ -225,6 +231,10 @@ export function defaultDeps(env: NodeJS.ProcessEnv = process.env): DoctorDeps {
       const daytona = await import('./sandbox/daytona.ts')
       if (online) await daytona.checkDaytona(sandbox, root)
       else await daytona.loadDaytonaSdk(root)
+    },
+    vercelAccount: async (sandbox, root, online) => {
+      const vercel = await import('./sandbox/vercel.ts')
+      await vercel.checkVercel(sandbox, root, online)
     },
   }
 }

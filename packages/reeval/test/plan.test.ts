@@ -512,6 +512,18 @@ export const cases: PlanCase[] = [
   },
   {
     dir: 'providers',
+    name: 'vercel',
+    args: ['evals/the-default-sandbox.eval.ts', 'evals/a-prebuilt-image.eval.ts'],
+    env: { REEVAL_TEST_PROVIDER: 'vercel' },
+  },
+  {
+    dir: 'providers',
+    name: 'vercel-pooled',
+    args: ['the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'vercel-pooled' },
+  },
+  {
+    dir: 'providers',
     name: 'config-provider',
     args: ['--config', 'reeval.deny.config.ts', 'deny'],
   },

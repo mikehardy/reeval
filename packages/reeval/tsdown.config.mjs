@@ -129,6 +129,7 @@ export default defineConfig({
     sandbox: 'src/sandbox.ts',
     'provider/boat': 'src/provider-boat.ts',
     'provider/daytona': 'src/provider-daytona.ts',
+    'provider/vercel': 'src/provider-vercel.ts',
     'store/local': 'src/store-local.ts',
     'store/s3': 'src/store-s3.ts',
     judge: 'src/judge.ts',

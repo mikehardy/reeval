@@ -2867,6 +2867,9 @@
             },
             {
               "$ref": "#/$defs/DaytonaProviderDescriptor"
+            },
+            {
+              "$ref": "#/$defs/VercelProviderDescriptor"
             }
           ]
         },
@@ -3628,6 +3631,166 @@
       },
       "required": ["kind"],
       "additionalProperties": false
+    },
+    "VercelProviderDescriptor": {
+      "description": "Vercel Sandboxes that run each trial's sandbox, made by `vercel()` from `reeval/provider/vercel`.",
+      "type": "object",
+      "properties": {
+        "failoverRegions": {
+          "description": "Fallback regions tried in order when `region` fails with a capacity error.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "const": "vercel"
+        },
+        "maxConcurrent": {
+          "description": "The most trials on Vercel at once, across the run: machines times `trialsPerMachine`. The sandbox's `maxConcurrent` when unset.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "prefix": {
+          "description": "The start of every sandbox name reeval gives Vercel, so a run's cleanup finds only its own: lowercase letters, digits and dashes.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+        },
+        "projectId": {
+          "description": "Vercel project id override; defaults to `VERCEL_PROJECT_ID`, else auto-creates a `reeval-sandbox` project under the team.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "region": {
+          "description": "Preferred Vercel Sandbox region (for example `'iad1'` or `'sfo1'`).",
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "reuse": {
+          "description": "A machine takes another of the run's trials once one ends, instead of being stopped. Default false, one trial per slot.",
+          "type": "boolean"
+        },
+        "teamId": {
+          "description": "Vercel team id override; defaults to `VERCEL_TEAM_ID` or local CLI auth.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "token": {
+          "description": "The host variable with the Vercel API token, read on the host only. When omitted, reads `VERCEL_TOKEN` if set, else falls back to `@vercel/sandbox`'s CLI or OIDC auth.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "secret"
+            }
+          },
+          "required": ["from", "kind"],
+          "additionalProperties": false
+        },
+        "trialsPerMachine": {
+          "description": "The trials one machine runs at once. Default `1` (1:1 Firecracker microVM); values `2`..`8` run a pooled Docker-enabled VM snapshot with one container per trial.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "vcpus": {
+          "description": "vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`.",
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 1
+            },
+            {
+              "type": "number",
+              "const": 2
+            },
+            {
+              "type": "number",
+              "const": 4
+            },
+            {
+              "type": "number",
+              "const": 6
+            },
+            {
+              "type": "number",
+              "const": 8
+            },
+            {
+              "type": "number",
+              "const": 10
+            },
+            {
+              "type": "number",
+              "const": 12
+            },
+            {
+              "type": "number",
+              "const": 14
+            },
+            {
+              "type": "number",
+              "const": 16
+            },
+            {
+              "type": "number",
+              "const": 18
+            },
+            {
+              "type": "number",
+              "const": 20
+            },
+            {
+              "type": "number",
+              "const": 22
+            },
+            {
+              "type": "number",
+              "const": 24
+            },
+            {
+              "type": "number",
+              "const": 26
+            },
+            {
+              "type": "number",
+              "const": 28
+            },
+            {
+              "type": "number",
+              "const": 30
+            },
+            {
+              "type": "number",
+              "const": 32
+            }
+          ]
+        }
+      },
+      "required": ["kind", "prefix"],
+      "additionalProperties": false
+    },
+    "VercelToken": {
+      "description": "The host variable holding a Vercel API token, made by `secret.fromEnv`. Optional: when omitted, `vercel()` reads `VERCEL_TOKEN` if set, otherwise falls back to `@vercel/sandbox`'s local CLI or OIDC authentication.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "secret"
+        }
+      },
+      "required": ["from", "kind"]
     },
     "VertexGatewayDescriptor": {
       "description": "Google Cloud's Vertex AI, on Application Default Credentials: made by `vertex()` in `reeval/gateway`.",

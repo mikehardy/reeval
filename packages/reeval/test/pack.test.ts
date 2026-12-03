@@ -145,6 +145,7 @@ for (const installer of installers) {
 
 const BOAT_SDK = '@boatdev/sdk'
 const DAYTONA_SDK = '@daytona/sdk'
+const VERCEL_SDK = '@vercel/sandbox'
 /** The lowest version the package's peer range takes. */
 const boatPeer = (manifest: { peerDependencies: Record<string, string> }) =>
   (manifest.peerDependencies[BOAT_SDK] ?? '').replace(/^\^/, '')
@@ -409,6 +410,7 @@ test('the packed package installs into a clean project and runs reeval', {
     'sandbox',
     'provider/boat',
     'provider/daytona',
+    'provider/vercel',
     'store/local',
     'store/s3',
     'judge',
@@ -446,12 +448,13 @@ test('the packed package installs into a clean project and runs reeval', {
   assert.equal(manifest.license, 'Apache-2.0')
   assert.doesNotMatch(JSON.stringify(manifest), /workspace:/)
   assert.ok(!Object.keys(manifest.dependencies).some((d) => d.startsWith('@reeval/')))
-  // The Boat and Daytona SDKs are the optional peers: boat() and daytona() load them, and nothing
-  // else ever does.
-  assert.deepEqual(Object.keys(manifest.peerDependencies), [BOAT_SDK, DAYTONA_SDK])
+  // The Boat, Daytona, and Vercel SDKs are the optional peers: boat(), daytona(), and vercel()
+  // load them, and nothing else ever does.
+  assert.deepEqual(Object.keys(manifest.peerDependencies), [BOAT_SDK, DAYTONA_SDK, VERCEL_SDK])
   assert.deepEqual(manifest.peerDependenciesMeta, {
     [BOAT_SDK]: { optional: true },
     [DAYTONA_SDK]: { optional: true },
+    [VERCEL_SDK]: { optional: true },
   })
 
   // THIRD_PARTY_NOTICES.md: the third-party code inlined into the tarball, each package with

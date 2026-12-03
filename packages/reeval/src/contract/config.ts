@@ -41,6 +41,7 @@ import {
   type Same,
   valueAt,
 } from './shared.ts'
+import { vercelProviderSchema } from './vercel.ts'
 
 const count = () => z.number().int().min(1)
 
@@ -113,7 +114,11 @@ export const historyConfigDataSchema = z.strictObject({
   debugArchive: z.boolean().optional(),
 })
 
-export const providerDescriptorSchema = z.union([boatProviderSchema, daytonaProviderSchema])
+export const providerDescriptorSchema = z.union([
+  boatProviderSchema,
+  daytonaProviderSchema,
+  vercelProviderSchema,
+])
 
 const recordMode = z.enum(['manual', 'ci', 'always'])
 

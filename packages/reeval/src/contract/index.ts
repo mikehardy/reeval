@@ -91,6 +91,7 @@ import { nonCompareQuestionSchema, questionSchema } from './questions.ts'
 import { installStepSchema } from './recipe.ts'
 import { durationSchema, jsonValueSchema } from './shared.ts'
 import { tartSandboxSchema } from './tart.ts'
+import { vercelProviderSchema, vercelSandboxSchema } from './vercel.ts'
 
 /**
  * The schemas that own a `$def` in schema/plan/, by its name there. scripts/schema/zod.ts puts
@@ -105,9 +106,11 @@ export const CONTRACT_SCHEMAS: Record<string, z.ZodType> = {
   TartSandboxDescriptor: tartSandboxSchema,
   BoatSandboxDescriptor: boatSandboxSchema,
   DaytonaSandboxDescriptor: daytonaSandboxSchema,
+  VercelSandboxDescriptor: vercelSandboxSchema,
   CloudSandboxDescriptor: cloudSandboxSchema,
   BoatProviderDescriptor: boatProviderSchema,
   DaytonaProviderDescriptor: daytonaProviderSchema,
+  VercelProviderDescriptor: vercelProviderSchema,
   InstallStep: installStepSchema,
   Agent: harnessDescriptorSchema,
   FakeAgent: fakeHarnessSchema,

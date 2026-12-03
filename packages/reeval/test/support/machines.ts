@@ -1,6 +1,10 @@
 // The Boat and Daytona sandboxes `place()` makes of a docker() sandbox on `boat()` or `daytona()`,
 // for the tests of the code that runs them. Without a recipe each runs reeval's image for its harness.
-import type { BoatSandboxDescriptor, DaytonaSandboxDescriptor } from '../../src/types.ts'
+import type {
+  BoatSandboxDescriptor,
+  DaytonaSandboxDescriptor,
+  VercelSandboxDescriptor,
+} from '../../src/types.ts'
 
 type Account = { apiKey?: { kind: 'secret'; from: string }; prefix?: string }
 
@@ -23,3 +27,12 @@ export const createDaytonaSandbox =
     ...o,
   })
 export const daytonaSandbox = createDaytonaSandbox()
+
+export const createVercelSandboxDesc =
+  (account: { prefix?: string } = {}) =>
+  (o: Partial<Omit<VercelSandboxDescriptor, 'kind'>> = {}): VercelSandboxDescriptor => ({
+    kind: 'vercel',
+    prefix: account.prefix ?? 'reeval',
+    ...o,
+  })
+export const vercelSandbox = createVercelSandboxDesc()

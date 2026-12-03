@@ -518,8 +518,8 @@ For more information about sandbox factories, see [Choose a sandbox](/configurat
 
 ## `provider`
 
-<Property name="provider" type="BoatProviderDescriptor | DaytonaProviderDescriptor" optional>
-  `boat()` or `daytona()`. Each trial's `docker()` sandbox runs on the provider's machines, a container of its image or, without an image recipe, of reeval's image for the harness.
+<Property name="provider" type="BoatProviderDescriptor | DaytonaProviderDescriptor | VercelProviderDescriptor" optional>
+  `boat()`, `daytona()`, or `vercel()`. Each trial's `docker()` sandbox runs on the provider's machines, a container of its image or, without an image recipe, of reeval's image for the harness.
 </Property>
 
 ## `docker()`
@@ -660,6 +660,46 @@ For more information about sandbox factories, see [Choose a sandbox](/configurat
 
 <Property name="createDaytona.prefix" type="string" optional>
   The start of every sandbox name reeval gives Daytona, and a label its cleanup lists by. Lowercase letters, digits, and dashes, starting and ending with a letter or digit, at most 32 characters. Defaults to `reeval`.
+</Property>
+
+<Property name="vercel.vcpus" type="1 | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 28 | 30 | 32" optional>
+  The Vercel Sandbox's vCPU count (2 GB RAM per vCPU). Defaults to `2` in 1:1 mode and `4` when `trialsPerMachine > 1`. `vercel()`, a [`provider`](#provider), is from `{{ pkg }}/provider/vercel`.
+</Property>
+
+<Property name="vercel.region" type="string" optional>
+  The Vercel Sandbox region, such as `'iad1'`. Defaults to the account's default region.
+</Property>
+
+<Property name="vercel.failoverRegions" type="string[]" optional>
+  Additional Vercel Sandbox regions tried in order when `region` hits a capacity failure.
+</Property>
+
+<Property name="vercel.maxConcurrent" type="number" optional>
+  The most trials reeval runs on Vercel Sandbox at once across the run. Without it, the run's `concurrency` option is the only cap.
+</Property>
+
+<Property name="vercel.reuse" type="boolean" optional>
+  Whether a 1:1 Vercel Sandbox whose trial finished runs the next trial after reeval kills the sandbox user's processes and resets its temp files, workspace, and home. Defaults to `false`.
+</Property>
+
+<Property name="vercel.trialsPerMachine" type="number" optional>
+  How many trials run at once on one Vercel Sandbox. A whole number from 1 to 8; defaults to `1` (one trial per microVM). Above `1`, each microVM runs Docker containers for concurrent trials.
+</Property>
+
+<Property name="createVercel.token" type="SecretRef" optional>
+  The host variable with the Vercel API token, as `secret.fromEnv('TEAM_VERCEL_TOKEN')`. Defaults to `VERCEL_TOKEN` when set, else falls back to `@vercel/sandbox`'s OIDC or Vercel CLI auth. A string token is refused: the token stays on the host.
+</Property>
+
+<Property name="createVercel.teamId" type="string" optional>
+  Vercel team ID override. Defaults to `VERCEL_TEAM_ID` or local CLI auth.
+</Property>
+
+<Property name="createVercel.projectId" type="string" optional>
+  Vercel project ID override. Defaults to `VERCEL_PROJECT_ID`, else auto-creates `reeval-sandbox` under the team.
+</Property>
+
+<Property name="createVercel.prefix" type="string" optional>
+  The start of every sandbox name reeval gives Vercel Sandbox. Lowercase letters, digits, and dashes, starting and ending with a letter or digit, at most 32 characters. Defaults to `reeval`.
 </Property>
 
 ## `environment`

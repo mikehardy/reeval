@@ -10,6 +10,7 @@ import type {
   DockerSandboxDescriptor,
   ProviderDescriptor,
   SandboxDescriptor,
+  VercelSandboxDescriptor,
 } from '../types.ts'
 
 /** Where the run's trials start: this machine, or the run's own machines on a cloud run. */
@@ -52,9 +53,14 @@ export function place(
   })
   if (extra.length) {
     const them = extra.length === 1 ? 'it' : 'them'
+    const sizing =
+      provider.kind === 'boat'
+        ? 'boat({ type })'
+        : provider.kind === 'daytona'
+          ? 'daytona({ size })'
+          : 'vercel({ vcpus })'
     const why = [
-      extra.some((k) => !PRIVILEGE.has(k)) &&
-        `${provider.kind === 'boat' ? 'boat({ type })' : 'daytona({ size })'} sets the machine's size`,
+      extra.some((k) => !PRIVILEGE.has(k)) && `${sizing} sets the machine's size`,
       extra.includes('root') && 'the agent runs as the reeval user',
       extra.includes('capabilities') && `${provider.kind}() adds no capabilities`,
       extra.includes('devices') && `${provider.kind}() passes no host devices`,
@@ -63,7 +69,9 @@ export function place(
       `${where}: docker({ ${extra.join(', ')} }) applies to a container on your machine, not on ${provider.kind}(): ${why.join(', and ')}. Leave ${them} out.`,
     )
   }
-  return provider.kind === 'boat' ? onBoat(sandbox, provider) : onDaytona(sandbox, provider)
+  if (provider.kind === 'boat') return onBoat(sandbox, provider)
+  if (provider.kind === 'daytona') return onDaytona(sandbox, provider)
+  return onVercel(sandbox, provider, where)
 }
 
 /** The same container `docker()` runs here, on one of the cloud run's machines. */
@@ -113,6 +121,30 @@ function onDaytona(
   s: DockerSandboxDescriptor,
   provider: Extract<ProviderDescriptor, { kind: 'daytona' }>,
 ): DaytonaSandboxDescriptor {
+  const maxConcurrent = provider.maxConcurrent ?? s.maxConcurrent
+  return {
+    ...provider,
+    ...(s.id !== undefined && { id: s.id }),
+    ...recipe(s),
+    ...(maxConcurrent !== undefined && { maxConcurrent }),
+  }
+}
+
+function onVercel(
+  s: DockerSandboxDescriptor,
+  provider: Extract<ProviderDescriptor, { kind: 'vercel' }>,
+  where: string,
+): VercelSandboxDescriptor {
+  if (
+    (provider.trialsPerMachine ?? 1) === 1 &&
+    (s.from !== undefined || s.dockerfile !== undefined || (s.install?.length ?? 0) > 0)
+  ) {
+    const field =
+      s.dockerfile !== undefined ? 'dockerfile' : s.from !== undefined ? 'from' : 'install'
+    throw new UsageError(
+      `${where}: vercel() with trialsPerMachine: 1 doesn't build custom \`${field}\` images yet: use a pre-built registry image with docker({ image }), or set vercel({ trialsPerMachine: 2 }) to run pooled Docker containers on Vercel Sandbox.`,
+    )
+  }
   const maxConcurrent = provider.maxConcurrent ?? s.maxConcurrent
   return {
     ...provider,

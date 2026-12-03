@@ -42,6 +42,10 @@
       "types": "./dist/provider/daytona.d.ts",
       "default": "./dist/provider/daytona.js"
     },
+    "./provider/vercel": {
+      "types": "./dist/provider/vercel.d.ts",
+      "default": "./dist/provider/vercel.js"
+    },
     "./store/local": {
       "types": "./dist/store/local.d.ts",
       "default": "./dist/store/local.js"
@@ -190,13 +194,17 @@
   },
   "peerDependencies": {
     "@boatdev/sdk": "^1.13.2",
-    "@daytona/sdk": ">=0.231.0 <1"
+    "@daytona/sdk": ">=0.231.0 <1",
+    "@vercel/sandbox": "^5.1.0"
   },
   "peerDependenciesMeta": {
     "@boatdev/sdk": {
       "optional": true
     },
     "@daytona/sdk": {
+      "optional": true
+    },
+    "@vercel/sandbox": {
       "optional": true
     }
   },
@@ -218,6 +226,8 @@
     "@reeval/vm-api": "workspace:*",
     "@types/picomatch": "4.0.3",
     "@types/react": "19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vercel/sandbox": "5.1.0",
     "ink-testing-library": "4.0.0",
     "tsdown": "0.23.7"
   }

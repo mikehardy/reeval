@@ -1207,6 +1207,8 @@ export const inventory: InventoryFeature[] = [
       'providers/boat-deny-all',
       'providers/daytona',
       'providers/daytona-shared',
+      'providers/vercel',
+      'providers/vercel-pooled',
       'providers/config-provider',
       'providers/profile-provider',
       'providers/fake-on-provider',
@@ -1294,6 +1296,19 @@ export const inventory: InventoryFeature[] = [
     fixtures: ['sandbox/daytona-image', 'sandbox/daytona-image-env'],
     plan: ['providers/daytona'],
     unit: ['reeval/test/daytona-image.test.ts', 'reeval/test/refusals.test.ts'],
+  },
+  {
+    id: 'vercel.sandbox',
+    area: 'Sandbox',
+    name: "`vercel()` and `createVercel({ token, teamId, projectId, prefix })`: Vercel Sandbox Firecracker microVMs (`vcpus`, `region`, `failoverRegions`, `maxConcurrent`, `reuse`, `trialsPerMachine`): 1:1 non-root `reeval` microVMs by default with `setsid`+`setpriv` secret-off-argv execution, exposed-port authenticated WebSocket egress gateway under `networkPolicy: 'deny-all'`, and pooled Docker-in-sandbox mode (`trialsPerMachine > 1`) with regional cached VM snapshots; token+teamId (auto-creating `reeval-sandbox` project) or OIDC/CLI auth",
+    plan: ['providers/vercel', 'providers/vercel-pooled'],
+    unit: [
+      'reeval/test/vercel.test.ts',
+      'reeval/test/place.test.ts',
+      'reeval/test/sandbox-provider-conformance.test.ts',
+      'reeval/test/refusals.test.ts',
+      'sandbox-docker/test/ws-channel.test.ts',
+    ],
   },
   {
     id: 'cloud.sandbox',

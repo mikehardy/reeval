@@ -4,6 +4,7 @@ import {
   type ExecTransport,
   type Gateway,
   startGateway,
+  type WsTunnelOptions,
 } from '@reeval/sandbox-docker'
 import type { TrialDebug } from '../debug/trial.ts'
 import { egressLabel, isRestricted, setupEgress } from '../egress.ts'
@@ -62,6 +63,8 @@ export type BootedMachine = {
   stateDir?: string
   /** The gateway's port in the machine, when it isn't the machine's only one. */
   proxyPort?: number
+  /** Carry gateway mux frames over an authenticated exposed-port WebSocket rather than stdio. */
+  wsTunnel?: WsTunnelOptions
   /** Starting the sandbox failed after the boot: `destroy` follows, and the machine isn't reused. */
   failed?(): void
   /** Removes the machine. */
@@ -112,7 +115,11 @@ export async function startSandbox(
     try {
       gateway = await startGateway(
         machine.root,
-        machine.proxyPort === undefined ? glue.egress : { ...glue.egress, port: machine.proxyPort },
+        {
+          ...glue.egress,
+          ...(machine.proxyPort !== undefined && { port: machine.proxyPort }),
+          ...(machine.wsTunnel && { wsTunnel: machine.wsTunnel }),
+        },
         signal,
       )
     } catch (error) {

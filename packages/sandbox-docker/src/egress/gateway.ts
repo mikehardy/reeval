@@ -3,12 +3,19 @@ import net from 'node:net'
 import { Duplex } from 'node:stream'
 import { BASE_PROXY_PORT } from '../image.ts'
 import { createCertificateAuthority } from './cert.ts'
-import { createMux, forwarderScript, link } from './mux.ts'
+import { createMux, forwarderScript, link, type Mux } from './mux.ts'
 import type { NetworkPolicy } from './policy.ts'
 import { createEgressProxy, type EgressProxyOptions, type EgressTraffic } from './proxy.ts'
 import type { RequestTransformation } from './rules.ts'
 import type { Substitution } from './substitution.ts'
 import type { ExecTransport } from './transport.ts'
+import {
+  connectWsMux,
+  WS_SECRET_ENV,
+  type WsMuxChannel,
+  type WsTunnelOptions,
+  wsForwarderScript,
+} from './ws-channel.ts'
 
 /** Where the forwarder listens inside the sandbox; every exec gets it as its HTTP(S) proxy. */
 export const PROXY_PORT = BASE_PROXY_PORT
@@ -29,6 +36,11 @@ export type GatewayOptions = Omit<EgressProxyOptions, 'ca'> & {
    * {@link PROXY_PORT}, the machine's only gateway.
    */
   port?: number
+  /**
+   * Carry mux frames over an authenticated exposed-port WebSocket rather than the forwarder's
+   * stdin/stdout (used where streaming stdio is unavailable or rate-limited).
+   */
+  wsTunnel?: WsTunnelOptions
 }
 
 /** Where a gateway on `port` keeps its CA certificate, and the glob of its pid files' tags. */
@@ -70,8 +82,15 @@ const PID_FILE = '/tmp/reeval-egress-forwarder'
 const CLOSE_TIMEOUT_MS = 10_000
 
 /** Runs the forwarder; under a transport that orphans it, as the shell that wrote its pid file. */
-function forwarderCommand(transport: ExecTransport, tag: string, port: number): string[] {
-  const node = ['node', '-e', forwarderScript(port)]
+function forwarderCommand(
+  transport: ExecTransport,
+  tag: string,
+  port: number,
+  tunnelPort?: number,
+): string[] {
+  const script =
+    tunnelPort === undefined ? forwarderScript(port) : wsForwarderScript(port, tunnelPort)
+  const node = ['node', '-e', script]
   if (!transport.orphans) return node
   return ['sh', '-c', `echo $$ > ${PID_FILE}-${tag}.pid && exec "$@"`, 'sh', ...node]
 }
@@ -128,7 +147,7 @@ export async function startGateway(
   options: GatewayOptions,
   signal?: AbortSignal,
 ): Promise<Gateway> {
-  const { port: asked, ...proxyOptions } = options
+  const { port: asked, wsTunnel, ...proxyOptions } = options
   const place = placement(asked)
   const { port } = place
   const ca = createCertificateAuthority()
@@ -147,7 +166,10 @@ export async function startGateway(
   signal?.throwIfAborted()
   const tag = `${place.tag}${randomBytes(6).toString('hex')}`
   const proxy = createEgressProxy({ ...proxyOptions, ca })
-  const child = transport.spawn(forwarderCommand(transport, tag, port))
+  const child = transport.spawn(
+    forwarderCommand(transport, tag, port, wsTunnel?.tunnelPort),
+    wsTunnel ? { env: { [WS_SECRET_ENV]: wsTunnel.secret } } : undefined,
+  )
   let stderr = ''
   child.stderr.on('data', (d) => {
     stderr += d
@@ -155,47 +177,75 @@ export async function startGateway(
   child.stdin.on('error', () => {})
   let closed = false
   let started = false
-  const mux = createMux({
-    Duplex,
-    parity: 0,
-    send: (frame) => {
-      if (!closed) child.stdin.write(frame)
-    },
-    onOpen(stream, opened) {
-      if (opened === port) proxy.handle(stream)
-      else stream.destroy()
-    },
-    onReady: () => {
-      started = true
-      ready.resolve()
-    },
-    // The forwarder runs as root, so only a root sandbox could forge its output: a frame that
-    // breaks the protocol stops the gateway rather than the worker. Before READY it's a forwarder
-    // that never started (a shell's "node: not found"), which its exit or the timeout reports.
-    onError: (message) => {
-      if (!started) return
-      stop(`the forwarder's output broke the protocol: ${message}`)
-      child.kill()
-    },
-  })
   const ready = {} as { promise: Promise<void>; resolve(): void; reject(error: unknown): void }
   ready.promise = new Promise<void>((resolve, reject) => Object.assign(ready, { resolve, reject }))
-  child.stdout.on('data', (chunk: Buffer) => mux.receive(chunk))
-  child.once('error', (error) => ready.reject(error))
   const listeners = new Map<number, Promise<net.Server>>()
   const tunnels = new Set<net.Socket>()
   let stopped: string | undefined
+  let stdioMux: Mux | undefined
+  let wsChannel: WsMuxChannel | undefined
+
+  const activeMux = (): Mux | null => (wsChannel ? wsChannel.mux() : (stdioMux ?? null))
+
   /** Stops on its own: nothing reaches the sandbox any more, so connections are refused. */
   const stop = (reason: string) => {
     const asked = closed
     closed = true
-    mux.destroy()
+    stdioMux?.destroy()
+    wsChannel?.close()
     ready.reject(new Error(reason))
     if (asked) return
     stopped = reason
     for (const socket of tunnels) socket.destroy()
     for (const l of listeners.values()) void l.then((s) => s.close())
   }
+
+  const onOpen = (stream: Duplex, opened: number) => {
+    if (opened === port) proxy.handle(stream)
+    else stream.destroy()
+  }
+
+  if (wsTunnel) {
+    wsChannel = connectWsMux({
+      url: wsTunnel.url,
+      secret: wsTunnel.secret,
+      Duplex,
+      onOpen,
+      onFatal: (reason) => stop(reason),
+      reconnect: wsTunnel.reconnect,
+      signal,
+    })
+    wsChannel.ready.then(
+      () => {
+        started = true
+        ready.resolve()
+      },
+      (error) => ready.reject(error),
+    )
+  } else {
+    stdioMux = createMux({
+      Duplex,
+      parity: 0,
+      send: (frame) => {
+        if (!closed) child.stdin.write(frame)
+      },
+      onOpen,
+      onReady: () => {
+        started = true
+        ready.resolve()
+      },
+      // The forwarder runs as root, so only a root sandbox could forge its output: a frame that
+      // breaks the protocol stops the gateway rather than the worker. Before READY it's a forwarder
+      // that never started (a shell's "node: not found"), which its exit or the timeout reports.
+      onError: (message) => {
+        if (!started) return
+        stop(`the forwarder's output broke the protocol: ${message}`)
+        child.kill()
+      },
+    })
+    child.stdout.on('data', (chunk: Buffer) => stdioMux?.receive(chunk))
+  }
+  child.once('error', (error) => ready.reject(error))
   child.once('close', (code) =>
     stop(`the forwarder exited (${code}): ${stderr.trim().slice(-500)}`.replace(/: $/, '')),
   )
@@ -210,8 +260,9 @@ export async function startGateway(
   const close = () => {
     if (teardown) return teardown
     closed = true
+    wsChannel?.close()
     child.kill()
-    mux.destroy()
+    stdioMux?.destroy()
     proxy.close()
     for (const l of listeners.values()) void l.then((s) => s.close())
     // Bounded: a sandbox that no longer answers would otherwise hold its teardown forever.
@@ -270,10 +321,11 @@ export async function startGateway(
       if (!listening) {
         listening = new Promise((resolve, reject) => {
           const server = net.createServer({ allowHalfOpen: true }, (socket) => {
-            if (stopped) return socket.destroy()
+            const current = activeMux()
+            if (stopped || !current) return socket.destroy()
             tunnels.add(socket)
             socket.once('close', () => tunnels.delete(socket))
-            link(socket, mux.open(port))
+            link(socket, current.open(port))
           })
           server.once('error', reject)
           server.listen(0, '127.0.0.1', () => resolve(server))

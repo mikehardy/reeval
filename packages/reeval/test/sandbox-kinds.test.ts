@@ -34,7 +34,7 @@ import type {
   SandboxDescriptor,
   TartSandboxDescriptor,
 } from '../src/types.ts'
-import { boatSandbox as boat } from './support/machines.ts'
+import { boatSandbox as boat, vercelSandbox as vercel } from './support/machines.ts'
 
 const IMAGE = 'ghcr.io/cirruslabs/macos-sequoia-base:latest'
 
@@ -47,6 +47,7 @@ describe('sandbox kinds', () => {
       'docker',
       'fake',
       'tart',
+      'vercel',
     ])
     assert.ok(isSandboxKind('docker'))
     assert.ok(isSandboxKind('tart'))
@@ -60,6 +61,7 @@ describe('sandbox kinds', () => {
     assert.equal(SANDBOX_KINDS.cloud.internal, true)
     assert.equal(SANDBOX_KINDS.boat.internal, true, 'boat() is a provider')
     assert.equal(SANDBOX_KINDS.daytona.internal, true, 'daytona() is a provider')
+    assert.equal(SANDBOX_KINDS.vercel.internal, true, 'vercel() is a provider')
     assert.doesNotMatch(
       suggestedSandbox(() => true),
       /cloud/,
@@ -76,7 +78,14 @@ describe('sandbox kinds', () => {
 
   test('every provider a kind names has a prepare provider', () => {
     const providers = createProviders()
-    for (const sandbox of [docker(), podman(), fakeSandbox(), tart({ image: IMAGE }), boat()]) {
+    for (const sandbox of [
+      docker(),
+      podman(),
+      fakeSandbox(),
+      tart({ image: IMAGE }),
+      boat(),
+      vercel(),
+    ]) {
       const name = sandboxKind(sandbox).provider(sandbox)
       assert.equal(providers[name]?.kind, name)
     }
@@ -454,6 +463,7 @@ describe('machine providers', () => {
     for (const file of files) {
       const text = readFileSync(`${src}${file}`, 'utf8')
       assert.doesNotMatch(text, /\.kind [!=]== '(tart|boat|daytona|cloud)'/, file)
+      assert.doesNotMatch(text, /sandbox\.kind [!=]== 'vercel'/, file)
     }
   })
 })

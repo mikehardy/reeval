@@ -25,12 +25,17 @@ import type { PrepareContext, PreparedHandle } from '../src/sandbox/provider.ts'
 import { boatProvider, daytonaProvider, sandboxBase } from '../src/sandbox/providers.ts'
 import { vmPrefix } from '../src/sandbox/tart.ts'
 import { hasNetworkSession, type Sandbox } from '../src/sandbox/types.ts'
+import { clearVercelCaches, setVercelFetch, vercelRunPrefix } from '../src/sandbox/vercel.ts'
 import { openSpan, type SpanInput, setLocalSpanSink, withTrialSpan } from '../src/trace/spans.ts'
 import { parseProbe, probeScript } from '../src/trial/serve.ts'
 import { type FakeBoat, fakeBoat } from './support/boat.ts'
 import { type FakeDaytona, fakeDaytona } from './support/daytona.ts'
 import { fakeTart, holdLoopback } from './support/fake-tart.ts'
-import { boatSandbox as boat, daytonaSandbox as daytona } from './support/machines.ts'
+import {
+  boatSandbox as boat,
+  daytonaSandbox as daytona,
+  vercelSandbox as vercel,
+} from './support/machines.ts'
 import {
   buildSshVmImage,
   SSH_VM_IMAGE,
@@ -39,6 +44,7 @@ import {
   startDaytonaVm,
   startSshVm,
 } from './support/ssh-vm.ts'
+import { buildFakeVercelVmImage, type FakeVercel, fakeVercel } from './support/vercel.ts'
 import { type FakeVmService, fakeVmService } from './support/vm-service.ts'
 
 type MachineKind = (typeof MACHINE_PROVIDERS)[number]['kind']
@@ -96,6 +102,12 @@ let vmService: FakeVmService | undefined
 const savedCloudEnv = { url: process.env[VM_URL], token: process.env[VM_TOKEN] }
 let daytonaApi: FakeDaytona | undefined
 const savedDaytonaEnv = { url: process.env.DAYTONA_API_URL, key: process.env.DAYTONA_API_KEY }
+let vercelApi: FakeVercel | undefined
+const savedVercelEnv = {
+  token: process.env.VERCEL_TOKEN,
+  teamId: process.env.VERCEL_TEAM_ID,
+  projectId: process.env.VERCEL_PROJECT_ID,
+}
 const sshVmSkip =
   !requireDocker &&
   !sshVmReady &&
@@ -249,6 +261,48 @@ const BACKENDS: Record<MachineKind, Backend> = {
       return { harness: FAKE }
     },
     slotUsers: true,
+  },
+  vercel: {
+    skip: sshVmSkip,
+    async start() {
+      buildFakeVercelVmImage()
+      vercelApi = fakeVercel({ runtime: 'docker' })
+      setVercelFetch(vercelApi.fetch)
+      clearVercelCaches()
+      process.env.VERCEL_TOKEN = vercelApi.token
+      process.env.VERCEL_TEAM_ID = vercelApi.teamId
+      process.env.VERCEL_PROJECT_ID = vercelApi.projectId
+    },
+    async stop() {
+      setVercelFetch(undefined)
+      clearVercelCaches()
+      await vercelApi?.close()
+      for (const [name, value] of [
+        ['VERCEL_TOKEN', savedVercelEnv.token],
+        ['VERCEL_TEAM_ID', savedVercelEnv.teamId],
+        ['VERCEL_PROJECT_ID', savedVercelEnv.projectId],
+      ] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    },
+    descriptor: () => vercel(),
+    machines: (runId) =>
+      (vercelApi?.live() ?? []).filter((name) => name.startsWith(vercelRunPrefix(vercel(), runId))),
+    asked: (runId) =>
+      (vercelApi?.requests ?? []).some(
+        (r) =>
+          r.method === 'POST' &&
+          r.path === '/v3/sandboxes' &&
+          typeof (r.body as { name?: string } | undefined)?.name === 'string' &&
+          (r.body as { name: string }).name.startsWith(vercelRunPrefix(vercel(), runId)),
+      ),
+    slowBoot() {
+      vercelApi?.setCreateDelay(10_000)
+      return () => vercelApi?.setCreateDelay(0)
+    },
+    inMachine: (name, script) => vercelApi!.inMachine(name, script),
+    prepared: () => ({ harness: FAKE }),
   },
 }
 

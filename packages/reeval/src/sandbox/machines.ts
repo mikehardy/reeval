@@ -9,6 +9,7 @@ import type {
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
   TartSandboxDescriptor,
+  VercelSandboxDescriptor,
 } from '../types.ts'
 import { idPart, recipeId } from './id-part.ts'
 import type { MachineProvider } from './machine.ts'
@@ -237,10 +238,81 @@ export const CLOUD_MACHINE: MachineProvider<CloudSandboxDescriptor> = {
   },
 }
 
+export const VERCEL_MACHINE: MachineProvider<VercelSandboxDescriptor> = {
+  kind: 'vercel',
+  helpers: ['vercel'],
+  internal: true,
+  os: 'linux',
+  capabilities: IN_CONTAINER,
+  id: (s) => {
+    const base = recipeId('vercel', s)
+    return s.vcpus ? `${base}:${s.vcpus}vcpu` : base
+  },
+  hostPaths: { dockerfile: 'file' },
+  async create(sandbox, options) {
+    const { createVercelSandbox } = await import('./vercel.ts')
+    return createVercelSandbox(sandbox, options)
+  },
+  async capacity(sandbox) {
+    const { vercelCapacity } = await import('./vercel.ts')
+    return vercelCapacity(sandbox)
+  },
+  pool: {
+    key: (s, image) =>
+      JSON.stringify([
+        s.token?.from ?? 'VERCEL_TOKEN',
+        s.teamId ?? null,
+        s.projectId ?? null,
+        s.prefix,
+        s.vcpus ?? null,
+        s.region ?? null,
+        s.failoverRegions ?? null,
+        s.reuse ?? false,
+        s.trialsPerMachine ?? 1,
+        s.maxConcurrent ?? null,
+        (image as { snapshotId?: string; imageRef?: string } | undefined)?.snapshotId ??
+          (image as { imageRef?: string } | undefined)?.imageRef ??
+          s.image ??
+          null,
+        s.from ?? null,
+        s.dockerfile ?? null,
+        s.install ?? null,
+      ]),
+    account: (s) => `${s.token?.from ?? 'VERCEL_TOKEN'}:${s.teamId ?? ''}`,
+    async open(sandbox, o) {
+      const { openVercelPool } = await import('./vercel.ts')
+      return openVercelPool(sandbox, o)
+    },
+  },
+  async cleanupRun(runId, sandboxes) {
+    if (!sandboxes?.length) return
+    const { removeRunSandboxes } = await import('./vercel.ts')
+    await removeRunSandboxes(runId, sandboxes)
+  },
+  cleanupScope: (s) => ({ key: JSON.stringify(s), atStart: true }),
+  credentials: (s) =>
+    s.token
+      ? [
+          { names: [s.token.from], line: `${s.token.from} (for vercel())` },
+          ...(s.teamId
+            ? []
+            : [{ names: ['VERCEL_TEAM_ID'], line: 'VERCEL_TEAM_ID (for vercel())' }]),
+        ]
+      : [],
+  slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
+  slotNetworks: () => true,
+  preparesImage: (s) => (s.trialsPerMachine ?? 1) > 1,
+  async doctor(sandboxes, ctx) {
+    const { vercelDoctor } = await import('./vercel.ts')
+    return vercelDoctor(sandboxes, ctx)
+  },
+}
+
 /** Every machine provider. */
 export const MACHINE_PROVIDERS = [
   TART_MACHINE,
   BOAT_MACHINE,
   DAYTONA_MACHINE,
+  VERCEL_MACHINE,
   CLOUD_MACHINE,
 ] as const

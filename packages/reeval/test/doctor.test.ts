@@ -58,6 +58,7 @@ const deps = (over: Partial<DoctorDeps> = {}): DoctorDeps => ({
   missingSshTool: async () => null,
   boatAccount: async () => [],
   daytonaAccount: async () => {},
+  vercelAccount: async () => {},
   ...over,
 })
 

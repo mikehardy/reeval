@@ -8,6 +8,7 @@ import { daytonaProviderProblem } from './contract/daytona.ts'
 import { GATEWAY_NAMES, gatewayDescriptorSchema } from './contract/gateway.ts'
 import { judgeProblem } from './contract/judge.ts'
 import { closest, oneOf } from './contract/shared.ts'
+import { vercelProviderProblem } from './contract/vercel.ts'
 import { parseDuration } from './duration.ts'
 import { inCI } from './env.ts'
 import {
@@ -995,12 +996,12 @@ export function resolveConfig(
   return resolved
 }
 
-const PROVIDER_EXAMPLE = "provider: boat() (from 'reeval/provider/boat') or daytona()"
+const PROVIDER_EXAMPLE = "provider: boat() (from 'reeval/provider/boat'), daytona() or vercel()"
 
-/** A `provider`: `boat()`'s or `daytona()`'s descriptor, checked. */
+/** A `provider`: `boat()`, `daytona()` or `vercel()`'s descriptor, checked. */
 function checkProvider(value: unknown, where: string, file: string): void {
   const kind = (value as { kind?: unknown } | null)?.kind
-  if (kind !== 'boat' && kind !== 'daytona') {
+  if (kind !== 'boat' && kind !== 'daytona' && kind !== 'vercel') {
     const sandbox = isSandboxKind(kind)
       ? ` ${String(kind)}() is a sandbox: it goes in sandbox.`
       : ''
@@ -1008,7 +1009,12 @@ function checkProvider(value: unknown, where: string, file: string): void {
       `${where} in ${file} takes a provider, ${PROVIDER_EXAMPLE} (got ${JSON.stringify(value)}).${sandbox}`,
     )
   }
-  const problem = kind === 'boat' ? boatProviderProblem(value) : daytonaProviderProblem(value)
+  const problem =
+    kind === 'boat'
+      ? boatProviderProblem(value)
+      : kind === 'daytona'
+        ? daytonaProviderProblem(value)
+        : vercelProviderProblem(value)
   if (problem) throw new UsageError(`${where} in ${file}: ${problem}`)
 }
 

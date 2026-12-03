@@ -1,0 +1,4 @@
+no suite · 2 evals · 2 cells · 2 trials
+a-prebuilt-image     fake/prebuilt/agent  baseline  ungated  ×1  sandbox: agent on vercel({ vcpus: 4, region: 'iad1', failoverRegions: sfo1 }) · egress "allow-all"
+the-default-sandbox  fake/-/docker        baseline  ungated  ×1  sandbox: docker on vercel({ vcpus: 4, region: 'iad1', failoverRegions: sfo1 }) · egress "allow-all"
+excluded: —

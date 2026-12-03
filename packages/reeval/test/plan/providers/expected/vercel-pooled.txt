@@ -1,0 +1,3 @@
+no suite · 1 evals · 1 cells · 1 trials
+the-default-sandbox  fake/-/docker  baseline  ungated  ×1  sandbox: docker on vercel({ vcpus: 4, reuse: true, trialsPerMachine: 2 }) · egress "allow-all"
+excluded: —

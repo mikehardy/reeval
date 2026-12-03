@@ -129,6 +129,7 @@ const INTERNAL_VARIABLES = [
   'REEVAL_VM_TOKEN',
   'REEVAL_PLAN_TARGET',
   'REEVAL_PROFILE',
+  'REEVAL_EXEC_ID',
 ]
 
 /** Read only by reeval's own test suite. */

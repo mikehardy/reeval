@@ -15,7 +15,13 @@ import { createFakeSandbox, FAKE_EGRESS } from './fake.ts'
 import { recipeId } from './id-part.ts'
 import type { SandboxOptions } from './index.ts'
 import { kindOf } from './machine.ts'
-import { BOAT_MACHINE, CLOUD_MACHINE, DAYTONA_MACHINE, TART_MACHINE } from './machines.ts'
+import {
+  BOAT_MACHINE,
+  CLOUD_MACHINE,
+  DAYTONA_MACHINE,
+  TART_MACHINE,
+  VERCEL_MACHINE,
+} from './machines.ts'
 import type { Sandbox } from './types.ts'
 
 /** A credential a sandbox needs: any one of `names` provides it, and `line` names it. */
@@ -227,6 +233,7 @@ export const SANDBOX_KINDS: Kinds = {
   tart: kindOf(TART_MACHINE),
   boat: kindOf(BOAT_MACHINE),
   daytona: kindOf(DAYTONA_MACHINE),
+  vercel: kindOf(VERCEL_MACHINE),
   cloud: kindOf(CLOUD_MACHINE),
 }
 

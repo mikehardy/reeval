@@ -66,6 +66,7 @@ import { checkHarnesses, checkOptions } from '../../src/options.ts'
 import { planEval } from '../../src/plan-eval.ts'
 import { boat } from '../../src/provider-boat.ts'
 import { daytona } from '../../src/provider-daytona.ts'
+import { vercel } from '../../src/provider-vercel.ts'
 import { PrepareError } from '../../src/sandbox/provider.ts'
 import { missingImagesMessage, pullSpaceMessage } from '../../src/sandbox/tart-images.ts'
 import { docker, fakeSandbox, podman, tart } from '../../src/sandbox.ts'
@@ -1044,6 +1045,46 @@ export const CASES: Record<string, Case[]> = {
       onProvider(daytona({ trialsPerMachine: 2 }), {
         agents: claudeCode({ model: 'claude-haiku-5-5' }),
         egress: 'allow-all',
+      }),
+    ],
+    [
+      'cursor on vercel()',
+      onProvider(vercel(), { agents: cursor({ model: 'composer-2.5' }), egress: 'deny-all' }),
+    ],
+    ['vercel() vcpus odd', any(vercel, { vcpus: 3 })],
+    ['vercel() slotsPerMachine hint', any(vercel, { slotsPerMachine: 2 })],
+    ['vercel() trialsPerMachine over 8', any(vercel, { trialsPerMachine: 9 })],
+    ['vercel() empty failoverRegions', any(vercel, { failoverRegions: [] })],
+    [
+      'vercel() failoverRegions repeats region',
+      any(vercel, { region: 'iad1', failoverRegions: ['iad1'] }),
+    ],
+    ['vercel() from, a sandbox option', any(vercel, { from: 'node:24' })],
+    ['vercel() as a sandbox', config({ sandbox: vercel() })],
+    ['vercel() as an environment sandbox', env({ sandbox: vercel() })],
+    ["vercel() as an eval's sandbox", options({ sandbox: vercel() })],
+    [
+      'docker({ from }) on vercel() 1:1',
+      onProvider(vercel(), {
+        sandbox: docker({ from: 'node:24' }),
+        agents: cursor({ model: 'composer-2.5' }),
+        egress: 'deny-all',
+      }),
+    ],
+    [
+      'docker({ install }) on vercel() 1:1',
+      onProvider(vercel(), {
+        sandbox: docker({ install: ['apt-get install -y jq'] }),
+        agents: cursor({ model: 'composer-2.5' }),
+        egress: 'deny-all',
+      }),
+    ],
+    [
+      'docker({ from }) on vercel() pooled',
+      onProvider(vercel({ trialsPerMachine: 2 }), {
+        sandbox: docker({ from: 'node:24' }),
+        agents: cursor({ model: 'composer-2.5' }),
+        egress: 'deny-all',
       }),
     ],
     [

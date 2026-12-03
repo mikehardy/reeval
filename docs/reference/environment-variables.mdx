@@ -179,6 +179,18 @@ A `typesafe-ai/` `judge.model` uses `TYPESAFE_AI_API_KEY` directly when it is se
 
 `DAYTONA_API_URL` points `daytona()` at another Daytona API, such as `http://127.0.0.1:3000/api` for a local one. With no value, reeval uses Daytona's own.
 
+## `VERCEL_TOKEN`
+
+`VERCEL_TOKEN` is the Vercel API token for `vercel()`, unless `createVercel({ token })` names another variable. When unset, `vercel()` falls back to `VERCEL_OIDC_TOKEN` or Vercel CLI auth. It stays on the host.
+
+## `VERCEL_TEAM_ID`
+
+`VERCEL_TEAM_ID` is the Vercel team ID for `vercel()` when authenticating with `VERCEL_TOKEN`, unless `createVercel({ teamId })` sets it.
+
+## `VERCEL_PROJECT_ID`
+
+`VERCEL_PROJECT_ID` is the Vercel project ID for `vercel()`, unless `createVercel({ projectId })` sets it. When unset, `vercel()` looks up or creates a `reeval-sandbox` project under the team.
+
 ## `REEVAL_SANDBOX_LABELS`
 
 `REEVAL_SANDBOX_LABELS` adds labels to every VM `boat()` and `daytona()` create, beside reeval's own: `key=value` pairs separated by commas, such as `sweep-job=42`.
