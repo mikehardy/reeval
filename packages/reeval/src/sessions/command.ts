@@ -1,4 +1,4 @@
-// CLI command handler for `reeval sessions <init|uninstall|report|to-eval|_hook>`.
+// CLI command handler for `reeval sessions` and its subcommands (`init`, `uninstall`, `to-eval`, `_hook`).
 import type { Flags } from '../cli-spec.ts'
 import { UsageError } from '../errors.ts'
 import { fromCwd } from '../ids.ts'
@@ -12,7 +12,7 @@ import {
   uninstallSessionHooks,
 } from './init.ts'
 import { resolveRepoRoot } from './paths.ts'
-import { buildSessionsReport, formatSessionsReport } from './report.ts'
+import { buildSessionsReport, formatSessionsMarkdown, formatSessionsReport } from './report.ts'
 import { generateSessionEval } from './to-eval.ts'
 import { isSessionHarness, SESSION_HARNESSES, type SessionHarness } from './types.ts'
 
@@ -49,12 +49,12 @@ export type SessionsIo = {
   }) => Promise<number>
 }
 
-/** Whether `reeval sessions report` should launch the interactive live TUI. */
+/** Whether `reeval sessions` should launch the interactive live TUI. */
 export function shouldUseSessionsTui(
-  flags: Pick<Flags, 'plain' | 'json'>,
+  flags: Pick<Flags, 'plain' | 'no-interactive' | 'markdown' | 'json'>,
   isTTY: boolean,
 ): boolean {
-  return isTTY && !flags.plain && !flags.json
+  return isTTY && !flags.plain && !flags['no-interactive'] && !flags.markdown && !flags.json
 }
 
 export async function sessionsCommand(
@@ -63,13 +63,13 @@ export async function sessionsCommand(
   io: SessionsIo,
 ): Promise<number> {
   const [sub, ...rest] = args
+  if (!sub) return runSessionsView(flags, io)
   if (sub === 'init') return runInit(flags, io)
   if (sub === 'uninstall') return runUninstall(flags, io)
-  if (sub === 'report') return runReport(flags, io)
   if (sub === 'to-eval') return runToEval(flags, rest, io)
   if (sub === '_hook') return runHookFailOpen(rest[0], rest[1])
   throw new UsageError(
-    `Unknown command "sessions ${sub ?? ''}". Did you mean reeval sessions init, uninstall, report or to-eval?`,
+    `Unknown command "sessions ${sub}". Use reeval sessions, or reeval sessions init, uninstall or to-eval.`,
   )
 }
 
@@ -120,7 +120,7 @@ async function runUninstall(flags: Flags, io: SessionsIo): Promise<number> {
   return 0
 }
 
-async function runReport(flags: Flags, io: SessionsIo): Promise<number> {
+async function runSessionsView(flags: Flags, io: SessionsIo): Promise<number> {
   let harness: SessionHarness | undefined
   if (flags.harness !== undefined) {
     if (!isSessionHarness(flags.harness)) {
@@ -150,13 +150,21 @@ async function runReport(flags: Flags, io: SessionsIo): Promise<number> {
     })
   }
 
+  const verbose = Boolean(flags.verbose?.length)
   const report = buildSessionsReport({
     cwd: io.cwd,
     ...(sinceIso ? { sinceIso, sinceLabel: flags.since } : {}),
     ...(harness ? { harness } : {}),
     ...(flags.spec ? { specRef: flags.spec } : {}),
+    verbose,
   })
-  io.out(flags.json ? JSON.stringify(report, null, 2) : formatSessionsReport(report))
+  if (flags.json) {
+    io.out(JSON.stringify(report, null, 2))
+  } else if (flags.markdown) {
+    io.out(formatSessionsMarkdown(report, { verbose }))
+  } else {
+    io.out(formatSessionsReport(report, { verbose }))
+  }
   return 0
 }
 

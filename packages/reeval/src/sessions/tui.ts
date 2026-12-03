@@ -1,4 +1,4 @@
-// Interactive live TUI for `reeval sessions report`, built with Ink (already a reeval dependency).
+// Interactive live TUI for `reeval sessions`, built with Ink (already a reeval dependency).
 // Dynamically imported only when stdout/stdin are interactive TTYs and neither `--plain` nor `--json`
 // is set, so hooks and non-TTY commands never load React or Ink.
 import { existsSync, type FSWatcher, watch } from 'node:fs'
@@ -178,7 +178,7 @@ function SessionsTuiApp({ initial, refresh, repoRoot, dbPath }: AppProps) {
   )
 }
 
-/** Launches the live interactive `reeval sessions report` TUI in an alternate screen buffer. */
+/** Launches the live interactive `reeval sessions` TUI in an alternate screen buffer. */
 export async function runSessionsTui(options: SessionsTuiOptions): Promise<number> {
   const stdout = options.stdout ?? process.stdout
   const stdin = options.stdin ?? process.stdin

@@ -469,6 +469,33 @@ Options:
 
 [//]: # (/generated:cli-help:studio)
 
+## `reeval sessions`
+
+[//]: # (generated:cli-help:sessions)
+
+```text
+Usage: reeval sessions [options]
+
+Inspect recorded Claude Code and Cursor sessions (opens interactive TUI on TTY, or static report non-TTY)
+
+Options:
+  --since <duration>        Only sessions in the last duration, e.g. 7d
+  --harness <name>          Only claude-code or cursor
+  --spec <name|path>        Evaluate sessions against a telemetry spec
+  --plain                   Print the static text report instead of the live TUI
+  --no-interactive          Print the static text report instead of the live TUI
+  --markdown                Output as Markdown
+  --json                    Output as JSON
+  -v, --verbose             Include per-session details and event timelines
+
+Commands:
+  init                      Install fail-open project hooks for Claude Code and Cursor
+  uninstall                 Remove reeval sessions hooks from Claude Code and Cursor
+  to-eval <session-id>      Scaffold a deterministic eval skeleton from a session
+```
+
+[//]: # (/generated:cli-help:sessions)
+
 ## `reeval sessions init`
 
 [//]: # (generated:cli-help:sessions-init)
@@ -506,25 +533,6 @@ Options:
 ```
 
 [//]: # (/generated:cli-help:sessions-uninstall)
-
-## `reeval sessions report`
-
-[//]: # (generated:cli-help:sessions-report)
-
-```text
-Usage: reeval sessions report [options]
-
-Report context, tool, thrash and spec insights from recorded sessions
-
-Options:
-  --since <duration>        Only sessions in the last duration, e.g. 7d
-  --harness <name>          Only claude-code or cursor
-  --spec <name|path>        Evaluate sessions against a telemetry spec
-  --plain                   Print the static text report instead of the live TUI
-  --json                    Output as JSON
-```
-
-[//]: # (/generated:cli-help:sessions-report)
 
 ## `reeval sessions to-eval`
 

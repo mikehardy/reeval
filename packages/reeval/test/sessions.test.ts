@@ -778,7 +778,7 @@ describe('Claude Code and Cursor hook ingestion & privacy invariant', () => {
   })
 })
 
-describe('reeval sessions report, spec evaluation, and to-eval', () => {
+describe('reeval sessions, spec evaluation, and to-eval', () => {
   test('produces zero-config insights, evaluates optional spec with commission/omission split, and generates deterministic to-eval skeleton', async () => {
     const spec: SessionSpec = {
       name: 'okf-bundle',
@@ -1052,12 +1052,15 @@ describe('reeval sessions report, spec evaluation, and to-eval', () => {
 
     // Formatted CLI report contains all major sections.
     const formatted = formatSessionsReport(report)
+    assert.ok(formatted.startsWith('reeval sessions'))
+    assert.equal(formatted.includes('reeval sessions report'), false)
     for (const heading of [
       'Overview',
+      'Tool breakdown',
+      'Shell commands',
       'Context tokens (eager vs lazy)',
-      'Top-read docs & skills',
-      'Unread rules & skills (0 reads across 3 sessions — small sample)',
-      'Top failing shell commands',
+      'Files & docs read',
+      'Unread context files (0 reads across 3 sessions)',
       'Most re-edited files (thrash)',
       'Outlier sessions',
       'Spec evaluation: okf-bundle',
@@ -1065,12 +1068,16 @@ describe('reeval sessions report, spec evaluation, and to-eval', () => {
       assert.ok(formatted.includes(heading), `report missing heading: ${heading}`)
     }
 
-    // CLI `reeval sessions report --harness claude-code --json` filters cleanly.
-    const cliRep = await runCli(repo, ['sessions', 'report', '--harness', 'claude-code', '--json'])
+    // CLI `reeval sessions --harness claude-code --json` filters cleanly.
+    const cliRep = await runCli(repo, ['sessions', '--harness', 'claude-code', '--json'])
     assert.equal(cliRep.code, 0, cliRep.stderr)
     const cliRepJson = JSON.parse(cliRep.stdout)
     assert.equal(cliRepJson.totalSessions, 1)
     assert.equal(cliRepJson.harnessFilter, 'claude-code')
+
+    // Removed `reeval sessions report` subcommand fails with exit 2 (no backwards-compat alias).
+    const removedSub = await runCli(repo, ['sessions', 'report'])
+    assert.equal(removedSub.code, 2)
 
     // `reeval sessions to-eval <session-id>` via prefix and CLI.
     const dryEval = await runCli(repo, ['sessions', 'to-eval', 'sess-js-cl', '--dry-run'])
@@ -1372,11 +1379,15 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
     )
     assert.ok(report.topReadDocs.some((d) => d.path === 'okf-bundle/ios-spm-native-imports.md'))
 
-    // Tool breakdown & unwrapped shell programs (never `cd`!).
-    assert.deepEqual(report.toolBreakdown, [
-      { tool: 'Shell', calls: 15, errors: 2 },
-      { tool: 'Read', calls: 3, errors: 0 },
-    ])
+    // Tool breakdown & unwrapped shell programs (never `cd`!) use normalized lowercase names.
+    assert.equal(report.toolBreakdown.length, 2)
+    assert.equal(report.toolBreakdown[0]?.tool, 'shell')
+    assert.equal(report.toolBreakdown[0]?.calls, 15)
+    assert.equal(report.toolBreakdown[0]?.errors, 2)
+    assert.equal(report.toolBreakdown[0]?.maxDurationMs, 30_000)
+    assert.equal(report.toolBreakdown[1]?.tool, 'read')
+    assert.equal(report.toolBreakdown[1]?.calls, 3)
+    assert.equal(report.toolBreakdown[1]?.errors, 0)
     assert.equal(
       report.topShellPrograms.some((p) => p.program === 'cd'),
       false,
@@ -1388,15 +1399,19 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
 
     // Slow tool calls (>= 10s): surfaces `find` (30.0s) with NO raw command/secret!
     assert.equal(report.slowToolCalls.length, 1)
-    assert.equal(report.slowToolCalls[0]?.tool, 'Shell')
+    assert.equal(report.slowToolCalls[0]?.tool, 'shell')
     assert.equal(report.slowToolCalls[0]?.label, 'find')
     assert.equal(report.slowToolCalls[0]?.durationMs, 30_000)
 
     const formatted = formatSessionsReport(report)
-    assert.match(formatted, /Tools:\s+Shell: 15 \(2 err\), Read: 3/)
-    assert.match(formatted, /Shell programs:\s+gh: 5 \(2 err\), rg: 4/)
+    assert.match(formatted, /Tool\s+Calls\s+Errors\s+Avg dur\s+Max dur/)
+    assert.match(formatted, /shell\s+15\s+2\s+[\d.]+s\s+30\.0s/)
+    assert.match(formatted, /read\s+3\s+0/)
+    assert.match(formatted, /Program\s+Calls\s+Errors\s+Fail %\s+Max dur/)
+    assert.match(formatted, /gh\s+5\s+2\s+40%/)
+    assert.match(formatted, /rg\s+4\s+0\s+0%/)
     assert.match(formatted, /Slow tool calls \(>= 10s\)/)
-    assert.match(formatted, /30\.0s\s+Shell \(find\)/)
+    assert.match(formatted, /30\.0s\s+shell\s+find/)
     assert.equal(formatted.includes('SUPER_SECRET_123'), false)
 
     // Verify Cursor `postToolUse` JSON-stringified `tool_output` extracts exitCode without leaking stdout.
@@ -1632,9 +1647,7 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
     assert.equal(ccSkill?.lazyTokens, skillFile.lazyTokens)
 
     const ccFormatted = formatSessionsReport(ccReport)
-    assert.ok(
-      ccFormatted.includes('Unread rules & skills (0 reads across 1 session — small sample)'),
-    )
+    assert.ok(ccFormatted.includes('Unread context files (0 reads across 1 session)'))
     assert.equal(ccFormatted.includes('1 sessions'), false)
     assert.equal(ccFormatted.includes('Dead rules & skills'), false)
 
@@ -1668,7 +1681,7 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
     const curDeadSum = curReport.deadAssets.reduce((acc, a) => acc + a.lazyTokens, 0)
     assert.equal(curDeadSum, curReport.contextTokens.latestLazyAvailable)
 
-    // 3. At >= 5 sessions, heading switches to `Dead rules & skills (0 reads across 5 sessions)`.
+    // 3. At >= 5 sessions, heading stays neutral (`Unread context files (0 reads across 5 sessions)`).
     for (let i = 2; i <= 5; i++) {
       ingestHookPayload(
         'cursor',
@@ -1694,8 +1707,8 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
     const bigReport = buildSessionsReport({ cwd: repo, harness: 'cursor' })
     assert.equal(bigReport.totalSessions, 5)
     const bigFormatted = formatSessionsReport(bigReport)
-    assert.ok(bigFormatted.includes('Dead rules & skills (0 reads across 5 sessions)'))
-    assert.equal(bigFormatted.includes('small sample'), false)
+    assert.ok(bigFormatted.includes('Unread context files (0 reads across 5 sessions)'))
+    assert.equal(bigFormatted.includes('Dead rules & skills'), false)
   })
 
   test('zero-config link/import discovery from AGENTS.md/CLAUDE.md/.cursor/rules and unlinked repo .md tracking', () => {
@@ -2002,7 +2015,7 @@ describe('RNFB real-agent dogfood regressions', () => {
 
     const report = buildSessionsReport({ cwd: repo })
     assert.equal(report.slowToolCalls.length, 1)
-    assert.equal(report.slowToolCalls[0]?.tool, 'Bash')
+    assert.equal(report.slowToolCalls[0]?.tool, 'bash')
     assert.equal(report.slowToolCalls[0]?.label, 'sleep')
     assert.ok((report.slowToolCalls[0]?.durationMs ?? 0) >= 11_000)
   })
@@ -3041,12 +3054,50 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(st.expandedIds.has('cur-detail-1'), true)
   })
 
-  test('routes sessions report to TUI only on TTY without --plain/--json, and supports -a/--agent, TTY picker, and uninstall on init', async () => {
+  test('routes sessions to TUI only on TTY without --plain/--no-interactive/--markdown/--json, and supports -a/--agent, TTY picker, and uninstall on init', async () => {
     // shouldUseSessionsTui matrix.
-    assert.equal(shouldUseSessionsTui({ plain: false, json: false }, true), true)
-    assert.equal(shouldUseSessionsTui({ plain: true, json: false }, true), false)
-    assert.equal(shouldUseSessionsTui({ plain: false, json: true }, true), false)
-    assert.equal(shouldUseSessionsTui({ plain: false, json: false }, false), false)
+    assert.equal(
+      shouldUseSessionsTui(
+        { plain: false, 'no-interactive': false, markdown: false, json: false },
+        true,
+      ),
+      true,
+    )
+    assert.equal(
+      shouldUseSessionsTui(
+        { plain: true, 'no-interactive': false, markdown: false, json: false },
+        true,
+      ),
+      false,
+    )
+    assert.equal(
+      shouldUseSessionsTui(
+        { plain: false, 'no-interactive': true, markdown: false, json: false },
+        true,
+      ),
+      false,
+    )
+    assert.equal(
+      shouldUseSessionsTui(
+        { plain: false, 'no-interactive': false, markdown: true, json: false },
+        true,
+      ),
+      false,
+    )
+    assert.equal(
+      shouldUseSessionsTui(
+        { plain: false, 'no-interactive': false, markdown: false, json: true },
+        true,
+      ),
+      false,
+    )
+    assert.equal(
+      shouldUseSessionsTui(
+        { plain: false, 'no-interactive': false, markdown: false, json: false },
+        false,
+      ),
+      false,
+    )
 
     // parseAgentSelection: repeatable, comma-separated, --all, and validation error.
     assert.deepEqual(parseAgentSelection({ agents: ['cursor'] }), ['cursor'])
@@ -3100,9 +3151,9 @@ describe('sessions title, live TUI model, and agent selection', () => {
     const cursorReinstalled = JSON.parse(readFileSync(join(repo, '.cursor/hooks.json'), 'utf8'))
     assert.ok(Array.isArray(cursorReinstalled.hooks.sessionStart))
 
-    // Report on TTY launches TUI; --plain and --json bypass TUI cleanly.
+    // `reeval sessions` on TTY launches TUI; --plain, --no-interactive, --markdown, --json bypass TUI cleanly.
     let tuiLaunched = false
-    await sessionsCommand({}, ['report'], {
+    await sessionsCommand({}, [], {
       out: (s) => out.push(s),
       cwd: repo,
       stdin: fakeTtyIn,
@@ -3114,21 +3165,235 @@ describe('sessions title, live TUI model, and agent selection', () => {
     })
     assert.equal(tuiLaunched, true)
 
-    let plainText = ''
-    tuiLaunched = false
-    await sessionsCommand({ plain: true }, ['report'], {
-      out: (s) => {
-        plainText = s
-      },
-      cwd: repo,
-      stdin: fakeTtyIn,
-      stdout: fakeTtyOut,
-      launchTui: async () => {
-        tuiLaunched = true
-        return 0
-      },
+    for (const bypassFlags of [
+      { plain: true },
+      { 'no-interactive': true },
+      { markdown: true },
+      { json: true },
+    ] as const) {
+      let captured = ''
+      tuiLaunched = false
+      await sessionsCommand(bypassFlags, [], {
+        out: (s) => {
+          captured = s
+        },
+        cwd: repo,
+        stdin: fakeTtyIn,
+        stdout: fakeTtyOut,
+        launchTui: async () => {
+          tuiLaunched = true
+          return 0
+        },
+      })
+      assert.equal(tuiLaunched, false)
+      assert.ok(captured.length > 0)
+      if ('plain' in bypassFlags || 'no-interactive' in bypassFlags) {
+        assert.ok(captured.startsWith('reeval sessions'))
+        assert.equal(captured.includes('reeval sessions report'), false)
+      }
+      if ('markdown' in bypassFlags) {
+        assert.ok(captured.startsWith('# reeval sessions'))
+      }
+    }
+  })
+
+  test('supports --plain, --plain --verbose (-v), --markdown, --json, and --json --verbose with aligned tables and lowercase tool names', async () => {
+    const repo = makeTempRepo({
+      'AGENTS.md': '# Repo guide\nRead [Guide](docs/guide.md).\n'.repeat(20),
+      'docs/guide.md': '# Guide\nDetails here.\n'.repeat(30),
+      'docs/unused.md': '# Unused doc\nNot read in this session.\n'.repeat(30),
+      '.agents/skills/build-check/SKILL.md': '# Build Check\nRun build.\n'.repeat(20),
+      '.agents/skills/unused-skill/SKILL.md': '# Unused Skill\nNothing.\n'.repeat(20),
+      'src/app.ts': 'export const app = 1\n',
     })
-    assert.equal(tuiLaunched, false)
-    assert.ok(plainText.includes('reeval sessions report'))
+
+    const fakeGhToken = 'ghp_1234567890abcdefghijklmnopqrstuvwxyz1234'
+
+    // Turn 1: prompt, grep (with secret redacted), read doc & skill, edit file, shell command.
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        model: 'composer-2.5',
+        timestamp: '2026-12-03T14:00:00Z',
+      },
+      'sessionStart',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        prompt: 'Check docs and fix src/app.ts',
+        timestamp: '2026-12-03T14:00:01Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        tool_name: 'Grep',
+        tool_input: { pattern: `API_KEY=${fakeGhToken}`, path: 'src' },
+        duration: 420,
+        timestamp: '2026-12-03T14:00:02Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        tool_name: 'Read',
+        tool_input: { path: join(repo, 'docs/guide.md') },
+        duration: 180,
+        timestamp: '2026-12-03T14:00:03Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        tool_name: 'Read',
+        tool_input: { path: join(repo, '.agents/skills/build-check/SKILL.md') },
+        duration: 150,
+        timestamp: '2026-12-03T14:00:04Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        prompt: 'Run tests now',
+        timestamp: '2026-12-03T14:00:10Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        tool_name: 'Edit',
+        tool_input: { path: join(repo, 'src/app.ts') },
+        duration: 210,
+        timestamp: '2026-12-03T14:00:11Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        tool_name: 'Shell',
+        tool_input: { command: `pnpm test --token=${fakeGhToken}` },
+        tool_output: JSON.stringify({ exitCode: 0 }),
+        duration: 2_300,
+        timestamp: '2026-12-03T14:00:13Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-verbose-01',
+        workspace_roots: [repo],
+        model: 'composer-2.5',
+        timestamp: '2026-12-03T14:00:20Z',
+      },
+      'sessionEnd',
+    )
+
+    // 1. `--plain` (compact): header is `reeval sessions`, aligned tables, lowercase tools, no per-session timeline.
+    const plainRes = await runCli(repo, ['sessions', '--plain'])
+    assert.equal(plainRes.code, 0, plainRes.stderr)
+    assert.ok(plainRes.stdout.startsWith('reeval sessions'))
+    assert.equal(plainRes.stdout.includes('reeval sessions report'), false)
+    assert.match(plainRes.stdout, /Tool breakdown\n {2}Tool\s+Calls\s+Errors\s+Avg dur\s+Max dur/)
+    assert.match(plainRes.stdout, / {2}read\s+2\s+0/)
+    assert.match(plainRes.stdout, / {2}grep\s+1\s+0\s+420ms\s+420ms/)
+    assert.match(plainRes.stdout, / {2}edit\s+1\s+0\s+210ms\s+210ms/)
+    assert.match(plainRes.stdout, / {2}shell\s+1\s+0\s+2\.3s\s+2\.3s/)
+    assert.match(plainRes.stdout, /Shell commands\n {2}Program\s+Calls\s+Errors\s+Fail %\s+Max dur/)
+    assert.match(plainRes.stdout, / {2}pnpm test\s+1\s+0\s+0%\s+2\.3s/)
+    assert.match(plainRes.stdout, /Files & docs read\n {2}Path\s+Kind\s+Reads\s+Sessions\s+Est tok/)
+    assert.ok(plainRes.stdout.includes('docs/guide.md'))
+    assert.ok(plainRes.stdout.includes('Unread context files (0 reads across 1 session)'))
+    assert.equal(plainRes.stdout.includes('Dead rules & skills'), false)
+    assert.equal(plainRes.stdout.includes('Timeline:'), false)
+    assert.equal(plainRes.stdout.includes(fakeGhToken), false)
+
+    // 2. `--plain -v` / `--plain --verbose`: appends Sessions section with Context/Skills checklists & timeline.
+    const plainVerboseRes = await runCli(repo, ['sessions', '--plain', '-v'])
+    assert.equal(plainVerboseRes.code, 0, plainVerboseRes.stderr)
+    assert.ok(plainVerboseRes.stdout.includes('Sessions (1)'))
+    assert.ok(plainVerboseRes.stdout.includes('sess-verbose'))
+    assert.ok(plainVerboseRes.stdout.includes('Context:'))
+    assert.match(plainVerboseRes.stdout, /✓ AGENTS\.md\s+\(eager/)
+    assert.match(plainVerboseRes.stdout, /✓ docs\/guide\.md\s+\(read 1x/)
+    assert.ok(plainVerboseRes.stdout.includes('Skills:'))
+    assert.match(plainVerboseRes.stdout, /✓ build-check\s+\(read 1x/)
+    assert.match(plainVerboseRes.stdout, /○ unused-skill\s+\(unread/)
+    assert.ok(plainVerboseRes.stdout.includes('Timeline:'))
+    assert.match(plainVerboseRes.stdout, /─── Turn 1 · \d{2}:\d{2}:\d{2}/)
+    assert.match(plainVerboseRes.stdout, /─── Turn 2 · \d{2}:\d{2}:\d{2}/)
+    assert.match(plainVerboseRes.stdout, /\d{2}:\d{2}:\d{2}\s+✓\s+grep\b.*\[REDACTED\].*420ms/)
+    assert.match(plainVerboseRes.stdout, /\d{2}:\d{2}:\d{2}\s+✓\s+read\b.*docs\/guide\.md.*180ms/)
+    assert.match(plainVerboseRes.stdout, /\d{2}:\d{2}:\d{2}\s+✓\s+edit\b.*src\/app\.ts.*210ms/)
+    assert.match(
+      plainVerboseRes.stdout,
+      /\d{2}:\d{2}:\d{2}\s+✓\s+shell\b.*pnpm test.*\[REDACTED\].*2\.3s/,
+    )
+    assert.equal(plainVerboseRes.stdout.includes(fakeGhToken), false)
+
+    // 3. `--json` (compact): normalized lowercase tool names + session rollups, NO events/context/skills.
+    const jsonRes = await runCli(repo, ['sessions', '--json'])
+    assert.equal(jsonRes.code, 0, jsonRes.stderr)
+    const compact = JSON.parse(jsonRes.stdout)
+    assert.equal(compact.totalSessions, 1)
+    assert.ok(compact.toolBreakdown.every((t: { tool: string }) => t.tool === t.tool.toLowerCase()))
+    assert.ok(compact.toolBreakdown.some((t: { tool: string }) => t.tool === 'grep'))
+    assert.ok(compact.toolBreakdown.some((t: { tool: string }) => t.tool === 'read'))
+    assert.ok(compact.toolBreakdown.some((t: { tool: string }) => t.tool === 'edit'))
+    assert.ok(compact.toolBreakdown.some((t: { tool: string }) => t.tool === 'shell'))
+    assert.equal(compact.sessions.length, 1)
+    assert.equal(compact.sessions[0].sessionId, 'sess-verbose-01')
+    assert.equal(compact.sessions[0].events, undefined)
+    assert.equal(compact.sessions[0].context, undefined)
+    assert.equal(compact.sessions[0].skills, undefined)
+
+    // 4. `--json --verbose`: includes per-session context, skills, and events timelines with lowercase tools.
+    const jsonVerboseRes = await runCli(repo, ['sessions', '--json', '--verbose'])
+    assert.equal(jsonVerboseRes.code, 0, jsonVerboseRes.stderr)
+    const verboseJson = JSON.parse(jsonVerboseRes.stdout)
+    assert.equal(verboseJson.sessions.length, 1)
+    const sess = verboseJson.sessions[0]
+    assert.ok(Array.isArray(sess.context) && sess.context.length > 0)
+    assert.ok(Array.isArray(sess.skills) && sess.skills.length > 0)
+    assert.ok(Array.isArray(sess.events) && sess.events.length > 0)
+    assert.ok(
+      sess.events
+        .filter((e: { tool?: string }) => typeof e.tool === 'string')
+        .every((e: { tool: string }) => e.tool === e.tool.toLowerCase()),
+    )
+    assert.ok(sess.events.some((e: { type: string }) => e.type === 'turn_start'))
+    assert.equal(jsonVerboseRes.stdout.includes(fakeGhToken), false)
+
+    // 5. `--markdown` and `--markdown --verbose`.
+    const mdRes = await runCli(repo, ['sessions', '--markdown', '--verbose'])
+    assert.equal(mdRes.code, 0, mdRes.stderr)
+    assert.ok(mdRes.stdout.startsWith('# reeval sessions'))
+    assert.ok(mdRes.stdout.includes('## Tool breakdown'))
+    assert.ok(mdRes.stdout.includes('| Tool | Calls | Errors | Avg dur | Max dur |'))
+    assert.ok(mdRes.stdout.includes('## Sessions (1)'))
+    assert.ok(mdRes.stdout.includes('**Timeline:**'))
   })
 })

@@ -469,7 +469,7 @@ export function formatInitOutput(result: SessionsInitResult): string {
   lines.push(
     '',
     'Hooks resolve ./node_modules/.bin/reeval then reeval on PATH, and exit 0 silently if missing.',
-    'Run `reeval sessions report` after a few Claude Code or Cursor sessions.',
+    'Run `reeval sessions` after a few Claude Code or Cursor sessions.',
   )
   return lines.join('\n')
 }

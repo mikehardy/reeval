@@ -105,6 +105,8 @@ export const FLAGS = {
   cursor: { type: 'boolean' },
   harness: { type: 'string' },
   spec: { type: 'string' },
+  'no-interactive': { type: 'boolean' },
+  markdown: { type: 'boolean' },
 } as const satisfies Record<string, FlagSpec>
 
 export type FlagName = keyof typeof FLAGS
@@ -746,12 +748,23 @@ export const COMMANDS: Record<string, CommandSpec> = {
     },
   },
   sessions: {
-    flags: [],
+    flags: ['since', 'harness', 'spec', 'plain', 'no-interactive', 'markdown', 'json', 'verbose'],
     positionals: 0,
     group: 'Studio and agents',
-    groupOnly: true,
     usage: 'sessions',
     summary: 'Passive telemetry for interactive Claude Code and Cursor sessions',
+    description:
+      'Inspect recorded Claude Code and Cursor sessions (opens interactive TUI on TTY, or static report non-TTY)',
+    options: [
+      { flags: '--since <duration>', help: 'Only sessions in the last duration, e.g. 7d' },
+      { flags: '--harness <name>', help: 'Only claude-code or cursor' },
+      { flags: '--spec <name|path>', help: 'Evaluate sessions against a telemetry spec' },
+      { flags: '--plain', help: 'Print the static text report instead of the live TUI' },
+      { flags: '--no-interactive', help: 'Print the static text report instead of the live TUI' },
+      { flags: '--markdown', help: 'Output as Markdown' },
+      { flags: '--json', help: 'Output as JSON' },
+      { flags: '-v, --verbose', help: 'Include per-session details and event timelines' },
+    ],
     sub: {
       init: {
         flags: ['agent', 'all', 'yes', 'claude-code', 'cursor', 'dry-run', 'json'],
@@ -786,19 +799,6 @@ export const COMMANDS: Record<string, CommandSpec> = {
           { flags: '--claude-code', help: 'Remove hooks from Claude Code only', hidden: true },
           { flags: '--cursor', help: 'Remove hooks from Cursor only', hidden: true },
           { flags: '--dry-run', help: 'Show what would be removed without modifying files' },
-          { flags: '--json', help: 'Output as JSON' },
-        ],
-      },
-      report: {
-        flags: ['since', 'harness', 'spec', 'plain', 'json'],
-        positionals: 0,
-        usage: 'sessions report',
-        summary: 'Report context, tool, thrash and spec insights from recorded sessions',
-        options: [
-          { flags: '--since <duration>', help: 'Only sessions in the last duration, e.g. 7d' },
-          { flags: '--harness <name>', help: 'Only claude-code or cursor' },
-          { flags: '--spec <name|path>', help: 'Evaluate sessions against a telemetry spec' },
-          { flags: '--plain', help: 'Print the static text report instead of the live TUI' },
           { flags: '--json', help: 'Output as JSON' },
         ],
       },
@@ -1143,8 +1143,6 @@ function checkOne(
       return 'reeval image needs a subcommand: reeval image build, list or clean'
     else if (command === 'cloud')
       return 'reeval cloud needs a subcommand: reeval cloud secrets, provider, gateway, push or run'
-    else if (command === 'sessions')
-      return 'reeval sessions needs a subcommand: reeval sessions init, uninstall, report or to-eval'
   }
   const allowed = new Set<string>([...target.flags, ...GLOBAL])
   const positionals: string[] = []

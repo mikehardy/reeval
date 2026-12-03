@@ -1,5 +1,5 @@
 // Pure view model, reducer, search filter, and line renderer for the interactive
-// `reeval sessions report` live TUI. Zero React/Ink imports so it is fast and unit-testable.
+// `reeval sessions` live TUI. Zero React/Ink imports so it is fast and unit-testable.
 import { existsSync } from 'node:fs'
 import { formatDuration, plural } from '../text.ts'
 import { type Colors, stripAnsi } from '../ui/colors.ts'
@@ -12,6 +12,7 @@ import {
 } from './db.ts'
 import { dedupeCursorEvents, type LiveSpoolFile, listLiveSpools, type SpoolEntry } from './hook.ts'
 import {
+  normalizeToolDisplayName,
   resolveRepoRoot,
   sessionsDbPath,
   summarizeShellProgram,
@@ -26,6 +27,8 @@ import type {
   SessionHarness,
   SessionRecord,
 } from './types.ts'
+
+export { normalizeToolDisplayName } from './paths.ts'
 
 const ACTIVE_SESSION_WINDOW_MS = 30 * 60_000
 const SLOW_TOOL_MS = 10_000
@@ -259,96 +262,6 @@ function isRealToolEvent(e: NormalizedEvent): boolean {
 
 function isEventFailed(e: NormalizedEvent): boolean {
   return e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
-}
-
-const TOOL_DISPLAY_ALIASES: Record<string, string> = {
-  read: 'read',
-  read_file: 'read',
-  readfile: 'read',
-  view_file: 'read',
-  view: 'read',
-  cat: 'read',
-  notebookread: 'read',
-  file_read: 'read',
-  edit: 'edit',
-  edit_file: 'edit',
-  editfile: 'edit',
-  strreplace: 'edit',
-  str_replace: 'edit',
-  search_replace: 'edit',
-  multiedit: 'edit',
-  multi_edit: 'edit',
-  patch: 'edit',
-  apply_patch: 'edit',
-  afterfileedit: 'edit',
-  file_edit: 'edit',
-  write: 'write',
-  write_file: 'write',
-  writefile: 'write',
-  create_file: 'write',
-  delete: 'delete',
-  delete_file: 'delete',
-  shell: 'shell',
-  aftershellexecution: 'shell',
-  shell_exec: 'shell',
-  run_terminal_cmd: 'shell',
-  run_command: 'shell',
-  execute_command: 'shell',
-  terminal: 'shell',
-  exec: 'shell',
-  bash: 'bash',
-  grep: 'grep',
-  rg: 'grep',
-  ripgrep: 'grep',
-  grep_search: 'grep',
-  ripgrep_search: 'grep',
-  codebase_search: 'codebase_search',
-  semantic_search: 'codebase_search',
-  glob: 'glob',
-  find_files: 'glob',
-  file_search: 'glob',
-  list_dir: 'list_dir',
-  ls: 'list_dir',
-  skill: 'skill',
-  load_skill: 'skill',
-  skill_load: 'skill',
-  websearch: 'web_search',
-  web_search: 'web_search',
-  webfetch: 'web_fetch',
-  web_fetch: 'web_fetch',
-  fetch: 'web_fetch',
-  task: 'task',
-  agent: 'task',
-  subagent: 'task',
-  todowrite: 'todo_write',
-  todo_write: 'todo_write',
-  notebookedit: 'notebook_edit',
-  notebook_edit: 'notebook_edit',
-  askuserquestion: 'ask_question',
-  ask_question: 'ask_question',
-  tool_call: 'tool',
-}
-
-/** Normalizes any raw tool name or event type into a consistent lowercase display name. */
-export function normalizeToolDisplayName(
-  rawTool: string | undefined,
-  eventType?: NormalizedEvent['type'],
-): string {
-  const candidate = (rawTool ?? eventType ?? 'tool').trim()
-  if (!candidate) return 'tool'
-  const lower = candidate.toLowerCase()
-  const direct = TOOL_DISPLAY_ALIASES[lower]
-  if (direct) return direct
-  // Preserve structured MCP / namespaced labels as lowercase; convert PascalCase/camelCase to snake_case.
-  if (candidate.includes(':') || candidate.includes('__') || candidate.includes('/')) {
-    return lower
-  }
-  const snake = candidate
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
-    .replace(/[\s-]+/g, '_')
-    .toLowerCase()
-  return TOOL_DISPLAY_ALIASES[snake] ?? snake
 }
 
 function displayToolName(e: NormalizedEvent): string {
