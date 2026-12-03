@@ -77,12 +77,12 @@ for (const key of ['BINARY', 'DOWNLOAD', 'OFFLINE', 'VERSION']) delete baseEnv[`
 // reeval.yml, not reeval.config.ts: a Python project has no TypeScript.
 const config = (delayMs = 0) => `include: ['evals/**/*.eval.py']
 agents:
-  kind: fake
+  harness: fake
   files: { greet.py: "print(\\"hi\\")\\n" }
   text: I wrote greet.py.${delayMs ? `\n  delayMs: ${delayMs}` : ''}
 sandbox: { kind: fake }
 timeout: 2m
-target: { kind: regression, threshold: 1 }
+gate: { kind: all-pass }
 `
 const EVALS = {
   'greet.eval.py': `import os
@@ -158,7 +158,7 @@ function sh(command, args, cwd, env = {}) {
   return { ...r, out }
 }
 const reeval = (cwd, args, env) => sh(binary, args, cwd, env)
-/** The tally on the run's `Done in …` line, e.g. `2 evals · 1 on target · 1 below`. */
+/** The tally on the run's `Done in …` line, e.g. `2 evals · 1 passed · 1 failed gate (allPass)`. */
 const outcome = (r) =>
   r.out
     .split('\n')
@@ -188,7 +188,7 @@ for (const version of versions) {
   check(
     `Python ${version}: greet passes, the canary fails`,
     run.status === 1 &&
-      outcome(run) === '2 evals · 1 on target · 1 below' &&
+      outcome(run) === '2 evals · 1 passed · 1 failed gate (allPass)' &&
       /(?:^|[├└]─ )✗ canary {2}/m.test(run.out) &&
       /missing\.py|never written/.test(run.out),
   )
@@ -200,7 +200,7 @@ for (const f of ['pyproject.toml', 'uv.lock']) renameSync(join(dir, f), join(dir
 const venv = reeval(dir, ['run'], { SMOKE_PYTHON: last })
 check(
   `Python ${last} from .venv, without uv: the canary fails`,
-  venv.status === 1 && outcome(venv) === '2 evals · 1 on target · 1 below',
+  venv.status === 1 && outcome(venv) === '2 evals · 1 passed · 1 failed gate (allPass)',
 )
 
 // The SDK's own `reeval` command: it fetches this binary from its release directory, checks it
@@ -231,7 +231,7 @@ const name = basename(positionals[0])
 check(
   `uv run reeval: the SDK downloads ${name}, checks it and runs the evals`,
   shim.status === 1 &&
-    outcome(shim) === '2 evals · 1 on target · 1 below' &&
+    outcome(shim) === '2 evals · 1 passed · 1 failed gate (allPass)' &&
     shim.out.includes(`downloading ${name}`) &&
     !shim.out.includes('SHA256SUMS only') &&
     existsSync(join(shimCache, 'reeval', 'bin', version, name)),
@@ -287,7 +287,7 @@ if (values.sdist) {
   )
 }
 
-// Ctrl-C through the launcher reaches reeval, which cancels the attempts and saves the run.
+// Ctrl-C through the launcher reaches reeval, which cancels the trials and saves the run.
 const stop = project('ctrl-c', '', wheel, 60_000)
 const ctrlC = fileURLToPath(new URL('./ctrl-c.py', import.meta.url))
 const stopped = sh(
@@ -305,9 +305,7 @@ try {
 } catch {}
 check(
   'Ctrl-C on reeval run through the launcher: reeval saves the run as interrupted and exits 130',
-  stopped.status === 130 &&
-    stopped.out.includes('Interrupted: attempts') &&
-    status === 'interrupted',
+  stopped.status === 130 && stopped.out.includes('Interrupted: trials') && status === 'interrupted',
 )
 
 // The platform wheel carries the binary, so nothing is downloaded, even with an empty cache. CI
@@ -322,7 +320,7 @@ if (values['platform-wheel']) {
   check(
     `uv run reeval from ${basename(own)}: its own binary, reeval ${version}, runs the evals, offline`,
     r.status === 1 &&
-      outcome(r) === '2 evals · 1 on target · 1 below' &&
+      outcome(r) === '2 evals · 1 passed · 1 failed gate (allPass)' &&
       !r.out.includes('downloading') &&
       v.stdout.trim() === version,
   )
@@ -337,7 +335,7 @@ if (values['platform-wheel']) {
     pip.ok &&
       pv.stdout.trim() === version &&
       pr.status === 1 &&
-      outcome(pr) === '2 evals · 1 on target · 1 below',
+      outcome(pr) === '2 evals · 1 passed · 1 failed gate (allPass)',
   )
 
   const links = pipVenv(

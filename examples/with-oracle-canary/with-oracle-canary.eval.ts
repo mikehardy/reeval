@@ -1,4 +1,4 @@
-import { defineEnvironment, defineEval, defineGrader } from 'reeval'
+import { allPass, defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { succeeded } from 'reeval/graders'
 import { docker } from 'reeval/sandbox'
 
@@ -19,6 +19,7 @@ const clampClamps = defineGrader('clamp-clamps', ({ file }) => ({
 
 export default defineEval({
   environment: math,
+  gate: allPass(),
   graders: [succeeded('node --test', { name: 'its-tests-pass' }), clampClamps],
   task: async (c) => {
     await c.send('Add a clamp(n, min, max) function to src/math.js, with a test.')

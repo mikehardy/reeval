@@ -1,7 +1,7 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 export default defineConfig({
   agents: [fakeAgent({ id: 'a' }), fakeAgent({ id: 'b' })],
-  profiles: { blocking: { defaults: { target: regression() } } },
+  suites: [defineSuite('blocking', { gate: allPass() })],
 })

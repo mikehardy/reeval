@@ -1,208 +1,244 @@
-# Run 20261020T205330Z_da3d797_cursor-agent_1k52
+# Run 20261202T171219Z_65b4209_cursor-agent_m2z0
 
-18 of 35 counted attempts passed, 1 infra errors. 2s wall time. No USD cost recorded. da3d797.
+11 of 24 counted trials passed, 1 infra errors. 6s wall time. No USD cost recorded. 65b4209.
 
-Run `20261020T205330Z_da3d797_cursor-agent_1k52` by cursor-agent, 2026-10-20, reeval 0.10.0, varying runs per cell.
+Run `20261202T171219Z_65b4209_cursor-agent_m2z0` by cursor-agent, 2026-12-02, reeval 0.31.0, varying trials per cell.
 
 > [!WARNING]
 > Integrity: read these before the results.
 >
-> - 3 counted attempts reported no token usage; token medians omit them. [A1](./evals-family-eval-ts-adds-a-reset-button-that-builds-5f0694/fake-fake-70e87d/1/transcript.jsonl), [A2](./evals-family-eval-ts-adds-a-double-button-that-builds-f0ec30/fake-fake-70e87d/1/transcript.jsonl), [A3](./evals-family-eval-ts-adds-a-clear-button-that-builds-ddd4f5/fake-fake-70e87d/1/transcript.jsonl)
-> - Check "house greeting" never passes on the baseline and always passes on a variant; it may not apply to the baseline.
-> - 8 counted attempts reported no token usage; token medians omit them. [A4](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-plain-fake-57f9db/1/transcript.jsonl), [A5](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A6](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-plain-fake-57f9db/1/transcript.jsonl), [A7](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A8](./evals-family-eval-ts-greets-linus-in-the-house-style-74cc7a/fake-plain-fake-57f9db/1/transcript.jsonl), [A9](./evals-family-eval-ts-greets-linus-in-the-house-style-74cc7a/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A10](./evals-family-eval-ts-greets-edsger-in-the-house-style-75df7a/fake-plain-fake-57f9db/1/transcript.jsonl), [A11](./evals-family-eval-ts-greets-edsger-in-the-house-style-75df7a/fake-with-skill-fake-14b6ac/1/transcript.jsonl)
-> - 2 counted attempts reported no token usage; token medians omit them. [A12](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/skilled-fake-cd398f/1/transcript.jsonl), [A13](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/terse-fake-ea7484/1/transcript.jsonl)
-> - Check "house greeting" never passes on the baseline and always passes on a variant; it may not apply to the baseline.
-> - 16 counted attempts reported no token usage; token medians omit them. [A14](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/1/transcript.jsonl), [A30](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/2/transcript.jsonl), [A40](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/3/transcript.jsonl), [A48](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/4/transcript.jsonl), [A15](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/1/transcript.jsonl), [A31](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/2/transcript.jsonl), [A41](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/3/transcript.jsonl), [A50](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/4/transcript.jsonl), [A16](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/1/transcript.jsonl), [A32](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/2/transcript.jsonl), [A42](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/3/transcript.jsonl), [A51](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/4/transcript.jsonl), [A17](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/1/transcript.jsonl), [A33](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/2/transcript.jsonl), [A43](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/3/transcript.jsonl), [A52](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/4/transcript.jsonl)
-> - Check "house greeting" never passes on the baseline and always passes on a variant; it may not apply to the baseline.
-> - 12 counted attempts reported no token usage; token medians omit them. [A18](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/1/transcript.jsonl), [A34](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/2/transcript.jsonl), [A44](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/3/transcript.jsonl), [A53](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/4/transcript.jsonl), [A19](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A35](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/2/transcript.jsonl), [A45](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/3/transcript.jsonl), [A54](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/4/transcript.jsonl), [A20](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/1/transcript.jsonl), [A36](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/2/transcript.jsonl), [A46](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/3/transcript.jsonl), [A55](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/4/transcript.jsonl)
-> - 8 counted attempts reported no token usage; token medians omit them. [A21](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/1/transcript.jsonl), [A37](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/2/transcript.jsonl), [A47](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/3/transcript.jsonl), [A56](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/4/transcript.jsonl), [A22](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A38](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/2/transcript.jsonl), [A49](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/3/transcript.jsonl), [A57](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/4/transcript.jsonl)
-> - Check "house greeting" never passes on the baseline and always passes on a variant; it may not apply to the baseline.
-> - 2 counted attempts reported no token usage; token medians omit them. [A23](./evals-measure-eval-ts-greets-once-98c8e5/fake-plain-fake-57f9db/1/transcript.jsonl), [A24](./evals-measure-eval-ts-greets-once-98c8e5/fake-with-skill-fake-14b6ac/1/transcript.jsonl)
-> - 1 counted attempt reported no token usage; token medians omit them. [A25](./evals-results-eval-ts-writes-greet-js-3064b7/fake-fake-70e87d/1/transcript.jsonl)
-> - 1 counted attempt reported no token usage; token medians omit them. [A26](./evals-results-eval-ts-greets-in-french-46f7b3/fake-fake-70e87d/1/transcript.jsonl)
-> - 2 counted attempts reported no token usage; token medians omit them. [A27](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/1/transcript.jsonl), [A39](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/2/transcript.jsonl)
-> - 1 counted attempt reported no token usage; token medians omit them. [A28](./evals-results-eval-ts-reads-the-fixture-repo-149759/fake-fake-70e87d/1/transcript.jsonl)
+> - 3 counted trials reported no token usage; token medians omit them. [A1](./adds-a-button-that-builds-reset-dd2c6b/fake-fake-70e87d/1/diff.patch), [A3](./adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/trajectory.jsonl), [A4](./adds-a-button-that-builds-clear-5f40fb/fake-fake-70e87d/1/diff.patch)
+> - 6 counted trials reported no token usage; token medians omit them. [A2](./choose-a-chat-app-378859/advisor-fake-2e3f2d/1/diff.patch), [A9](./choose-a-chat-app-378859/advisor-fake-2e3f2d/2/diff.patch), [A5](./choose-a-rag-pipeline-11fa1e/advisor-fake-2e3f2d/1/diff.patch), [A10](./choose-a-rag-pipeline-11fa1e/advisor-fake-2e3f2d/2/diff.patch), [A6](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/1/trajectory.jsonl), [A11](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/2/trajectory.jsonl)
+> - 2 counted trials reported no token usage; token medians omit them. [A7](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/1/diff.patch), [A12](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/2/trajectory.jsonl)
+> - 1 counted trial reported no token usage; token medians omit them. [A8](./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl)
+> - 8 counted trials reported no token usage; token medians omit them. [A13](./greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/trajectory.jsonl), [A14](./greets-in-the-house-style-2-ada-f76f98/fake-with-skill-fake-14b6ac/1/diff.patch), [A15](./greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/trajectory.jsonl), [A16](./greets-in-the-house-style-2-grace-df69de/fake-with-skill-fake-14b6ac/1/diff.patch), [A17](./greets-in-the-house-style-2-linus-f8833e/fake-plain-fake-57f9db/1/trajectory.jsonl), [A18](./greets-in-the-house-style-2-linus-f8833e/fake-with-skill-fake-14b6ac/1/diff.patch), [A19](./greets-in-the-house-style-2-edsger-8338c3/fake-plain-fake-57f9db/1/trajectory.jsonl), [A20](./greets-in-the-house-style-2-edsger-8338c3/fake-with-skill-fake-14b6ac/1/diff.patch)
+> - 2 counted trials reported no token usage; token medians omit them. [A21](./greets-in-the-house-style-on-each-agent-e797d3/skilled-fake-cd398f/1/diff.patch), [A22](./greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/trajectory.jsonl)
+> - 12 counted trials reported no token usage; token medians omit them. [A23](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/trajectory.jsonl), [A26](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/trajectory.jsonl), [A45](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/3/trajectory.jsonl), [A56](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/4/trajectory.jsonl), [A24](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/1/diff.patch), [A27](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/2/diff.patch), [A46](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/3/diff.patch), [A57](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/4/diff.patch), [A25](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/1/trajectory.jsonl), [A28](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/2/trajectory.jsonl), [A47](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/3/trajectory.jsonl), [A58](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/4/trajectory.jsonl)
+> - 8 counted trials reported no token usage; token medians omit them. [A29](./greets-once-0583bd/fake-plain-fake-57f9db/1/trajectory.jsonl), [A31](./greets-once-0583bd/fake-plain-fake-57f9db/2/trajectory.jsonl), [A48](./greets-once-0583bd/fake-plain-fake-57f9db/3/trajectory.jsonl), [A59](./greets-once-0583bd/fake-plain-fake-57f9db/4/trajectory.jsonl), [A30](./greets-once-0583bd/fake-with-skill-fake-14b6ac/1/diff.patch), [A32](./greets-once-0583bd/fake-with-skill-fake-14b6ac/2/diff.patch), [A49](./greets-once-0583bd/fake-with-skill-fake-14b6ac/3/diff.patch), [A60](./greets-once-0583bd/fake-with-skill-fake-14b6ac/4/diff.patch)
+> - 8 counted trials reported no token usage; token medians omit them. [A33](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/1/diff.patch), [A35](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/2/diff.patch), [A50](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/3/diff.patch), [A61](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/4/diff.patch), [A34](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/trajectory.jsonl), [A36](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/trajectory.jsonl), [A51](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/3/trajectory.jsonl), [A62](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/4/trajectory.jsonl)
+> - 16 counted trials reported no token usage; token medians omit them. [A37](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/trajectory.jsonl), [A41](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/trajectory.jsonl), [A52](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/3/trajectory.jsonl), [A63](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/4/trajectory.jsonl), [A38](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/1/diff.patch), [A42](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/2/diff.patch), [A53](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/3/diff.patch), [A64](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/4/diff.patch), [A39](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/1/trajectory.jsonl), [A43](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/2/trajectory.jsonl), [A54](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/3/trajectory.jsonl), [A65](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/4/trajectory.jsonl), [A40](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/1/trajectory.jsonl), [A44](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/2/trajectory.jsonl), [A55](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/3/trajectory.jsonl), [A66](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/4/trajectory.jsonl)
+> - 1 counted trial reported no token usage; token medians omit them. [A67](./reads-the-fixture-repo-d1db60/fake-fake-70e87d/1/trajectory.jsonl)
+> - 1 counted trial reported no token usage; token medians omit them. [A69](./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch)
 
 ## Summary
 
-| Evaluation | Shape / arms | Primary result | Effort |
+| Evaluation | Shape / environments | Primary result | Effort |
 | --- | --- | --- | --- |
-| [adds a $name button that builds](#adds-a-name-button-that-builds) | task; 3 prompts, 1 coding harness, 3 attempts | 67% passed | not reported |
-| [greets %s in the house style](#greets-s-in-the-house-style) | ab; 4 prompts, 1 coding harness, 2 arms, 8 attempts | with-skill vs plain: +100 pts pass rate (100% vs 0%) | not reported |
-| [greets in the house style on each agent](#greets-in-the-house-style-on-each-agent) | task; 2 coding harnesses, 2 attempts | 50% passed | not reported |
-| [learns the house style from the skill](#learns-the-house-style-from-the-skill) | ab; 2 coding harnesses, 2 arms, 16 attempts | with-skill vs plain: +50 pts pass rate (50% vs 0%) | not reported |
-| [greets in the house style](#greets-in-the-house-style) | ab; 1 coding harness, 3 arms, 12 attempts | with-skill vs plain: +100 pts pass rate (100% vs 0%) | not reported |
-| [keeps the plain greeting](#keeps-the-plain-greeting) | ab; 1 coding harness, 2 arms, 8 attempts | with-skill vs plain: -100 pts pass rate (0% vs 100%) | not reported |
-| [greets once](#greets-once) | ab; 1 coding harness, 2 arms, 2 attempts | with-skill vs plain: +100 pts pass rate (100% vs 0%) | not reported |
-| [writes greet.js](#writes-greetjs) | task; 1 coding harness, 1 attempt | 100% passed | not reported |
-| [greets in French](#greets-in-french) | task; 1 coding harness, 1 attempt | 0% passed | not reported |
-| [explains why greet.js fails](#explains-why-greetjs-fails) | task; 1 coding harness, 2 attempts | 50% passed | not reported |
-| [reads the fixture repo](#reads-the-fixture-repo) | task; 1 coding harness, 1 attempt | mean 0% · 0/1 run at 100% · regression(1) | not reported |
-| [starts its sandbox](#starts-its-sandbox) | task; 1 coding harness, 1 attempt | infra error · regression(1) | not reported |
-| [greets in Welsh](#greets-in-welsh) | task; 1 coding harness, 0 attempts | skipped | not reported |
-| [greets in Klingon](#greets-in-klingon) | task; 1 coding harness, 0 attempts | todo | not reported |
+| [adds-a-button-that-builds](#adds-a-button-that-builds) | task; 3 prompts, 1 coding harness, 3 trials | 67% (2/3) (report-only) | not reported |
+| [choose](#choose) | task; 3 prompts, 1 coding harness, 6 trials | mean 83% · 4/6 trials ≥ 80% (gate: passRate(0.6) passed) | not reported |
+| [explains-why-greet-js-fails](#explains-why-greet-js-fails) | task; 1 coding harness, 2 trials | mean 67% · 1/2 trials ≥ 80% (gate: passRate(0.8) failed) | not reported |
+| [greets-in-french](#greets-in-french) | task; 1 coding harness, 1 trial | 0% (0/1) (gate: allPass() failed) | not reported |
+| [greets-in-klingon](#greets-in-klingon) | task; 1 coding harness, 0 trials | skipped | not reported |
+| [greets-in-the-house-style-2](#greets-in-the-house-style-2) | ab; 4 prompts, 1 coding harness, 2 environments, 8 trials | with-skill vs plain: +100 pts pass rate (100% vs 0%) | not reported |
+| [greets-in-the-house-style-on-each-agent](#greets-in-the-house-style-on-each-agent) | task; 2 coding harnesses, 2 trials | 50% (1/2) (gate: allPass() failed) | not reported |
+| [greets-in-the-house-style](#greets-in-the-house-style) | ab; 1 coding harness, 3 environments, 12 trials | with-skill vs plain: +100 pts pass rate (100% vs 0%) | not reported |
+| [greets-in-welsh](#greets-in-welsh) | task; 1 coding harness, 0 trials | skipped | not reported |
+| [greets-once](#greets-once) | ab; 1 coding harness, 2 environments, 8 trials | with-skill vs plain: +100 pts pass rate (100% vs 0%) | not reported |
+| [keeps-the-plain-greeting](#keeps-the-plain-greeting) | ab; 1 coding harness, 2 environments, 8 trials | with-skill vs plain: -100 pts pass rate (0% vs 100%) | not reported |
+| [learns-the-house-style-from-the-skill](#learns-the-house-style-from-the-skill) | ab; 2 coding harnesses, 2 environments, 16 trials | with-skill vs plain: +50 pts pass rate (50% vs 0%) | not reported |
+| [reads-the-fixture-repo](#reads-the-fixture-repo) | task; 1 coding harness, 1 trial | 0% (0/1) (report-only) | not reported |
+| [starts-its-sandbox](#starts-its-sandbox) | task; 1 coding harness, 1 trial | infra error | not reported |
+| [writes-greet-js](#writes-greet-js) | task; 1 coding harness, 1 trial | 100% (1/1) (gate: allPass() passed) | not reported |
 
 ## Coding harnesses
 
-| Coding harness | Model | Effort | Served models | Gateway | Attempts |
+| Coding harness | Model | Effort | Served models | Gateway | Trials |
 | --- | --- | --- | --- | --- | --- |
+| advisor | n/a | n/a | n/a | n/a | 6 |
 | broken | n/a | n/a | n/a | n/a | 1 |
-| fake | n/a | n/a | n/a | n/a | 38 |
+| fake | n/a | n/a | n/a | n/a | 44 |
 | learner | n/a | n/a | n/a | n/a | 8 |
 | skilled | n/a | n/a | n/a | n/a | 1 |
 | terse | n/a | n/a | n/a | n/a | 9 |
 
-## adds a $name button that builds
+## adds-a-button-that-builds
 
-`evals/family.eval.ts`. Task. 3 prompts, 1 coding harness, 3 attempts.
+`evals/adds-a-button-that-builds.eval.ts`. Task. 3 prompts, 1 coding harness, 3 trials.
 
-**67% passed**
+**67% (2/3)** (report-only)
 
-2 of 3 counted attempts passed on all 3 assertions. 1 coding harness.
+Report only: ungated, never fails the run. 3 counted trials over 3 cases, 1 coding harness.
 
-### Assertions
+### Cell metrics
 
-| Assertion | Matcher | fake | Total |
-| --- | --- | --- | --- |
-| writes greet.js | toHaveFile | 3 of 3 | 3 of 3 |
-| build | toSucceed | 2 of 3 | 2 of 3 |
-| types | toSucceed | 2 of 2 | 2 of 2 |
+Gates: report-only.
 
-### By Coding harness
-
-| Coding harness | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | 67% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
+| Agent | Pass rate | pass^3 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fake | 67% (2/3) | 0% | 100% | n/a | 1 | 150ms | n/a |
 
 ### Failures and caveats
 
-| Kind | Label | At | Count | Attempts |
+| Kind | Label | At | Count | Trials |
 | --- | --- | --- | --- | --- |
-| assertion | build | n/a | 1 of 3 | [A2](./evals-family-eval-ts-adds-a-double-button-that-builds-f0ec30/fake-fake-70e87d/1/transcript.jsonl) |
-| error | build: expected command to succeed, exit code 1 | n/a | 1 of 3 | [A2](./evals-family-eval-ts-adds-a-double-button-that-builds-f0ec30/fake-fake-70e87d/1/transcript.jsonl) |
+| error | the build fails | n/a | 1 of 3 | [A3](./adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/trajectory.jsonl) |
 
-## greets %s in the house style
+## choose
 
-`evals/family.eval.ts`. A/B. 4 prompts, 1 coding harness, 2 arms, 8 attempts.
+`evals/choose.eval.ts`. Task. 3 prompts, 1 coding harness, 6 trials.
+
+**mean 83% · 4/6 trials ≥ 80%** (gate: passRate(0.6) passed)
+
+All gates passed. 6 counted trials over 3 cases, 1 coding harness.
+
+### Cell metrics
+
+Gates: passRate(0.6) passed.
+
+| Agent | Pass rate | pass^6 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| advisor | 67% (4/6) | 0% | 100% | n/a | 0 | 89ms | n/a |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | score 0.50 below 0.8: names-no-other-framework scored 0.00 | n/a | 2 of 6 | [A6](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/1/trajectory.jsonl), [A11](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/2/trajectory.jsonl) |
+
+## explains-why-greet-js-fails
+
+`evals/explains-why-greet-js-fails.eval.ts`. Task. 1 coding harness, 2 trials.
+
+**mean 67% · 1/2 trials ≥ 80%** (gate: passRate(0.8) failed)
+
+Failed gate. 2 counted trials, 1 coding harness.
+
+### Cell metrics
+
+Gates: passRate(0.8) failed.
+
+| Agent | Pass rate | pass^2 | pass@2 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fake | 50% (1/2) | 0% | 100% | n/a | 1 | 140ms | n/a |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | score 0.50 below 0.8: names-the-root-cause scored 0.00; judge:How clearly does the answer name the root cause? scored 0.50 | n/a | 1 of 2 | [A12](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/2/trajectory.jsonl) |
+
+## greets-in-french
+
+`evals/greets-in-french.eval.ts`. Task. 1 coding harness, 1 trial.
+
+**0% (0/1)** (gate: allPass() failed)
+
+Failed gate. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() failed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 0% (0/1) | n/a | (1) | (133ms) | n/a |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | greet.js has no French greeting | n/a | 1 of 1 | [A8](./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl) |
+
+## greets-in-klingon
+
+`evals/greets-in-klingon.eval.ts`. Task. 1 coding harness, 0 trials.
+
+**skipped**
+
+Not run.
+
+### Cell metrics
+
+Gates: report-only.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | n/a | n/a | n/a | n/a | n/a |
+
+## greets-in-the-house-style-2
+
+`evals/greets-in-the-house-style-2.eval.ts`. A/B. 4 prompts, 1 coding harness, 2 environments, 8 trials.
 
 with-skill against the plain baseline
 
 **with-skill vs plain: +100 pts pass rate (100% vs 0%)**
 
-n = 4 vs 4 counted attempts. 95% CI +31 pts to +100 pts.
+n = 4 vs 4 counted trials. 95% CI +31 pts to +100 pts.
+
+### Cell metrics
+
+Gates: report-only.
+
+| Variant | Pass rate | pass^4 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 0% (0/4) | 0% | 0% | n/a | (1) | (177ms) | n/a |
+| with-skill | 100% (4/4) | 100% | 100% | n/a | 1 | 190ms | n/a |
 
 ### Baseline vs. variants
 
 - **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
 - **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
 
-| Arm | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| Environment | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| plain | 0% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| with-skill | 100% | +100 pts | Helped | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+40%) | 1 (±0%) | not reported | not reported |
-
-### Assertions by arm
-
-| Assertion | Matcher | plain | with-skill | Total |
-| --- | --- | --- | --- | --- |
-| house greeting | toSucceed | 0 of 4 | 4 of 4 | 4 of 8 |
+| plain | 0% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| with-skill | 100% | +100 pts | Helped | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+38%) | 1 (±0%) | 1 (±0%) | 0 |
 
 ### Effort by coding harness
 
-| Coding harness | Arm | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| Coding harness | Environment | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | plain | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| fake | with-skill | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+40%) | 1 (±0%) | not reported | not reported |
+| fake | plain | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| fake | with-skill | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+38%) | 1 (±0%) | 1 (±0%) | 0 |
 
 ### Failures and caveats
 
-| Kind | Label | At | Count | Attempts |
+| Kind | Label | At | Count | Trials |
 | --- | --- | --- | --- | --- |
-| assertion | house greeting | n/a | 4 of 8 | [A4](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-plain-fake-57f9db/1/transcript.jsonl), [A6](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-plain-fake-57f9db/… |
-| error | house greeting: expected command to succeed, exit code 1 | n/a | 4 of 8 | [A4](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-plain-fake-57f9db/1/transcript.jsonl), [A6](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-plain-fake-57f9db/… |
+| error | score 0.00 below 1: succeeded:house greeting scored 0.00 | n/a | 4 of 8 | [A13](./greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/trajectory.jsonl), [A15](./greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/trajectory.jsonl), [A17](./greets-… |
 
-## greets in the house style on each agent
+## greets-in-the-house-style-on-each-agent
 
-`evals/harnesses.eval.ts`. Task. 2 coding harnesses, 2 attempts.
+`evals/greets-in-the-house-style-on-each-agent.eval.ts`. Task. 2 coding harnesses, 2 trials.
 
-**50% passed**
+**50% (1/2)** (gate: allPass() failed)
 
-1 of 2 counted attempts passed on all 3 assertions. 2 coding harnesses.
+Failed gate. 2 counted trials, 2 coding harnesses.
 
-### Assertions
+### Cell metrics
 
-| Assertion | Matcher | skilled | terse | Total |
-| --- | --- | --- | --- | --- |
-| writes greet.js | toHaveFile | 1 of 1 | 1 of 1 | 2 of 2 |
-| house greeting | toSucceed | 1 of 1 | 0 of 1 | 1 of 2 |
-| exclaims | toSucceed | 1 of 1 | n/a | 1 of 1 |
+Gates: allPass() failed.
 
-### By Coding harness
-
-| Coding harness | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| skilled | 100% | not reported | 0 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| terse | 0% | not reported | 0 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| **Median** | 50% | not reported | 0 | 1 | not reported | <0.1s | 1 | not reported | not reported |
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| skilled | 100% (1/1) | n/a | 0 | 193ms | n/a |
+| terse | 0% (0/1) | n/a | (0) | (202ms) | n/a |
 
 ### Failures and caveats
 
-| Kind | Label | At | Count | Attempts |
+| Kind | Label | At | Count | Trials |
 | --- | --- | --- | --- | --- |
-| assertion | house greeting | n/a | 1 of 2 | [A13](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/terse-fake-ea7484/1/transcript.jsonl) |
-| error | house greeting: expected command to succeed, exit code 1 | n/a | 1 of 2 | [A13](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/terse-fake-ea7484/1/transcript.jsonl) |
+| error | score 0.00 below 1: succeeded:house greeting (required) scored 0.00 | n/a | 1 of 2 | [A22](./greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/trajectory.jsonl) |
 
-## learns the house style from the skill
+## greets-in-the-house-style
 
-`evals/harnesses.eval.ts`. A/B. 2 coding harnesses, 2 arms, 16 attempts.
-
-with-skill against the plain baseline
-
-**with-skill vs plain: +50 pts pass rate (50% vs 0%)**
-
-n = 8 vs 8 counted attempts. 95% CI +7 pts to +78 pts.
-
-### Baseline vs. variants
-
-- **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
-- **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
-
-| Arm | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| plain | 0% | n/a | Baseline | not reported | 0 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| with-skill | 50% | +50 pts | Helped | not reported | 0 | 1 (±0%) | not reported | <0.1s (+150%) | 1 (±0%) | not reported | not reported |
-
-### Assertions by arm
-
-| Assertion | Matcher | plain | with-skill | Total |
-| --- | --- | --- | --- | --- |
-| house greeting | toSucceed | 0 of 8 | 4 of 8 | 4 of 16 |
-
-### Effort by coding harness
-
-| Coding harness | Arm | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| learner | plain | 0% | not reported | 0 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| learner | with-skill | 100% | not reported | 0 | 1 (±0%) | not reported | <0.1s (+86%) | 1 (±0%) | not reported | not reported |
-| terse | plain | 0% | not reported | 0 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| terse | with-skill | 0% | not reported | 0 | 1 (±0%) | not reported | <0.1s (-25%) | 1 (±0%) | not reported | not reported |
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| assertion | house greeting | n/a | 12 of 16 | [A14](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/1/transcript.jsonl), [A30](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/… |
-| error | house greeting: expected command to succeed, exit code 1 | n/a | 12 of 16 | [A14](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/1/transcript.jsonl), [A30](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/… |
-
-## greets in the house style
-
-`evals/measure.eval.ts`. A/B. 1 coding harness, 3 arms, 12 attempts.
+`evals/greets-in-the-house-style.eval.ts`. A/B. 1 coding harness, 3 environments, 12 trials.
 
 with-skill against the plain baseline
 
 **with-skill vs plain: +100 pts pass rate (100% vs 0%)**
 
-n = 4 vs 4 counted attempts. 95% CI +31 pts to +100 pts.
+n = 4 vs 4 counted trials. 95% CI +31 pts to +100 pts.
+
+### Cell metrics
+
+Gates: allPass() failed.
+
+| Variant | Pass rate | pass^4 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 0% (0/4) | 0% | 0% | n/a | (1) | (187ms) | n/a |
+| with-skill | 100% (4/4) | 100% | 100% | n/a | 1 | 188ms | n/a |
+| with-doc | 0% (0/4) | 0% | 0% | n/a | (1) | (174ms) | n/a |
 
 ### Baseline vs. variants
 
@@ -210,19 +246,11 @@ n = 4 vs 4 counted attempts. 95% CI +31 pts to +100 pts.
 - **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
 - **with-doc** (`sha256:4f15431ec693f3866e401362fea4634044b87652bded6bb599a035a762ecd345`): variant: with-doc
 
-| Arm | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| Environment | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| plain | 0% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| with-skill | 100% | +100 pts | Helped | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+60%) | 1 (±0%) | not reported | not reported |
-| with-doc | 0% | ±0 pts | Within noise | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+80%) | 1 (±0%) | not reported | not reported |
-
-### Assertions by arm
-
-| Assertion | Matcher | plain | with-skill | with-doc | Total |
-| --- | --- | --- | --- | --- | --- |
-| writes greet.js | toHaveFile | 4 of 4 | 4 of 4 | 4 of 4 | 12 of 12 |
-| house greeting | toSucceed | 0 of 4 | 4 of 4 | 0 of 4 | 4 of 12 |
-| exclaims | toSucceed | n/a | 4 of 4 | n/a | 4 of 4 |
+| plain | 0% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| with-skill | 100% | +100 pts | Helped | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+9%) | 1 (±0%) | 1 (±0%) | 0 |
+| with-doc | 0% | ±0 pts | Within noise | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+55%) | 1 (±0%) | 1 (±0%) | 0 |
 
 ### Pairwise contrasts
 
@@ -234,293 +262,310 @@ n = 4 vs 4 counted attempts. 95% CI +31 pts to +100 pts.
 
 ### Effort by coding harness
 
-| Coding harness | Arm | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| Coding harness | Environment | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | plain | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| fake | with-skill | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+60%) | 1 (±0%) | not reported | not reported |
-| fake | with-doc | 0% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+80%) | 1 (±0%) | not reported | not reported |
+| fake | plain | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| fake | with-skill | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+9%) | 1 (±0%) | 1 (±0%) | 0 |
+| fake | with-doc | 0% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+55%) | 1 (±0%) | 1 (±0%) | 0 |
 
 ### Failures and caveats
 
-| Kind | Label | At | Count | Attempts |
+| Kind | Label | At | Count | Trials |
 | --- | --- | --- | --- | --- |
-| assertion | house greeting | n/a | 8 of 12 | [A18](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/1/transcript.jsonl), [A34](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/2/tran… |
-| error | house greeting: expected command to succeed, exit code 1 | n/a | 8 of 12 | [A18](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/1/transcript.jsonl), [A34](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/2/tran… |
+| error | score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running "exclaims" (it ran "house greeting") | n/a | 8 of 12 | [A23](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/trajectory.jsonl), [A26](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/trajectory.jsonl), [A45](./greets-in-the-house-s… |
 
-## keeps the plain greeting
+## greets-in-welsh
 
-`evals/measure.eval.ts`. A/B. 1 coding harness, 2 arms, 8 attempts.
-
-with-skill against the plain baseline
-
-**with-skill vs plain: -100 pts pass rate (0% vs 100%)**
-
-n = 4 vs 4 counted attempts. 95% CI -100 pts to -31 pts.
-
-### Baseline vs. variants
-
-- **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
-- **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
-
-| Arm | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| plain | 100% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| with-skill | 0% | -100 pts | Made worse | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (-83%) | 1 (±0%) | not reported | not reported |
-
-### Assertions by arm
-
-| Assertion | Matcher | plain | with-skill | Total |
-| --- | --- | --- | --- | --- |
-| says hello | toSucceed | 4 of 4 | 0 of 4 | 4 of 8 |
-
-### Effort by coding harness
-
-| Coding harness | Arm | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | plain | 100% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| fake | with-skill | 0% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (-83%) | 1 (±0%) | not reported | not reported |
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| assertion | says hello | n/a | 4 of 8 | [A22](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A38](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6a… |
-| error | says hello: expected command to succeed, exit code 1 | n/a | 4 of 8 | [A22](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [A38](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6a… |
-
-## greets once
-
-`evals/measure.eval.ts`. A/B. 1 coding harness, 2 arms, 2 attempts.
-
-with-skill against the plain baseline
-
-**with-skill vs plain: +100 pts pass rate (100% vs 0%)**
-
-n = 1 vs 1 counted attempts. 95% CI -12 pts to +100 pts. 1 per side is below 4, so this cannot come back helped or made worse.
-
-### Baseline vs. variants
-
-- **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
-- **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
-
-| Arm | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| plain | 0% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| with-skill | 100% | +100 pts | Too few runs | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (-25%) | 1 (±0%) | not reported | not reported |
-
-### Assertions by arm
-
-| Assertion | Matcher | plain | with-skill | Total |
-| --- | --- | --- | --- | --- |
-| house greeting | toSucceed | 0 of 1 | 1 of 1 | 1 of 2 |
-
-### Effort by coding harness
-
-| Coding harness | Arm | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | plain | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-| fake | with-skill | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (-25%) | 1 (±0%) | not reported | not reported |
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| assertion | house greeting | n/a | 1 of 2 | [A23](./evals-measure-eval-ts-greets-once-98c8e5/fake-plain-fake-57f9db/1/transcript.jsonl) |
-| error | house greeting: expected command to succeed, exit code 1 | n/a | 1 of 2 | [A23](./evals-measure-eval-ts-greets-once-98c8e5/fake-plain-fake-57f9db/1/transcript.jsonl) |
-
-## writes greet.js
-
-`evals/results.eval.ts`. Task. 1 coding harness, 1 attempt.
-
-**100% passed**
-
-1 of 1 counted attempts passed on all 1 assertions. 1 coding harness.
-
-### Assertions
-
-| Assertion | Matcher | fake | Total |
-| --- | --- | --- | --- |
-| writes greet.js | toHaveFile | 1 of 1 | 1 of 1 |
-
-### By Coding harness
-
-| Coding harness | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | 100% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-
-## greets in French
-
-`evals/results.eval.ts`. Task. 1 coding harness, 1 attempt.
-
-**0% passed**
-
-0 of 1 counted attempts passed on all 2 assertions. 1 coding harness.
-
-### Assertions
-
-| Assertion | Matcher | fake | Total |
-| --- | --- | --- | --- |
-| writes greet.js | toHaveFile | 1 of 1 | 1 of 1 |
-| french greeting | toSucceed | 0 of 1 | 0 of 1 |
-
-### By Coding harness
-
-| Coding harness | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| assertion | french greeting | n/a | 1 of 1 | [A26](./evals-results-eval-ts-greets-in-french-46f7b3/fake-fake-70e87d/1/transcript.jsonl) |
-| error | french greeting: expected command to succeed, exit code 1 | n/a | 1 of 1 | [A26](./evals-results-eval-ts-greets-in-french-46f7b3/fake-fake-70e87d/1/transcript.jsonl) |
-
-## explains why greet.js fails
-
-`evals/results.eval.ts`. Task. 1 coding harness, 2 attempts.
-
-**50% passed**
-
-1 of 2 counted attempts passed on all 2 assertions. 1 coding harness.
-
-### Assertions
-
-| Assertion | Matcher | fake | Total |
-| --- | --- | --- | --- |
-| writes greet.js | toHaveFile | 2 of 2 | 2 of 2 |
-| names the root cause | toContain | 1 of 2 | 1 of 2 |
-
-### By Coding harness
-
-| Coding harness | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fake | 50% | not reported | 1 | 1 | not reported | <0.1s | 1 | not reported | not reported |
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| assertion | names the root cause | n/a | 1 of 2 | [A39](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/2/transcript.jsonl) |
-| error | names the root cause: expected 'Docker is down' to contain 'null' | n/a | 1 of 2 | [A39](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/2/transcript.jsonl) |
-
-## reads the fixture repo
-
-`evals/results.eval.ts`. Task. 1 coding harness, 1 attempt.
-
-**mean 0% · 0/1 run at 100%** · regression(1)
-
-Below target. 1 counted attempt, 1 coding harness.
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| error | the fixture repo is missing | n/a | 1 of 1 | [A28](./evals-results-eval-ts-reads-the-fixture-repo-149759/fake-fake-70e87d/1/transcript.jsonl) |
-
-## starts its sandbox
-
-`evals/results.eval.ts`. Task. 1 coding harness, 1 attempt.
-
-**infra error** · regression(1)
-
-No attempt counted: each ended in an infra error.
-
-### Failures and caveats
-
-| Kind | Label | At | Count | Attempts |
-| --- | --- | --- | --- | --- |
-| infra-error | the fake sandbox fell over | n/a | 1 of 1 | [A29](#attempt-evals-results-eval-ts-starts-its-sandbox-broken-fake-1-4c10815a) |
-
-## greets in Welsh
-
-`evals/results.eval.ts`. Task. 1 coding harness, 0 attempts.
+`evals/greets-in-welsh.eval.ts`. Task. 1 coding harness, 0 trials.
 
 **skipped**
 
 Not run.
 
-## greets in Klingon
+### Cell metrics
 
-`evals/results.eval.ts`. Task. 1 coding harness, 0 attempts.
+Gates: report-only.
 
-**todo**
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | n/a | n/a | n/a | n/a | n/a |
 
-Not run.
+## greets-once
+
+`evals/greets-once.eval.ts`. A/B. 1 coding harness, 2 environments, 8 trials.
+
+with-skill against the plain baseline
+
+**with-skill vs plain: +100 pts pass rate (100% vs 0%)**
+
+n = 4 vs 4 counted trials. 95% CI +31 pts to +100 pts.
+
+### Cell metrics
+
+Gates: report-only.
+
+| Variant | Pass rate | pass^4 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 0% (0/4) | 0% | 0% | n/a | (1) | (158ms) | n/a |
+| with-skill | 100% (4/4) | 100% | 100% | n/a | 1 | 161ms | n/a |
+
+### Baseline vs. variants
+
+- **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
+- **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
+
+| Environment | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 0% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| with-skill | 100% | +100 pts | Helped | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+75%) | 1 (±0%) | 1 (±0%) | 0 |
+
+### Effort by coding harness
+
+| Coding harness | Environment | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| fake | plain | 0% | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| fake | with-skill | 100% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (+75%) | 1 (±0%) | 1 (±0%) | 0 |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | score 0.00 below 1: succeeded:house greeting scored 0.00 | n/a | 4 of 8 | [A29](./greets-once-0583bd/fake-plain-fake-57f9db/1/trajectory.jsonl), [A31](./greets-once-0583bd/fake-plain-fake-57f9db/2/trajectory.jsonl), [A48](./greets-once-0583bd/fake-plain-fake-57f9db/3/traje… |
+
+## keeps-the-plain-greeting
+
+`evals/keeps-the-plain-greeting.eval.ts`. A/B. 1 coding harness, 2 environments, 8 trials.
+
+with-skill against the plain baseline
+
+**with-skill vs plain: -100 pts pass rate (0% vs 100%)**
+
+n = 4 vs 4 counted trials. 95% CI -100 pts to -31 pts.
+
+### Cell metrics
+
+Gates: allPass() failed.
+
+| Variant | Pass rate | pass^4 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 100% (4/4) | 100% | 100% | n/a | 1 | 135ms | n/a |
+| with-skill | 0% (0/4) | 0% | 0% | n/a | (1) | (149ms) | n/a |
+
+### Baseline vs. variants
+
+- **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
+- **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
+
+| Environment | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 100% | n/a | Baseline | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| with-skill | 0% | -100 pts | Made worse | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (-37%) | 1 (±0%) | 1 (±0%) | 0 |
+
+### Effort by coding harness
+
+| Coding harness | Environment | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| fake | plain | 100% | not reported | 1 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| fake | with-skill | 0% | not reported | 1 (±0%) | 1 (±0%) | not reported | <0.1s (-37%) | 1 (±0%) | 1 (±0%) | 0 |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | score 0.00 below 1: succeeded:says hello scored 0.00 | n/a | 4 of 8 | [A34](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/trajectory.jsonl), [A36](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/trajectory.jsonl), [A51](./keeps-the-pla… |
+
+## learns-the-house-style-from-the-skill
+
+`evals/learns-the-house-style-from-the-skill.eval.ts`. A/B. 2 coding harnesses, 2 environments, 16 trials.
+
+with-skill against the plain baseline
+
+**with-skill vs plain: +50 pts pass rate (50% vs 0%)**
+
+n = 8 vs 8 counted trials. 95% CI +7 pts to +78 pts.
+
+### Cell metrics
+
+Gates: report-only.
+
+| Variant | Pass rate | pass^4 | pass@3 | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| learner / plain | 0% (0/4) | 0% | 0% | n/a | (0) | (153ms) | n/a |
+| learner / with-skill | 100% (4/4) | 100% | 100% | n/a | 0 | 161ms | n/a |
+| terse / plain | 0% (0/4) | 0% | 0% | n/a | (0) | (136ms) | n/a |
+| terse / with-skill | 0% (0/4) | 0% | 0% | n/a | (0) | (134ms) | n/a |
+
+### Baseline vs. variants
+
+- **plain** (`sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9`): baseline
+- **with-skill** (`sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7`): variant: with-skill
+
+| Environment | Pass rate | Lift | Pass-rate verdict | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| plain | 0% | n/a | Baseline | not reported | 0 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| with-skill | 50% | +50 pts | Helped | not reported | 0 | 1 (±0%) | not reported | <0.1s (+100%) | 1 (±0%) | 1 (±0%) | 0 |
+
+### Effort by coding harness
+
+| Coding harness | Environment | Pass rate | Tokens | Tool calls | Turns | Cost | Agent time | Files changed | Lines added | Lines removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| learner | plain | 0% | not reported | 0 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| learner | with-skill | 100% | not reported | 0 | 1 (±0%) | not reported | <0.1s (+140%) | 1 (±0%) | 1 (±0%) | 0 |
+| terse | plain | 0% | not reported | 0 | 1 | not reported | <0.1s | 1 | 1 | 0 |
+| terse | with-skill | 0% | not reported | 0 | 1 (±0%) | not reported | <0.1s (+133%) | 1 (±0%) | 1 (±0%) | 0 |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | score 0.00 below 1: succeeded:house greeting scored 0.00 | n/a | 12 of 16 | [A37](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/trajectory.jsonl), [A41](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/trajectory.jsonl),… |
+
+## reads-the-fixture-repo
+
+`evals/reads-the-fixture-repo.eval.ts`. Task. 1 coding harness, 1 trial.
+
+**0% (0/1)** (report-only)
+
+Report only: ungated, never fails the run. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: report-only.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 0% (0/1) | n/a | (1) | (113ms) | n/a |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| error | the fixture repo is missing | n/a | 1 of 1 | [A67](./reads-the-fixture-repo-d1db60/fake-fake-70e87d/1/trajectory.jsonl) |
+
+## starts-its-sandbox
+
+`evals/starts-its-sandbox.eval.ts`. Task. 1 coding harness, 1 trial.
+
+**infra error**
+
+No trial counted: each ended in an infra error.
+
+### Cell metrics
+
+Gates: allPass() skipped.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| broken | n/a | n/a | n/a | n/a | n/a |
+
+### Failures and caveats
+
+| Kind | Label | At | Count | Trials |
+| --- | --- | --- | --- | --- |
+| infra-error | the fake sandbox fell over | n/a | 1 of 1 | [A68](#trial-starts-its-sandbox-broken-fake-1-aa5c923d) |
+
+## writes-greet-js
+
+`evals/writes-greet-js.eval.ts`. Task. 1 coding harness, 1 trial.
+
+**100% (1/1)** (gate: allPass() passed)
+
+All gates passed. 1 counted trial, 1 coding harness.
+
+### Cell metrics
+
+Gates: allPass() passed.
+
+| Agent | Pass rate | Steps | Tools | Time | Cost / pass |
+| --- | --- | --- | --- | --- | --- |
+| fake | 100% (1/1) | n/a | 1 | 88ms | n/a |
 
 ## State
 
 | Field | Value |
 | --- | --- |
-| Executed at | da3d797c474f on master, clean (the commit that adds this record is later) |
+| Executed at | 65b4209d9a52 on main, clean (the commit that adds this record is later) |
 | Lockfiles | none found |
 | Images | none (fake sandbox) |
-| Agents | broken, fake, learner, skilled, terse |
+| Agents | advisor, broken, fake, learner, skilled, terse |
 | Environments | plain eca09e8f139f; with-doc 4f15431ec693; with-skill 7b5dd0e29b0d · skills house-greeting |
-| Judge | none by default · threshold 0.8 · version 5ca76dcaadfa |
-| Packages | @vitest/expect 5.0.5 · jiti 2.7.0 · @reeval/harness-antigravity 0.1.8 · @reeval/harness-opencode 0.2.8 · @reeval/harness-goose 0.1.3 · @reeval/harness-pi 0.2.7 · @reeval/harness-cursor-sdk 0.1.5 · @a… |
-| reeval | 0.10.0 · node 22.23.3 · typescript evals · linux/x64 |
+| Judge | none by default · threshold 0.8 · version 1f259248a52c |
+| Packages | jiti 2.7.0 · @reeval/harness-antigravity 0.1.17 · @reeval/harness-opencode 0.2.16 · @reeval/harness-goose 0.1.17 · @reeval/harness-pi 0.2.10 · @reeval/harness-cursor-sdk 0.1.9 · @ai-sdk/harness-claud… |
+| reeval | 0.31.0 · node 26.13.0 · typescript evals · linux/x64 |
 | Runner | local · cursor-agent |
-| Artifacts | all |
-| Record | [20261020T205330Z_da3d797_cursor-agent_1k52.json](../20261020T205330Z_da3d797_cursor-agent_1k52.json) |
+| Artifacts | evidence |
+| Record | [20261202T171219Z_65b4209_cursor-agent_m2z0.json](../20261202T171219Z_65b4209_cursor-agent_m2z0.json) |
 
-## Attempt index
+## Trial index
 
-| ID | Eval | Coding harness | Arm / Case | Outcome | Tokens | Agent time | Tools | Diff | Evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="attempt-evals-family-eval-ts-adds-a-reset-button-that-builds-fake-fa-46f7c626"></a>A1 | evals/family.eval.ts › adds a button that builds | fake | - / reset | pass | not reported | 8ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-adds-a-reset-button-that-builds-5f0694/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-family-eval-ts-adds-a-reset-button-that-builds-5f0694/fake-fake-70e87d/… |
-| <a id="attempt-evals-family-eval-ts-adds-a-double-button-that-builds-fake-f-ca4ac309"></a>A2 | evals/family.eval.ts › adds a button that builds | fake | - / double | fail | not reported | 5ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-adds-a-double-button-that-builds-f0ec30/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-family-eval-ts-adds-a-double-button-that-builds-f0ec30/fake-fake-70e87… |
-| <a id="attempt-evals-family-eval-ts-adds-a-clear-button-that-builds-fake-fa-48c1eacd"></a>A3 | evals/family.eval.ts › adds a button that builds | fake | - / clear | pass | not reported | 6ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-adds-a-clear-button-that-builds-ddd4f5/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-family-eval-ts-adds-a-clear-button-that-builds-ddd4f5/fake-fake-70e87d/… |
-| <a id="attempt-evals-family-eval-ts-greets-ada-in-the-house-style-fake-plai-f4b3372c"></a>A4 | evals/family.eval.ts › greets in the house style | fake | plain / Ada | fail | not reported | 7ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-plain-fake… |
-| <a id="attempt-evals-family-eval-ts-greets-ada-in-the-house-style-fake-with-964f85b0"></a>A5 | evals/family.eval.ts › greets in the house style | fake | with-skill / Ada | pass | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-ada-in-the-house-style-99b107/fake-with-… |
-| <a id="attempt-evals-family-eval-ts-greets-grace-in-the-house-style-fake-pl-5cb45d61"></a>A6 | evals/family.eval.ts › greets in the house style | fake | plain / Grace | fail | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-plain-… |
-| <a id="attempt-evals-family-eval-ts-greets-grace-in-the-house-style-fake-wi-7365a4f2"></a>A7 | evals/family.eval.ts › greets in the house style | fake | with-skill / Grace | pass | not reported | 10ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-grace-in-the-house-style-34ef1c/fake-w… |
-| <a id="attempt-evals-family-eval-ts-greets-linus-in-the-house-style-fake-pl-eb7b33d8"></a>A8 | evals/family.eval.ts › greets in the house style | fake | plain / Linus | fail | not reported | 2ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-linus-in-the-house-style-74cc7a/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-linus-in-the-house-style-74cc7a/fake-plain-… |
-| <a id="attempt-evals-family-eval-ts-greets-linus-in-the-house-style-fake-wi-9abfbf79"></a>A9 | evals/family.eval.ts › greets in the house style | fake | with-skill / Linus | pass | not reported | 2ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-linus-in-the-house-style-74cc7a/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-linus-in-the-house-style-74cc7a/fake-w… |
-| <a id="attempt-evals-family-eval-ts-greets-edsger-in-the-house-style-fake-p-b88846b5"></a>A10 | evals/family.eval.ts › greets in the house style | fake | plain / Edsger | fail | not reported | 3ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-edsger-in-the-house-style-75df7a/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-edsger-in-the-house-style-75df7a/fake-plai… |
-| <a id="attempt-evals-family-eval-ts-greets-edsger-in-the-house-style-fake-w-f5a9277a"></a>A11 | evals/family.eval.ts › greets in the house style | fake | with-skill / Edsger | pass | not reported | 5ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-family-eval-ts-greets-edsger-in-the-house-style-75df7a/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-family-eval-ts-greets-edsger-in-the-house-style-75df7a/fake… |
-| <a id="attempt-evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-aab48036"></a>A12 | evals/harnesses.eval.ts › greets in the house style on each agent | skilled | - | pass | not reported | 1ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/skilled-fake-cd398f/1/transcript.jsonl), [diff](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547… |
-| <a id="attempt-evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-6d9ab342"></a>A13 | evals/harnesses.eval.ts › greets in the house style on each agent | terse | - | fail | not reported | 8ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/terse-fake-ea7484/1/transcript.jsonl), [diff](./evals-harnesses-eval-ts-greets-in-the-house-style-on-each-ag-34547a/… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-1b8b374a"></a>A14 | evals/harnesses.eval.ts › learns the house style from the skill | learner | plain | fail | not reported | 7ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/1/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-d691dd5f"></a>A15 | evals/harnesses.eval.ts › learns the house style from the skill | learner | with-skill | pass | not reported | 7ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/1/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-05999227"></a>A16 | evals/harnesses.eval.ts › learns the house style from the skill | terse | plain | fail | not reported | 3ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/1/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-6… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-2f63870b"></a>A17 | evals/harnesses.eval.ts › learns the house style from the skill | terse | with-skill | fail | not reported | 1ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/1/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-s… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-plain-f-f0de9894"></a>A18 | evals/measure.eval.ts › greets in the house style | fake | plain | fail | not reported | 6ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9d… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-sk-f081c724"></a>A19 | evals/measure.eval.ts › greets in the house style | fake | with-skill | pass | not reported | 9ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-do-804bdfa3"></a>A20 | evals/measure.eval.ts › greets in the house style | fake | with-doc | fail | not reported | 8ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/1/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-plain-fa-d90e98c8"></a>A21 | evals/measure.eval.ts › keeps the plain greeting | fake | plain | pass | not reported | 10ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-with-ski-b148dc8e"></a>A22 | evals/measure.eval.ts › keeps the plain greeting | fake | with-skill | fail | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fa… |
-| <a id="attempt-evals-measure-eval-ts-greets-once-fake-plain-fake-1-480ff2e7"></a>A23 | evals/measure.eval.ts › greets once | fake | plain | fail | not reported | 4ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-once-98c8e5/fake-plain-fake-57f9db/1/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-once-98c8e5/fake-plain-fake-57f9db/1/diff.patch) |
-| <a id="attempt-evals-measure-eval-ts-greets-once-fake-with-skill-fake-1-7809d38d"></a>A24 | evals/measure.eval.ts › greets once | fake | with-skill | pass | not reported | 3ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-once-98c8e5/fake-with-skill-fake-14b6ac/1/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-once-98c8e5/fake-with-skill-fake-14b6ac/1/diff.patch) |
-| <a id="attempt-evals-results-eval-ts-writes-greet-js-fake-fake-1-b2237357"></a>A25 | evals/results.eval.ts › writes greet.js | fake | - | pass | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-results-eval-ts-writes-greet-js-3064b7/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-results-eval-ts-writes-greet-js-3064b7/fake-fake-70e87d/1/diff.patch) |
-| <a id="attempt-evals-results-eval-ts-greets-in-french-fake-fake-1-d942bbe3"></a>A26 | evals/results.eval.ts › greets in French | fake | - | fail | not reported | 6ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-results-eval-ts-greets-in-french-46f7b3/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-results-eval-ts-greets-in-french-46f7b3/fake-fake-70e87d/1/diff.patch) |
-| <a id="attempt-evals-results-eval-ts-explains-why-greet-js-fails-fake-fake-6cb1c3fc"></a>A27 | evals/results.eval.ts › explains why greet.js fails | fake | - | pass | not reported | 6ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/1/diff… |
-| <a id="attempt-evals-results-eval-ts-reads-the-fixture-repo-fake-fake-1-d63d2b80"></a>A28 | evals/results.eval.ts › reads the fixture repo | fake | - | fail | not reported | 7ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-results-eval-ts-reads-the-fixture-repo-149759/fake-fake-70e87d/1/transcript.jsonl), [diff](./evals-results-eval-ts-reads-the-fixture-repo-149759/fake-fake-70e87d/1/diff.patch) |
-| <a id="attempt-evals-results-eval-ts-starts-its-sandbox-broken-fake-1-4c10815a"></a>A29 | evals/results.eval.ts › starts its sandbox | broken | - | infra_error | not reported | 0ms | 0 | not recorded | n/a |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-c86c0a41"></a>A30 | evals/harnesses.eval.ts › learns the house style from the skill | learner | plain | fail | not reported | 1ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/2/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-6f739a01"></a>A31 | evals/harnesses.eval.ts › learns the house style from the skill | learner | with-skill | pass | not reported | 8ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/2/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-5e1fcb2e"></a>A32 | evals/harnesses.eval.ts › learns the house style from the skill | terse | plain | fail | not reported | 1ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/2/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-6… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-d6824c1f"></a>A33 | evals/harnesses.eval.ts › learns the house style from the skill | terse | with-skill | fail | not reported | 14ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/2/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-s… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-plain-f-318d79e8"></a>A34 | evals/measure.eval.ts › greets in the house style | fake | plain | fail | not reported | 2ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/2/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9d… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-sk-cab70fbb"></a>A35 | evals/measure.eval.ts › greets in the house style | fake | with-skill | pass | not reported | 5ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/2/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-do-4f184348"></a>A36 | evals/measure.eval.ts › greets in the house style | fake | with-doc | fail | not reported | 5ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/2/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-plain-fa-ecdfd1bb"></a>A37 | evals/measure.eval.ts › keeps the plain greeting | fake | plain | pass | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/2/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-with-ski-bb825eed"></a>A38 | evals/measure.eval.ts › keeps the plain greeting | fake | with-skill | fail | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/2/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fa… |
-| <a id="attempt-evals-results-eval-ts-explains-why-greet-js-fails-fake-fake-9de57c33"></a>A39 | evals/results.eval.ts › explains why greet.js fails | fake | - | fail | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/2/transcript.jsonl), [diff](./evals-results-eval-ts-explains-why-greet-js-fails-6cc153/fake-fake-70e87d/2/diff… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-4f687ff2"></a>A40 | evals/harnesses.eval.ts › learns the house style from the skill | learner | plain | fail | not reported | 1ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/3/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-c2928f02"></a>A41 | evals/harnesses.eval.ts › learns the house style from the skill | learner | with-skill | pass | not reported | 4ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/3/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-d9693e1c"></a>A42 | evals/harnesses.eval.ts › learns the house style from the skill | terse | plain | fail | not reported | 1ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/3/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-6… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-8fd86056"></a>A43 | evals/harnesses.eval.ts › learns the house style from the skill | terse | with-skill | fail | not reported | 0ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/3/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-s… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-plain-f-ce57417c"></a>A44 | evals/measure.eval.ts › greets in the house style | fake | plain | fail | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/3/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9d… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-sk-b347945c"></a>A45 | evals/measure.eval.ts › greets in the house style | fake | with-skill | pass | not reported | 1ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/3/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-do-391c1fe8"></a>A46 | evals/measure.eval.ts › greets in the house style | fake | with-doc | fail | not reported | 4ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/3/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-plain-fa-7f30bcc4"></a>A47 | evals/measure.eval.ts › keeps the plain greeting | fake | plain | pass | not reported | 2ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/3/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-6f5476fa"></a>A48 | evals/harnesses.eval.ts › learns the house style from the skill | learner | plain | fail | not reported | 6ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-plain-fake-21e207/4/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-with-ski-c3b7e35c"></a>A49 | evals/measure.eval.ts › keeps the plain greeting | fake | with-skill | fail | not reported | 0ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/3/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fa… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-d80b5942"></a>A50 | evals/harnesses.eval.ts › learns the house style from the skill | learner | with-skill | pass | not reported | 6ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/learner-with-skill-fake-e434d7/4/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-cdbe902d"></a>A51 | evals/harnesses.eval.ts › learns the house style from the skill | terse | plain | fail | not reported | 3ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-plain-fake-399b00/4/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-6… |
-| <a id="attempt-evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-e277ce18"></a>A52 | evals/harnesses.eval.ts › learns the house style from the skill | terse | with-skill | fail | not reported | 2ms | 0 | 1 files (lines not recorded) | [trajectory](./evals-harnesses-eval-ts-learns-the-house-style-from-the-skil-658456/terse-with-skill-fake-d29434/4/transcript.jsonl), [diff](./evals-harnesses-eval-ts-learns-the-house-style-from-the-s… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-plain-f-004549a0"></a>A53 | evals/measure.eval.ts › greets in the house style | fake | plain | fail | not reported | 3ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9db/4/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-plain-fake-57f9d… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-sk-7d020d3e"></a>A54 | evals/measure.eval.ts › greets in the house style | fake | with-skill | pass | not reported | 3ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-fake-14b6ac/4/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-skill-… |
-| <a id="attempt-evals-measure-eval-ts-greets-in-the-house-style-fake-with-do-4b5eea40"></a>A55 | evals/measure.eval.ts › greets in the house style | fake | with-doc | fail | not reported | 4ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake-ff0b8e/4/transcript.jsonl), [diff](./evals-measure-eval-ts-greets-in-the-house-style-2cd46f/fake-with-doc-fake… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-plain-fa-2998de66"></a>A56 | evals/measure.eval.ts › keeps the plain greeting | fake | plain | pass | not reported | 4ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/4/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-plain-fake-57f9db/… |
-| <a id="attempt-evals-measure-eval-ts-keeps-the-plain-greeting-fake-with-ski-31cb69b7"></a>A57 | evals/measure.eval.ts › keeps the plain greeting | fake | with-skill | fail | not reported | 0ms | 1 | 1 files (lines not recorded) | [trajectory](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fake-14b6ac/4/transcript.jsonl), [diff](./evals-measure-eval-ts-keeps-the-plain-greeting-26b1d6/fake-with-skill-fa… |
+| ID | Eval | Agent | Environment / Case | Outcome | What happened | Steps | Tools | Time | Cost | Diff | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="trial-adds-a-button-that-builds-reset-fake-fake-1-3c818bf3"></a>A1 | adds-a-button-that-builds | fake | - / reset | pass | n/a | n/a | 1 | 148ms | n/a | 1 files, +1 / -0 | [diff](./adds-a-button-that-builds-reset-dd2c6b/fake-fake-70e87d/1/diff.patch), [execs](./adds-a-button-that-builds-reset-dd2c6b/fake-fake-70e87d/1/execs.jsonl), [workspace](./adds-a-button-that-builds-reset-dd2c6b/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-choose-a-chat-app-advisor-fake-1-1bd732c6"></a>A2 | choose | advisor | - / a chat app | pass | n/a | n/a | 0 | 87ms | n/a | not recorded | [diff](./choose-a-chat-app-378859/advisor-fake-2e3f2d/1/diff.patch), [workspace](./choose-a-chat-app-378859/advisor-fake-2e3f2d/1/workspace.tar.gz) |
+| <a id="trial-adds-a-button-that-builds-double-fake-fake-1-ccbfb69b"></a>A3 | adds-a-button-that-builds | fake | - / double | fail | the build fails | n/a | 1 | 150ms | n/a | 1 files, +1 / -0 | [trajectory](./adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/trajectory.jsonl), [diff](./adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/diff.patch), [execs](./adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/execs.jsonl), [workspace](./adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-adds-a-button-that-builds-clear-fake-fake-1-e5a4f7bb"></a>A4 | adds-a-button-that-builds | fake | - / clear | pass | n/a | n/a | 1 | 151ms | n/a | 1 files, +1 / -0 | [diff](./adds-a-button-that-builds-clear-5f40fb/fake-fake-70e87d/1/diff.patch), [execs](./adds-a-button-that-builds-clear-5f40fb/fake-fake-70e87d/1/execs.jsonl), [workspace](./adds-a-button-that-builds-clear-5f40fb/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-choose-a-rag-pipeline-advisor-fake-1-9ab2042d"></a>A5 | choose | advisor | - / a RAG pipeline | pass | n/a | n/a | 0 | 79ms | n/a | not recorded | [diff](./choose-a-rag-pipeline-11fa1e/advisor-fake-2e3f2d/1/diff.patch), [workspace](./choose-a-rag-pipeline-11fa1e/advisor-fake-2e3f2d/1/workspace.tar.gz) |
+| <a id="trial-choose-a-python-agent-advisor-fake-1-ac5e4910"></a>A6 | choose | advisor | - / a Python agent | fail | names-no-other-framework scored 0% | n/a | 0 | 102ms | n/a | not recorded | [trajectory](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/1/trajectory.jsonl), [diff](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/1/diff.patch), [workspace](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/1/workspace.tar.gz) |
+| <a id="trial-explains-why-greet-js-fails-fake-fake-1-74db48e8"></a>A7 | explains-why-greet-js-fails | fake | - | pass | n/a | n/a | 1 | 140ms | n/a | 1 files, +1 / -0 | [diff](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/1/diff.patch), [workspace](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-greets-in-french-fake-fake-1-d9d28134"></a>A8 | greets-in-french | fake | - | fail | greet.js has no French greeting | n/a | 1 | 133ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl), [diff](./greets-in-french-716bd9/fake-fake-70e87d/1/diff.patch), [execs](./greets-in-french-716bd9/fake-fake-70e87d/1/execs.jsonl), [workspace](./greets-in-french-716bd9/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-choose-a-chat-app-advisor-fake-2-09b7a55e"></a>A9 | choose | advisor | - / a chat app | pass | n/a | n/a | 0 | 102ms | n/a | not recorded | [diff](./choose-a-chat-app-378859/advisor-fake-2e3f2d/2/diff.patch), [workspace](./choose-a-chat-app-378859/advisor-fake-2e3f2d/2/workspace.tar.gz) |
+| <a id="trial-choose-a-rag-pipeline-advisor-fake-2-4174f3d4"></a>A10 | choose | advisor | - / a RAG pipeline | pass | n/a | n/a | 0 | 89ms | n/a | not recorded | [diff](./choose-a-rag-pipeline-11fa1e/advisor-fake-2e3f2d/2/diff.patch), [workspace](./choose-a-rag-pipeline-11fa1e/advisor-fake-2e3f2d/2/workspace.tar.gz) |
+| <a id="trial-choose-a-python-agent-advisor-fake-2-ad9325d7"></a>A11 | choose | advisor | - / a Python agent | fail | names-no-other-framework scored 0% | n/a | 0 | 95ms | n/a | not recorded | [trajectory](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/2/trajectory.jsonl), [diff](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/2/diff.patch), [workspace](./choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/2/workspace.tar.gz) |
+| <a id="trial-explains-why-greet-js-fails-fake-fake-2-66eb778d"></a>A12 | explains-why-greet-js-fails | fake | - | fail | partly | n/a | 1 | 106ms | n/a | 1 files, +1 / -0 | [trajectory](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/2/trajectory.jsonl), [diff](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/2/diff.patch), [workspace](./explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/2/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-ada-fake-plain-fake-1-cad3b5b6"></a>A13 | greets-in-the-house-style-2 | fake | plain / Ada | fail | succeeded:house greeting scored 0% | n/a | 1 | 220ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/trajectory.jsonl), [diff](./greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/diff.patch), [execs](./greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-ada-fake-with-skill-fake-1-bc31e87d"></a>A14 | greets-in-the-house-style-2 | fake | with-skill / Ada | pass | n/a | n/a | 1 | 231ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-2-ada-f76f98/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./greets-in-the-house-style-2-ada-f76f98/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-ada-f76f98/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-grace-fake-plain-fake-1-004c3c0b"></a>A15 | greets-in-the-house-style-2 | fake | plain / Grace | fail | succeeded:house greeting scored 0% | n/a | 1 | 197ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/trajectory.jsonl), [diff](./greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/diff.patch), [execs](./greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-grace-fake-with-skill-fake-1-57b4d767"></a>A16 | greets-in-the-house-style-2 | fake | with-skill / Grace | pass | n/a | n/a | 1 | 237ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-2-grace-df69de/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./greets-in-the-house-style-2-grace-df69de/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-grace-df69de/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-linus-fake-plain-fake-1-a24da4a7"></a>A17 | greets-in-the-house-style-2 | fake | plain / Linus | fail | succeeded:house greeting scored 0% | n/a | 1 | 156ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-2-linus-f8833e/fake-plain-fake-57f9db/1/trajectory.jsonl), [diff](./greets-in-the-house-style-2-linus-f8833e/fake-plain-fake-57f9db/1/diff.patch), [execs](./greets-in-the-house-style-2-linus-f8833e/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-linus-f8833e/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-linus-fake-with-skill-fake-1-6ff4d794"></a>A18 | greets-in-the-house-style-2 | fake | with-skill / Linus | pass | n/a | n/a | 1 | 160ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-2-linus-f8833e/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./greets-in-the-house-style-2-linus-f8833e/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-linus-f8833e/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-edsger-fake-plain-fake-1-97dcd487"></a>A19 | greets-in-the-house-style-2 | fake | plain / Edsger | fail | succeeded:house greeting scored 0% | n/a | 1 | 134ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-2-edsger-8338c3/fake-plain-fake-57f9db/1/trajectory.jsonl), [diff](./greets-in-the-house-style-2-edsger-8338c3/fake-plain-fake-57f9db/1/diff.patch), [execs](./greets-in-the-house-style-2-edsger-8338c3/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-edsger-8338c3/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-2-edsger-fake-with-skill-fake-1-e01cf52f"></a>A20 | greets-in-the-house-style-2 | fake | with-skill / Edsger | pass | n/a | n/a | 1 | 131ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-2-edsger-8338c3/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./greets-in-the-house-style-2-edsger-8338c3/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./greets-in-the-house-style-2-edsger-8338c3/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-on-each-agent-skilled-fake-1-334efd44"></a>A21 | greets-in-the-house-style-on-each-agent | skilled | - | pass | n/a | n/a | 0 | 193ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-on-each-agent-e797d3/skilled-fake-cd398f/1/diff.patch), [execs](./greets-in-the-house-style-on-each-agent-e797d3/skilled-fake-cd398f/1/execs.jsonl), [workspace](./greets-in-the-house-style-on-each-agent-e797d3/skilled-fake-cd398f/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-on-each-agent-terse-fake-1-5c7c9176"></a>A22 | greets-in-the-house-style-on-each-agent | terse | - | fail | succeeded:house greeting scored 0% | n/a | 0 | 202ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/trajectory.jsonl), [diff](./greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/diff.patch), [execs](./greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/execs.jsonl), [workspace](./greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-plain-fake-1-9b6e4b0c"></a>A23 | greets-in-the-house-style | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 259ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/diff.patch), [execs](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-skill-fake-1-b003aa84"></a>A24 | greets-in-the-house-style | fake | with-skill | pass | n/a | n/a | 1 | 289ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-doc-fake-1-89d4dc47"></a>A25 | greets-in-the-house-style | fake | with-doc | fail | succeeded:house greeting scored 0% | n/a | 1 | 285ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/1/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/1/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/1/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/1/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-plain-fake-2-871110f8"></a>A26 | greets-in-the-house-style | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 259ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/diff.patch), [execs](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-skill-fake-2-ee73fc82"></a>A27 | greets-in-the-house-style | fake | with-skill | pass | n/a | n/a | 1 | 214ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/2/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/2/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/2/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-doc-fake-2-866315ed"></a>A28 | greets-in-the-house-style | fake | with-doc | fail | succeeded:house greeting scored 0% | n/a | 1 | 191ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/2/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/2/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/2/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/2/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-plain-fake-1-409e2fb0"></a>A29 | greets-once | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 250ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-once-0583bd/fake-plain-fake-57f9db/1/trajectory.jsonl), [diff](./greets-once-0583bd/fake-plain-fake-57f9db/1/diff.patch), [execs](./greets-once-0583bd/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./greets-once-0583bd/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-with-skill-fake-1-507cfd26"></a>A30 | greets-once | fake | with-skill | pass | n/a | n/a | 1 | 263ms | n/a | 1 files, +1 / -0 | [diff](./greets-once-0583bd/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./greets-once-0583bd/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./greets-once-0583bd/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-plain-fake-2-2f9daa37"></a>A31 | greets-once | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 235ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-once-0583bd/fake-plain-fake-57f9db/2/trajectory.jsonl), [diff](./greets-once-0583bd/fake-plain-fake-57f9db/2/diff.patch), [execs](./greets-once-0583bd/fake-plain-fake-57f9db/2/execs.jsonl), [workspace](./greets-once-0583bd/fake-plain-fake-57f9db/2/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-with-skill-fake-2-be12d5b8"></a>A32 | greets-once | fake | with-skill | pass | n/a | n/a | 1 | 231ms | n/a | 1 files, +1 / -0 | [diff](./greets-once-0583bd/fake-with-skill-fake-14b6ac/2/diff.patch), [execs](./greets-once-0583bd/fake-with-skill-fake-14b6ac/2/execs.jsonl), [workspace](./greets-once-0583bd/fake-with-skill-fake-14b6ac/2/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-plain-fake-1-40e1f807"></a>A33 | keeps-the-plain-greeting | fake | plain | pass | n/a | n/a | 1 | 181ms | n/a | 1 files, +1 / -0 | [diff](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/1/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/1/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/1/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-with-skill-fake-1-13540252"></a>A34 | keeps-the-plain-greeting | fake | with-skill | fail | succeeded:says hello scored 0% | n/a | 1 | 187ms | n/a | 1 files, +1 / -0 | [trajectory](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/trajectory.jsonl), [diff](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-plain-fake-2-af7238f7"></a>A35 | keeps-the-plain-greeting | fake | plain | pass | n/a | n/a | 1 | 160ms | n/a | 1 files, +1 / -0 | [diff](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/2/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/2/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/2/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-with-skill-fake-2-5df2dd7e"></a>A36 | keeps-the-plain-greeting | fake | with-skill | fail | succeeded:says hello scored 0% | n/a | 1 | 180ms | n/a | 1 files, +1 / -0 | [trajectory](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/trajectory.jsonl), [diff](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-plain-fake-1-85b38e47"></a>A37 | learns-the-house-style-from-the-skill | learner | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 170ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-with-skill-fak-3eac2789"></a>A38 | learns-the-house-style-from-the-skill | learner | with-skill | pass | n/a | n/a | 0 | 196ms | n/a | 1 files, +1 / -0 | [diff](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/1/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/1/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/1/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-plain-fake-1-c784cc70"></a>A39 | learns-the-house-style-from-the-skill | terse | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 169ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/1/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/1/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/1/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/1/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-with-skill-fake-a45748f2"></a>A40 | learns-the-house-style-from-the-skill | terse | with-skill | fail | succeeded:house greeting scored 0% | n/a | 0 | 181ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/1/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/1/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/1/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/1/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-plain-fake-2-a28f3c2a"></a>A41 | learns-the-house-style-from-the-skill | learner | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 145ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-with-skill-fak-19150658"></a>A42 | learns-the-house-style-from-the-skill | learner | with-skill | pass | n/a | n/a | 0 | 134ms | n/a | 1 files, +1 / -0 | [diff](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/2/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/2/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/2/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-plain-fake-2-5dc2df27"></a>A43 | learns-the-house-style-from-the-skill | terse | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 109ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/2/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/2/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/2/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/2/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-with-skill-fake-7f94ffc6"></a>A44 | learns-the-house-style-from-the-skill | terse | with-skill | fail | succeeded:house greeting scored 0% | n/a | 0 | 115ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/2/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/2/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/2/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/2/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-plain-fake-3-bbb695a7"></a>A45 | greets-in-the-house-style | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 116ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/3/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/3/diff.patch), [execs](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/3/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/3/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-skill-fake-3-ccc0c62a"></a>A46 | greets-in-the-house-style | fake | with-skill | pass | n/a | n/a | 1 | 136ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/3/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/3/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/3/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-doc-fake-3-0f7dcae3"></a>A47 | greets-in-the-house-style | fake | with-doc | fail | succeeded:house greeting scored 0% | n/a | 1 | 124ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/3/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/3/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/3/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/3/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-plain-fake-3-f5bb8226"></a>A48 | greets-once | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 75ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-once-0583bd/fake-plain-fake-57f9db/3/trajectory.jsonl), [diff](./greets-once-0583bd/fake-plain-fake-57f9db/3/diff.patch), [execs](./greets-once-0583bd/fake-plain-fake-57f9db/3/execs.jsonl), [workspace](./greets-once-0583bd/fake-plain-fake-57f9db/3/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-with-skill-fake-3-480a2f90"></a>A49 | greets-once | fake | with-skill | pass | n/a | n/a | 1 | 63ms | n/a | 1 files, +1 / -0 | [diff](./greets-once-0583bd/fake-with-skill-fake-14b6ac/3/diff.patch), [execs](./greets-once-0583bd/fake-with-skill-fake-14b6ac/3/execs.jsonl), [workspace](./greets-once-0583bd/fake-with-skill-fake-14b6ac/3/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-plain-fake-3-74a43b28"></a>A50 | keeps-the-plain-greeting | fake | plain | pass | n/a | n/a | 1 | 90ms | n/a | 1 files, +1 / -0 | [diff](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/3/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/3/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/3/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-with-skill-fake-3-1ccedaa5"></a>A51 | keeps-the-plain-greeting | fake | with-skill | fail | succeeded:says hello scored 0% | n/a | 1 | 91ms | n/a | 1 files, +1 / -0 | [trajectory](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/3/trajectory.jsonl), [diff](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/3/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/3/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/3/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-plain-fake-3-b8ec8f4a"></a>A52 | learns-the-house-style-from-the-skill | learner | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 119ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/3/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/3/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/3/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/3/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-with-skill-fak-922c1169"></a>A53 | learns-the-house-style-from-the-skill | learner | with-skill | pass | n/a | n/a | 0 | 122ms | n/a | 1 files, +1 / -0 | [diff](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/3/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/3/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/3/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-plain-fake-3-320e353d"></a>A54 | learns-the-house-style-from-the-skill | terse | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 99ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/3/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/3/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/3/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/3/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-with-skill-fake-403e5477"></a>A55 | learns-the-house-style-from-the-skill | terse | with-skill | fail | succeeded:house greeting scored 0% | n/a | 0 | 90ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/3/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/3/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/3/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/3/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-plain-fake-4-37775fd6"></a>A56 | greets-in-the-house-style | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 112ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/4/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/4/diff.patch), [execs](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/4/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-plain-fake-57f9db/4/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-skill-fake-4-60435cb1"></a>A57 | greets-in-the-house-style | fake | with-skill | pass | n/a | n/a | 1 | 112ms | n/a | 1 files, +1 / -0 | [diff](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/4/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/4/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-skill-fake-14b6ac/4/workspace.tar.gz) |
+| <a id="trial-greets-in-the-house-style-fake-with-doc-fake-4-db964978"></a>A58 | greets-in-the-house-style | fake | with-doc | fail | succeeded:house greeting scored 0% | n/a | 1 | 96ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/4/trajectory.jsonl), [diff](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/4/diff.patch), [execs](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/4/execs.jsonl), [workspace](./greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/4/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-plain-fake-4-be85df78"></a>A59 | greets-once | fake | plain | fail | succeeded:house greeting scored 0% | n/a | 1 | 73ms | n/a | 1 files, +1 / -0 | [trajectory](./greets-once-0583bd/fake-plain-fake-57f9db/4/trajectory.jsonl), [diff](./greets-once-0583bd/fake-plain-fake-57f9db/4/diff.patch), [execs](./greets-once-0583bd/fake-plain-fake-57f9db/4/execs.jsonl), [workspace](./greets-once-0583bd/fake-plain-fake-57f9db/4/workspace.tar.gz) |
+| <a id="trial-greets-once-fake-with-skill-fake-4-f088f827"></a>A60 | greets-once | fake | with-skill | pass | n/a | n/a | 1 | 86ms | n/a | 1 files, +1 / -0 | [diff](./greets-once-0583bd/fake-with-skill-fake-14b6ac/4/diff.patch), [execs](./greets-once-0583bd/fake-with-skill-fake-14b6ac/4/execs.jsonl), [workspace](./greets-once-0583bd/fake-with-skill-fake-14b6ac/4/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-plain-fake-4-c34ed4e3"></a>A61 | keeps-the-plain-greeting | fake | plain | pass | n/a | n/a | 1 | 108ms | n/a | 1 files, +1 / -0 | [diff](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/4/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/4/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-plain-fake-57f9db/4/workspace.tar.gz) |
+| <a id="trial-keeps-the-plain-greeting-fake-with-skill-fake-4-bf29a5f3"></a>A62 | keeps-the-plain-greeting | fake | with-skill | fail | succeeded:says hello scored 0% | n/a | 1 | 136ms | n/a | 1 files, +1 / -0 | [trajectory](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/4/trajectory.jsonl), [diff](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/4/diff.patch), [execs](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/4/execs.jsonl), [workspace](./keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/4/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-plain-fake-4-852f990b"></a>A63 | learns-the-house-style-from-the-skill | learner | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 177ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/4/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/4/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/4/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/4/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-learner-with-skill-fak-38d3b003"></a>A64 | learns-the-house-style-from-the-skill | learner | with-skill | pass | n/a | n/a | 0 | 190ms | n/a | 1 files, +1 / -0 | [diff](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/4/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/4/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/learner-with-skill-fake-e434d7/4/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-plain-fake-4-db72bc2e"></a>A65 | learns-the-house-style-from-the-skill | terse | plain | fail | succeeded:house greeting scored 0% | n/a | 0 | 168ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/4/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/4/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/4/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/4/workspace.tar.gz) |
+| <a id="trial-learns-the-house-style-from-the-skill-terse-with-skill-fake-4059fa2c"></a>A66 | learns-the-house-style-from-the-skill | terse | with-skill | fail | succeeded:house greeting scored 0% | n/a | 0 | 148ms | n/a | 1 files, +1 / -0 | [trajectory](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/4/trajectory.jsonl), [diff](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/4/diff.patch), [execs](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/4/execs.jsonl), [workspace](./learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/4/workspace.tar.gz) |
+| <a id="trial-reads-the-fixture-repo-fake-fake-1-40721655"></a>A67 | reads-the-fixture-repo | fake | - | fail | the fixture repo is missing | n/a | 1 | 113ms | n/a | 1 files, +1 / -0 | [trajectory](./reads-the-fixture-repo-d1db60/fake-fake-70e87d/1/trajectory.jsonl), [diff](./reads-the-fixture-repo-d1db60/fake-fake-70e87d/1/diff.patch), [workspace](./reads-the-fixture-repo-d1db60/fake-fake-70e87d/1/workspace.tar.gz) |
+| <a id="trial-starts-its-sandbox-broken-fake-1-aa5c923d"></a>A68 | starts-its-sandbox | broken | - | infra_error | the fake sandbox fell over | n/a | 0 | 66ms | n/a | not recorded | n/a |
+| <a id="trial-writes-greet-js-fake-fake-1-8228ec94"></a>A69 | writes-greet-js | fake | - | pass | n/a | n/a | 1 | 88ms | n/a | 1 files, +1 / -0 | [diff](./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch), [workspace](./writes-greet-js-b165c7/fake-fake-70e87d/1/workspace.tar.gz) |

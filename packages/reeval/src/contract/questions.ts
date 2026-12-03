@@ -1,78 +1,43 @@
-// The questions option's plain-data contract: each question, the factors a pairwise one varies,
-// what it's shown of each attempt, and the cascading `question` defaults.
+// The questions option's plain-data contract: eval-level report-only questions, each either a
+// plain string or `{ question, pairwise?: true, model? }`.
 import { z } from 'zod'
-import { isObjectLike } from '../object.ts'
-import type { PairFactor, QuestionFields, QuestionInputs, QuestionOptions } from '../types.ts'
-import {
-  inputsOn,
-  NO_TRAJECTORY,
-  orList,
-  sharedInputFields,
-  showsNoTrajectory,
-  turnsSchema,
-} from './judge.ts'
+import type { NonCompareQuestion, Question } from '../types.ts'
 import { type Assert, closest, nonEmpty, type Same } from './shared.ts'
-
-/** Persisted shape includes `harness`; plan-time uses `pairFactorSchema` without it. */
-export const pairFactorPersistedSchema = z.enum(['environment', 'agent', 'harness'])
-export const pairFactorSchema = z.enum(['environment', 'agent'])
 
 /** Evaluation models score yes/no questions only, so they can't answer a question. */
 export const isEvaluationModel = (model: string) => model.startsWith('typesafe-ai/')
-
-const questionArtifactsSchema = z.union([z.literal(true), z.array(nonEmpty()).min(1)])
-
-const questionInputFields = {
-  ...sharedInputFields,
-  artifacts: questionArtifactsSchema.optional(),
-}
-
-export const questionInputsSchema = z.strictObject(questionInputFields)
 
 const questionModelSchema = z
   .string()
   .refine((m) => m.includes('/'), { params: { provider: true } })
   .refine((m) => !isEvaluationModel(m), { params: { evaluation: true } })
 
-export const questionOptionsSchema = z.strictObject({
+export const nonCompareQuestionObjectSchema = z.strictObject({
+  question: nonEmpty(),
   model: questionModelSchema.optional(),
 })
 
-export const QUESTION_INPUT_KEYS = Object.keys(questionInputFields) as Array<keyof QuestionInputs>
+export const questionObjectSchema = z.strictObject({
+  question: nonEmpty(),
+  pairwise: z.literal(true).optional(),
+  model: questionModelSchema.optional(),
+})
+
+export const nonCompareQuestionSchema = z.union([nonEmpty(), nonCompareQuestionObjectSchema])
+export const questionSchema = z.union([nonEmpty(), questionObjectSchema])
+
+/** The question text of a string or object question entry. */
+export const questionText = (q: Question | NonCompareQuestion): string =>
+  typeof q === 'string' ? q : q.question
+
+/** Normalizes a string or object question entry to its object form. */
+export const normalizeQuestion = (
+  q: Question | NonCompareQuestion,
+): { question: string; pairwise?: true; model?: string } =>
+  typeof q === 'string' ? { question: q } : q
 
 /** The first item a list holds twice. */
 const twice = (items: unknown[]) => items.find((k, i) => items.indexOf(k) !== i)
-
-const unique = (list: unknown[], ctx: z.RefinementCtx) => {
-  if (twice(list) !== undefined) ctx.addIssue({ code: 'custom', message: 'twice' })
-}
-
-const acrossSchema = z.union([
-  pairFactorSchema,
-  z.array(pairFactorSchema).min(1).superRefine(unique),
-])
-
-const choicesSchema = z.array(nonEmpty()).min(2).superRefine(unique)
-
-export const questionSchema = z
-  .strictObject({
-    question: nonEmpty(),
-    model: questionModelSchema.optional(),
-    across: acrossSchema.optional(),
-    choices: choicesSchema.optional(),
-    turns: turnsSchema.optional(),
-    ...questionInputFields,
-  })
-  .superRefine((q, ctx) => {
-    if (q.across !== undefined && q.choices !== undefined) {
-      ctx.addIssue({ code: 'custom', path: ['choices'], message: 'with across' })
-    }
-    if (!inputsOn(q, QUESTION_INPUT_KEYS).length) {
-      ctx.addIssue({ code: 'custom', message: 'no input' })
-    }
-  })
-
-const questionText = (q: unknown) => (q as { question: string }).question
 
 export const questionsSchema = z.array(questionSchema).superRefine((list, ctx) => {
   if (twice(list.map(questionText)) !== undefined) {
@@ -81,31 +46,29 @@ export const questionsSchema = z.array(questionSchema).superRefine((list, ctx) =
 })
 
 export type _SameAsSchema = [
-  Assert<Same<z.infer<typeof pairFactorSchema>, PairFactor>>,
-  Assert<Same<z.infer<typeof questionSchema>, QuestionFields>>,
-  Assert<Same<keyof z.infer<typeof questionSchema>, keyof QuestionFields>>,
-  Assert<Same<z.infer<typeof questionInputsSchema>, QuestionInputs>>,
-  Assert<Same<z.infer<typeof questionOptionsSchema>, QuestionOptions>>,
+  Assert<Same<z.infer<typeof questionSchema>, Question>>,
+  Assert<Same<z.infer<typeof nonCompareQuestionSchema>, NonCompareQuestion>>,
 ]
 
-const QUESTION_EXAMPLE = `questions: [{ question: 'How did the agent find the failing test?', trajectory: true }]`
-const ACROSS_HINT = `'environment' (vary the environment, same agent) or 'agent' (vary the agent, same environment)`
-const ACROSS_MEAN =
-  ' Did you mean "across"? It is the factor a pairwise question varies: across: \'environment\'.'
-const QUESTION_KEYS = Object.keys(questionSchema.shape)
-const INPUTS = orList(QUESTION_INPUT_KEYS)
-const QUESTION_SHAPE = `{ question, model?, across?, choices?, turns? } with at least one of ${INPUTS}`
+const QUESTION_EXAMPLE = `questions: ['How did the agent find the failing test?']`
+const QUESTION_SHAPE = `a non-empty string or { question, pairwise?: true, model? }`
+const QUESTION_KEYS = Object.keys(questionObjectSchema.shape)
 
-const VALUES: Record<Exclude<keyof QuestionInputs, 'artifacts'> | 'turns', string> = {
-  task: 'true or false',
-  output: 'true or false',
-  files: 'true or false',
-  diff: 'true, false or a non-empty list of patterns',
-  trajectory: "true, false, 'tools', 'full' or { detail, agent, subagents }",
-  turns: "'last' or 'all'",
-  checks: 'true, false or a list of commands',
-  observations: 'true, false or a list of names',
-}
+const REMOVED_INPUT_KEYS = new Set([
+  'across',
+  'choices',
+  'state',
+  'artifacts',
+  'task',
+  'output',
+  'files',
+  'diff',
+  'trajectory',
+  'turns',
+  'checks',
+  'observations',
+  'contents',
+])
 
 const describe = (value: unknown) => {
   if (Array.isArray(value)) return `a list of ${value.length}`
@@ -116,128 +79,36 @@ const describe = (value: unknown) => {
   return JSON.stringify(value) ?? String(value)
 }
 
-/** What's wrong with an entry's inputs and `turns`, as one sentence, or undefined. */
-function questionInputsProblem(
-  value: Record<string, unknown>,
-  at: string,
-  where: string,
-): string | undefined {
-  for (const [key, v] of Object.entries(value)) {
-    if (key === 'artifacts') {
-      if (!questionArtifactsSchema.safeParse(v).success) {
-        return `${at} artifacts in ${where} must be true or a non-empty list of capture names (got ${describe(v)})`
-      }
-      continue
-    }
-    if (!(key in VALUES)) continue
-    const schema =
-      key === 'turns' ? turnsSchema : sharedInputFields[key as keyof typeof sharedInputFields]
-    if (!schema.safeParse(v).success) {
-      if (key === 'trajectory' && showsNoTrajectory(v)) {
-        return `${at} ${key} in ${where} ${NO_TRAJECTORY}`
-      }
-      return `${at} ${key} in ${where} must be ${VALUES[key as keyof typeof VALUES]} (got ${describe(v)})`
-    }
-  }
-  if (!inputsOn(value, QUESTION_INPUT_KEYS).length) {
-    return `${at} in ${where} shows the model nothing: turn on at least one of ${INPUTS}, e.g. { question: '…', diff: true }.`
-  }
-  return undefined
-}
-
-/** What's wrong with the `question` option set in `where`, as one sentence, or undefined. */
-export function questionOptionsProblem(value: unknown, where: string): string | undefined {
-  if (!isObjectLike(value) || Array.isArray(value)) {
-    return `question in ${where} is { model? } (got ${describe(value)}), e.g. question: { model: 'google/gemini-3.8-flash' }`
-  }
-  const keys = Object.keys(questionOptionsSchema.shape)
-  for (const key of Object.keys(value)) {
-    if (keys.includes(key)) continue
-    if (key === 'across' || key === 'choices' || key === 'turns' || key in questionInputFields) {
-      return `Unknown question option "${key}" in ${where}. ${key} goes on each questions entry, { question, ${key} }: what a question is and what it's shown are its own.`
-    }
-    const hint = closest(key, keys)
-    return `Unknown question option "${key}" in ${where}.${hint ? ` Did you mean "${hint}"?` : ''} question takes model.`
-  }
-  const { model } = value as { model?: unknown }
-  if (model !== undefined && typeof model === 'string' && isEvaluationModel(model)) {
-    return `question.model in ${where} names ${model}, an evaluation model: it scores yes/no questions and can't answer a question. Use a language model, e.g. 'google/gemini-3.8-flash'.`
-  }
-  if (model !== undefined && !questionModelSchema.safeParse(model).success) {
-    return `question.model in ${where} is a 'provider/model' string, e.g. 'google/gemini-3.8-flash' (got ${describe(model)})`
-  }
-  return undefined
-}
-
-/** What's wrong with an entry's `across`, or undefined. */
-function acrossProblem(question: string, across: unknown, where: string): string | undefined {
-  if (acrossSchema.safeParse(across).success) return undefined
-  const at = `questions "${question}" in ${where}`
-  if (
-    Array.isArray(across) &&
-    across.length > 0 &&
-    across.every((f) => pairFactorSchema.safeParse(f).success)
-  ) {
-    return `${at}: across lists "${twice(across)}" twice. List each factor once.`
-  }
-  const bad = Array.isArray(across)
-    ? across.find((f) => !pairFactorPersistedSchema.safeParse(f).success)
-    : across
-  if (bad === 'harness') {
-    return `${at}: across is ${ACROSS_HINT} (got "harness"). Did you mean 'agent'?`
-  }
-  return `${at}: across is ${ACROSS_HINT}, or a list of both (got ${describe(Array.isArray(across) && across.length === 0 ? across : bad)}). Leave it out to ask each attempt on its own.`
-}
-
-/** What's wrong with an entry's `choices`, or undefined. */
-function choicesProblem(question: string, choices: unknown, where: string): string | undefined {
-  if (choicesSchema.safeParse(choices).success) return undefined
-  const at = `questions "${question}" choices in ${where}`
-  if (
-    Array.isArray(choices) &&
-    choices.length >= 2 &&
-    choices.every((c) => nonEmpty().safeParse(c).success)
-  ) {
-    return `${at} lists "${twice(choices)}" twice. List each answer once.`
-  }
-  const blank = Array.isArray(choices) && choices.find((c) => !nonEmpty().safeParse(c).success)
-  if (blank !== undefined && blank !== false) {
-    return `${at} has an answer that isn't a non-empty string (got ${describe(blank)}), e.g. choices: ['the test', 'the code']`
-  }
-  return `${at} is a list of at least two answers, e.g. choices: ['the test', 'the code'] (got ${describe(choices)})`
-}
-
-/** One question's sentence. */
 function questionProblem(item: unknown, where: string): string {
+  if (typeof item === 'string') {
+    return `questions in ${where} has an empty question string, e.g. ${QUESTION_EXAMPLE}.`
+  }
   if (typeof item !== 'object' || item === null || Array.isArray(item)) {
     return `questions in ${where} takes ${QUESTION_SHAPE} (got ${describe(item)}), e.g. ${QUESTION_EXAMPLE}.`
   }
   const unknown = Object.keys(item).filter((k) => !QUESTION_KEYS.includes(k))
-  if (unknown.includes('contents')) {
-    return `questions in ${where} can't set contents: questions are asked after the attempts, when their workspaces are gone. Narrow diff instead.`
-  }
   if (unknown.length) {
-    const hint = unknown.some((k) => k === 'cut' || k === 'cuts') ? ACROSS_MEAN : ''
-    return `questions in ${where} takes ${QUESTION_SHAPE} (got ${unknown.map((k) => `"${k}"`).join(', ')}).${hint}`
+    const first = unknown[0] as string
+    if (first === 'across') {
+      return `questions in ${where} does not accept "across". Use pairwise: true on a compare eval for blinded pairwise comparison.`
+    }
+    if (first === 'choices') {
+      return `questions in ${where} does not accept "choices". Use a judge() grader with answers for per-trial classification, or a freeform question.`
+    }
+    if (REMOVED_INPUT_KEYS.has(first)) {
+      return `questions in ${where} does not accept "${first}": eval-level questions inspect diffs, transcripts, files and graders on demand with tools.`
+    }
+    const hint = closest(first, QUESTION_KEYS)
+    return `questions in ${where} takes ${QUESTION_SHAPE} (got ${unknown.map((k) => `"${k}"`).join(', ')}).${hint ? ` Did you mean "${hint}"?` : ''}`
   }
-  const { question, model, across, choices } = item as Record<string, unknown>
+  const { question, pairwise, model } = item as Record<string, unknown>
   if (!nonEmpty().safeParse(question).success) {
-    return `questions in ${where} has an entry without its question${question === undefined ? '' : ` (got ${describe(question)})`}, e.g. { question: 'Which is cleaner?', across: 'environment' }.`
+    return `questions in ${where} has an entry without its question${question === undefined ? '' : ` (got ${describe(question)})`}, e.g. { question: 'Which is cleaner?', pairwise: true }.`
   }
   const text = question as string
-  if (across !== undefined) {
-    const problem = acrossProblem(text, across, where)
-    if (problem) return problem
+  if (pairwise !== undefined && pairwise !== true) {
+    return `questions "${text}" in ${where}: pairwise must be true (or omitted) (got ${describe(pairwise)})`
   }
-  if (choices !== undefined) {
-    const problem = choicesProblem(text, choices, where)
-    if (problem) return problem
-  }
-  if (across !== undefined && choices !== undefined) {
-    return `questions "${text}" in ${where} sets both across and choices. choices are the answers a question asked of each attempt picks from, and across makes it pick between two attempts instead: drop choices to vote between pairs, or drop across to ask each attempt.`
-  }
-  const parts = questionInputsProblem(item as Record<string, unknown>, `questions "${text}"`, where)
-  if (parts) return parts
   if (typeof model === 'string' && isEvaluationModel(model)) {
     return `questions "${text}" in ${where} names ${model}, an evaluation model: it scores yes/no questions and can't answer a question. Use a language model, e.g. 'google/gemini-3.8-flash'.`
   }
@@ -252,5 +123,5 @@ export function questionsProblem(value: unknown, where: string): string | undefi
   }
   const bad = value.find((q) => !questionSchema.safeParse(q).success)
   if (bad !== undefined) return questionProblem(bad, where)
-  return `questions in ${where} asks "${twice(value.map(questionText))}" twice. Ask each question once.`
+  return `questions in ${where} asks "${twice((value as Question[]).map(questionText))}" twice. Ask each question once.`
 }

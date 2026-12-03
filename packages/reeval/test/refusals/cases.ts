@@ -28,14 +28,14 @@ import {
   resolveConfig,
   resolveConfigData,
 } from '../../src/config.ts'
-import {
-  attemptAbortProblem,
-  attemptDoneProblem,
-  attemptRequestProblem,
-  attemptStartProblem,
-  execOptionsProblem,
-} from '../../src/contract/attempt.ts'
 import { declarationProblem } from '../../src/contract/declaration.ts'
+import {
+  execOptionsProblem,
+  trialAbortProblem,
+  trialDoneProblem,
+  trialRequestProblem,
+  trialStartProblem,
+} from '../../src/contract/trial.ts'
 import type { DeclaredNode } from '../../src/declaration.ts'
 import { useEngine } from '../../src/engine/runtime.ts'
 import { buildRefusal, readMarketplace } from '../../src/environment/plugins.ts'
@@ -43,6 +43,7 @@ import { defineEnvironment } from '../../src/environment.ts'
 import { UsageError } from '../../src/errors.ts'
 import { bodyHash, caseJson } from '../../src/eval-source.ts'
 import { declareDefault, declareTree, defineEval } from '../../src/evaluate.ts'
+import { allPass, anyPass, minLift, passRate } from '../../src/gate.ts'
 import { resolveModelGateway } from '../../src/gateway/models.ts'
 import { resolveGateway } from '../../src/gateway/resolve.ts'
 import { vercelCredentialProblem } from '../../src/gateway/vercel.ts'
@@ -61,26 +62,26 @@ import { judge } from '../../src/grade/judge-grader.ts'
 import { refusedMcp } from '../../src/harness/agents.ts'
 import { cloud } from '../../src/internal-vm.ts'
 import { judgeRoute } from '../../src/judge/index.ts'
-import { checkHarnesses, checkLimitHarness, checkOptions } from '../../src/options.ts'
+import { checkHarnesses, checkOptions } from '../../src/options.ts'
 import { planEval } from '../../src/plan-eval.ts'
 import { boat } from '../../src/provider-boat.ts'
 import { daytona } from '../../src/provider-daytona.ts'
+import { vercel } from '../../src/provider-vercel.ts'
 import { PrepareError } from '../../src/sandbox/provider.ts'
 import { missingImagesMessage, pullSpaceMessage } from '../../src/sandbox/tart-images.ts'
 import { docker, fakeSandbox, podman, tart } from '../../src/sandbox.ts'
 import { readSecretsFile } from '../../src/secrets-file.ts'
-import { capability, regression } from '../../src/target.ts'
+import { defineSuite } from '../../src/suite.ts'
 import { checkTraitKeys, traitFilters, traitFlags } from '../../src/traits.ts'
 import type {
   EnvironmentHelpers,
+  GateOption,
   GatewayDescriptor,
   GatewayName,
   HarnessDescriptor,
   PluginSource,
-  ResolvedProfile,
   RunContext,
   SandboxDescriptor,
-  Target,
 } from '../../src/types.ts'
 
 /** A case's run takes its name; `skip`, when set, is why this machine can't run it. */
@@ -98,24 +99,9 @@ const yaml = (text: string) => () =>
 const configIn = (c: unknown) => () => resolveConfig(c as never, DIR, 'reeval.config.ts')
 const yamlIn = (text: string) => () =>
   resolveConfigData(parseYamlConfig(text, 'reeval.yaml'), DIR, 'reeval.yaml')
-/** A `pr` profile's `limit.agents` against the harness ids the collected evals run on. */
-const limitHarness =
-  (ids: string[], harnesses: string[], partial = false) =>
-  () =>
-    checkLimitHarness(
-      { name: 'pr', limit: { agents: ids } } as ResolvedProfile,
-      'reeval.config.ts',
-      {
-        harnesses,
-        partial,
-      },
-    )
-/** `--trait` flags and a `pr` profile's `limit.traits` against the keys the collected evals define. */
-const traitKeys = (flags: string[], limit: unknown, known: string[]) => () =>
-  checkTraitKeys(
-    traitFilters(traitFlags(flags), { name: 'pr', limit: { traits: limit } } as ResolvedProfile),
-    known,
-  )
+/** `--trait` flags against the keys the collected evals define. */
+const traitKeys = (flags: string[], known: string[]) => () =>
+  checkTraitKeys(traitFilters(traitFlags(flags)), known)
 const env = (spec: unknown) => () => defineEnvironment('e', spec as never)
 const helpers = (use: (h: EnvironmentHelpers) => unknown) => () =>
   defineEnvironment('e', (h) => ({ files: { 'a.txt': 'a' }, ...(use(h) as object) }))
@@ -238,7 +224,7 @@ const cliRefuses = (files: Record<string, string>) => (name: string) => {
   const dir = join(DIR, slug(name))
   for (const [path, text] of Object.entries({
     ...files,
-    'reeval.yaml': 'agents: { kind: fake }\nsandbox: { kind: fake }\n',
+    'reeval.yaml': 'agents: { harness: fake }\nsandbox: { kind: fake }\n',
   })) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
@@ -252,7 +238,7 @@ const cliRefuses = (files: Record<string, string>) => (name: string) => {
   if (status !== 0) throw new UsageError(`exit ${status}: ${stderr.trim()}`)
 }
 
-/** What `reeval run` refuses before the first attempt, of the config's keys in `env`. */
+/** What `reeval run` refuses before the first trial, of the config's keys in `env`. */
 const keys = (own: object, env: NodeJS.ProcessEnv) => () => {
   const config = resolveConfig(
     { agents: fakeAgent(), sandbox: fakeSandbox(), ...own },
@@ -308,12 +294,12 @@ const strict = (o: unknown) => () => {
   )
   planEval(
     { name: 'e', mode: 'run', groups: [], options: o as never, source: { body: '0'.repeat(64) } },
-    { config, profile: null, tags: [], concurrency: 1, file: undefined, order: 0 },
+    { config, suite: null, tags: [], concurrency: 1, file: undefined, order: 0 },
   )
 }
-/** What planning an eval with `options` refuses under a config's own options and `--runs`. */
+/** What planning an eval with `options` refuses under a config's own options and `--trials`. */
 const planned =
-  (o: unknown, own: object = {}, runs?: number) =>
+  (o: unknown, own: object = {}, trials?: number) =>
   () => {
     const config = resolveConfig(
       { agents: fakeAgent(), sandbox: fakeSandbox(), ...own },
@@ -322,7 +308,7 @@ const planned =
     )
     planEval(
       { name: 'e', mode: 'run', groups: [], options: o as never, source: { body: '0'.repeat(64) } },
-      { config, profile: null, runs, tags: [], concurrency: 1, file: undefined, order: 0 },
+      { config, suite: null, trials, tags: [], concurrency: 1, file: undefined, order: 0 },
     )
   }
 /** What planning an eval refuses with `provider` in the config, over docker() unless `own` names a sandbox. */
@@ -334,7 +320,7 @@ const plannedOnCloud = (o: unknown) => () => {
   const config = resolveConfig({ agents: fakeAgent() }, DIR, 'reeval.config.ts')
   planEval(
     { name: 'e', mode: 'run', groups: [], options: o as never, source: { body: '0'.repeat(64) } },
-    { config, profile: null, tags: [], concurrency: 1, file: undefined, order: 0, target: 'cloud' },
+    { config, suite: null, tags: [], concurrency: 1, file: undefined, order: 0, target: 'cloud' },
   )
 }
 /** What planning an eval with `options` refuses inside a group with `group`. */
@@ -352,7 +338,7 @@ const plannedUnder = (group: unknown, o: unknown) => () => {
       options: o as never,
       source: { body: '0'.repeat(64) },
     },
-    { config, profile: null, tags: [], concurrency: 1, file: undefined, order: 0 },
+    { config, suite: null, tags: [], concurrency: 1, file: undefined, order: 0 },
   )
 }
 /** An environment with one MCP server on `url` that sends `headers`. */
@@ -427,7 +413,7 @@ const declaresIn = (
     config: resolveConfig({ agents: fakeAgent() }, DIR),
     tags: [],
     concurrency: 1,
-    profile: null,
+    suite: null,
     ...over,
   }
   useEngine({
@@ -442,9 +428,9 @@ const declaresIn = (
 /** What defineEval() refuses of its cases, in an eval file of its own. */
 const withCases = (options: object, task: (...args: never[]) => unknown = async () => {}) =>
   defines({ ...options, task })
-/** What defineEval() refuses under `target`, in an eval file of its own. */
-const targeted = (target: Target, options: object) =>
-  defines({ target, ...options, task: async () => {} })
+/** What defineEval() refuses under `gate`, in an eval file of its own. */
+const gated = (gate: GateOption, options: object) =>
+  defines({ gate, ...options, task: async () => {} })
 const plainEnv = defineEnvironment('plain', {})
 const passes = defineGrader('passes', { grade: () => true })
 const also = defineGrader('also', { grade: () => true })
@@ -474,11 +460,11 @@ const evalNode = (o: object = {}) => ({
   ...o,
 })
 
-/** What a runner's attempt request is checked against. */
+/** What a runner's trial request is checked against. */
 const request =
   (call: unknown, id: unknown = '1') =>
   () => {
-    const problem = attemptRequestProblem({ id, call })
+    const problem = trialRequestProblem({ id, call })
     if (problem) throw new UsageError(problem)
   }
 /** What defineGrader() refuses of a judge grader's spec. */
@@ -496,12 +482,12 @@ const cell = {
   harness: 'fake',
   environment: 'plain',
   sandbox: 'docker',
-  role: 'control',
+  role: 'baseline',
 }
 const start = (o: object = {}) =>
-  lifecycle(attemptStartProblem, {
+  lifecycle(trialStartProblem, {
     type: 'start',
-    attempt: { id: 'a1b2', cell, n: 1 },
+    trial: { id: 'a1b2', cell, n: 1 },
     file: 'evals/greet.eval.ts',
     body: 'greets',
     ...o,
@@ -955,17 +941,17 @@ export const CASES: Record<string, Case[]> = {
       onProvider(boat(), { agents: cursor({ model: 'composer-2.5' }), egress: 'deny-all' }),
     ],
     ['boat() reuse not a boolean', any(boat, { reuse: 'yes' })],
-    ['boat() attemptsPerMachine over 8', any(boat, { attemptsPerMachine: 9 })],
-    ['boat() attemptsPerMachine not whole', any(boat, { attemptsPerMachine: 1.5 })],
+    ['boat() trialsPerMachine over 8', any(boat, { trialsPerMachine: 9 })],
+    ['boat() trialsPerMachine not whole', any(boat, { trialsPerMachine: 1.5 })],
     [
       'claudeCode sharing a boat() machine',
-      onProvider(boat({ attemptsPerMachine: 2 }), {
+      onProvider(boat({ trialsPerMachine: 2 }), {
         agents: claudeCode({ model: 'claude-haiku-5-5' }),
       }),
     ],
     [
       'cursor sharing a boat() machine',
-      onProvider(boat({ attemptsPerMachine: 3, reuse: true }), {
+      onProvider(boat({ trialsPerMachine: 3, reuse: true }), {
         agents: cursor({ model: 'composer-2.5' }),
       }),
     ],
@@ -984,7 +970,7 @@ export const CASES: Record<string, Case[]> = {
     ['docker() as a provider', config({ provider: docker() })],
     ['a provider that is not one', config({ provider: 'boat' })],
     ['boat() provider data with a typo', config({ provider: { ...boat(), tpye: 'large' } })],
-    ["a profile's provider", config({ profiles: { pr: { provider: { kind: 'boat' } } } })],
+    ['a suite with a provider', () => defineSuite('ci', { provider: { kind: 'boat' } } as never)],
     ['boat() maxConcurrent 0', config({ provider: { ...boat(), maxConcurrent: 0 } })],
     ['boat() maxConcurrent -1', config({ provider: { ...boat(), maxConcurrent: -1 } })],
     ['daytona() maxConcurrent 1.5', config({ provider: { ...daytona(), maxConcurrent: 1.5 } })],
@@ -1028,7 +1014,7 @@ export const CASES: Record<string, Case[]> = {
     ],
     [
       'claudeCode sharing a boat() machine in an image',
-      onProvider(boat({ attemptsPerMachine: 2 }), {
+      onProvider(boat({ trialsPerMachine: 2 }), {
         sandbox: docker({ image: 'acme/agent:1' }),
         agents: claudeCode({ model: 'claude-haiku-5-5' }),
         egress: 'deny-all',
@@ -1048,7 +1034,7 @@ export const CASES: Record<string, Case[]> = {
     ],
     ['daytona() size unknown', any(daytona, { size: 'huge' })],
     ['daytona() type, a boat() option', any(daytona, { type: 'large' })],
-    ['daytona() attemptsPerMachine over 8', any(daytona, { attemptsPerMachine: 9 })],
+    ['daytona() trialsPerMachine over 8', any(daytona, { trialsPerMachine: 9 })],
     ['daytona() dockerfile, a sandbox option', any(daytona, { dockerfile: './Dockerfile' })],
     ['daytona() root', any(daytona, { root: true })],
     ['daytona() as a sandbox', config({ sandbox: daytona() })],
@@ -1056,9 +1042,49 @@ export const CASES: Record<string, Case[]> = {
     ["daytona() as an eval's sandbox", options({ sandbox: daytona() })],
     [
       'claudeCode sharing a daytona() machine',
-      onProvider(daytona({ attemptsPerMachine: 2 }), {
+      onProvider(daytona({ trialsPerMachine: 2 }), {
         agents: claudeCode({ model: 'claude-haiku-5-5' }),
         egress: 'allow-all',
+      }),
+    ],
+    [
+      'cursor on vercel()',
+      onProvider(vercel(), { agents: cursor({ model: 'composer-2.5' }), egress: 'deny-all' }),
+    ],
+    ['vercel() vcpus odd', any(vercel, { vcpus: 3 })],
+    ['vercel() slotsPerMachine hint', any(vercel, { slotsPerMachine: 2 })],
+    ['vercel() trialsPerMachine over 8', any(vercel, { trialsPerMachine: 9 })],
+    ['vercel() empty failoverRegions', any(vercel, { failoverRegions: [] })],
+    [
+      'vercel() failoverRegions repeats region',
+      any(vercel, { region: 'iad1', failoverRegions: ['iad1'] }),
+    ],
+    ['vercel() from, a sandbox option', any(vercel, { from: 'node:24' })],
+    ['vercel() as a sandbox', config({ sandbox: vercel() })],
+    ['vercel() as an environment sandbox', env({ sandbox: vercel() })],
+    ["vercel() as an eval's sandbox", options({ sandbox: vercel() })],
+    [
+      'docker({ from }) on vercel() 1:1',
+      onProvider(vercel(), {
+        sandbox: docker({ from: 'node:24' }),
+        agents: cursor({ model: 'composer-2.5' }),
+        egress: 'deny-all',
+      }),
+    ],
+    [
+      'docker({ install }) on vercel() 1:1',
+      onProvider(vercel(), {
+        sandbox: docker({ install: ['apt-get install -y jq'] }),
+        agents: cursor({ model: 'composer-2.5' }),
+        egress: 'deny-all',
+      }),
+    ],
+    [
+      'docker({ from }) on vercel() pooled',
+      onProvider(vercel({ trialsPerMachine: 2 }), {
+        sandbox: docker({ from: 'node:24' }),
+        agents: cursor({ model: 'composer-2.5' }),
+        egress: 'deny-all',
       }),
     ],
     [
@@ -1071,7 +1097,7 @@ export const CASES: Record<string, Case[]> = {
     ['cloud() size unknown', any(cloud, { size: 'huge' })],
     ['cloud() type, a boat() option', any(cloud, { type: 'large' })],
     ['cloud() apiKey', any(cloud, { apiKey: 'k' })],
-    ['cloud() attemptsPerMachine over 8', any(cloud, { attemptsPerMachine: 9 })],
+    ['cloud() trialsPerMachine over 8', any(cloud, { trialsPerMachine: 9 })],
     ['cloud() image and from', any(cloud, { image: 'acme/agent:1', from: 'python:3.12' })],
     ['cloud() install empty', any(cloud, { install: [] })],
     ['cloud() dockerfile', any(cloud, { dockerfile: 'Dockerfile' })],
@@ -1164,24 +1190,25 @@ export const CASES: Record<string, Case[]> = {
         mcp: { docs: mcp.stdio('node', ['{file:a}'], { env: { A: '{env:B}' } }) },
       })),
     ],
-    ['data: not a harness', harnesses({ kind: 'vim' })],
+    ['data: not a harness', harnesses({ harness: 'vim' })],
+    ['data: removed kind key', harnesses({ kind: 'cursor', model: 'm' })],
     ['data: a list item that is a string', harnesses('cursor')],
-    ['data: maxConcurrent 0', harnesses({ kind: 'fake', maxConcurrent: 0 })],
-    ['data: maxConcurrent 1.5', harnesses({ kind: 'cursor', model: 'm', maxConcurrent: 1.5 })],
-    ['data: startTimeout bad', harnesses({ kind: 'cursor', model: 'm', startTimeout: 'soon' })],
-    ['data: opencode without a provider', harnesses({ kind: 'opencode', model: 'gemini' })],
-    ['data: cursor without a model', harnesses({ kind: 'cursor' })],
-    ['data: cursor with a typo', harnesses({ kind: 'cursor', model: 'm', modle: 'x' })],
+    ['data: maxConcurrent 0', harnesses({ harness: 'fake', maxConcurrent: 0 })],
+    ['data: maxConcurrent 1.5', harnesses({ harness: 'cursor', model: 'm', maxConcurrent: 1.5 })],
+    ['data: startTimeout bad', harnesses({ harness: 'cursor', model: 'm', startTimeout: 'soon' })],
+    ['data: opencode without a provider', harnesses({ harness: 'opencode', model: 'gemini' })],
+    ['data: cursor without a model', harnesses({ harness: 'cursor' })],
+    ['data: cursor with a typo', harnesses({ harness: 'cursor', model: 'm', modle: 'x' })],
     [
       'data: claude-code with a bad effort',
-      harnesses({ kind: 'claude-code', model: 'm', effort: 'huge' }),
+      harnesses({ harness: 'claude-code', model: 'm', effort: 'huge' }),
     ],
-    ['data: goose with a nested id', harnesses({ kind: 'goose', model: 'a/b/c' })],
-    ['data: grok-build with a provider', harnesses({ kind: 'grok-build', model: 'xai/g' })],
-    ['data: fx without a model', harnesses({ kind: 'fx' })],
-    ['data: fake with a bad layout', harnesses({ kind: 'fake', layout: 'vim' })],
-    ['data: fake with a bad script', harnesses({ kind: 'fake', script: [{ exec: 'ls' }] })],
-    ['data: good', harnesses({ kind: 'cursor', model: 'm' }, { kind: 'fake', id: 'f' })],
+    ['data: goose with a nested id', harnesses({ harness: 'goose', model: 'a/b/c' })],
+    ['data: grok-build with a provider', harnesses({ harness: 'grok-build', model: 'xai/g' })],
+    ['data: fx without a model', harnesses({ harness: 'fx' })],
+    ['data: fake with a bad layout', harnesses({ harness: 'fake', layout: 'vim' })],
+    ['data: fake with a bad script', harnesses({ harness: 'fake', script: [{ exec: 'ls' }] })],
+    ['data: good', harnesses({ harness: 'cursor', model: 'm' }, { harness: 'fake', id: 'f' })],
   ],
   judge: [
     ['threshold', options({ judge: { threshold: 0.5 } })],
@@ -1396,210 +1423,153 @@ export const CASES: Record<string, Case[]> = {
   ],
   compare: [
     ['a list', options({ compare: [e1, e2] })],
-    ['no variants', options({ compare: { control: e1 } })],
-    ['variants not a list', options({ compare: { control: e1, variants: e1 } })],
-    ['empty variants', options({ compare: { control: e1, variants: [] } })],
+    ['no variants', options({ compare: { baseline: e1 } })],
+    ['variants not a list', options({ compare: { baseline: e1, variants: e1 } })],
+    ['empty variants', options({ compare: { baseline: e1, variants: [] } })],
     [
       'a variant that is not an environment',
-      options({ compare: { control: e1, variants: ['two'] } }),
+      options({ compare: { baseline: e1, variants: ['two'] } }),
     ],
     [
-      'a control that is not an environment',
-      options({ compare: { control: 'one', variants: [e2] } }),
+      'a baseline that is not an environment',
+      options({ compare: { baseline: 'one', variants: [e2] } }),
     ],
-    ['no control', options({ compare: { variants: [e2] } })],
-    ['a baseline', options({ compare: { baseline: e1, variants: [e2] } })],
-    ['a list as the control', options({ compare: { control: [e1, e2], variants: [e2] } })],
-    ['an unknown key', options({ compare: { control: e1, variants: [e2], arms: [] } })],
-    ['a gate', options({ compare: { control: e1, variants: [e2], gate: 'all' } })],
-    ['minLift above 1', options({ compare: { control: e1, variants: [e2], minLift: 2 } })],
-    ['minLift a string', options({ compare: { control: e1, variants: [e2], minLift: '0.1' } })],
-    ['harness not a list', options({ compare: { control: e1, variants: [e2], agents: 'cursor' } })],
+    ['no baseline', options({ compare: { variants: [e2] } })],
+    ['a control, the old name of baseline', options({ compare: { control: e1, variants: [e2] } })],
+    ['a list as the baseline', options({ compare: { baseline: [e1, e2], variants: [e2] } })],
+    ['an unknown key', options({ compare: { baseline: e1, variants: [e2], environments: [] } })],
+    ['a gate', options({ compare: { baseline: e1, variants: [e2], gate: 'all' } })],
+    ['minLift on compare', options({ compare: { baseline: e1, variants: [e2], minLift: 0.1 } })],
+    [
+      'harness not a list',
+      options({ compare: { baseline: e1, variants: [e2], agents: 'cursor' } }),
+    ],
     ['compare false', options({ compare: false })],
     [
       'harness with a bad descriptor',
       options({
-        compare: { control: e1, variants: [e2], agents: [{ kind: 'cursor', modle: 'm' }] },
+        compare: { baseline: e1, variants: [e2], agents: [{ harness: 'cursor', modle: 'm' }] },
       }),
     ],
-    ['harness with a number', options({ compare: { control: e1, variants: [e2], agents: [3] } })],
+    ['harness with a number', options({ compare: { baseline: e1, variants: [e2], agents: [3] } })],
     [
-      'environments beside compare',
-      options({ environments: e1, compare: { control: e1, variants: [e2] } }),
+      'environment beside compare',
+      options({ environment: e1, compare: { baseline: e1, variants: [e2] } }),
     ],
     [
-      'environments under a group compare',
+      'environment under a group compare',
       plannedUnder(
-        { compare: { control: e1, variants: [e2] } },
-        { environments: defineEnvironment('three', {}) },
+        { compare: { baseline: e1, variants: [e2] } },
+        { environment: defineEnvironment('three', {}) },
       ),
     ],
     [
-      "a group's environments, the eval's compare",
+      "a group's environment, the eval's compare",
       plannedUnder(
-        { environments: defineEnvironment('three', {}) },
-        { compare: { control: e1, variants: [e2] } },
+        { environment: defineEnvironment('three', {}) },
+        { compare: { baseline: e1, variants: [e2] } },
       ),
     ],
-    ['a variant that is the control', planned({ compare: { control: e1, variants: [e1, e2] } })],
+    ['a variant that is the baseline', planned({ compare: { baseline: e1, variants: [e1, e2] } })],
     [
       'good',
       options({
         compare: {
-          control: e1,
+          baseline: e1,
           variants: [e2],
-          minLift: 0.1,
           agents: ['fake'],
         },
+        gate: minLift(0.1),
       }),
     ],
     [
       'data: a variant with a bad spec',
-      options({ compare: { control: e1, variants: [envData({ setpu: [] })] } }),
+      options({ compare: { baseline: e1, variants: [envData({ setpu: [] })] } }),
     ],
     [
-      'runs best of 3 on a compare',
-      planned({ runs: { bestOf: 3 }, compare: { control: e1, variants: [e2] } }),
+      'trials best of 3 on a compare',
+      planned({ trials: { bestOf: 3 }, compare: { baseline: e1, variants: [e2] } }),
     ],
     [
-      'runs best of 3 from the config on a compare',
-      planned({ compare: { control: e1, variants: [e2] } }, { runs: { bestOf: 3 } }),
+      'trials best of 3 from the config on a compare',
+      planned({ compare: { baseline: e1, variants: [e2] } }, { trials: { bestOf: 3 } }),
     ],
     [
-      'runs best of 3 on a compare, its runs replaced',
-      planned({ compare: { control: e1, variants: [e2] } }, { runs: { bestOf: 3 } }, 2),
+      'trials best of 3 on a compare, its trials replaced',
+      planned({ compare: { baseline: e1, variants: [e2] } }, { trials: { bestOf: 3 } }, 2),
     ],
   ],
   questions: [
     ['not a list', options({ questions: 'Which?' })],
     ['a question that is a string', options({ questions: ['Which is cleaner?'] })],
-    ['a question that is empty', options({ questions: [{ question: ' ', diff: true }] })],
+    ['a question that is an empty string', options({ questions: ['  '] })],
+    ['a question that is empty', options({ questions: [{ question: ' ' }] })],
     ['a question that is a number', options({ questions: [3] })],
     ['a question with an unknown key', options({ questions: [{ question: 'Q', by: 'm' }] })],
-    ['a question with cuts', options({ questions: [{ question: 'Q', cuts: 'x' }] })],
-    ['a question without its text', options({ questions: [{ model: 'google/g', diff: true }] })],
-    ['a question with no input', options({ questions: [{ question: 'Q' }] })],
-    [
-      'a pairwise question with no input',
-      options({ questions: [{ question: 'Q', across: 'environment', model: 'google/g' }] }),
-    ],
-    [
-      'a question with every input off',
-      options({ questions: [{ question: 'Q', task: false, diff: false, trajectory: false }] }),
-    ],
-    [
-      'a question whose trajectory shows no one',
-      options({ questions: [{ question: 'Q', trajectory: { agent: false, subagents: false } }] }),
-    ],
-    ['a question with only turns', options({ questions: [{ question: 'Q', turns: 'last' }] })],
-    [
-      'a question with observations a string',
-      options({ questions: [{ question: 'Q', observations: 'orm' }] }),
-    ],
-    [
-      'a question with an empty observations list',
-      options({ questions: [{ question: 'Q', observations: [] }] }),
-    ],
+    ['a question without its text', options({ questions: [{ model: 'google/g' }] })],
     [
       'a question model without a provider',
-      options({ questions: [{ question: 'Q', diff: true, model: 'g' }] }),
+      options({ questions: [{ question: 'Q', model: 'g' }] }),
     ],
     [
       'a question model that is an evaluation model',
-      options({ questions: [{ question: 'Q', diff: true, model: 'typesafe-ai/jev-1.14.0' }] }),
+      options({ questions: [{ question: 'Q', model: 'typesafe-ai/jev-1.14.0' }] }),
     ],
-    ['across unknown', options({ questions: [{ question: 'Q', diff: true, across: 'cell' }] })],
-    ['across an empty list', options({ questions: [{ question: 'Q', diff: true, across: [] }] })],
-    ['across harness', options({ questions: [{ question: 'Q', diff: true, across: 'harness' }] })],
-    [
-      'across twice',
-      options({ questions: [{ question: 'Q', diff: true, across: ['agent', 'agent'] }] }),
-    ],
-    ['choices a string', options({ questions: [{ question: 'Q', diff: true, choices: 'yes' }] })],
-    ['choices of one', options({ questions: [{ question: 'Q', diff: true, choices: ['yes'] }] })],
-    [
-      'choices twice',
-      options({ questions: [{ question: 'Q', diff: true, choices: ['yes', 'yes'] }] }),
-    ],
-    [
-      'choices with an empty answer',
-      options({ questions: [{ question: 'Q', diff: true, choices: ['yes', ''] }] }),
-    ],
-    [
-      'choices with across',
-      options({
-        questions: [{ question: 'Q', diff: true, across: 'environment', choices: ['a', 'b'] }],
-      }),
-    ],
+    ['pairwise false', options({ questions: [{ question: 'Q', pairwise: false }] })],
+    ['pairwise string', options({ questions: [{ question: 'Q', pairwise: 'environment' }] })],
+    ['removed across', options({ questions: [{ question: 'Q', across: 'environment' }] })],
+    ['removed choices', options({ questions: [{ question: 'Q', choices: ['yes', 'no'] }] })],
+    ['removed state', options({ questions: [{ question: 'Q', state: { diff: true } }] })],
+    ['removed diff', options({ questions: [{ question: 'Q', diff: true }] })],
+    ['removed trajectory', options({ questions: [{ question: 'Q', trajectory: true }] })],
+    ['removed artifacts', options({ questions: [{ question: 'Q', artifacts: ['home'] }] })],
+    ['removed turns', options({ questions: [{ question: 'Q', turns: 'last' }] })],
+    ['removed observations', options({ questions: [{ question: 'Q', observations: true }] })],
     [
       'a question twice',
       options({
-        questions: [
-          { question: 'Q', diff: true },
-          { question: 'Q', task: true },
-        ],
+        questions: ['Q', { question: 'Q' }],
       }),
     ],
-    ['a question with contents', options({ questions: [{ question: 'Q', contents: ['a'] }] })],
-    ['a question with state', options({ questions: [{ question: 'Q', state: { diff: true } }] })],
-    ['a question with a bad diff', options({ questions: [{ question: 'Q', diff: [] }] })],
     [
-      'a question with a bad turns',
-      options({ questions: [{ question: 'Q', diff: true, turns: 'first' }] }),
-    ],
-    ['artifacts an empty list', options({ questions: [{ question: 'Q', artifacts: [] }] })],
-    ['artifacts false', options({ questions: [{ question: 'Q', artifacts: false }] })],
-    ['the question option a string', options({ question: 'diff' })],
-    ['good: the question option with a model', options({ question: { model: 'google/g' } })],
-    ['the question option with a model without a provider', options({ question: { model: 'g' } })],
-    [
-      'the question option with an evaluation model',
-      options({ question: { model: 'typesafe-ai/jev-1.14.0' } }),
-    ],
-    ['the question option with a model object', options({ question: { model: { kind: 'x' } } })],
-    ['the question option with across', options({ question: { across: 'agent' } })],
-    ['the question option with choices', options({ question: { choices: ['a', 'b'] } })],
-    ['the question option with an unknown key', options({ question: { modle: 'google/g' } })],
-    ['the question option with state', options({ question: { state: { diff: true } } })],
-    ['the question option with an input', options({ question: { trajectory: true } })],
-    ['the question option with turns', options({ question: { turns: 'all' } })],
-    [
-      'good: question inputs and artifacts',
+      'a question twice with different pairwise',
       options({
-        questions: [
-          { question: 'Q', output: true, checks: ['npm test'], artifacts: ['home'] },
-          { question: 'R', artifacts: true, across: 'environment' },
-        ],
+        compare: { baseline: e1, variants: [e2] },
+        questions: ['Q', { question: 'Q', pairwise: true }],
       }),
     ],
+    ['removed question option', options({ question: { model: 'google/g' } })],
     [
-      'good',
+      'good: freeform and pairwise',
       options({
-        compare: { control: e1, variants: [e2] },
+        compare: { baseline: e1, variants: [e2] },
         questions: [
-          { question: 'Q', trajectory: 'tools', turns: 'last' },
-          { question: 'R', model: 'google/g', across: ['environment', 'agent'], diff: true },
-          { question: 'S', choices: ['yes', 'no'], task: true, output: true },
+          'Why did the failing trials miss the edge case?',
+          { question: 'Which diff is cleaner?', pairwise: true },
+          { question: 'Which approach used fewer edits?', pairwise: true, model: 'google/g' },
         ],
       }),
     ],
-    ['config: questions', config({ questions: [{ question: 'Q', diff: true }] })],
-    ['config: question with an input', config({ question: { diff: true } })],
+    ['config: questions', config({ questions: ['Why?'] })],
+    ['config: removed question option', config({ question: { model: 'google/g' } })],
   ],
   plain: [
-    ['target a number', options({ target: 0.8 })],
-    ['target a word', options({ target: 'regression' })],
-    ['target an unknown kind', options({ target: { kind: 'gate', threshold: 1 } })],
-    ['target threshold above 1', options({ target: regression(1.2) })],
-    ['target threshold below 0', options({ target: capability(-0.1) })],
-    ['target with an extra key', options({ target: { ...regression(), passRate: 0.5 } })],
-    ['target metric', options({ target: { kind: 'metric', threshold: 0.8 } })],
-    [
-      'target capability without blocking',
-      options({ target: { kind: 'capability', threshold: 1 } }),
-    ],
-    ['a gate', options({ gate: 'all' })],
-    ['target good', options({ target: capability(0.5, { blocking: true }) })],
+    ['target removed', options({ target: { kind: 'regression', threshold: 1 } })],
+    ['gate a number', options({ gate: 0.8 })],
+    ['gate a word', options({ gate: 'all' })],
+    ['gate an unknown kind', options({ gate: { kind: 'regression', threshold: 1 } })],
+    ['gate passRate above 1', options({ gate: passRate(1.2) })],
+    ['gate passRate below 0', options({ gate: passRate(-0.1) })],
+    ['gate minLift above 1', options({ gate: minLift(1.2) })],
+    ['gate minLift below 0', options({ gate: minLift(-0.1) })],
+    ['gate with an extra key', options({ gate: { ...allPass(), extra: 1 } })],
+    ['gate minLift without compare', planned({ gate: minLift(0.1) })],
+    ['gate false', options({ gate: false })],
+    ['gate good', options({ gate: [passRate(0.5), anyPass()] })],
+    ['minScore above 1', options({ minScore: 1.5 })],
+    ['minScore below 0', options({ minScore: -0.1 })],
+    ['minScore a string', options({ minScore: '0.8' })],
+    ['minScore good', options({ minScore: 0.8 })],
     ['revision a fraction', options({ revision: 1.5 })],
     ['revision empty', options({ revision: ' ' })],
     ['revision a boolean', options({ revision: true })],
@@ -1615,10 +1585,7 @@ export const CASES: Record<string, Case[]> = {
     ['snapshot turns', options({ snapshot: 'turns' })],
     ['snapshot compressed', options({ snapshot: { when: 'turns', compress: true } })],
     ['yaml: snapshot a number', yaml('snapshot: 0\n')],
-    [
-      'yaml: snapshot in a profile',
-      yaml('profiles:\n  pr:\n    defaults: { snapshot: { compress: true } }\n'),
-    ],
+    ['yaml: profiles removed', yaml('profiles:\n  pr:\n    trials: 1\n')],
     ['cases in options', options({ cases: [{ key: 'a' }] })],
     ['a bound body', () => bodyHash((async () => {}).bind(null), 'evaluate("e")')],
     ['a case that is not JSON data', () => caseJson({ want: /hi/ }, 'evaluate("e") case "a"')],
@@ -2245,22 +2212,23 @@ export const CASES: Record<string, Case[]> = {
         files: { 'a.txt': 'a' },
       }),
     ],
-    ['options: a list', options({ environments: [e1, e2] })],
-    ['options: an empty list', options({ environments: [] })],
-    ['options: a function that keeps none', planned({ environments: () => [] })],
-    ['config: an empty list', planned({}, { environments: [] })],
-    ['options: a list with a non-environment', options({ environments: [e1, 'two'] })],
-    ['options: two named the same', planned({ environments: [e1, e1] })],
-    ['options: add and only', options({ environments: { add: e2, only: 'one' } })],
-    ['options: only, no names', options({ environments: { only: [] } })],
-    ['options: only an environment not inherited', planned({ environments: { only: 'nope' } })],
-    ['options: not an environment', options({ environments: 'one' })],
-    ['data: a typo in a layer', options({ environments: envData({ setpu: [] }) })],
-    ['data: a bad setup step', options({ environments: envData({ setup: [{ run: '' }] }) })],
+    ['options: plural environments removed', options({ environments: e1 })],
+    ['options: a list', options({ environment: [e1, e2] })],
+    ['options: an empty list', options({ environment: [] })],
+    ['options: a function that keeps none', planned({ environment: () => [] })],
+    ['config: an empty list', planned({}, { environment: [] })],
+    ['options: a list with a non-environment', options({ environment: [e1, 'two'] })],
+    ['options: two named the same', planned({ environment: [e1, e1] })],
+    ['options: add and only', options({ environment: { add: e2, only: 'one' } })],
+    ['options: only, no names', options({ environment: { only: [] } })],
+    ['options: only an environment not inherited', planned({ environment: { only: 'nope' } })],
+    ['options: not an environment', options({ environment: 'one' })],
+    ['data: a typo in a layer', options({ environment: envData({ setpu: [] }) })],
+    ['data: a bad setup step', options({ environment: envData({ setup: [{ run: '' }] }) })],
     [
       'data: a skill URL with a token in a layer',
       options({
-        environments: envData({
+        environment: envData({
           skills: [
             {
               kind: 'skill',
@@ -2274,13 +2242,13 @@ export const CASES: Record<string, Case[]> = {
     ],
     [
       'data: a layer without a spec',
-      options({ environments: { kind: 'environment', name: 'x', layers: [{ name: 'x' }] } }),
+      options({ environment: { kind: 'environment', name: 'x', layers: [{ name: 'x' }] } }),
     ],
     [
       'data: a bad name',
-      options({ environments: { kind: 'environment', name: 'a b', layers: [] } }),
+      options({ environment: { kind: 'environment', name: 'a b', layers: [] } }),
     ],
-    ['data: good', options({ environments: envData({ setup: ['ls'], files: { 'a.txt': 'a' } }) })],
+    ['data: good', options({ environment: envData({ setup: ['ls'], files: { 'a.txt': 'a' } }) })],
   ],
   config: [
     ['graders: not a list', config({ graders: 'turns' })],
@@ -2305,10 +2273,10 @@ export const CASES: Record<string, Case[]> = {
     ],
     ['graders: two named alike', () => config({ graders: [turns(), { builtin: 'turns' }] })()],
     [
-      'graders: a profile default with a predicate',
+      'graders: a suite with a predicate grader',
       () =>
         config({
-          profiles: { ci: { defaults: { graders: [observed('ok', (v) => v === true)] } } },
+          suites: [defineSuite('ci', { graders: [observed('ok', (v) => v === true)] })],
         })(),
     ],
     [
@@ -2320,13 +2288,13 @@ export const CASES: Record<string, Case[]> = {
     [
       "unbrokered 'error': a plain MCP header named like a credential",
       strict({
-        environments: mcpHeaders('https://mcp.example.com', { Authorization: 'Bearer abc123' }),
+        environment: mcpHeaders('https://mcp.example.com', { Authorization: 'Bearer abc123' }),
       }),
     ],
     [
       "unbrokered 'error': a plain MCP header with a token's shape, on http://",
       strict({
-        environments: mcpHeaders('http://localhost:4000', {
+        environment: mcpHeaders('http://localhost:4000', {
           'X-Trace': 'ghp_0123456789abcdefghijABCDEFGHIJ0123456789',
         }),
       }),
@@ -2334,7 +2302,7 @@ export const CASES: Record<string, Case[]> = {
     [
       "unbrokered 'error': a plain MCP header from a declaration tree",
       strict({
-        environments: {
+        environment: {
           kind: 'environment',
           name: 'e',
           layers: [
@@ -2362,7 +2330,7 @@ export const CASES: Record<string, Case[]> = {
     [
       "unbrokered 'error': a plain stdio MCP env string named like a credential",
       strict({
-        environments: defineEnvironment('e', ({ mcp }) => ({
+        environment: defineEnvironment('e', ({ mcp }) => ({
           mcp: { db: mcp.stdio('db', [], { env: { DB_PASSWORD: 'hunter2-hunter2' } }) },
         })),
       }),
@@ -2370,7 +2338,7 @@ export const CASES: Record<string, Case[]> = {
     [
       "unbrokered 'error': a stdio MCP env path named like a credential",
       strict({
-        environments: defineEnvironment('e', ({ mcp }) => ({
+        environment: defineEnvironment('e', ({ mcp }) => ({
           mcp: {
             gcp: mcp.stdio('bq', [], {
               env: {
@@ -2392,12 +2360,12 @@ export const CASES: Record<string, Case[]> = {
     ],
     [
       "unbrokered 'error': a neutral plain MCP header",
-      strict({ environments: mcpHeaders('https://mcp.example.com', { 'X-Request-Source': 'ci' }) }),
+      strict({ environment: mcpHeaders('https://mcp.example.com', { 'X-Request-Source': 'ci' }) }),
     ],
     [
       "unbrokered 'error': a secret.template MCP header on https://",
       strict({
-        environments: defineEnvironment('e', ({ mcp, secret }) => ({
+        environment: defineEnvironment('e', ({ mcp, secret }) => ({
           mcp: {
             docs: mcp.http('https://mcp.example.com', {
               // biome-ignore lint/suspicious/noTemplateCurlyInString: secret.template's syntax
@@ -2409,17 +2377,17 @@ export const CASES: Record<string, Case[]> = {
     ],
     [
       "unbrokered 'error': an http:// MCP server's header secret that sets hosts",
-      strict({ sandbox: docker(), environments: hostsHeader('http://mcp.internal/mcp') }),
+      strict({ sandbox: docker(), environment: hostsHeader('http://mcp.internal/mcp') }),
     ],
     [
       "unbrokered 'error': an https:// MCP server's header secret that sets hosts",
-      strict({ sandbox: docker(), environments: hostsHeader('https://mcp.internal/mcp') }),
+      strict({ sandbox: docker(), environment: hostsHeader('https://mcp.internal/mcp') }),
     ],
     [
       "unbrokered 'error': an http:// MCP server's header secret that sets hosts, from a declaration tree",
       strict({
         sandbox: docker(),
-        environments: {
+        environment: {
           kind: 'environment',
           name: 'e',
           layers: [
@@ -2444,28 +2412,31 @@ export const CASES: Record<string, Case[]> = {
     ],
     ['yaml: empty', yaml('')],
     ['yaml: not YAML', yaml('agents: [a\n')],
-    ['yaml: a repeated key', yaml('runs: 1\nruns: 2\n')],
-    ['yaml: a list', yaml('- runs: 1\n')],
+    ['yaml: a repeated key', yaml('trials: 1\ntrials: 2\n')],
+    ['yaml: a list', yaml('- trials: 1\n')],
     ['yaml: a scalar', yaml('runs\n')],
     ['yaml: an unknown key', yaml('harness: []\n')],
-    ['yaml: runs 0', yaml('runs: 0\n')],
-    ['yaml: runs null', yaml('runs:\n')],
-    ['yaml: runs best of 2', yaml('runs: { bestOf: 2 }\n')],
-    ['yaml: runs best of 5', yaml('runs: { bestOf: 5 }\n')],
-    ['yaml: runs with a typo', yaml('runs: { bestof: 3 }\n')],
+    ['yaml: trials 0', yaml('trials: 0\n')],
+    ['yaml: trials null', yaml('trials:\n')],
+    ['yaml: trials best of 2', yaml('trials: { bestOf: 2 }\n')],
+    ['yaml: trials best of 5', yaml('trials: { bestOf: 5 }\n')],
+    ['yaml: trials with a typo', yaml('trials: { bestof: 3 }\n')],
     [
-      'yaml: a profile defaults runs best of 1',
-      yaml('profiles:\n  pr:\n    defaults: { runs: { bestOf: 1 } }\n'),
+      'yaml: a suite trials best of 1',
+      yaml('suites:\n  - { kind: suite, name: pr, trials: { bestOf: 1 } }\n'),
     ],
-    ['runs best of 4', options({ runs: { bestOf: 4 } })],
-    ['runs best of 1', options({ runs: { bestOf: 1 } })],
-    ['runs best of 3.5', options({ runs: { bestOf: 3.5 } })],
-    ['runs best of a string', options({ runs: { bestOf: '3' } })],
-    ['runs best of with another key', options({ runs: { bestOf: 3, min: 2 } })],
-    ['runs a string', options({ runs: 'adaptive' })],
-    ['runs 1.5', options({ runs: 1.5 })],
-    ['runs best of 3', options({ runs: { bestOf: 3 } })],
-    ['config runs best of 6', config({ runs: { bestOf: 6 } })],
+    ['trials best of 4', options({ trials: { bestOf: 4 } })],
+    ['trials best of 1', options({ trials: { bestOf: 1 } })],
+    ['trials best of 3.5', options({ trials: { bestOf: 3.5 } })],
+    ['trials best of a string', options({ trials: { bestOf: '3' } })],
+    ['trials best of with another key', options({ trials: { bestOf: 3, min: 2 } })],
+    ['trials a string', options({ trials: 'adaptive' })],
+    ['runs, the old name of trials', options({ runs: 4 })],
+    ['config runs, the old name of trials', config({ runs: 4 })],
+    ['yaml: runs, the old name of trials', yaml('runs: 4\n')],
+    ['trials 1.5', options({ trials: 1.5 })],
+    ['trials best of 3', options({ trials: { bestOf: 3 } })],
+    ['config trials best of 6', config({ trials: { bestOf: 6 } })],
     ['yaml: include null', yaml('include:\n')],
     ['yaml: a typo in history', yaml('history:\n  artifact: all\n')],
     ['yaml: history.dir', yaml('history:\n  dir: runs\n')],
@@ -2481,37 +2452,10 @@ export const CASES: Record<string, Case[]> = {
       'yaml: history.archive on s3()',
       yaml('history:\n  store: { kind: s3, bucket: runs }\n  archive: true\n'),
     ],
-    [
-      'history.archive kept by a profile on s3()',
-      config({
-        history: { archive: true },
-        profiles: { ci: { history: { store: { kind: 's3', bucket: 'runs' } } } },
-      }),
-    ],
-    [
-      'history.archive set by a profile on the s3() it inherits',
-      config({
-        history: { store: { kind: 's3', bucket: 'runs' } },
-        profiles: { ci: { history: { archive: true } } },
-      }),
-    ],
     ['yaml: history.archive not true or false', yaml('history:\n  archive: yes please\n')],
     [
       'history.debugArchive on s3()',
       config({ history: { store: { kind: 's3', bucket: 'runs' }, debugArchive: true } }),
-    ],
-    [
-      'history.debugArchive set by a profile on the s3() it inherits',
-      config({
-        history: { store: { kind: 's3', bucket: 'runs' } },
-        profiles: { ci: { history: { debugArchive: true } } },
-      }),
-    ],
-    [
-      'yaml: history.debugArchive kept by a profile on s3()',
-      yaml(
-        'history:\n  debugArchive: true\nprofiles:\n  ci:\n    history:\n      store: { kind: s3, bucket: runs }\n',
-      ),
     ],
     [
       'yaml: history.debug unknown',
@@ -2571,30 +2515,23 @@ export const CASES: Record<string, Case[]> = {
         },
       }),
     ],
-    [
-      'yaml: a profile history typo',
-      yaml('profiles:\n  ci:\n    history: { stor: { kind: local } }\n'),
-    ],
-    [
-      'yaml: a profile history s3 with a session token',
-      yaml(
-        'profiles:\n  ci:\n    history:\n      store: { kind: s3, bucket: runs, sessionToken: x }\n',
-      ),
-    ],
     ['yaml: a typo in debug', yaml('debug:\n  keepRuns: 3\n')],
     ['config: cloud not a boolean', config({ cloud: 'yes' })],
     ['config: exports an unknown format', config({ exports: ['atif', 'csv'] })],
     ['config: exports not a list', config({ exports: 'atif' })],
-    ['config: a profile cloud not a boolean', config({ profiles: { ci: { cloud: 1 } } })],
-    [
-      'config: defaultProfile.cloud turning the cloud off',
-      config({ profiles: { fan: { cloud: false } }, defaultProfile: { cloud: 'fan' } }),
-    ],
+    ['config: profiles removed', config({ profiles: { pr: { trials: 1 } } })],
+    ['config: defaultProfile removed', config({ defaultProfile: 'pr' })],
+    ['suite: sandbox refused', () => defineSuite('ci', { sandbox: fakeSandbox() } as never)],
+    ['suite: defaults refused', () => defineSuite('ci', { defaults: { trials: 1 } } as never)],
+    ['suite: limit refused', () => defineSuite('ci', { limit: { trials: 1 } } as never)],
+    ['suite: cloud refused', () => defineSuite('ci', { cloud: true } as never)],
+    ['suite: concurrency refused', () => defineSuite('ci', { concurrency: 4 } as never)],
+    ['suite: judge refused', () => defineSuite('ci', { judge: { model: 'google/g' } } as never)],
+    ['suite: gateway refused', () => defineSuite('ci', { gateway: [{ kind: 'direct' }] } as never)],
     ['yaml: cloud not a boolean', yaml('cloud: "yes"\n')],
     ['yaml: exports an unknown format', yaml('exports: [otel]\n')],
     ['yaml: exports atif', yaml('exports: [atif]\n')],
-    ['yaml: a profile cloud not a boolean', yaml('profiles:\n  ci:\n    cloud: 1\n')],
-    ['yaml: defaultProfile null', yaml('defaultProfile:\n')],
+    ['yaml: defaultProfile removed', yaml('defaultProfile: pr\n')],
     ['yaml: compare', yaml('compare:\n  variants: []\n')],
     ['yaml: questions', yaml('questions:\n  - Q\n')],
     ['yaml: a literal secret', yaml('env:\n  API_KEY: abc\n')],
@@ -2606,13 +2543,13 @@ export const CASES: Record<string, Case[]> = {
       'yaml: a secret with a typo',
       yaml('env:\n  API_KEY:\n    kind: secret\n    host: [api.example.com]\n'),
     ],
-    ['yaml: a harness without a kind', yaml('agents:\n  model: composer-2.5\n')],
+    ['yaml: a harness without a harness field', yaml('agents:\n  model: composer-2.5\n')],
     [
       'yaml: a harness with a typo',
-      yaml('agents:\n  kind: cursor\n  model: composer-2.5\n  modle: x\n'),
+      yaml('agents:\n  harness: cursor\n  model: composer-2.5\n  modle: x\n'),
     ],
     ['yaml: an empty harness list', yaml('agents: []\n')],
-    ['yaml: harnesses', yaml('harnesses: { kind: fake }\n')],
+    ['yaml: harnesses', yaml('harnesses: { harness: fake }\n')],
     ['an empty agents list', config({ agents: [] })],
     ['harnesses', config({ harnesses: fakeAgent() })],
     [
@@ -2629,68 +2566,42 @@ export const CASES: Record<string, Case[]> = {
         'judge:\n  model: google/gemini-3.8-flash\n  providerOptions:\n    google:\n      thinkingConfig: { thinkingBudget: 0 }\n',
       ),
     ],
-    ['yaml: environment a name', yaml('environments: base\n')],
-    [
-      'yaml: environment without layers',
-      yaml('environments:\n  kind: environment\n  name: base\n'),
-    ],
+    ['yaml: environment a name', yaml('environment: base\n')],
+    ['yaml: environment without layers', yaml('environment:\n  kind: environment\n  name: base\n')],
     [
       'yaml: environment layer with a typo',
       yaml(
-        'environments:\n  kind: environment\n  name: base\n  layers:\n    - name: base\n      spec: { file: {} }\n',
+        'environment:\n  kind: environment\n  name: base\n  layers:\n    - name: base\n      spec: { file: {} }\n',
       ),
     ],
     [
       'yaml: environment as data',
       yaml(
-        'environments:\n  kind: environment\n  name: base\n  layers:\n    - name: base\n      spec:\n        files: { a.txt: hi }\n        setup: [ls]\n',
+        'environment:\n  kind: environment\n  name: base\n  layers:\n    - name: base\n      spec:\n        files: { a.txt: hi }\n        setup: [ls]\n',
       ),
     ],
-    ['yaml: a profile with an unknown key', yaml('profiles:\n  pr:\n    limits: { runs: 1 }\n')],
-    ['yaml: a profile limit runs 0', yaml('profiles:\n  pr:\n    limit: { runs: 0 }\n')],
     [
-      'yaml: a profile limit with a typo',
-      yaml('profiles:\n  pr:\n    limit: { compare: { maxVariant: 1 } }\n'),
+      'yaml: a suite with an unknown key',
+      yaml('suites:\n  - { kind: suite, name: pr, limits: { trials: 1 } }\n'),
     ],
     [
-      'yaml: a profile limit.traits a number',
-      yaml('profiles:\n  pr:\n    limit: { traits: { lang: 3 } }\n'),
+      'yaml: a suite with sandbox',
+      yaml('suites:\n  - { kind: suite, name: pr, sandbox: { kind: fake } }\n'),
     ],
+    ['yaml: a suite trials 0', yaml('suites:\n  - { kind: suite, name: pr, trials: 0 }\n')],
+    ['yaml: a suite null', yaml('suites:\n  - null\n')],
+    ['yaml: defaultSuite not in suites', yaml('defaultSuite: pr\n')],
     [
-      'yaml: a profile limit.traits an empty list',
-      yaml('profiles:\n  pr:\n    limit: { traits: { lang: [] } }\n'),
+      'yaml: explain fake with a typo',
+      yaml('explain:\n  model: { kind: fake-explain, votes: tie }\n'),
     ],
-    [
-      'yaml: a profile limit.traits a list',
-      yaml('profiles:\n  pr:\n    limit: { traits: [lang] }\n'),
-    ],
-    [
-      'yaml: a profile limit.traits values and lists',
-      yaml('profiles:\n  pr:\n    limit: { traits: { lang: ts, os: [linux, mac] } }\n'),
-    ],
-    [
-      'yaml: a profile defaults environment a name',
-      yaml('profiles:\n  pr:\n    defaults: { environments: base }\n'),
-    ],
-    ['yaml: a profile null', yaml('profiles:\n  pr:\n')],
-    ['yaml: defaultProfile not in profiles', yaml('defaultProfile: { ci: pr }\n')],
-    [
-      'yaml: defaultProfile.cloud turning the cloud off',
-      yaml('profiles:\n  fan: { cloud: false }\ndefaultProfile: { cloud: fan }\n'),
-    ],
-    [
-      'yaml: analysis fake with a typo',
-      yaml('analysis:\n  model: { kind: fake-analysis, votes: tie }\n'),
-    ],
-    ['yaml: analysis agent', yaml('analysis:\n  agent: true\n')],
+    ['yaml: explain agent', yaml('explain:\n  agent: true\n')],
     [
       'yaml: capture viewport not whole',
       yaml('capture:\n  viewport: { width: 10.5, height: 10 }\n'),
     ],
-    ['yaml: a budget with a typo', yaml('budget: { attempt: 3 }\n')],
-    ['yaml: question with a model', yaml('question: { model: google/g }\n')],
-    ['yaml: question with a bare model', yaml('question: { model: gemini }\n')],
-    ['yaml: question state', yaml('question:\n  state: { output: true }\n')],
+    ['yaml: a budget with a typo', yaml('budget: { trial: 3 }\n')],
+    ['yaml: removed question option', yaml('question: { model: google/g }\n')],
     ['decide: not an object', config({ decide: 'typesafe-ai/jev' })],
     ['decide: a typo', config({ decide: { modle: 'typesafe-ai/jev' } })],
     ['decide: a bare model', config({ decide: { model: 'jev' } })],
@@ -2715,16 +2626,15 @@ export const CASES: Record<string, Case[]> = {
       'decide: a model no listed gateway serves',
       planned({}, { decide: { model: 'mistral/large' } }),
     ],
-    ['yaml: question with an input', yaml('question: { diff: true }\n')],
     [
       'yaml: good',
       yaml(`include: ['evals/**/*.eval.ts']
 agents:
-  - { kind: fake, id: a }
-  - { kind: cursor, model: composer-2.5 }
+  - { harness: fake, id: a }
+  - { harness: cursor, model: composer-2.5 }
 sandbox: { kind: fake }
-runs: 2
-target: { kind: capability, threshold: 0.5, blocking: true }
+trials: 2
+gate: { kind: pass-rate, rate: 0.5 }
 timeout: 90s
 env:
   TOKEN: { kind: secret, from: HOST_TOKEN, hosts: [api.example.com] }
@@ -2736,27 +2646,25 @@ capture: { viewport: full-page, timeout: 30s }
 concurrency: 2
 record: manual
 history: { store: { kind: local, dir: .history }, artifacts: failures }
-budget: { attempts: 20, duration: 1h }
-defaultProfile: { ci: pr }
+budget: { trials: 20, duration: 1h }
+defaultSuite: pr
 secrets: { unbrokered: error }
 debug: { keep: 5, traceBufferMb: 2 }
-analysis:
-  model: { kind: fake-analysis, vote: { winner: A, reason: shorter } }
+explain:
+  model: { kind: fake-explain, vote: { pick: A, reasoning: shorter } }
   maxInputTokens: 4000
-profiles:
-  pr:
-    limit: { runs: 1, compare: false, agents: [a] }
-    budget: { attempts: 5 }
+suites:
+  - kind: suite
+    name: pr
+    trials: 1
+    compare: false
+    agents: [a]
+    budget: { trials: 5 }
     tags: ['!slow']
-  nightly:
-    defaults:
-      runs: 3
-      environments:
-        kind: environment
-        name: nightly
-        layers: [{ name: nightly, spec: { files: { a.txt: hi } } }]
-    judge: { model: google/gemini-3.8-flash }
-    record: always
+  - kind: suite
+    name: nightly
+    trials: 3
+    gate: { kind: all-pass }
 `),
     ],
     [
@@ -2768,21 +2676,15 @@ profiles:
       yamlIn('sandbox: { kind: docker, dockerfile: nope/Dockerfile }\n'),
     ],
     [
-      'yaml: a missing dockerfile in a profile',
-      yamlIn(
-        'profiles:\n  big:\n    defaults:\n      sandbox: { kind: docker, dockerfile: big/Dockerfile }\n',
-      ),
-    ],
-    [
       'yaml: a missing dockerfile in an environment layer',
       yamlIn(
-        'environments:\n  kind: environment\n  name: base\n  layers:\n    - name: base\n      spec: { sandbox: { kind: docker, dockerfile: nope } }\n',
+        'environment:\n  kind: environment\n  name: base\n  layers:\n    - name: base\n      spec: { sandbox: { kind: docker, dockerfile: nope } }\n',
       ),
     ],
     [
       'yaml: relative host files, rules, skills and a local repository',
       yamlIn(`sandbox: { kind: fake, dir: ./tmp }
-environments:
+environment:
   kind: environment
   name: base
   layers:
@@ -2799,13 +2701,13 @@ environments:
     [
       'yaml: a host file with an empty path',
       yamlIn(
-        'environments:\n  kind: environment\n  name: base\n  layers: [{ name: base, spec: { files: { a.txt: { kind: file, path: "" } } } }]\n',
+        'environment:\n  kind: environment\n  name: base\n  layers: [{ name: base, spec: { files: { a.txt: { kind: file, path: "" } } } }]\n',
       ),
     ],
     [
       'yaml: a local skill path a number',
       yamlIn(
-        'environments:\n  kind: environment\n  name: base\n  layers: [{ name: base, spec: { skills: [{ kind: skill, source: local, path: 3, placement: harness }] } }]\n',
+        'environment:\n  kind: environment\n  name: base\n  layers: [{ name: base, spec: { skills: [{ kind: skill, source: local, path: 3, placement: harness }] } }]\n',
       ),
     ],
     [
@@ -2820,47 +2722,16 @@ environments:
       'ts: a missing relative dockerfile as data',
       configIn({ sandbox: { kind: 'docker', dockerfile: 'nope/Dockerfile' } }),
     ],
-    [
-      'ts: a missing dockerfile as data in a profile',
-      configIn({
-        profiles: {
-          big: { defaults: { sandbox: { kind: 'docker', dockerfile: 'big/Dockerfile' } } },
-        },
-      }),
-    ],
     ['ts: a relative fake dir as data', configIn({ sandbox: { kind: 'fake', dir: './tmp' } })],
     [
-      'collected: a limit.harness id no eval runs on',
-      limitHarness(['cursor'], ['cursor:composer-2.5', 'pi:gemini-3.8-flash']),
-    ],
-    [
-      'collected: two limit.harness ids, one no eval runs on',
-      limitHarness(['cursor:composer-2.5', 'codex'], ['cursor:composer-2.5']),
-    ],
-    ['collected: every limit.harness id matches', limitHarness(['a', 'b'], ['b', 'a', 'c'])],
-    ['collected: an empty limit.harness', limitHarness([], ['a'])],
-    ['collected: a limit.harness id with no harnesses collected', limitHarness(['a'], [])],
-    [
-      'collected: a path filter, one limit.harness id matches',
-      limitHarness(['a', 'b'], ['a'], true),
-    ],
-    ['collected: a path filter, no limit.harness id matches', limitHarness(['b'], ['a'], true)],
-    [
       'collected: a --trait key no environment defines',
-      traitKeys(['stak=next'], undefined, ['stack', 'auth']),
+      traitKeys(['stak=next'], ['stack', 'auth']),
     ],
-    ['collected: a --trait key with no traits collected', traitKeys(['lang=ts'], undefined, [])],
-    [
-      'collected: a limit.traits key no environment defines',
-      traitKeys([], { os: 'linux' }, ['lang']),
-    ],
-    [
-      'collected: every trait key defined',
-      traitKeys(['lang=ts'], { os: ['linux'] }, ['os', 'lang']),
-    ],
-    ['collected: a --trait without =', traitKeys(['lang'], undefined, ['lang'])],
-    ['collected: a --trait with no key', traitKeys(['=ts'], undefined, ['lang'])],
-    ['collected: a --trait with an empty value', traitKeys(['lang='], undefined, ['lang'])],
+    ['collected: a --trait key with no traits collected', traitKeys(['lang=ts'], [])],
+    ['collected: every trait key defined', traitKeys(['lang=ts'], ['os', 'lang'])],
+    ['collected: a --trait without =', traitKeys(['lang'], ['lang'])],
+    ['collected: a --trait with no key', traitKeys(['=ts'], ['lang'])],
+    ['collected: a --trait with an empty value', traitKeys(['lang='], ['lang'])],
     ['bundle resume: no run id', bundleResume('')],
     ['bundle resume: a path for a run id', bundleResume(`../${RESUME.staged}`)],
     ['bundle resume: . for a run id', bundleResume('.')],
@@ -2879,7 +2750,6 @@ environments:
     ['ts: a near miss', config({ gateway: [{ kind: 'dirct' }] })],
     ['ts: a duplicate', config({ gateway: [{ kind: 'direct' }, { kind: 'direct' }] })],
     ['ts: direct with a typo', config({ gateway: [{ kind: 'direct', apiKey: 'x' }] })],
-    ['ts: a profile with an empty list', config({ profiles: { pr: { gateway: [] } } })],
     ['ts: good', config({ gateway: [{ kind: 'direct' }] })],
     ['ts: direct placed first', config({ gateway: [{ kind: 'direct' }, { kind: 'vercel' }] })],
     [
@@ -2894,7 +2764,6 @@ environments:
     ],
     ['ts: direct off alone', config({ gateway: [{ kind: 'direct', enabled: false }] })],
     ['ts: direct enabled not a boolean', config({ gateway: [{ kind: 'direct', enabled: 'no' }] })],
-    ['ts: a profile with direct off alone', config({ profiles: { pr: { gateway: [OFF] } } })],
     ['yaml: direct off', yaml('gateway: [vercel, { direct: { enabled: false } }]\n')],
     ['yaml: an unknown name', yaml('gateway: [vercell]\n')],
     ['yaml: a map with two keys', yaml('gateway: [{ direct: {}, vercel: {} }]\n')],
@@ -3221,28 +3090,20 @@ environments:
   ],
   declaration: [
     [
-      'target capability(): accepted with cases and a compare',
-      targeted(capability(), {
+      'gate anyPass(): accepted with cases and a compare',
+      gated(anyPass(), {
         cases: [{ key: 'a' }, { key: 'b' }],
-        compare: { control: plainEnv, variants: [skillEnv] },
+        compare: { baseline: plainEnv, variants: [skillEnv] },
       }),
     ],
+    ['gate minLift() without compare', gated(minLift(0.2), {})],
     [
-      'target capability() with minLift',
-      targeted(capability(), {
-        compare: { control: plainEnv, variants: [skillEnv], minLift: 0.2 },
+      'gate [passRate(0.5), minLift(0.2)] with compare: accepted',
+      gated([passRate(0.5), minLift(0.2)], {
+        compare: { baseline: plainEnv, variants: [skillEnv] },
       }),
     ],
-    [
-      'target regression(0.5) with minLift: accepted',
-      targeted(regression(0.5), {
-        compare: { control: plainEnv, variants: [skillEnv], minLift: 0.2 },
-      }),
-    ],
-    [
-      'target capability() with best-of runs: accepted',
-      targeted(capability(), { runs: { bestOf: 3 } }),
-    ],
+    ['gate anyPass() with best-of trials: accepted', gated(anyPass(), { trials: { bestOf: 3 } })],
     ['cases: not a list', withCases({ cases: 'abc' })],
     ['cases: an empty list', withCases({ cases: [] })],
     ['cases: a string case', withCases({ cases: ['a'] })],
@@ -3258,8 +3119,8 @@ environments:
     ['cases: a key with surrounding whitespace', withCases({ cases: [{ key: ' a ' }] })],
     ['cases: two cases with one key', withCases({ cases: [{ key: 'a' }, { key: 'a', n: 2 }] })],
     [
-      'cases: with best-of runs',
-      withCases({ cases: [{ key: 'a' }, { key: 'b' }], runs: { bestOf: 3 } }),
+      'cases: with best-of trials',
+      withCases({ cases: [{ key: 'a' }, { key: 'b' }], trials: { bestOf: 3 } }),
     ],
     ['where: without cases', withCases({ where: () => true })],
     ['where: not a function', withCases({ cases: [{ key: 'a' }], where: true })],
@@ -3330,7 +3191,7 @@ environments:
     ['load: an id with a space', defines({ task: async () => {} }, 'evals/a b.eval.ts')],
     ['load: an id with a tab', defines({ task: async () => {} }, 'evals/sub/a\tb.eval.ts')],
     ['load: a nested id is accepted', defines({ task: async () => {} }, 'evals/sub/dir/a.eval.ts')],
-    ['load: no task', defines({ runs: 2 })],
+    ['load: no task', defines({ trials: 2 })],
     ['load: a task that is not a function', defines({ task: 'greet' })],
     ['load: environments', defines({ environments: plainEnv, task: async () => {} })],
     ['load: environment is accepted', defines({ environment: plainEnv, task: async () => {} })],
@@ -3436,57 +3297,54 @@ environments:
     [
       'good',
       tree([
-        { type: 'group', name: 'g', mode: 'skip', options: { runs: 2 }, children: [evalNode()] },
+        { type: 'group', name: 'g', mode: 'skip', options: { trials: 2 }, children: [evalNode()] },
         evalNode({ family: { name: 'case %#', case: 1, cases: 2 } }),
         { type: 'todo', name: 'later' },
       ]),
     ],
   ],
   lifecycle: [
-    ['start without its attempt', start({ attempt: undefined })],
-    ['start with run 0', start({ attempt: { id: 'a1b2', cell, n: 0 } })],
-    ['start with a cell typo', start({ attempt: { id: 'a', cell: { ...cell, rol: 'x' }, n: 1 } })],
+    ['start without its trial', start({ trial: undefined })],
+    ['start with run 0', start({ trial: { id: 'a1b2', cell, n: 0 } })],
+    ['start with a cell typo', start({ trial: { id: 'a', cell: { ...cell, rol: 'x' }, n: 1 } })],
     [
       'start with an unknown role',
-      start({ attempt: { id: 'a', cell: { ...cell, role: 'arm' }, n: 1 } }),
+      start({ trial: { id: 'a', cell: { ...cell, role: 'environment' }, n: 1 } }),
     ],
     ['start with an empty body', start({ body: '' })],
     [
       'abort with an unknown reason',
-      lifecycle(attemptAbortProblem, { type: 'abort', reason: 'oom', message: 'x' }),
+      lifecycle(trialAbortProblem, { type: 'abort', reason: 'oom', message: 'x' }),
     ],
-    [
-      'abort without a message',
-      lifecycle(attemptAbortProblem, { type: 'abort', reason: 'timeout' }),
-    ],
-    ['done with a string error', lifecycle(attemptDoneProblem, { type: 'done', error: 'boom' })],
+    ['abort without a message', lifecycle(trialAbortProblem, { type: 'abort', reason: 'timeout' })],
+    ['done with a string error', lifecycle(trialDoneProblem, { type: 'done', error: 'boom' })],
     [
       'done with an error without a message',
-      lifecycle(attemptDoneProblem, { type: 'done', error: { name: 'Error' } }),
+      lifecycle(trialDoneProblem, { type: 'done', error: { name: 'Error' } }),
     ],
     [
       'done with a typo',
-      lifecycle(attemptDoneProblem, { type: 'done', eror: { name: 'E', message: 'm' } }),
+      lifecycle(trialDoneProblem, { type: 'done', eror: { name: 'E', message: 'm' } }),
     ],
     ['good: start', start()],
     [
       'good: start for a variant',
       start({
-        attempt: { id: 'a', cell: { ...cell, role: 'variant', variant: 'with-skill' }, n: 2 },
+        trial: { id: 'a', cell: { ...cell, role: 'variant', variant: 'with-skill' }, n: 2 },
       }),
     ],
     [
       'good: abort',
-      lifecycle(attemptAbortProblem, {
+      lifecycle(trialAbortProblem, {
         type: 'abort',
         reason: 'timeout',
         message: 'Eval timed out after 600s',
       }),
     ],
-    ['good: done', lifecycle(attemptDoneProblem, { type: 'done' })],
+    ['good: done', lifecycle(trialDoneProblem, { type: 'done' })],
     [
       'good: done with an error',
-      lifecycle(attemptDoneProblem, {
+      lifecycle(trialDoneProblem, {
         type: 'done',
         error: { name: 'AssertionError', message: 'expected 1 to be 2', stack: 'at …' },
       }),

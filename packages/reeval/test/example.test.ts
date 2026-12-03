@@ -6,9 +6,9 @@ import { pathToFileURL } from 'node:url'
 import { pkgRoot, runCli } from './helpers.ts'
 import { EXAMPLES, exampleDirs, examples, SHARED } from './support/examples.ts'
 
-test('every shared profile is in the table', async () => {
-  const { profiles } = await import(pathToFileURL(join(examples, 'profiles.ts')).href)
-  assert.deepEqual(Object.keys(profiles).sort(), Object.keys(SHARED).sort())
+test('every shared agent preset is in the table', async () => {
+  const { AGENTS } = await import(pathToFileURL(join(examples, 'agents.ts')).href)
+  assert.deepEqual(Object.keys(AGENTS).sort(), Object.keys(SHARED).sort())
 })
 
 test('every with-* example is in the table', () => {
@@ -23,17 +23,17 @@ test('examples/README.md links every with-* example', () => {
 
 type Cell = { harness: string }
 
-test('test/real-agents plans the nightly smoke and questions profiles', async () => {
+test('test/real-agents plans the nightly smoke and questions suites', async () => {
   const dir = join(pkgRoot, 'test/real-agents')
   const plans = {
-    smoke: ['run', '--dry-run', '--json', '--profile', 'smoke'],
+    smoke: ['run', '--dry-run', '--json', '--suite', 'smoke'],
     questions: [
       'run',
       '--dry-run',
       '--json',
       '--config',
       'reeval.analysis.config.ts',
-      '--profile',
+      '--suite',
       'questions',
     ],
   }

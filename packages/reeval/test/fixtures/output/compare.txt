@@ -1,32 +1,33 @@
-can't compare    bills in minor units with the billing doc
+can't compare    billing
   changed          environment
-  base             20261020T230147Z_958e309_cursor-agent_aamj  pass
-  head             20261020T230148Z_958e309_cursor-agent_qghb  fail
-    #1  0%  "amount in minor units" failed
-      expected command to succeed, exit code 1
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe  pass
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (120ms)  –
+  trial  result                                 what happened                              steps  tools  time   cost
+  #1     Fail: succeeded:amount in minor units  succeeded:amount in minor units scored 0%  –      0      120ms  –
 
-fixed            adds a $name button that builds
+fixed            buttons
   fixed            double
-    build            fail → pass
-    types            not run → pass
   +2 same
 
-regressed        greets in the house style
-  base             20261020T230147Z_958e309_cursor-agent_aamj
-  head             20261020T230148Z_958e309_cursor-agent_qghb
-  house greeting   pass → fail
-    expected command to succeed, exit code 1
-  sign-off         not run
-  +1 more passed
++1 same
 
-+2 same
+regressed        greets-in-the-house-style
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2
+  error            score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:sign-off errored: the task ran no c.exec labeled or running "sign-off" (it ran…
 
-removed          greets in German
-  base             20261020T230147Z_958e309_cursor-agent_aamj  fail
+removed          side-base
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe  fail
 
-new              greets in Spanish
-  head             20261020T230148Z_958e309_cursor-agent_qghb  fail
-    #1  0%  "spanish greeting" failed
-      expected command to succeed, exit code 1
+new              side-head
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
+  agent            pass rate  steps  tools  time     cost / pass
+  fake             0% (0/1)   –      (0)    (102ms)  –
+  trial  result                            what happened                         steps  tools  time   cost
+  #1     Fail: succeeded:spanish greeting  succeeded:spanish greeting scored 0%  –      0      102ms  –
+
++1 same
 
 1 regressed · 1 fixed · 1 can't compare · 1 new · 1 removed · 2 same

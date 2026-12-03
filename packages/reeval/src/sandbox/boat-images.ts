@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  baseImageKey,
   docker,
   dockerfileTag,
   isTransient,
@@ -16,14 +17,21 @@ import { VmApiError } from '@reeval/vm-api'
 import type { BoatSavedSnapshot } from '@reeval/vm-api/boat'
 import { pluginBuildId } from '../environment/plugins.ts'
 import type {
+  Agent,
   BoatSandboxDescriptor,
   DockerSandboxDescriptor,
-  HarnessDescriptor,
   PluginSource,
 } from '../types.ts'
-import { type BoatClient, boatError, deleteUntilGone, startVm, type VmService } from './boat.ts'
+import {
+  type BoatClient,
+  boatError,
+  deleteUntilGone,
+  startVm,
+  type VmService,
+  withPolicyHint,
+} from './boat.ts'
 import { sandboxLabels } from './labels.ts'
-import { createBuilds, imageHarness, pluginBuildSpec, prepareImage } from './prepare.ts'
+import { createBuilds, pluginBuildSpec, prepareImage, targetHarness } from './prepare.ts'
 import { type PrepareContext, PrepareError } from './provider.ts'
 import {
   harnessRecipe,
@@ -38,14 +46,14 @@ import { InfraError } from './types.ts'
 /** What reeval itself puts in a VM image beside the recipe's; a change rebuilds every snapshot. */
 const VM_IMAGE_REVISION = 1
 
-/** What an attempt starts from: the saved snapshot, and the image in it. */
+/** What a trial starts from: the saved snapshot, and the image in it. */
 export type BoatImage = {
   snapshot: string
   /** The recipe's content key, which names the snapshot. */
   key: string
   /** False when a base couldn't be resolved, so the key names its tag, not its content. */
   pinned: boolean
-  /** The image in the VM's Docker that attempts run in: {@link vmImageRef} of the key. */
+  /** The image in the VM's Docker that trials run in: {@link vmImageRef} of the key. */
   imageRef: string
   /** Its id and harness CLI version, known when this run built it. */
   imageId: string | null
@@ -95,7 +103,7 @@ const refusal = (message: string, ref: string | null, usage = true) =>
  */
 export async function vmImageKey(
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   o: {
     root: string
     plugins?: readonly PluginSource[]
@@ -106,7 +114,7 @@ export async function vmImageKey(
   const resolve = o.resolve ?? registryResolver()
   const plugins = o.plugins ?? []
   const specs = await Promise.all(plugins.map((p) => pluginBuildSpec(o.root, p)))
-  const baked = imageHarness(harness)
+  const baked = targetHarness(harness)
   const r = await imageRecipeKey(recipe, baked, { resolve, plugins: specs, signal: o.signal })
   let base: string
   let pinned = true
@@ -144,7 +152,10 @@ export async function vmImageKey(
       plugins: plugins.map(pluginBuildId),
       unresolved: r.unresolved.ref,
       ...(recipe.dockerfile && {
-        context: dockerfileTag(recipe.dockerfile, baked, await harnessRecipe(baked)).sha256,
+        context:
+          baked === 'oracle'
+            ? dockerfileTag(recipe.dockerfile, 'cursor', '', baseImageKey()).sha256
+            : dockerfileTag(recipe.dockerfile, baked, await harnessRecipe(baked)).sha256,
       }),
     })
   }
@@ -233,7 +244,7 @@ export async function boatImage(
   api: BoatClient,
   sandbox: BoatSandboxDescriptor,
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   ctx: PrepareContext,
   o: {
     plugins?: readonly PluginSource[]
@@ -313,7 +324,7 @@ export async function boatImage(
     }
     const prepared = await prepareImage(
       { kind: 'docker', ...recipe } as DockerSandboxDescriptor,
-      imageHarness(harness),
+      targetHarness(harness),
       ctx.root,
       signal,
       builds,
@@ -383,6 +394,8 @@ export async function boatImage(
       sizeBytes: result.saved.sizeBytes ?? null,
       built: true,
     }
+  } catch (error) {
+    throw await withPolicyHint(service, api, vm.id, 'outbound', error, signal)
   } finally {
     if (
       !(await api.remove(vm.id).then(

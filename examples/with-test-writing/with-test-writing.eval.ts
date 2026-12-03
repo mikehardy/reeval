@@ -1,4 +1,4 @@
-import { defineEnvironment, defineEval, defineGrader, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { succeeded } from 'reeval/graders'
 import { docker } from 'reeval/sandbox'
 
@@ -22,7 +22,7 @@ const catchesTheMutant = defineGrader('catches-the-mutant', ({ file }) => ({
 
 export default defineEval({
   environment: duration,
-  target: regression(1),
+  gate: allPass(),
   graders: [succeeded('node --test'), catchesTheMutant],
   task: async (c) => {
     await c.send('Write tests for src/duration.js in test/duration.test.js.')

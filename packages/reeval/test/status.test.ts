@@ -27,10 +27,10 @@ export default defineEval({
   'evals/two-checks-fail.eval.ts': `import assert from 'node:assert/strict'
 import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 2,
+  trials: 2,
   async task(c) {
     await c.send('go')
-    if (c.attempt.n === 1) assert.equal(1, 2, 'first check')
+    if (c.trial.n === 1) assert.equal(1, 2, 'first check')
     else assert.equal('a', 'b', 'second check')
   },
 })
@@ -47,8 +47,8 @@ export default defineEval({
 import { hasFile } from 'reeval/graders'
 import { marked, plain } from './envs.ts'
 export default defineEval({
-  runs: 1,
-  compare: { control: plain, variants: [marked] },
+  trials: 1,
+  compare: { baseline: plain, variants: [marked] },
   graders: [hasFile('marker.txt')],
   async task(c) {
     await c.send('go')
@@ -78,38 +78,53 @@ const listOf = (stdout: string) => {
     .replace(/Snapshot: \S+/g, 'Snapshot: <path>')
 }
 
+/** Masks wall-clock durations and variable column padding so exact snapshots never flake on timing. */
+const stableList = (text: string) =>
+  text
+    .replace(/\(\d+(?:\.\d+)?(?:ms|s)\)/g, '(<t>)')
+    .replace(/\b\d+(?:\.\d+)?(?:ms|s)\b/g, '<t>')
+    .replace(/(?<=\S) {2,}/g, '  ')
+
 const PLAIN = `evals/colors.eval.ts
-└─ ✗ colors  mean 33% · 1/3 runs at 100%, worst 0%  regression(1)
-     #red   0%  is-green 0%
-     #blue  0%  is-green 0%
+└─ ✗ colors  33% (1/3)  gate: allPass() failed
+     trial  result  what happened  steps  tools  time  cost
+     #red  Fail: is-green  is-green scored 0%  –  0  <t>  –
+     #green  Pass  –  0  <t>  –
+     #blue  Fail: is-green  is-green scored 0%  –  0  <t>  –
 
 evals/compares.eval.ts
-└─ ✓ compares  mean 100% · 1/1 run at 100%  regression(1)
-     arm              pass
-     plain            0 of 1
+└─ ✓ compares  100% (1/1)  gate: allPass() passed
+     variant  pass rate  steps  tools  time  cost / pass  vs baseline
+     plain  0% (0/1)  –  (0)  (<t>)  –
        error  score 0.00 below 1: has-file:marker.txt scored 0.00
-     marked           1 of 1  helped
-     Worth knowing: 1 run per side; set runs: 4 at evals/compares.eval.ts to confirm this difference.
+     marked  100% (1/1)  –  0  <t>  –  +100 pts · helped
+     Worth knowing: 1 trial per side; set trials: 4 at evals/compares.eval.ts to confirm this difference.
 
 evals/passes.eval.ts
-└─ ✓ passes  mean 100% · 1/1 run at 100%  regression(1)
+└─ ✓ passes  100% (1/1)  gate: allPass() passed
 
 evals/throws.eval.ts
-└─ ✗ throws  mean 0% · 0/1 run at 100%  regression(1)
-     #1  0%  the fixture is missing
+└─ ✗ throws  0% (0/1)  gate: allPass() failed
+     agent  pass rate  steps  tools  time  cost / pass
+     fake  0% (0/1)  –  (0)  (<t>)  –
+     trial  result  what happened  steps  tools  time  cost
+     #1  Fail  the fixture is missing  –  0  <t>  –
        after turn 1
        at task (evals/throws.eval.ts:5:11)
 
 evals/two-checks-fail.eval.ts
-└─ ✗ two-checks-fail  mean 0% · 0/2 runs at 100%, worst 0%  regression(1)
-     #1  0%  first check 1 !== 2
+└─ ✗ two-checks-fail  0% (0/2)  gate: allPass() failed
+     agent  pass rate  pass^2  pass@2  steps  tools  time  cost / pass
+     fake  0% (0/2)  0%  0%  –  (0)  (<t>)  –
+     trial  result  what happened  steps  tools  time  cost
+     #1  Fail  first check 1 !== 2  –  0  <t>  –
        after turn 1
-       at task (evals/two-checks-fail.eval.ts:7:44)
-     #2  0%  second check 'a' !== 'b'
+       at task (evals/two-checks-fail.eval.ts:7:42)
+     #2  Fail  second check 'a' !== 'b'  –  0  <t>  –
        after turn 1
        at task (evals/two-checks-fail.eval.ts:8:21)
 
-Done in <time> · 5 evals · 2 on target · 3 below`
+Done in <time> · 5 evals · 2 passed · 3 failed gates (allPass)`
 
 test('the status list: one line a pass, and a sentence for each way an eval went', async () => {
   const p = await project('status-list', {
@@ -118,7 +133,7 @@ test('the status list: one line a pass, and a sentence for each way an eval went
   })
   const plain = await runCli(p.dir, ['run', '--ui', 'plain'])
   assert.equal(plain.code, 1, plain.stdout + plain.stderr)
-  assert.equal(listOf(plain.stdout), PLAIN)
+  assert.equal(stableList(listOf(plain.stdout)), PLAIN)
   // An agent reads the same sentences without the tree's glyphs, with the detail -v adds to them:
   // each failure's snapshot and each remark's whole sentence.
   const agent = await runCli(p.dir, ['run', '--ui', 'agent'])
@@ -126,14 +141,16 @@ test('the status list: one line a pass, and a sentence for each way an eval went
   const agentList = listOf(agent.stdout)
   assert.match(agentList, /^ {4}Snapshot: <path> \(\+1 more in summary\.md\)$/m)
   assert.match(agentList, /^ {4}Snapshot: <path>$/m)
-  const remark = 'Worth knowing: 1 run per side; set runs: 4 at evals/compares.eval.ts'
+  const remark = 'Worth knowing: 1 trial per side; set trials: 4 at evals/compares.eval.ts'
   const whole =
-    'Worth knowing: The marked variant passed 1 of 1 run and the control 0 of 1: better by 100 points, but on too few runs for the difference to hold. Fix at evals/compares.eval.ts: set runs: 4, where a difference this size would hold.'
+    'Worth knowing: The marked variant passed 1 of 1 trial and the baseline 0 of 1: better by 100 points, but on too few trials for the difference to hold. Fix at evals/compares.eval.ts: set trials: 4, where a difference this size would hold.'
   assert.ok(agentList.includes(`    ${whole}\n`), agentList)
   assert.equal(
-    agentList
-      .replace(/^ {4}Snapshot: .*\n/gm, '')
-      .replace(whole, `${remark} to confirm this difference.`),
+    stableList(
+      agentList
+        .replace(/^ {4}Snapshot: .*\n/gm, '')
+        .replace(whole, `${remark} to confirm this difference.`),
+    ),
     PLAIN.replace(/^[├└]─ /gm, '  ').replace(/^[│ ] {4}/gm, '    '),
   )
 })
@@ -144,9 +161,9 @@ const plain = defineEnvironment('plain', {})
 const marked = defineEnvironment('marked', {})
 
 export default defineEval({
-  runs: 4, compare: { control: plain, variants: [marked] },
+  trials: 4, compare: { baseline: plain, variants: [marked] },
   async task(c) {
-    for (let i = 0; i < (c.attempt.cell.role === 'variant' ? 1 : 5); i++) await c.send('go')
+    for (let i = 0; i < (c.trial.cell.role === 'variant' ? 1 : 5); i++) await c.send('go')
     assert.equal(1, 1, 'one')
   },
 })
@@ -162,24 +179,30 @@ test('a compare whose effort holds prints its comparison, which every reader sha
   const list = listOf(run.stdout)
   assert.match(
     list,
-    /^ {5}arm +pass +vs control\n {5}plain +4 of 4\n {5}marked +4 of 4 {2}same {2}[4-6](\.\d)?× faster\n {5}effort +tools +time\n {5}plain +0 +([\d.]+)s\n {5}marked +0 +([\d.]+)s$/m,
+    /^ {5}variant +pass rate +pass\^4 +pass@3 +steps +tools +time +cost \/ pass +vs baseline\n {5}plain +100% \(4\/4\) +100% +100% +– +0 +(\d+(?:\.\d+)?)(ms|s) +–\n {5}marked +100% \(4\/4\) +100% +100% +– +0 +(\d+(?:\.\d+)?)(ms|s) +– +same · [4-6](?:\.\d)?× faster$/m,
   )
-  const [, slow = '0', fast = '0'] =
-    /plain +0 +([\d.]+)s\n {5}marked +0 +([\d.]+)s$/m.exec(list) ?? []
-  assert.ok(Number(fast) * 3 < Number(slow), list)
+  const match =
+    /plain +100% \(4\/4\) +100% +100% +– +0 +(\d+(?:\.\d+)?)(ms|s) +–\n {5}marked +100% \(4\/4\) +100% +100% +– +0 +(\d+(?:\.\d+)?)(ms|s)/m.exec(
+      list,
+    )
+  const toMs = (n: string, unit: string) => Number(n) * (unit === 's' ? 1000 : 1)
+  assert.ok(match && toMs(match[3]!, match[4]!) * 2 < toMs(match[1]!, match[2]!), list)
   const show = await runCli(p.dir, ['show', /Run: +(\S+)/.exec(run.stdout)?.[1] ?? ''])
   assert.equal(show.code, 0, show.stderr)
-  const arms = list
+  const environments = list
     .split('\n')
     .filter((l) => l.startsWith('     '))
     .map((l) => l.trim())
-  assert.ok(arms.length > 0 && arms.every((l) => show.stdout.includes(l)), show.stdout)
+  assert.ok(
+    environments.length > 0 && environments.every((l) => show.stdout.includes(l)),
+    show.stdout,
+  )
   assert.doesNotMatch(list, /Worth knowing|can't tell them apart|looks different/)
   const rows = await runCli(p.dir, ['query', 'measure_effects', '--json'])
   assert.equal(rows.code, 0, rows.stderr)
   const effects = JSON.parse(rows.stdout) as Array<Record<string, unknown>>
   assert.deepEqual(
-    effects.map((r) => [r.measure, r.verdict, r.variant, r.control]),
+    effects.map((r) => [r.measure, r.verdict, r.variant, r.baseline]),
     [
       ['pass', 'same', 'marked', 'fake/plain/fake'],
       ['tools', 'same', 'marked', 'fake/plain/fake'],
@@ -189,7 +212,7 @@ test('a compare whose effort holds prints its comparison, which every reader sha
   const again = await runCli(p.dir, ['run', '--ui', 'plain'])
   assert.equal(again.code, 0, again.stdout + again.stderr)
   const idOf = (stdout: string) => /Run: +(\S+)/.exec(stdout)?.[1] ?? ''
-  const compare = await runCli(p.dir, ['compare', idOf(run.stdout), idOf(again.stdout), '-v'])
+  const compare = await runCli(p.dir, ['diff', idOf(run.stdout), idOf(again.stdout), '-v'])
   assert.equal(compare.code, 0, compare.stdout + compare.stderr)
   assert.match(
     compare.stdout,
@@ -203,7 +226,7 @@ const plain = defineEnvironment('plain', {})
 const marked = defineEnvironment('marked', { files: { 'marker.txt': 'ok\\n' } })
 
 export default defineEval({
-  runs: 4, compare: { control: plain, variants: [marked] },
+  trials: 4, compare: { baseline: plain, variants: [marked] },
   async task(c) {
     await c.send('go')
     assert.equal(1, 1, 'one')
@@ -211,7 +234,7 @@ export default defineEval({
 })
 `
 
-test('identical arms are a tie: make the task harder', async () => {
+test('identical environments are a tie: make the task harder', async () => {
   const p = await project('status-identical', {
     'reeval.config.ts': fakeConfig({ harness: '{ turnMs: 1000 }' }),
     'evals/s.eval.ts': IDENTICAL,
@@ -220,11 +243,11 @@ test('identical arms are a tie: make the task harder', async () => {
   assert.equal(run.code, 0, run.stdout + run.stderr)
   assert.match(
     listOf(run.stdout),
-    /passed every run \(4 of 4 and 4 of 4\): the task can't tell them apart, since both always pass\. Fix at evals\/s\.eval\.ts: make the task harder, so the control can fail\./,
+    /passed every trial \(4 of 4 and 4 of 4\): the task can't tell them apart, since both always pass\. Fix at evals\/s\.eval\.ts: make the task harder, so the baseline can fail\./,
   )
-  const attempts = readRun(p.dir).run.evals.flatMap((e) => e.attempts)
+  const trials = readRun(p.dir).run.evals.flatMap((e) => e.trials)
   assert.deepEqual(
-    new Set(attempts.map((a) => a.timings.agentMs)),
+    new Set(trials.map((a) => a.timings.agentMs)),
     new Set([1000]),
     'turnMs is the agent time',
   )
@@ -255,35 +278,42 @@ test('with-compare-questions, whose question picked the variant 4 of 4, names th
   assert.equal(run.code, 0, run.stdout + run.stderr)
   assert.match(
     run.stdout,
-    /but the variant looks different: (.+ and )?"Which divide\(\) says more clearly what went wrong when b is…" picked the variant in 8 of 8 votes \(4 of 4 decisive pairs\); about \d+ runs a side would confirm it\./,
+    /but the variant looks different: (.+ and )?"Which divide\(\) says more clearly what went wrong when b is…" picked the variant in 8 of 8 votes \(4 of 4 decisive pairs\); about \d+ trials a side would confirm it\./,
   )
-  assert.match(run.stdout, / won 8 of 8$/m, 'the standings count the same votes')
+  assert.match(
+    run.stdout,
+    /4 wins · 0 losses · 0 ties/m,
+    'the pairwise summary counts the reconciled pairs',
+  )
   assert.doesNotMatch(run.stdout, /make the task harder/)
   const brief = await runCli(dir, ['run', '--ui', 'plain'], { timeoutMs: 300_000 })
   assert.match(
     brief.stdout,
-    /^ {5}Worth knowing: Both passed every run, but the variant looks different; set runs: \d+ at with-compare-questions\.eval\.ts to confirm it\.$/m,
+    /^ {5}Worth knowing: Both passed every trial, but the variant looks different; set trials: \d+ at with-compare-questions\.eval\.ts to confirm it\.$/m,
     'without -v, the remark is one short line',
   )
 })
 
-test('with-effort at runs: 3, too few for a rank test, still names its speedup', async () => {
+test('with-effort at trials: 3, too few for a rank test, still names its speedup', async () => {
   const dir = await copyOut('with-effort')
   const file = join(dir, 'with-effort.eval.ts')
-  writeFileSync(file, readFileSync(file, 'utf8').replace('runs: 4', 'runs: 3'))
+  writeFileSync(file, readFileSync(file, 'utf8').replace('trials: 4', 'trials: 3'))
   const run = await runCli(dir, ['run', '--ui', 'plain'], { timeoutMs: 300_000 })
   assert.equal(run.code, 0, run.stdout + run.stderr)
   assert.match(
     run.stdout,
-    /^ {5}Worth knowing: 3 runs per side; set runs: \d+ at with-effort\.eval\.ts(?::\d+)? to rule out a difference\. So far, \S+ (.+ and )?runs [\d.]+× faster\.$/m,
+    /^ {5}Worth knowing: 3 trials per side; set trials: \d+ at with-effort\.eval\.ts(?::\d+)? to rule out a difference\. So far, \S+ (.+ and )?runs [\d.]+× faster\.$/m,
   )
   const verbose = await runCli(dir, ['run', '--ui', 'plain', '-v'], { timeoutMs: 300_000 })
-  assert.match(verbose.stdout, /^ {5}\S+ +3 of 3 {2}same {2}(.+ · )?[\d.]+× faster \(leans\)/m)
+  assert.match(
+    verbose.stdout,
+    /^ {5}\S+ +100% \(3\/3\) .*\bsame · (.+ · )?[\d.]+× faster \(leans\)/m,
+  )
   assert.doesNotMatch(verbose.stdout, /\blooks [\d.]+×/, 'a lean is marked after it, not before')
 })
 
-test("a compare on two harnesses reads each harness's arms, so a disagreement shows, with or without variants", async () => {
-  const p = await project('status-control-disagrees', {
+test("a compare on two harnesses reads each harness's environments, so a disagreement shows, with or without variants", async () => {
+  const p = await project('status-baseline-disagrees', {
     'reeval.config.ts': `import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
@@ -298,10 +328,10 @@ import { defineEnvironment, defineEval } from 'reeval'
 const plain = defineEnvironment('plain', {})
 const marked = defineEnvironment('marked', { files: { 'marker.txt': 'ok\\n' } })
 export default defineEval({
-  runs: 1, compare: { control: plain, variants: [marked] },
+  trials: 1, compare: { baseline: plain, variants: [marked] },
   async task(c) {
     await c.send('go')
-    assert.equal(c.attempt.cell.key.startsWith('left/'), true, 'on left')
+    assert.equal(c.trial.cell.key.startsWith('left/'), true, 'on left')
   },
 })
 `,
@@ -313,12 +343,12 @@ export default defineEval({
   const text = (row: { detail: { text: string }[] }) => row.detail.map((d) => d.text).join('\n')
   assert.match(
     text(evalRow(run, e, [])),
-    /^left\n {2}arm +pass\n {2}plain +1 of 1\n {2}marked +1 of 1 {2}same\nright\n {2}arm +pass\n {2}plain +0 of 1\n {4}error {2}on left false !== true\n {2}marked +0 of 1 {2}same$/m,
+    /^left\n {2}variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n {2}plain +100% \(1\/1\) +.*\n {2}marked +100% \(1\/1\) +.* +same\nright\n {2}variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n {2}plain +0% \(0\/1\) +.*\n {4}error {2}on left false !== true\n {2}marked +0% \(0\/1\) +.* +same$/m,
   )
   const alone = { ...e, cells: e.cells.filter((c) => c.variant === null) }
   assert.match(
     text(evalRow(run, alone, [])),
-    /^left\n {2}arm +pass\n {2}plain +1 of 1\nright\n {2}arm +pass\n {2}plain +0 of 1$/m,
+    /^left\n {2}variant +pass rate +steps +tools +time +cost \/ pass\n {2}plain +100% \(1\/1\) +.*\nright\n {2}variant +pass rate +steps +tools +time +cost \/ pass\n {2}plain +0% \(0\/1\) +.*$/m,
   )
 })
 
@@ -330,10 +360,10 @@ import { defineEnvironment, defineEval } from 'reeval'
 const plain = defineEnvironment('plain', {})
 const marked = defineEnvironment('marked', { files: { 'marker.txt': 'ok\\n' } })
 export default defineEval({
-  runs: 1, compare: { control: plain, variants: [marked] },
+  trials: 1, compare: { baseline: plain, variants: [marked] },
   async task(c) {
     await c.send('go')
-    assert.equal(c.attempt.cell.role === 'variant', true, 'tidy')
+    assert.equal(c.trial.cell.role === 'variant', true, 'tidy')
   },
 })
 `,
@@ -344,7 +374,7 @@ export default defineEval({
   assert.ok(e?.cells)
   const lean = {
     variant: 1,
-    control: 0,
+    baseline: 0,
     lo: null,
     hi: null,
     p: 0.3,
@@ -364,36 +394,49 @@ export default defineEval({
   const variant = row.detail.map((d) => d.text).find((t) => t.startsWith('marked'))
   assert.match(
     variant ?? '',
-    /helped +judge "tidy" \+0\.97 \(leans\) · "builds" \+100 pts \(leans\)$/,
+    /helped · judge "tidy" \+0\.97 \(leans\) · "builds" \+100 pts \(leans\)$/,
   )
 })
 
-const AT = (target: string) => `import { capability, defineEval, regression } from 'reeval'
+const AT = (
+  gate: string,
+  minScore: number,
+) => `import { allPass, anyPass, defineEval } from 'reeval'
 import { near } from './graders.ts'
 export default defineEval({
   cases: [{ key: 'a' }, { key: 'b' }],
-  runs: 2,
-  target: ${target},
+  trials: 2,
+  minScore: ${minScore},
+  gate: ${gate},
   graders: [near],
   task: async (c) => void (await c.send('go')),
 })
 `
 
 const NEAR_LIST = `evals/capability.eval.ts
-└─ ✗ capability  mean 79% · 0/2 cases hit ≥ 80% (pass@2)  capability(0.8, { blocking: true })
-     #a  79%  near 79%
-     #b  79%  near 79%
+└─ ✗ capability  mean 79% · 0/4 trials ≥ 80%  gate: anyPass() failed
+     trial  result  what happened  steps  tools  time  cost
+     #a · #1  Fail: near  near scored 79%  –  0  <t>  –
+     #a · #2  Fail: near  near scored 79%  –  0  <t>  –
+     #b · #1  Fail: near  near scored 79%  –  0  <t>  –
+     #b · #2  Fail: near  near scored 79%  –  0  <t>  –
 
 evals/floor.eval.ts
-└─ ✗ floor  mean 0% · 0/1 run ≥ 0%  regression(0.001)
-     #1  0%  zero 0%
+└─ ✗ floor  mean 0% · 0/1 trial ≥ 0%  gate: allPass() failed
+     agent  pass rate  steps  tools  time  cost / pass
+     fake  0% (0/1)  –  (0)  (<t>)  –
+     trial  result  what happened  steps  tools  time  cost
+     #1  Fail: zero  zero scored 0%  –  0  <t>  –
 
 evals/regression.eval.ts
-└─ ✗ regression  mean 79% · 0/4 runs ≥ 80%, worst 79%  regression(0.8)
-     #a  79%  near 79%
-     #b  79%  near 79%
+└─ ✗ regression  mean 79% · 0/4 trials ≥ 80%  gate: allPass() failed
+     trial  result  what happened  steps  tools  time  cost
+     #a · #1  Fail: near  near scored 79%  –  0  <t>  –
+     #a · #2  Fail: near  near scored 79%  –  0  <t>  –
+     #b · #1  Fail: near  near scored 79%  –  0  <t>  –
+     #b · #2  Fail: near  near scored 79%  –  0  <t>  –
 
-Done in <time> · 3 evals · 3 below`
+Done in <time> · 3 evals · 0 passed · 3 failed gates (anyPass, allPass)`
 
 test('a score just under its target never reads as reaching it, on a row, a grader or the worst run, nor below 0%', async () => {
   assert.equal(scorePercent(0.799, 0.8), '79%')
@@ -405,12 +448,13 @@ test('a score just under its target never reads as reaching it, on a row, a grad
 export const near = defineGrader('near', { grade: () => 1, score: () => 0.799 })
 export const zero = defineGrader('zero', { grade: () => 1, score: () => 0 })
 `,
-    'evals/regression.eval.ts': AT('regression(0.8)'),
-    'evals/capability.eval.ts': AT('capability(0.8, { blocking: true })'),
-    'evals/floor.eval.ts': `import { defineEval, regression } from 'reeval'
+    'evals/regression.eval.ts': AT('allPass()', 0.8),
+    'evals/capability.eval.ts': AT('anyPass()', 0.8),
+    'evals/floor.eval.ts': `import { allPass, defineEval } from 'reeval'
 import { zero } from './graders.ts'
 export default defineEval({
-  target: regression(0.001),
+  minScore: 0.001,
+  gate: allPass(),
   graders: [zero],
   task: async (c) => void (await c.send('go')),
 })
@@ -418,15 +462,35 @@ export default defineEval({
   })
   const run = await runCli(p.dir, ['run', '--ui', 'plain'])
   assert.equal(run.code, 1, run.stdout + run.stderr)
-  assert.equal(listOf(run.stdout), NEAR_LIST)
+  assert.equal(stableList(listOf(run.stdout)), NEAR_LIST)
   const show = await runCli(p.dir, ['show'])
-  assert.doesNotMatch(show.stdout, /^ {4}#.*\b80%|-1%/m, show.stdout)
-  assert.equal(show.stdout.match(/^ {4}#[ab] {2}79% {2}near 79%$/gm)?.length, 4, show.stdout)
-  assert.match(
+  assert.doesNotMatch(show.stdout, /^ {2}#.*\b80%|-1%/m, show.stdout)
+  assert.equal(
+    show.stdout.match(/^ {2}#[ab] · #[12] +Fail: near +near scored 79%/gm)?.length,
+    8,
     show.stdout,
-    /^✗ regression +mean 79% · 0\/4 runs ≥ 80%, worst 79% +regression\(0\.8\)$/m,
   )
-  // With no earlier run every eval is new, counted against its target as the run counts it.
-  const compare = await runCli(p.dir, ['compare'])
-  assert.match(compare.stdout, /^3 new evals \(3 below\)$/m, compare.stdout)
+  assert.match(show.stdout, /^✗ regression +gate: allPass\(\) failed$/m)
+  // With no earlier run every eval is new, counted against its gates as the run counts it.
+  const compare = await runCli(p.dir, ['diff'])
+  assert.match(
+    compare.stdout,
+    /^3 new evals \(0 passed · 3 failed gates \(anyPass, allPass\)\)$/m,
+    compare.stdout,
+  )
+})
+
+test('a long single-line infra error prints its full unclipped message', async () => {
+  const msg =
+    "The API rejected CURSOR_API_KEY: set a valid key in the environment or .env.local. Cursor harness failed to start: Cursor's model catalog request failed: HTTP 401"
+  const p = await project('status-long-infra', {
+    'reeval.config.ts': fakeConfig({ harness: `{ failWith: ${JSON.stringify(msg)} }` }),
+    'evals/d.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({ task: async (c) => void (await c.send('hi')) })
+`,
+  })
+  const run = await runCli(p.dir, ['run', '--ui', 'plain'])
+  assert.equal(run.code, 3, run.stdout + run.stderr)
+  assert.match(run.stdout, /^└─ · d {2}infra error$/m, run.stdout)
+  assert.ok(run.stdout.includes(msg), run.stdout)
 })

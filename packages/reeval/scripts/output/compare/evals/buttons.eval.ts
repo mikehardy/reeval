@@ -9,7 +9,7 @@ export default defineEval({
   graders: [succeeded('build'), succeeded('types')],
   task: async (c, { key: name }) => {
     await c.send(`Add a ${name} button.`)
-    await c.exec(head ? 'true' : `test ${name} != double`, { label: 'build' })
-    await c.exec('true', { label: 'types' })
+    const build = await c.exec(head ? 'true' : `test ${name} != double`, { label: 'build' })
+    if (build.exitCode === 0) await c.exec('true', { label: 'types' })
   },
 })

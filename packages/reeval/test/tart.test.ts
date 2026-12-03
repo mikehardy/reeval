@@ -300,7 +300,7 @@ describe('the Tart sandbox', { skip: !posix && 'the fake tart is a bash script' 
     }
   })
 
-  test("a harness's brokered key fails the attempt when the gateway can't start", async () => {
+  test("a harness's brokered key fails the trial when the gateway can't start", async () => {
     await withEnv({ FAKE_TART_NO_SUDO: '1' }, async () => {
       await assert.rejects(
         createTartSandbox(
@@ -367,7 +367,7 @@ describe('the Tart sandbox', { skip: !posix && 'the fake tart is a bash script' 
     }
   })
 
-  test("a clone that doesn't boot fails the attempt as infrastructure, and is deleted", async () => {
+  test("a clone that doesn't boot fails the trial as infrastructure, and is deleted", async () => {
     await withEnv({ FAKE_TART_RUN_FAILS: '1' }, async () => {
       await assert.rejects(
         createTartSandbox(vm(), options()),
@@ -403,7 +403,7 @@ describe('the Tart sandbox', { skip: !posix && 'the fake tart is a bash script' 
     }
   })
 
-  test('refuses an attempt under any egress but allow-all, before cloning', async () => {
+  test('refuses a trial under any egress but allow-all, before cloning', async () => {
     await assert.rejects(
       createTartSandbox(vm(), options({ egress: { policy: 'proxy', auto: [] } })),
       /^InfraError: tart\(\) runs under egress 'allow-all' only/,
@@ -429,8 +429,8 @@ describe('the Tart sandbox', { skip: !posix && 'the fake tart is a bash script' 
 
 describe('baked Tart images', { skip: !posix && 'the fake tart is a bash script' }, () => {
   const bootstrap = 'echo "$HOME" > installed-in'
-  const bake = harnessBake({ kind: 'fake', bootstrap }) as HarnessBake
-  const harness: HarnessDescriptor = { kind: 'fake', bootstrap }
+  const bake = harnessBake({ harness: 'fake', bootstrap }) as HarnessBake
+  const harness: HarnessDescriptor = { harness: 'fake', bootstrap }
   const ctx = (lines: string[] = [], o: { force?: boolean; signal?: AbortSignal } = {}) => ({
     source: fakeDigest(IMAGE),
     signal: o.signal ?? new AbortController().signal,
@@ -483,7 +483,7 @@ describe('baked Tart images', { skip: !posix && 'the fake tart is a bash script'
     assert.equal(clones() - before, 1)
   })
 
-  test('an attempt clones the baked image, and its harness finds its bootstrap done', async () => {
+  test('a trial clones the baked image, and its harness finds its bootstrap done', async () => {
     const { image } = await bakeTartImage(vm(), bake, ctx())
     const box = await createTartSandbox(vm(), options({ image }))
     try {
@@ -499,7 +499,7 @@ describe('baked Tart images', { skip: !posix && 'the fake tart is a bash script'
 
   test('a bootstrap that fails leaves no VM behind, and names its exit', async () => {
     const broken = harnessBake({
-      kind: 'fake',
+      harness: 'fake',
       bootstrap: 'echo no network >&2; exit 7',
     }) as HarnessBake
     await assert.rejects(
@@ -510,7 +510,10 @@ describe('baked Tart images', { skip: !posix && 'the fake tart is a bash script'
   })
 
   test('a bake canceled mid-bootstrap leaves no VM behind', async () => {
-    const slow = harnessBake({ kind: 'fake', bootstrap: 'touch started; sleep 30' }) as HarnessBake
+    const slow = harnessBake({
+      harness: 'fake',
+      bootstrap: 'touch started; sleep 30',
+    }) as HarnessBake
     const abort = new AbortController()
     const baking = bakeTartImage(vm(), slow, ctx([], { signal: abort.signal }))
     while (!vms().some((n) => existsSync(join(vmDir(n), 'home', 'started')))) {
@@ -627,12 +630,12 @@ describe('baked Tart images', { skip: !posix && 'the fake tart is a bash script'
       tartBakeKey(vm({ ssh: { key: '/k', user: 'me' } }), harness),
       tartBakeKey(vm(), harness),
     )
-    assert.equal(harnessBake({ kind: 'fake' }), null)
-    const cursor = harnessBake({ kind: 'cursor' } as HarnessDescriptor)
+    assert.equal(harnessBake({ harness: 'fake' }), null)
+    const cursor = harnessBake({ harness: 'cursor' } as HarnessDescriptor)
     assert.deepEqual([cursor?.label, cursor?.pnpm], [`cursor-${adapterVersion('cursor')}`, true])
     assert.match((await cursor?.recipe()) ?? '', /^[0-9a-f]{16}$/)
     assert.match(
-      harnessBake({ kind: 'claude-code' } as HarnessDescriptor)?.label ?? '',
+      harnessBake({ harness: 'claude-code' } as HarnessDescriptor)?.label ?? '',
       /^claude-code-[\d.]+-patch\.[0-9a-f]{8}$/,
     )
     assert.match(await name({ image: 'sequoia-dev' }, bake, 'local:-'), /^[\w.-]+$/)

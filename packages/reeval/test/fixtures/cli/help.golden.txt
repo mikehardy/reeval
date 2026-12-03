@@ -1,4 +1,4 @@
-reeval VERSION — Evaluation runner for SDKs, CLIs, MCP servers, and docs.
+reeval VERSION — Evaluation harness for SDKs, CLIs, MCP servers, and docs.
 
 Usage: reeval <command> [options]
 
@@ -16,12 +16,12 @@ Results:
   history [filter]          Show pass/fail per eval over recent runs
   show [run]                Show a run
   export [run]              Export a run as an archive, or in another format
-  compare [base] [head]     Compare two runs
-  regrade [filter...]       Grade recorded attempts again with today's graders
+  diff [base] [head]        Diff two runs
+  regrade [filter...]       Grade recorded trials again with today's graders
   checkout [run] [dir]      Check out a run's code as a git worktree
   sync [run...]             Sync runs with the history store
   query [sql | view]        Query run history with SQL or a named view
-  analyze [run]             Explain a run with an LLM
+  explain [run]             Explain a run with an LLM
   report [run]              Collect a redacted bug report
 
 Studio and agents:

@@ -35,7 +35,7 @@ import { run as runProcess } from '@reeval/sandbox-docker/process'
 import { z } from 'zod'
 import type { Flags } from '../cli-spec.ts'
 import { PLAN_TARGET } from '../cloud-run.ts'
-import { loadConfig, requireConfig, selectProfile, withProfileHistory } from '../config.ts'
+import { loadConfig, requireConfig, selectSuite, withSuiteHistory } from '../config.ts'
 import { loadEnvFiles } from '../env.ts'
 import { UsageError } from '../errors.ts'
 import { git, repoTop } from '../git.ts'
@@ -143,12 +143,12 @@ const INSTALLS: Array<{ lockfile: string; command: (dir: string) => [string, ...
 
 type PlanInput = { path: string; kind: string; evals?: string[]; symlinkTo?: string }
 export type PlanDoc = Record<string, unknown> & {
-  profile?: { name: string } | null
+  suite?: { name: string } | null
   inputs?: PlanInput[]
   secrets?: string[]
   secretChoices?: string[][]
   cloudSets?: string[]
-  totals?: { attempts: number; fewest: number }
+  totals?: { trials: number; fewest: number }
   cost?: import('../cost.ts').PlanCost
   notCloud?: string[]
 }
@@ -159,7 +159,7 @@ export type BundleOptions = {
   /** Prices the plan's cost, which the dry run otherwise leaves to tokens. */
   prices?: boolean
   /**
-   * For a cloud run: the dry run places each attempt's sandbox on a machine of its own, and the
+   * For a cloud run: the dry run places each trial's sandbox on a machine of its own, and the
    * manifest's `secrets` leave out the plan's `cloudSets`, which the cloud platform sets itself.
    * Its plan keeps them, as the dry run there plans them too.
    */
@@ -182,14 +182,16 @@ const within = (dir: string, path: string) => path === dir || path.startsWith(di
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The `reeval run` arguments that plan `args`, for a dry run of the config at `config`. */
-function runArgs(args: Pick<BundleArgs, 'filters' | 'profile' | 'tags' | 'traits' | 'runs'>) {
+function runArgs(
+  args: Pick<BundleArgs, 'filters' | 'suite' | 'noSuite' | 'tags' | 'traits' | 'trials'>,
+) {
   return [
     'run',
     ...args.filters,
-    ...(args.profile ? ['--profile', args.profile] : []),
+    ...(args.noSuite ? ['--no-suite'] : args.suite ? ['--suite', args.suite] : []),
     ...args.tags.flatMap((t) => ['--tag', t]),
     ...args.traits.flatMap((t) => ['--trait', t]),
-    ...(args.runs ? ['--runs', args.runs] : []),
+    ...(args.trials ? ['--trials', args.trials] : []),
   ]
 }
 
@@ -406,10 +408,11 @@ async function bundleRoot(project: string, inputs: string[]): Promise<string> {
  * The history folder the bundled run would record into, under the profile its plan picked: like
  * `.reeval/`, it's reeval's output, so it never makes the bundled project dirty.
  */
-async function historyDir(config: string, profile: string | undefined): Promise<string> {
+async function historyDir(config: string, suite: string | undefined): Promise<string> {
   loadEnvFiles(config)
-  const loaded = await loadConfig(config, 'run', profile)
-  return withProfileHistory(loaded, selectProfile(loaded, profile)).history.dir
+  const loaded = await loadConfig(config, 'run', suite)
+  const resolved = withSuiteHistory(loaded, selectSuite(loaded, suite))
+  return resolved.history.dir
 }
 
 /** `reeval bundle`: plans as `reeval run --dry-run` does and writes the run's inputs as one archive. */
@@ -426,7 +429,7 @@ export async function bundleCommand(
   const target = resolve(flags.out ?? `${basename(project) || 'reeval'}.bundle.tar.gz`)
   await writeFile(target, archive)
   out(
-    `Bundled ${plural(manifest.files.length, 'file')}${links ? ` and ${plural(links, 'link')}` : ''} (${bytes} bytes) for ${plural(Number(plan.totals?.attempts ?? 0), 'attempt')} into ${relative(process.cwd(), target) || target}`,
+    `Bundled ${plural(manifest.files.length, 'file')}${links ? ` and ${plural(links, 'link')}` : ''} (${bytes} bytes) for ${plural(Number(plan.totals?.trials ?? 0), 'trial')} into ${relative(process.cwd(), target) || target}`,
   )
   const needs = [
     ...manifest.secrets,
@@ -455,12 +458,12 @@ export async function makeBundle(
 ): Promise<MadeBundle | { code: number }> {
   const config = await realpath(requireConfig(configPath))
   const project = dirname(config)
-  const given = {
+  const given: Omit<BundleArgs, 'argv'> = {
     filters: savedFilters(project, filters),
-    ...(flags.profile ? { profile: flags.profile } : {}),
+    ...(flags['no-suite'] ? { noSuite: true } : flags.suite ? { suite: flags.suite } : {}),
     tags: flags.tag ?? [],
     traits: flags.trait ?? [],
-    ...(flags.runs ? { runs: flags.runs } : {}),
+    ...(flags.trials ? { trials: flags.trials } : {}),
   }
   const planned = await dryRun(project, runArgs(given), config, options)
   if ('code' in planned) return planned
@@ -561,18 +564,18 @@ export async function makeBundle(
     files.push({ path, kind: 'dev-cli', sha256: sha256(data), size: data.length })
     files.sort((a, b) => (a.path < b.path ? -1 : 1))
   }
-  const ignore = [await historyDir(config, plan.profile?.name)]
+  const ignore = [await historyDir(config, plan.suite?.name)]
   const git = await gitInfo(project, ignore)
   const patch = git?.dirty ? await worktreePatch(project, ignore) : null
   const manifest: BundleManifest = {
-    schemaVersion: 1,
+    schemaVersion: 3,
     reeval: PACKAGE_VERSION,
     features: [...BUNDLE_FEATURES],
     createdAt: new Date().toISOString(),
     args: {
       argv,
       ...given,
-      ...(plan.profile?.name ? { profile: plan.profile.name } : {}),
+      ...(given.noSuite ? { noSuite: true } : plan.suite?.name ? { suite: plan.suite.name } : {}),
     },
     project: posix(relative(root, project)),
     config: posix(relative(root, config)),
@@ -726,8 +729,8 @@ function comparable(plan: Record<string, unknown>) {
               .map(([k, x]) => [k, strip(x)]),
           )
         : v
-  const { profile, totals, evals, excluded, images, secrets } = plan
-  return strip({ profile, totals, evals, excluded, images, secrets }) as Record<string, unknown>
+  const { suite, totals, evals, excluded, images, secrets } = plan
+  return strip({ suite, totals, evals, excluded, images, secrets }) as Record<string, unknown>
 }
 
 type ComparedEval = { id?: unknown; notes?: unknown; cells?: unknown }
@@ -779,16 +782,17 @@ const bundlePath = z
   .refine((p) => safeTarPath(p) === p && p !== MANIFEST, 'must be a path inside the bundle')
 
 const manifestSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(3),
   reeval: z.string(),
   createdAt: z.string(),
   args: z.object({
     argv: z.array(z.string()),
     filters: z.array(z.string()),
-    profile: z.string().optional(),
+    suite: z.string().optional(),
+    noSuite: z.boolean().optional(),
     tags: z.array(z.string()),
     traits: z.array(z.string()),
-    runs: z.string().optional(),
+    trials: z.string().optional(),
   }),
   project: z.union([z.literal(''), bundlePath]),
   config: bundlePath,

@@ -8,12 +8,11 @@ import {
   RECOMMENDED_JUDGE_MODEL,
 } from '../judge/index.ts'
 import type {
-  FakeAnalysisModel,
+  FakeExplainModel,
   GatewayDescriptor,
   GatewayName,
   JudgeModel,
   ResolvedConfig,
-  ResolvedProfile,
 } from '../types.ts'
 import { gatewayHelper, notListed } from './resolve.ts'
 import { vercelBaseUrlProblem } from './vercel.ts'
@@ -35,15 +34,14 @@ const MODEL_GATEWAYS: Readonly<Record<GatewayName, (model: string) => string | u
 }
 
 /**
- * The run's gateway list: the profile's, else the config's, each ending with `direct()` unless
- * it's listed elsewhere or turned off (`[direct()]` when neither sets one).
+ * The run's gateway list, ending with `direct()` unless it's listed elsewhere or turned off
+ * (`[direct()]` when the config sets none).
  */
 export type GatewayScope = { gateways: readonly GatewayDescriptor[] }
 
-export const gatewayScope = (
-  config: Pick<ResolvedConfig, 'gateway'>,
-  profile?: Pick<ResolvedProfile, 'gateway'> | null,
-): GatewayScope => ({ gateways: profile?.gateway ?? config.gateway })
+export const gatewayScope = (config: Pick<ResolvedConfig, 'gateway'>): GatewayScope => ({
+  gateways: config.gateway,
+})
 
 /**
  * The gateway `model` goes through: its pin, or the first in the list that can serve it. A list
@@ -52,7 +50,7 @@ export const gatewayScope = (
  * naming each gateway tried.
  */
 export function resolveModelGateway(
-  model: JudgeModel | FakeAnalysisModel | undefined,
+  model: JudgeModel | FakeExplainModel | undefined,
   pin: GatewayName | GatewayDescriptor | undefined,
   scope: GatewayScope,
   what: string,
@@ -64,7 +62,7 @@ export function resolveModelGateway(
 }
 
 function pickGateway(
-  model: JudgeModel | FakeAnalysisModel | undefined,
+  model: JudgeModel | FakeExplainModel | undefined,
   pin: GatewayName | GatewayDescriptor | undefined,
   scope: GatewayScope,
   what: string,
@@ -115,7 +113,7 @@ export const fellBackToDirect = (
 
 /** As `resolveModelGateway`, but undefined where it would throw, for checks the plan already makes. */
 export function modelGatewayOrNone(
-  model: JudgeModel | FakeAnalysisModel | undefined,
+  model: JudgeModel | FakeExplainModel | undefined,
   pin: GatewayName | GatewayDescriptor | undefined,
   scope: GatewayScope,
 ): GatewayName | undefined {

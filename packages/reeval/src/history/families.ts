@@ -1,7 +1,7 @@
 // An eval with `cases` as one suite: each cell's mean score over the cases and, with
-// `compare`, each variant's lift over the control paired by case. A case is the unit: at one
-// attempt a case and side that's a Bernoulli pair (Newcombe's paired interval, McNemar's exact
-// test); at several, a t interval over the cases' mean score differences, so attempts within a
+// `compare`, each variant's lift over the baseline paired by case. A case is the unit: at one
+// trial a case and side that's a Bernoulli pair (Newcombe's paired interval, McNemar's exact
+// test); at several, a t interval over the cases' mean score differences, so trials within a
 // case are never counted as independent.
 import {
   containsZero,
@@ -15,10 +15,10 @@ import {
   signedRank,
   wilson,
 } from '../stats.ts'
-import type { ExcludedPair } from '../types.ts'
+import type { ExcludedPair, ResolvedGate } from '../types.ts'
 import { EFFORT_ALPHA, type EffortSample, effortSample } from '../view/effort.ts'
+import { liftPassesMin } from '../view/gate.ts'
 import type {
-  AttemptRecord,
   CellRecord,
   EvalEntry,
   FamilyEffort,
@@ -27,19 +27,20 @@ import type {
   FamilyLift,
   FamilyRate,
   FamilyRecord,
+  TrialRecord,
 } from './types.ts'
 
-const isCounted = (a: AttemptRecord) => a.outcome === 'pass' || a.outcome === 'fail'
+const isCounted = (a: TrialRecord) => a.outcome === 'pass' || a.outcome === 'fail'
 
-/** A counted attempt's score: its own, else 1 for a pass and 0 for a fail. */
-export const scoreOf = (a: Pick<AttemptRecord, 'outcome' | 'score'>) =>
+/** A counted trial's score: its own, else 1 for a pass and 0 for a fail. */
+export const scoreOf = (a: Pick<TrialRecord, 'outcome' | 'score'>) =>
   a.score ?? (a.outcome === 'pass' ? 1 : 0)
 
-/** A case's side: its passes, its counted attempts and the sum of their scores. */
+/** A case's side: its passes, its counted trials and the sum of their scores. */
 type Side = { pass: number; counted: number; score: number; samples: EffortSample[] }
 
 function sideOf(entry: EvalEntry, cell: string): Side | null {
-  const counted = entry.attempts.filter((a) => a.cell === cell && isCounted(a))
+  const counted = entry.trials.filter((a) => a.cell === cell && isCounted(a))
   if (!counted.length) return null
   return {
     pass: counted.filter((a) => a.outcome === 'pass').length,
@@ -67,7 +68,7 @@ function rateOf(cell: string, sides: Side[], passRate: number | undefined): Fami
   const pass = sides.reduce((s, x) => s + x.pass, 0)
   const counted = sides.reduce((s, x) => s + x.counted, 0)
   const single = sides.every((x) => x.counted === 1)
-  const rates = sides.map((x) => x.score / x.counted)
+  const rates = sides.map((x) => x.pass / x.counted)
   const t = meanInterval(rates)
   const w = wilson(pass, counted)
   return {
@@ -85,13 +86,21 @@ function rateOf(cell: string, sides: Side[], passRate: number | undefined): Fami
   }
 }
 
-/** A cell's `{ passRate }` gate, which its family gates over the cases. */
-export const pooledPassRate = (cell: Pick<CellRecord, 'gate'>): number | undefined =>
-  typeof cell.gate === 'object' ? cell.gate.passRate : undefined
+/** The strictest `passRate` gate on an eval, which its family pools over the cases. */
+export const pooledPassRate = (gates: readonly ResolvedGate[]): number | undefined => {
+  const rates = gates.flatMap((g) => (g.kind === 'pass-rate' ? [g.rate] : []))
+  return rates.length ? Math.max(...rates) : undefined
+}
+
+/** The strictest `minLift` gate on an eval, which its family pools over the cases. */
+export const pooledMinLift = (gates: readonly ResolvedGate[]): number | undefined => {
+  const mins = gates.flatMap((g) => (g.kind === 'min-lift' ? [g.min] : []))
+  return mins.length ? Math.max(...mins) : undefined
+}
 
 function metric(pairs: Array<[number, number]>): FamilyEffortMetric {
   const differences = pairs.map(([v, c]) => v - c)
-  const control = median(pairs.map(([, c]) => c)) ?? 0
+  const baseline = median(pairs.map(([, c]) => c)) ?? 0
   const variant = median(pairs.map(([v]) => v)) ?? 0
   const test = signedRank(differences)
   const nonZero = differences.filter((d) => d !== 0).length
@@ -105,15 +114,15 @@ function metric(pairs: Array<[number, number]>): FamilyEffortMetric {
           : 'more'
   return {
     pairs: pairs.length,
-    ratio: control === 0 ? null : round3(variant / control),
+    ratio: baseline === 0 ? null : round3(variant / baseline),
     p: test === null ? null : round3(test.p),
     verdict,
   }
 }
 
 /**
- * Each case's variant and control medians of one effort measure, over the cases where every
- * counted attempt on both sides has it: the pairs a family's paired effort test ranks.
+ * Each case's variant and baseline medians of one effort measure, over the cases where every
+ * counted trial on both sides has it: the pairs a family's paired effort test ranks.
  */
 export const casePairs = (
   pairs: ReadonlyArray<readonly [readonly EffortSample[], readonly EffortSample[]]>,
@@ -139,19 +148,19 @@ function effortOf(sides: Array<[Side, Side]>): FamilyEffort {
 
 function liftOf(
   variant: string,
-  control: string,
+  baseline: string,
   cases: EvalEntry[],
   minLift: number | undefined,
 ): FamilyLift | null {
   const pairs = cases.flatMap((e): Array<[Side, Side]> => {
     const v = sideOf(e, variant)
-    const c = sideOf(e, control)
+    const c = sideOf(e, baseline)
     return v && c ? [[v, c]] : []
   })
   if (!pairs.length) return null
   const single = pairs.every(([v, c]) => v.counted === 1 && c.counted === 1)
-  const vRates = pairs.map(([v]) => v.score / v.counted)
-  const cRates = pairs.map(([, c]) => c.score / c.counted)
+  const vRates = pairs.map(([v]) => v.pass / v.counted)
+  const cRates = pairs.map(([, c]) => c.pass / c.counted)
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length
   let points: number
   let range: FamilyInterval
@@ -159,22 +168,22 @@ function liftOf(
   let discordant: FamilyLift['discordant']
   let decided: boolean
   if (single) {
-    const counts: PairCounts = { both: 0, variantOnly: 0, controlOnly: 0, neither: 0 }
+    const counts: PairCounts = { both: 0, variantOnly: 0, baselineOnly: 0, neither: 0 }
     for (const [v, c] of pairs) {
       if (v.pass && c.pass) counts.both++
       else if (v.pass) counts.variantOnly++
-      else if (c.pass) counts.controlOnly++
+      else if (c.pass) counts.baselineOnly++
       else counts.neither++
     }
     const paired = pairedLiftInterval(counts)
     points = paired.points
     range = interval(paired.low, paired.high, 'newcombe-paired', [-1, 1])
-    p = round3(mcnemar(counts.variantOnly, counts.controlOnly))
-    discordant = { variantOnly: counts.variantOnly, controlOnly: counts.controlOnly }
-    decided = counts.variantOnly + counts.controlOnly >= PAIRED_MIN
+    p = round3(mcnemar(counts.variantOnly, counts.baselineOnly))
+    discordant = { variantOnly: counts.variantOnly, baselineOnly: counts.baselineOnly }
+    decided = counts.variantOnly + counts.baselineOnly >= PAIRED_MIN
   } else {
     const differences = pairs.map(
-      ([v, c]) => (v.score * c.counted - c.score * v.counted) / (v.counted * c.counted),
+      ([v, c]) => (v.pass * c.counted - c.pass * v.counted) / (v.counted * c.counted),
     )
     const t = meanInterval(differences)
     points = t.mean
@@ -192,10 +201,10 @@ function liftOf(
         : 'noise'
   return {
     variant,
-    vs: control,
+    vs: baseline,
     pairs: pairs.length,
     variantRate: round3(mean(vRates)),
-    controlRate: round3(mean(cRates)),
+    baselineRate: round3(mean(cRates)),
     ...(discordant ? { discordant } : {}),
     points: round3(points),
     interval: range,
@@ -203,18 +212,17 @@ function liftOf(
     withinNoise: containsZero(range.lo, range.hi),
     verdict,
     ...(minLift !== undefined ? { minLift } : {}),
-    outcome: minLift !== undefined && range.lo < minLift ? 'fail' : 'pass',
+    outcome: minLift !== undefined && !liftPassesMin(range.lo, minLift) ? 'fail' : 'pass',
     effort: effortOf(pairs),
   }
 }
 
 /**
- * The run's pooled families, in the order their first case appears; `minLiftOf` gives a variant
- * cell's `compare.minLift`, and `excludedOf` the pairs `where` left out of a family.
+ * The run's pooled families, in the order their first case appears; `excludedOf` gives the pairs
+ * `where` left out of a family.
  */
 export function familiesOf(
   evals: EvalEntry[],
-  minLiftOf: (cell: CellRecord) => number | undefined,
   excludedOf: (id: string) => ExcludedPair[] | undefined = () => undefined,
 ): FamilyRecord[] {
   const byId = new Map<string, EvalEntry[]>()
@@ -230,26 +238,26 @@ export function familiesOf(
     const cellKeys: string[] = []
     for (const e of cases)
       for (const c of e.cells) if (!cellKeys.includes(c.key)) cellKeys.push(c.key)
+    const passRate = pooledPassRate(first.gates)
+    const minLift = pooledMinLift(first.gates)
     const rates = cellKeys.flatMap((key) => {
       const sides = cases.flatMap((e) => sideOf(e, key) ?? [])
       const cell = cases.flatMap((e) => e.cells).find((c) => c.key === key)
-      return sides.length ? [rateOf(key, sides, cell && pooledPassRate(cell))] : []
+      const isBaseline =
+        cell?.role === 'baseline' && cases.some((e) => e.cells.some((c) => c.role === 'variant'))
+      return sides.length ? [rateOf(key, sides, isBaseline ? undefined : passRate)] : []
     })
     const lifts: FamilyLift[] = []
     for (const key of cellKeys) {
       const holder = cases.find((e) => e.cells.some((c) => c.key === key && c.role === 'variant'))
       const variant = holder?.cells.find((c) => c.key === key)
       if (!holder || !variant) continue
-      const control = holder.cells.find(
+      const baseline = holder.cells.find(
         (c) =>
-          c.role === 'control' && c.harness === variant.harness && c.sandbox === variant.sandbox,
+          c.role === 'baseline' && c.harness === variant.harness && c.sandbox === variant.sandbox,
       )
-      if (!control) continue
-      const minLift = cases
-        .flatMap((e) => e.cells.filter((c) => c.key === key))
-        .map(minLiftOf)
-        .find((m) => m !== undefined)
-      const lift = liftOf(key, control.key, cases, minLift)
+      if (!baseline) continue
+      const lift = liftOf(key, baseline.key, cases, minLift)
       if (lift) lifts.push(lift)
     }
     return {
@@ -258,7 +266,7 @@ export function familiesOf(
       group: first.group,
       name: family.name,
       cases: family.cases,
-      ran: cases.filter((e) => e.attempts.some((a) => a.outcome !== 'skipped')).length,
+      ran: cases.filter((e) => e.trials.some((a) => a.outcome !== 'skipped')).length,
       rates,
       lifts,
       ...(excluded?.length ? { excluded } : {}),

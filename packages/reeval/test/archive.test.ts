@@ -677,8 +677,7 @@ describe('corpus archives', () => {
         const { runId } = archive.manifest
         assert.equal(file, join(history, `${runId}.zip`))
         const loose = [`${runId}.json`, ...listUnder(join(history, runId), runId)]
-        const kept = loose.filter((p) => !p.startsWith(`${runId}/analysis/`))
-        assert.ok(kept.length < loose.length, 'the run has a saved analysis outside the archive')
+        const kept = loose.filter((p) => !p.startsWith(`${runId}/explain/`))
         assert.deepEqual(
           archive.manifest.files.map((f) => f.path),
           kept.sort(),

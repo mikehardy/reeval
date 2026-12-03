@@ -70,9 +70,9 @@ import type { AgentHarnessDescriptor, GatewayName, HarnessDescriptor } from '../
 delete process.env.AI_GATEWAY_BASE_URL
 
 const WHERE = 'evals/e.eval.ts'
-const cursor = { kind: 'cursor', model: 'composer-2.5' } as HarnessDescriptor
-const codex = { kind: 'codex', model: 'gpt-5.4-mini' } as HarnessDescriptor
-const claude = { kind: 'claude-code', model: 'claude-sonnet-5-5' } as HarnessDescriptor
+const cursor = { harness: 'cursor', model: 'composer-2.5' } as HarnessDescriptor
+const codex = { harness: 'codex', model: 'gpt-5.4-mini' } as HarnessDescriptor
+const claude = { harness: 'claude-code', model: 'claude-sonnet-5-5' } as HarnessDescriptor
 const pinned = (h: HarnessDescriptor, gateway: string) => ({ ...h, gateway }) as HarnessDescriptor
 const list = (...kinds: string[]) => kinds.map((kind) => ({ kind }))
 const resolve = (gateways: { kind: string }[], h: HarnessDescriptor) =>
@@ -92,7 +92,7 @@ describe('resolveGateway', () => {
   })
 
   test('a fake harness calls no model, so any gateway serves it', () => {
-    assert.deepEqual(resolve(list('vercel'), { kind: 'fake' }), { name: 'vercel', skipped: [] })
+    assert.deepEqual(resolve(list('vercel'), { harness: 'fake' }), { name: 'vercel', skipped: [] })
   })
 
   test('the plan hint names where a harness fell to, and why', () => {
@@ -297,7 +297,7 @@ describe('Vercel AI Gateway routes', () => {
   })
 
   test("fx's served model is only the response's; the model its call asked for is kept apart", () => {
-    const agent = onVercel({ kind: 'fx', model: 'google/gemini-3.8-flash' } as HarnessDescriptor)
+    const agent = onVercel({ harness: 'fx', model: 'google/gemini-3.8-flash' } as HarnessDescriptor)
     const call = {
       host: 'ai-gateway.vercel.sh',
       method: 'POST',
@@ -322,7 +322,10 @@ describe('Vercel AI Gateway routes', () => {
   })
 
   test("Goose takes Vercel's ids on Vercel, and reads the served model", () => {
-    const goose = onVercel({ kind: 'goose', model: 'google/gemini-3-flash' } as HarnessDescriptor)
+    const goose = onVercel({
+      harness: 'goose',
+      model: 'google/gemini-3-flash',
+    } as HarnessDescriptor)
     assert.equal(goose.credential, 'AI_GATEWAY_API_KEY')
     assert.deepEqual(
       goose.endpoints.map((e) => [e.method, e.path]),
@@ -353,7 +356,11 @@ describe('Vercel AI Gateway routes', () => {
 
   test('Goose on Vercel gets its key and provider; pi off it stays on Gemini', async () => {
     process.env.AI_GATEWAY_API_KEY = 'vck_test'
-    const descriptor = { kind: 'goose', model: 'google/gemini-3-flash', gateway: 'vercel' } as never
+    const descriptor = {
+      harness: 'goose',
+      model: 'google/gemini-3-flash',
+      gateway: 'vercel',
+    } as never
     const agent = agentFor(descriptor)
     const adapter = await harnessAdapter(descriptor, {
       auth: agentAuth(agent),
@@ -361,13 +368,13 @@ describe('Vercel AI Gateway routes', () => {
     })
     assert.equal(adapter.harnessId, 'goose')
     process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'AIza-test'
-    const direct = agentFor({ kind: 'pi', model: 'google/gemini-3-flash' } as never)
+    const direct = agentFor({ harness: 'pi', model: 'google/gemini-3-flash' } as never)
     assert.equal(direct.credential, 'GOOGLE_GENERATIVE_AI_API_KEY')
     assert.ok(direct.endpoints.every((e) => e.host === 'generativelanguage.googleapis.com'))
   })
 
   test('OpenCode takes its own vercel provider, with the model as vercel/<id>', () => {
-    const agent = onVercel({ kind: 'opencode', model: 'google/gemini-3-flash' } as never)
+    const agent = onVercel({ harness: 'opencode', model: 'google/gemini-3-flash' } as never)
     assert.equal(agent.credential, 'AI_GATEWAY_API_KEY')
     assert.deepEqual(agent.hosts, ['ai-gateway.vercel.sh', 'mcp.exa.ai'])
     assert.deepEqual(
@@ -388,7 +395,7 @@ describe('Vercel AI Gateway routes', () => {
   })
 
   test('fx takes its own AI Gateway provider, and a bare id is OpenAI on Vercel', () => {
-    const agent = onVercel({ kind: 'fx', model: 'gpt-4.1' } as never)
+    const agent = onVercel({ harness: 'fx', model: 'gpt-4.1' } as never)
     assert.equal(agent.credential, 'AI_GATEWAY_API_KEY')
     assert.equal(agent.authAs, 'AI_GATEWAY_API_KEY')
     assert.deepEqual(agent.hosts, ['ai-gateway.vercel.sh'])
@@ -404,7 +411,7 @@ describe('Vercel AI Gateway routes', () => {
   })
 
   test("Grok Build runs the model on Vercel's Chat Completions API, as xai/<id>", async () => {
-    const descriptor = { kind: 'grok-build', model: 'grok-4.6', gateway: 'vercel' } as never
+    const descriptor = { harness: 'grok-build', model: 'grok-4.6', gateway: 'vercel' } as never
     const agent = agentFor(descriptor)
     assert.equal(agent.credential, 'AI_GATEWAY_API_KEY')
     assert.deepEqual(agent.hosts, ['ai-gateway.vercel.sh'])
@@ -417,7 +424,7 @@ describe('Vercel AI Gateway routes', () => {
     assert.equal(agent.modelId?.('openai/gpt-5'), 'openai/gpt-5')
     assert.deepEqual(expectedBlockedFor(descriptor, false)?.hosts, ['vercel.com'])
     assert.equal(
-      expectedBlockedFor({ kind: 'grok-build', model: 'grok-4.6' } as never, false),
+      expectedBlockedFor({ harness: 'grok-build', model: 'grok-4.6' } as never, false),
       undefined,
       'only on Vercel',
     )
@@ -430,7 +437,7 @@ describe('Vercel AI Gateway routes', () => {
   })
 
   test("a gateway id isn't fx on direct: it falls through to Vercel, or names it", () => {
-    const fx = { kind: 'fx', model: 'google/gemini-3-flash' } as HarnessDescriptor
+    const fx = { harness: 'fx', model: 'google/gemini-3-flash' } as HarnessDescriptor
     const why =
       'fx runs a gateway id such as "google/gemini-3-flash" only through Vercel AI Gateway or OpenRouter'
     assert.deepEqual(resolve(list('direct', 'vercel'), fx), {
@@ -440,7 +447,7 @@ describe('Vercel AI Gateway routes', () => {
     assert.throws(() => resolve(list('direct'), fx), {
       message: `evals/e.eval.ts on fx:gemini-3-flash: no gateway in the list can serve it (direct: ${why}). Add vercel() to gateway.`,
     })
-    const bare = { kind: 'fx', model: 'gpt-4.1' } as HarnessDescriptor
+    const bare = { harness: 'fx', model: 'gpt-4.1' } as HarnessDescriptor
     assert.deepEqual(resolve(list('direct'), bare), { name: 'direct', skipped: [] })
   })
 
@@ -449,7 +456,7 @@ describe('Vercel AI Gateway routes', () => {
   })
 
   test("OpenCode's provider table gates direct() only", () => {
-    const oc = { kind: 'opencode', model: 'mistral-x/large' } as HarnessDescriptor
+    const oc = { harness: 'opencode', model: 'mistral-x/large' } as HarnessDescriptor
     assert.deepEqual(resolve(list('direct', 'vercel'), oc).name, 'vercel')
     assert.throws(
       () => resolve(list('direct'), oc),
@@ -462,7 +469,7 @@ describe('Vercel AI Gateway routes', () => {
       ['goose', 'google/gemini-3-flash'],
       ['opencode', 'anthropic/claude-sonnet-5-5'],
     ] as const) {
-      const h = { kind, model, effort: 'high' } as HarnessDescriptor
+      const h = { harness: kind, model, effort: 'high' } as HarnessDescriptor
       assert.throws(
         () => resolve(list('vercel'), h),
         /doesn't send .*'s effort \("high"\) to .* through Vercel AI Gateway yet/,
@@ -473,12 +480,12 @@ describe('Vercel AI Gateway routes', () => {
     for (const h of [
       claude,
       codex,
-      { kind: 'opencode', model: 'google/gemini-3.8-flash' },
-      { kind: 'pi', model: 'google/gemini-3.8-flash' },
-      { kind: 'grok-build', model: 'grok-4.6' },
+      { harness: 'opencode', model: 'google/gemini-3.8-flash' },
+      { harness: 'pi', model: 'google/gemini-3.8-flash' },
+      { harness: 'grok-build', model: 'grok-4.6' },
     ]) {
       const high = { ...h, effort: 'high' } as HarnessDescriptor
-      assert.equal(resolve(list('vercel'), high).name, 'vercel', high.kind)
+      assert.equal(resolve(list('vercel'), high).name, 'vercel', high.harness)
     }
   })
 
@@ -492,7 +499,7 @@ describe('Vercel AI Gateway routes', () => {
       ],
       ['grok-build', 'grok-4.6', 'ACP prompt update stream failed: Internal error'],
     ] as const) {
-      const agent = onVercel({ kind, model } as HarnessDescriptor)
+      const agent = onVercel({ harness: kind, model } as HarnessDescriptor)
       assert.match(authHint(agent, message, true) ?? '', /rejected AI_GATEWAY_API_KEY/, kind)
       assert.equal(authHint(agent, 'Internal error'), undefined, `${kind}: no 401, no hint`)
     }
@@ -682,7 +689,7 @@ describe('Vercel AI Gateway routes', () => {
 
   test("pi on Vercel: its own provider on Chat Completions or Anthropic Messages, the model as the gateway's id", () => {
     process.env.AI_GATEWAY_API_KEY = 'vck_test'
-    const agent = onVercel({ kind: 'pi', model: 'google/gemini-3.8-flash' } as never)
+    const agent = onVercel({ harness: 'pi', model: 'google/gemini-3.8-flash' } as never)
     assert.equal(agent.credential, 'AI_GATEWAY_API_KEY')
     assert.deepEqual(agent.hosts, ['ai-gateway.vercel.sh'])
     assert.deepEqual(
@@ -773,14 +780,14 @@ describe('OpenRouter routes', () => {
       ['cursor', /Cursor's agent only calls Cursor's own API/],
       ['antigravity', /OpenRouter has no Gemini API/],
     ] as const) {
-      const h = { kind, model: 'm' } as HarnessDescriptor
+      const h = { harness: kind, model: 'm' } as HarnessDescriptor
       assert.throws(() => resolve(list('openrouter'), h), why, kind)
       assert.equal(resolve(list('openrouter', 'direct'), h).name, 'direct', `${kind} falls through`)
     }
   })
 
   test('fx takes openrouter() before the direct() that ends the list, but not with effort', () => {
-    const fx = { kind: 'fx', model: 'gpt-5.5' } as HarnessDescriptor
+    const fx = { harness: 'fx', model: 'gpt-5.5' } as HarnessDescriptor
     for (const value of [['openrouter'], ['openrouter', { direct: { enabled: false } }]]) {
       assert.deepEqual(resolve(checkGateways(value, 'gateway', 'f'), fx), {
         name: 'openrouter',
@@ -791,7 +798,7 @@ describe('OpenRouter routes', () => {
       resolve(checkGateways(['direct', 'openrouter'], 'gateway', 'f'), fx).name,
       'direct',
     )
-    const gatewayId = { kind: 'fx', model: 'anthropic/claude-sonnet-5' } as HarnessDescriptor
+    const gatewayId = { harness: 'fx', model: 'anthropic/claude-sonnet-5' } as HarnessDescriptor
     assert.equal(
       resolve(checkGateways(['openrouter'], 'gateway', 'f'), gatewayId).name,
       'openrouter',
@@ -835,35 +842,35 @@ describe('OpenRouter routes', () => {
     for (const [h, path, id] of [
       [codex, '/api/v1/responses', 'openai/gpt-5.4-mini'],
       [
-        { kind: 'goose', model: 'google/gemini-3-flash' },
+        { harness: 'goose', model: 'google/gemini-3-flash' },
         '/api/v1/chat/completions',
         'google/gemini-3-flash',
       ],
-      [{ kind: 'fx', model: 'gpt-5.5' }, '/api/v1/chat/completions', 'openai/gpt-5.5'],
-      [{ kind: 'grok-build', model: 'grok-4.6' }, '/api/v1/chat/completions', 'x-ai/grok-4.6'],
+      [{ harness: 'fx', model: 'gpt-5.5' }, '/api/v1/chat/completions', 'openai/gpt-5.5'],
+      [{ harness: 'grok-build', model: 'grok-4.6' }, '/api/v1/chat/completions', 'x-ai/grok-4.6'],
       [
-        { kind: 'pi', model: 'google/gemini-3.8-flash' },
+        { harness: 'pi', model: 'google/gemini-3.8-flash' },
         '/api/v1/chat/completions',
         'google/gemini-3.8-flash',
       ],
     ] as const) {
       const agent = onOpenRouter(h as HarnessDescriptor)
-      assert.equal(agent.credential, 'OPENROUTER_API_KEY', h.kind)
+      assert.equal(agent.credential, 'OPENROUTER_API_KEY', h.harness)
       assert.ok(
         agent.endpoints.every((e) => e.host === 'openrouter.ai'),
-        h.kind,
+        h.harness,
       )
       assert.ok(
         agent.modelResponses?.some((e) => 'exact' in e.path && e.path.exact === path),
-        h.kind,
+        h.harness,
       )
-      assert.equal(agent.modelId?.(h.model), id, h.kind)
-      assert.equal(agent.modelId?.('anthropic/claude-x'), 'anthropic/claude-x', h.kind)
+      assert.equal(agent.modelId?.(h.model), id, h.harness)
+      assert.equal(agent.modelId?.('anthropic/claude-x'), 'anthropic/claude-x', h.harness)
     }
   })
 
   test('OpenCode takes its own openrouter provider, with the model as openrouter/<id>', () => {
-    const agent = onOpenRouter({ kind: 'opencode', model: 'google/gemini-3-flash' } as never)
+    const agent = onOpenRouter({ harness: 'opencode', model: 'google/gemini-3-flash' } as never)
     assert.equal(agent.credential, 'OPENROUTER_API_KEY')
     assert.deepEqual(agent.hosts, ['openrouter.ai', 'mcp.exa.ai'])
     assert.equal(agent.modelId?.('google/gemini-3-flash'), 'openrouter/google/gemini-3-flash')
@@ -882,7 +889,7 @@ describe('OpenRouter routes', () => {
       ['grok-build', 'x-ai/grok-4.6'],
       ['pi', 'google/gemini-3.8-flash'],
     ] as const) {
-      const descriptor = { kind, model, gateway: 'openrouter' } as never
+      const descriptor = { harness: kind, model, gateway: 'openrouter' } as never
       const agent = agentFor(descriptor)
       const adapter = await harnessAdapter(descriptor, { auth: agentAuth(agent), model })
       assert.equal(adapter.harnessId, kind)
@@ -912,8 +919,8 @@ describe('OpenRouter routes', () => {
   test("effort on OpenRouter: Claude Code's is refused, and the others' on a model no run checked", () => {
     for (const h of [
       { ...claude, effort: 'high' },
-      { kind: 'goose', model: 'meta-llama/llama-4', effort: 'high' },
-      { kind: 'opencode', model: 'anthropic/claude-haiku-4-5', effort: 'high' },
+      { harness: 'goose', model: 'meta-llama/llama-4', effort: 'high' },
+      { harness: 'opencode', model: 'anthropic/claude-haiku-4-5', effort: 'high' },
     ] as HarnessDescriptor[]) {
       assert.throws(
         () => resolve(list('openrouter'), h),
@@ -922,13 +929,13 @@ describe('OpenRouter routes', () => {
     }
     for (const h of [
       codex,
-      { kind: 'goose', model: 'google/gemini-3.8-flash' },
-      { kind: 'opencode', model: 'google/gemini-3.8-flash' },
-      { kind: 'grok-build', model: 'grok-4.6' },
-      { kind: 'pi', model: 'google/gemini-3.8-flash' },
+      { harness: 'goose', model: 'google/gemini-3.8-flash' },
+      { harness: 'opencode', model: 'google/gemini-3.8-flash' },
+      { harness: 'grok-build', model: 'grok-4.6' },
+      { harness: 'pi', model: 'google/gemini-3.8-flash' },
     ]) {
       const high = { ...h, effort: 'high' } as HarnessDescriptor
-      assert.equal(resolve(list('openrouter'), high).name, 'openrouter', high.kind)
+      assert.equal(resolve(list('openrouter'), high).name, 'openrouter', high.harness)
     }
   })
 
@@ -981,7 +988,7 @@ describe('Vertex AI routes', () => {
   const STREAM = '/v1/projects/reeval-512515/locations/us-east5/publishers/anthropic/models'
   const vertexRoute = (kind: AgentKind) =>
     harnessRoute(
-      { kind, model: 'm', gateway: 'vertex' } as AgentHarnessDescriptor,
+      { harness: kind, model: 'm', gateway: 'vertex' } as AgentHarnessDescriptor,
       settings,
     ) as Extract<AgentRoute, { kind: 'vertex' }>
 
@@ -1001,7 +1008,7 @@ describe('Vertex AI routes', () => {
   })
 
   test('Claude Code on Vertex is pointed at the project and brokered only on its model calls', () => {
-    const agent = onVertex({ kind: 'claude-code', model: 'claude-opus-4-5@20251101' } as never)
+    const agent = onVertex({ harness: 'claude-code', model: 'claude-opus-4-5@20251101' } as never)
     const host = 'us-east5-aiplatform.googleapis.com'
     assert.equal(agent.credential, 'Google Cloud credentials')
     assert.deepEqual(agent.hosts, [host])
@@ -1058,7 +1065,7 @@ describe('Vertex AI routes', () => {
     const google = (v: string) =>
       `/${v}/projects/reeval-512515/locations/global/publishers/google/models`
     for (const kind of ['antigravity', 'goose', 'pi', 'opencode'] as const) {
-      const agent = onGlobal({ kind, model: 'gemini-3.8-flash' } as never)
+      const agent = onGlobal({ harness: kind, model: 'gemini-3.8-flash' } as never)
       assert.equal(agent.credential, 'Google Cloud credentials', kind)
       assert.deepEqual(agentAuth(agent, {}), {}, `${kind}: no key from the environment`)
       assert.ok(agent.hosts?.includes(host) && agent.hosts.includes('oauth2.googleapis.com'), kind)
@@ -1094,12 +1101,14 @@ describe('Vertex AI routes', () => {
       const token = agent.localResponses?.find((r) => r.match.host === 'oauth2.googleapis.com')
       assert.equal(JSON.parse(token?.body ?? '{}').access_token, SANDBOX_ACCESS_TOKEN, kind)
       assert.deepEqual(
-        brokeringFor({ kind, model: 'gemini-3.8-flash', gateway: 'vertex' } as never, global)
-          ?.localResponses,
+        brokeringFor(
+          { harness: kind, model: 'gemini-3.8-flash', gateway: 'vertex' } as never,
+          global,
+        )?.localResponses,
         agent.localResponses,
       )
       const adapter = await harnessAdapter(
-        { kind, model: 'gemini-3.8-flash', gateway: 'vertex' } as AgentHarnessDescriptor,
+        { harness: kind, model: 'gemini-3.8-flash', gateway: 'vertex' } as AgentHarnessDescriptor,
         {
           auth: agentAuth(agent, {}),
           model: agent.modelId?.('gemini-3.8-flash') ?? 'gemini-3.8-flash',
@@ -1110,19 +1119,19 @@ describe('Vertex AI routes', () => {
       assert.equal(adapter.harnessId, kind)
     }
     assert.equal(
-      onGlobal({ kind: 'pi', model: 'google/m' } as never).modelId?.('google/gemini-3.8-flash'),
+      onGlobal({ harness: 'pi', model: 'google/m' } as never).modelId?.('google/gemini-3.8-flash'),
       'gemini-3.8-flash',
     )
-    const opencode = onGlobal({ kind: 'opencode', model: 'm' } as never)
+    const opencode = onGlobal({ harness: 'opencode', model: 'm' } as never)
     assert.equal(opencode.modelId?.('google/gemini-3.8-flash'), 'google-vertex/gemini-3.8-flash')
     assert.equal(opencode.modelId?.('gemini-3.8-flash'), 'google-vertex/gemini-3.8-flash')
-    const agy = onGlobal({ kind: 'antigravity', model: 'm' } as never)
+    const agy = onGlobal({ harness: 'antigravity', model: 'm' } as never)
     assert.ok(agy.localResponses?.some((r) => r.match.host === 'www.googleapis.com'))
   })
 
   test("fx on Vertex calls its Chat Completions endpoint, with the token there and Gemini's model", async () => {
     const regional = vertexSettings({ project: 'reeval-512515', location: 'us-east5' }, {})
-    const fx = { kind: 'fx', model: 'gemini-3.8-flash', effort: 'low' } as const
+    const fx = { harness: 'fx', model: 'gemini-3.8-flash', effort: 'low' } as const
     const agent = agentFor({ ...fx, gateway: 'vertex' } as AgentHarnessDescriptor, regional)
     const host = 'us-east5-aiplatform.googleapis.com'
     const chat = (v: string) =>
@@ -1168,11 +1177,11 @@ describe('Vertex AI routes', () => {
 
   test("a bare fx id is OpenAI's, so on Vertex only a bare Gemini id stays there", () => {
     const on = (model: string) =>
-      resolve(list('vertex', 'direct'), { kind: 'fx', model } as HarnessDescriptor).name
+      resolve(list('vertex', 'direct'), { harness: 'fx', model } as HarnessDescriptor).name
     assert.equal(on('gemini-3.8-flash'), 'vertex')
     assert.equal(on('google/gemini-3.8-flash'), 'vertex')
     assert.equal(on('gpt-5.5'), 'direct')
-    const bare = { kind: 'fx', model: 'gpt-5.5' } as HarnessDescriptor
+    const bare = { harness: 'fx', model: 'gpt-5.5' } as HarnessDescriptor
     assert.deepEqual(resolve(checkGateways(['vertex'], 'gateway', 'f'), bare).name, 'direct')
   })
 
@@ -1183,7 +1192,7 @@ describe('Vertex AI routes', () => {
     ] as const) {
       const agent = agentFor(
         {
-          kind: 'fx',
+          harness: 'fx',
           model: 'google/gemini-3.8-flash',
           gateway: 'vertex',
         } as AgentHarnessDescriptor,
@@ -1204,7 +1213,7 @@ describe('Vertex AI routes', () => {
       {},
     )
     const agent = agentFor(
-      { kind: 'grok-build', model: 'grok-4.6', gateway: 'vertex' } as AgentHarnessDescriptor,
+      { harness: 'grok-build', model: 'grok-4.6', gateway: 'vertex' } as AgentHarnessDescriptor,
       regional,
     )
     const host = 'us-central1-aiplatform.googleapis.com'
@@ -1214,7 +1223,7 @@ describe('Vertex AI routes', () => {
     assert.deepEqual(agent.hosts, [host])
     assert.deepEqual(agentAuth(agent, {}), {}, 'no key from the environment')
     const onRoute = {
-      kind: 'grok-build',
+      harness: 'grok-build',
       model: 'grok-4.6',
       gateway: 'vertex',
     } as AgentHarnessDescriptor
@@ -1254,7 +1263,7 @@ describe('Vertex AI routes', () => {
   })
 
   test('Grok Build takes vertex() before the direct() that ends the list, and with direct off', () => {
-    const grok = { kind: 'grok-build', model: 'grok-4.6' } as HarnessDescriptor
+    const grok = { harness: 'grok-build', model: 'grok-4.6' } as HarnessDescriptor
     for (const value of [['vertex'], ['vertex', { direct: { enabled: false } }]]) {
       assert.deepEqual(resolve(checkGateways(value, 'gateway', 'f'), grok), {
         name: 'vertex',
@@ -1270,7 +1279,7 @@ describe('Vertex AI routes', () => {
       ['example.com:reeval', 'us-central1'],
     ] as const) {
       const agent = agentFor(
-        { kind: 'grok-build', model: 'grok-4.6', gateway: 'vertex' } as AgentHarnessDescriptor,
+        { harness: 'grok-build', model: 'grok-4.6', gateway: 'vertex' } as AgentHarnessDescriptor,
         vertexSettings({ project, regions: { xai: region } }, {}),
       )
       const base = new URL(`${vertexProvider(project, region).baseUrl}/chat/completions`)
@@ -1581,14 +1590,14 @@ describe('AI_GATEWAY_BASE_URL', () => {
     agent.endpoints.map((e) => [e.host, e.path])
 
   test('each route brokers the key on its host only, under its path', () => {
-    const claude = at({ kind: 'claude-code', model: 'claude-sonnet-5-5' } as HarnessDescriptor)
+    const claude = at({ harness: 'claude-code', model: 'claude-sonnet-5-5' } as HarnessDescriptor)
     assert.deepEqual(claude.hosts, ['gw.example'])
     assert.deepEqual(paths(claude), [
       ['gw.example', { exact: '/proxy/v1/messages' }],
       ['gw.example', { exact: '/proxy/v1/messages/count_tokens' }],
     ])
     assert.deepEqual(claude.authEnv, { AI_GATEWAY_BASE_URL: BASE }, "the adapter's base URL")
-    const codex = at({ kind: 'codex', model: 'gpt-5.4-mini' } as HarnessDescriptor)
+    const codex = at({ harness: 'codex', model: 'gpt-5.4-mini' } as HarnessDescriptor)
     assert.deepEqual(paths(codex), [['gw.example', { exact: '/proxy/v1/responses' }]])
     assert.equal(
       codex.servedModel?.({ host: 'gw.example', responseModel: 'openai/x' } as never),
@@ -1598,15 +1607,15 @@ describe('AI_GATEWAY_BASE_URL', () => {
       codex.servedModel?.({ host: 'ai-gateway.vercel.sh', responseModel: 'openai/x' } as never),
       undefined,
     )
-    const pi = at({ kind: 'pi', model: 'google/gemini-3-flash' } as HarnessDescriptor)
+    const pi = at({ harness: 'pi', model: 'google/gemini-3-flash' } as HarnessDescriptor)
     assert.deepEqual(paths(pi), [
       ['gw.example', { exact: '/proxy/v1/chat/completions' }],
       ['gw.example', { exact: '/proxy/v1/messages' }],
     ])
-    const grok = at({ kind: 'grok-build', model: 'grok-4.6' } as HarnessDescriptor)
+    const grok = at({ harness: 'grok-build', model: 'grok-4.6' } as HarnessDescriptor)
     assert.deepEqual(paths(grok), [['gw.example', { exact: '/proxy/v1/chat/completions' }]])
     assert.equal(grok.expectedBlocked, undefined, "only Vercel's own root redirects to its site")
-    const fx = at({ kind: 'fx', model: 'google/gemini-3-flash' } as HarnessDescriptor)
+    const fx = at({ harness: 'fx', model: 'google/gemini-3-flash' } as HarnessDescriptor)
     assert.deepEqual(paths(fx), [
       ['gw.example', { regex: '^/proxy/coding-agent/v1/' }],
       ['gw.example', { regex: '^/proxy/v\\d+/ai/language-model$' }],
@@ -1642,7 +1651,7 @@ describe('AI_GATEWAY_BASE_URL', () => {
 
   test("Goose and OpenCode can't follow it, so they fall to the next gateway", () => {
     process.env.AI_GATEWAY_BASE_URL = BASE
-    const goose = { kind: 'goose', model: 'google/gemini-3-flash' } as HarnessDescriptor
+    const goose = { harness: 'goose', model: 'google/gemini-3-flash' } as HarnessDescriptor
     assert.deepEqual(resolve(list('vercel', 'direct'), goose), {
       name: 'direct',
       skipped: [
@@ -1652,7 +1661,7 @@ describe('AI_GATEWAY_BASE_URL', () => {
         },
       ],
     })
-    const opencode = { kind: 'opencode', model: 'google/gemini-3-flash' } as HarnessDescriptor
+    const opencode = { harness: 'opencode', model: 'google/gemini-3-flash' } as HarnessDescriptor
     assert.equal(resolve(list('vercel', 'direct'), opencode).name, 'direct')
     assert.deepEqual(resolve(list('vercel', 'direct'), codex), { name: 'vercel', skipped: [] })
     delete process.env.AI_GATEWAY_BASE_URL

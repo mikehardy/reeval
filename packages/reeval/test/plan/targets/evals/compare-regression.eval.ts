@@ -1,12 +1,13 @@
-import { defineEnvironment, defineEval, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval } from 'reeval'
 
 const base = defineEnvironment('base', { env: { MODE: 'base' } })
-const skilled = base.extendEnvironment('skilled', { env: { MODE: 'skilled' } })
+const skilled = base.extend('skilled', { env: { MODE: 'skilled' } })
 
-// The target gates the variant; the control only reports.
+// The gate applies to the variant; the baseline only reports.
 export default defineEval({
-  compare: { control: base, variants: [skilled] },
-  target: regression(0.8),
-  runs: 2,
+  compare: { baseline: base, variants: [skilled] },
+  gate: allPass(),
+  minScore: 0.8,
+  trials: 2,
   task: async () => {},
 })

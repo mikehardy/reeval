@@ -3,7 +3,6 @@
 // feature fixtures and sandbox-docker's tests.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { recordEgress } from '../src/attempt/record.ts'
 import {
   allowedHosts,
   DEFAULT_EGRESS_ALLOW,
@@ -22,9 +21,10 @@ import { applied, defineEnvironment } from '../src/environment.ts'
 import { cascade, expand, type Resolved } from '../src/options.ts'
 import { gatewayGlue } from '../src/sandbox/docker.ts'
 import { InfraError } from '../src/sandbox/types.ts'
+import { recordEgress } from '../src/trial/record.ts'
 import type { Egress, EgressPolicy, EvalRecord, HarnessDescriptor } from '../src/types.ts'
 
-const fake: HarnessDescriptor = { kind: 'fake' }
+const fake: HarnessDescriptor = { harness: 'fake' }
 const layers = (...specs: Array<Egress | undefined>) =>
   specs.map((egress, i) => ({ name: `l${i}`, spec: egress === undefined ? {} : { egress } }))
 
@@ -41,14 +41,14 @@ describe('the egress cascade', () => {
     assert.equal(plannedEgress({}, fake, {}, []).policy, 'proxy', 'the default')
   })
 
-  test('cascade puts the config and profile under the environment, groups and the eval over it', () => {
+  test('cascade puts the config under the environment, groups and the eval over it', () => {
     const base: Resolved = {
-      harness: [fake],
+      agents: [fake],
       sandbox: { kind: 'docker' },
-      environments: [defineEnvironment('closed', { egress: 'deny-all' })],
+      environment: [defineEnvironment('closed', { egress: 'deny-all' })],
       compare: undefined,
-      runs: 1,
-      target: undefined,
+      trials: 1,
+      gate: undefined,
       env: {},
       egress: { inherited: { allow: ['config.example.com'] } },
       judge: {},
@@ -59,25 +59,16 @@ describe('the egress cascade', () => {
       tags: [],
       pin: [],
     }
-    const profile = {
-      name: 'p',
-      reason: '--profile',
-      defaults: { egress: { allow: ['profile.example.com'] } },
-      limit: {},
-      judge: {},
-      tags: [],
-      budget: {},
-    }
     const policyOf = (levels: Parameters<typeof cascade>[1]) =>
-      expand(cascade(base, levels, 'e', { profile }).resolved)[0]?.egress.policy
+      expand(cascade(base, levels, 'e').resolved)[0]?.egress.policy
     assert.equal(policyOf([{ options: {}, where: 'e' }]), 'deny-all')
     const group = { options: { egress: { allow: ['group.example.com'] } }, where: 'g' }
     assert.deepEqual(policyOf([group, { options: {}, where: 'e' }]), {
       allow: ['group.example.com'],
     })
     assert.equal(policyOf([group, { options: { egress: 'allow-all' }, where: 'e' }]), 'allow-all')
-    const open = cascade({ ...base, environments: [] }, [], 'e', { profile })
-    assert.deepEqual(open.resolved.egress, { inherited: { allow: ['profile.example.com'] } })
+    const open = cascade({ ...base, environment: [] }, [], 'e')
+    assert.deepEqual(open.resolved.egress, { inherited: { allow: ['config.example.com'] } })
   })
 })
 
@@ -137,7 +128,7 @@ describe('egress per phase', () => {
   test("a refusal setup met isn't the harness's expected block", () => {
     const a = {
       spec: {
-        harness: { kind: 'fake', layout: 'goose' },
+        agent: { harness: 'fake', layout: 'goose' },
         egress: { policy: 'deny-all', auto: [], setup: { policy: 'allow-all', auto: [] } },
       },
       env: { plugins: [] },
@@ -185,7 +176,7 @@ describe('egress per phase', () => {
   test('each restricted phase gets the automatic hosts', () => {
     const p = plannedEgress(
       { own: { setup: { allow: ['registry.npmjs.org'] }, agent: 'deny-all' } },
-      { kind: 'fake', layout: 'claude-code' },
+      { harness: 'fake', layout: 'claude-code' },
       {},
       [],
     )
@@ -224,7 +215,7 @@ describe('egress per phase', () => {
     const vm = { kind: 'tart', image: 'macos' } as const
     assert.match(
       unenforceable(split('allow-all', 'deny-all'), vm, 'e') ?? '',
-      /^e runs under egress 'allow-all' for setup and 'deny-all' for the agent, but the tart sandbox can't change its egress policy during an attempt\./,
+      /^e runs under egress 'allow-all' for setup and 'deny-all' for the agent, but the tart sandbox can't change its egress policy during a trial\./,
     )
     assert.match(
       unenforceable(split('allow-all', 'deny-all'), { kind: 'fake' }, 'e') ?? '',
@@ -247,7 +238,7 @@ describe('automatic hosts', () => {
       env: { KEY: secret({ hosts: ['api.example.com', '*.upload.example.com'] }), PLAIN: 'x' },
       mcp: { docs: mcp.sse('http://mcp.example.com/sse'), local: mcp.stdio('node') },
     }))
-    const cursor: HarnessDescriptor = { kind: 'cursor' }
+    const cursor: HarnessDescriptor = { harness: 'cursor' }
     const planned = plannedEgress({}, cursor, {}, env.layers)
     assert.deepEqual(planned.auto, [
       'api2.cursor.sh',
@@ -265,7 +256,7 @@ describe('automatic hosts', () => {
   test("a fake agent adds its layout's hosts only when it names one", () => {
     const deny = layers('deny-all')
     assert.deepEqual(plannedEgress({}, fake, {}, deny).auto, [])
-    assert.deepEqual(plannedEgress({}, { kind: 'fake', layout: 'claude-code' }, {}, deny).auto, [
+    assert.deepEqual(plannedEgress({}, { harness: 'fake', layout: 'claude-code' }, {}, deny).auto, [
       'api.anthropic.com',
       '*.anthropic.com',
     ])
@@ -280,11 +271,11 @@ describe('automatic hosts', () => {
       'o.example.com',
       'k.example.com',
     ])
-    assert.deepEqual(plannedEgress({}, { kind: 'cursor' }, options, env.layers), {
+    assert.deepEqual(plannedEgress({}, { harness: 'cursor' }, options, env.layers), {
       policy: 'proxy',
       auto: [],
     })
-    assert.deepEqual(plannedEgress({ own: 'allow-all' }, { kind: 'cursor' }, options, []), {
+    assert.deepEqual(plannedEgress({ own: 'allow-all' }, { harness: 'cursor' }, options, []), {
       policy: 'allow-all',
       auto: [],
     })
@@ -330,7 +321,7 @@ describe('automatic hosts', () => {
 })
 
 describe('what a sandbox can enforce', () => {
-  test('each provider declares it: Docker, Boat and cloud all of it and recording, Tart and Daytona recording, the fake nothing', () => {
+  test('each provider declares it: Docker, Boat, Vercel and cloud all of it and recording, Tart and Daytona recording, the fake nothing', () => {
     assert.deepEqual(SANDBOX_EGRESS, {
       boat: { enforce: 'allowlist', record: true, switches: true },
       daytona: { enforce: 'none', record: true, switches: false },
@@ -338,6 +329,7 @@ describe('what a sandbox can enforce', () => {
       fake: { enforce: 'none', record: false, switches: true },
       cloud: { enforce: 'allowlist', record: true, switches: true },
       tart: { enforce: 'none', record: true, switches: false },
+      vercel: { enforce: 'allowlist', record: true, switches: true },
     })
   })
 
@@ -427,7 +419,7 @@ describe('the environment digest', () => {
 
   test("an extend child's policy is an override", async () => {
     const parent = defineEnvironment('p', { egress: 'deny-all' })
-    const child = parent.extendEnvironment('c', { egress: { allow: ['a.example.com'] } })
+    const child = parent.extend('c', { egress: { allow: ['a.example.com'] } })
     const r = await resolveEnvironment(applied(child), {}, '/p', 'e', 'AGENTS.md')
     assert.deepEqual(r.record.overrides, ['egress'])
   })

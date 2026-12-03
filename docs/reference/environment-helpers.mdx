@@ -48,7 +48,7 @@ export const chatbot = defineEnvironment('chatbot', ({
 </Property>
 
 <Property name="egress" type="'proxy' | 'allow-all' | 'deny-all' | { allow: string[] } | { setup?: EgressPolicy; agent?: EgressPolicy }" optional>
-  Where the sandbox may connect. The default is the inherited policy: `'proxy'` permits any host over HTTP and HTTPS through the egress gateway, `'allow-all'` also permits raw TCP and UDP, `'deny-all'` the automatic hosts, and `{ allow }` extra hosts, with `*.example.com` for subdomains. `{ setup, agent }` sets them per phase: `setup` for the files and setup steps, `agent` for the agent harness's start, its turns and the checks.
+  Where the sandbox may connect. The default is the inherited policy: `'proxy'` permits any host over HTTP and HTTPS through the egress gateway, `'allow-all'` also permits raw TCP and UDP, `'deny-all'` the automatic hosts, and `{ allow }` extra hosts, with `*.example.com` for subdomains. `{ setup, agent }` sets them per phase: `setup` for the files and setup steps, `agent` for the harness's start, its turns and the checks.
 </Property>
 
 <Property name="files" type="Record<string, string | HostFile>" optional>
@@ -56,7 +56,7 @@ export const chatbot = defineEnvironment('chatbot', ({
 </Property>
 
 <Property name="rules" type="string | HostFile" optional>
-  Instructions for the agent harness rules file, written after `files`. A string is copied, `file()` is read at trial start, and a missing file ends the trial as an infrastructure error. For more information about the file each agent harness reads, see [Rules and skills](/reference/options#rules-and-skills).
+  Instructions for the harness rules file, written after `files`. A string is copied, `file()` is read at trial start, and a missing file ends the trial as an infrastructure error. For more information about the file each harness reads, see [Rules and skills](/reference/options#rules-and-skills).
 </Property>
 
 <Property name="setup" type="Array<string | { run: string; timeout?: Duration; cwd?: string }>" optional>
@@ -76,7 +76,7 @@ export const chatbot = defineEnvironment('chatbot', ({
 </Property>
 
 <Property name="traits" type="Record<string, string | string[]>" optional>
-  Filter facts for a task's `where`, `reeval run --trait` and a profile's `limit.traits`, such as `{ stack: 'next', auth: ['clerk', 'none'] }`. The agent never sees them, and they are not part of the environment's digest. A key starts with a lowercase letter and has at most 32 letters, digits, `_`, or `-`. An environment has at most 16 traits, and each value is a string of 1 to 80 characters or a non-empty list of up to 32 distinct strings. A child merges them by key, and its value wins. The record keeps them on each cell's `traits`.
+  Filter facts for an evaluation's `where`, `reeval run --trait` and a profile's `limit.traits`, such as `{ stack: 'next', auth: ['clerk', 'none'] }`. The agent never sees them, and they are not part of the environment's digest. A key starts with a lowercase letter and has at most 32 letters, digits, `_`, or `-`. An environment has at most 16 traits, and each value is a string of 1 to 80 characters or a non-empty list of up to 32 distinct strings. A child merges them by key, and its value wins. The record keeps them on each cell's `traits`.
 </Property>
 
 ## `git()`
@@ -148,7 +148,7 @@ A host directory with a `SKILL.md` file, or one whose immediate child directorie
 </Property>
 
 <Property name="placement" type="'harness' | 'workspace'" optional>
-  `harness`, the default, places the skill through the agent harness. `workspace` places it in the repository's skill directory.
+  `harness`, the default, places the skill through the harness. `workspace` places it in the repository's skill directory.
 </Property>
 
 ## `skill.git()`

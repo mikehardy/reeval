@@ -1,5 +1,5 @@
 // The analysis pipeline: the facts views in `reeval query`, effort next to
-// lift, and `reeval analyze`. The facts come out exactly on two real dogfood histories (trimmed by
+// lift, and `reeval explain`. The facts come out exactly on two real dogfood histories (trimmed by
 // fixtures/analysis/trim.mjs), each verdict rule has a canary where the opposite data must flip it,
 // and the model step runs on a fake model that returns canned (and deliberately wrong) answers.
 import assert from 'node:assert/strict'
@@ -10,28 +10,29 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, test } from 'node:test'
-import { type Digest as AnalysisDigest, RULES } from '../src/analysis/digest.ts'
-import { callAnalysisModel } from '../src/analysis/model.ts'
-import { analysisSchema, SYSTEM_PROMPT } from '../src/analysis/schema.ts'
-import { capConfidence, validateAnalysis } from '../src/analysis/validate.ts'
 import { COMMANDS, checkCommand, commandHelpText, FLAGS, hiddenFlags } from '../src/cli-spec.ts'
+import { type Digest as AnalysisDigest, RULES } from '../src/explain/digest.ts'
+import { callAnalysisModel } from '../src/explain/model.ts'
+import { analysisSchema, SYSTEM_PROMPT } from '../src/explain/schema.ts'
+import { capConfidence, validateAnalysis } from '../src/explain/validate.ts'
 import { fingerprintOf } from '../src/history/assemble.ts'
 import type { FingerprintParts } from '../src/history/types.ts'
 import { mannWhitney, minimumP } from '../src/stats.ts'
 import { formatTokens } from '../src/usage.ts'
-import { pinnedAnalysis } from '../src/view/analysis.ts'
 import {
   contrastEffort,
   directional,
-  EFFORT_MIN_RUNS,
+  EFFORT_MIN_TRIALS,
   effortChangeLabel,
   effortLabel,
 } from '../src/view/effort.ts'
+import { pinnedExplanation } from '../src/view/explain.ts'
 import { formatUsage } from '../src/view/model.ts'
 import { fakeConfig, pkgRoot, project, readRun, runCli } from './helpers.ts'
 import { type StudyOptions, studyFiles } from './support/study.ts'
@@ -45,12 +46,12 @@ import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent({}),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   ANALYSIS
 })
 `
 
-/** A compare eval whose variant writes a file the control never does. */
+/** A compare eval whose variant writes a file the baseline never does. */
 async function compareProject(name: string, runs: number) {
   return project(name, {
     'reeval.config.ts': fakeConfig({ harness: "{ withSkill: { files: { 'ok.txt': 'y' } } }" }),
@@ -65,7 +66,7 @@ const skilled = defineEnvironment('skilled', ({ skill }) => ({
   skills: [skill.local('../skills/s')],
 }))
 export default defineEval({
-  compare: { control: plain, variants: [skilled] }, runs: ${runs},
+  compare: { baseline: plain, variants: [skilled] }, trials: ${runs},
   async task(c) {
     await c.send('go')
     assert.notEqual(await c.readFile('ok.txt'), null)
@@ -88,9 +89,9 @@ async function query(dir: string, sql: string): Promise<Row[]> {
   return JSON.parse(r.stdout) as Row[]
 }
 
-/** The digest `reeval analyze --context` hands over, parsed back out of its Markdown. */
+/** The digest `reeval explain --context` hands over, parsed back out of its Markdown. */
 async function digestOf(dir: string, args: string[] = []) {
-  const r = await runCli(dir, ['analyze', '--context', ...args])
+  const r = await runCli(dir, ['explain', '--context', ...args])
   assert.equal(r.code, 0, r.stderr)
   const json = /```json\n([\s\S]*?)\n```/.exec(r.stdout)?.[1]
   assert.ok(json, 'the context holds the digest')
@@ -101,7 +102,7 @@ type Digest = {
   scope: { base: string | null }
   facts: Array<Row & { id: string; kind: string; tier?: string }>
   evidence: Array<{ id: string; ref: string; lines: string[] }>
-  attempts: Record<string, Row>
+  trials: Record<string, Row>
   rules: string[]
   setup?: { evals: Array<{ tag: string; id: string; task: string; tags: string[] }> }
 }
@@ -118,13 +119,13 @@ const FACT_QUERIES = {
   effort:
     'SELECT run_id, eval_key, cell_key, n, tools_median, agent_s_median, tools_ratio, tools_p, separated, verdict, time_verdict, tokens_median, tokens_verdict, tokens_note FROM effort ORDER BY run_id, eval_key, cell_key',
   factor_effects:
-    'SELECT factor, level, baseline, context, tier, run_id, eval_key, strata, runs, variant_pass, variant_counted, control_pass, control_counted, points, lo, hi, pass_verdict, small_sample, tools_ratios, tools_p, consistent, separated, effort_verdict FROM factor_effects ORDER BY tier, factor, level, context, eval_key, run_id',
+    'SELECT factor, level, baseline, context, tier, run_id, eval_key, strata, runs, variant_pass, variant_counted, baseline_pass, baseline_counted, points, lo, hi, pass_verdict, small_sample, tools_ratios, tools_p, consistent, separated, effort_verdict FROM factor_effects ORDER BY tier, factor, level, context, eval_key, run_id',
   flaky_cells:
     'SELECT eval_key, cell_key, runs, pass, counted, lo, hi, verdict, cause FROM flaky_cells',
   drift:
     'SELECT run_id, eval_key, cell_key, changed, changed_paths, noise, real_changed FROM drift ORDER BY run_id, eval_key, cell_key',
   skill_reads:
-    'SELECT run_id, cell_key, skill, COUNT(*) AS attempts, SUM(read_line IS NOT NULL) AS read, MIN(read_line) AS first FROM skill_reads GROUP BY run_id, cell_key, skill ORDER BY run_id, cell_key',
+    'SELECT run_id, cell_key, skill, COUNT(*) AS trials, SUM(read_line IS NOT NULL) AS read, MIN(read_line) AS first FROM skill_reads GROUP BY run_id, cell_key, skill ORDER BY run_id, cell_key',
 }
 
 async function facts(dir: string) {
@@ -136,7 +137,7 @@ async function facts(dir: string) {
 const pooledAcrossEvals = (rows: Row[], level: string) =>
   rows.find((r) => r.tier === 'pooled' && r.eval_key === null && r.level === level)
 
-describe('facts on the dogfood history (2 runs, 36 real Cursor attempts)', () => {
+describe('facts on the dogfood history (2 runs, 36 real Cursor trials)', () => {
   test('es-good cuts tool calls 3/3 evals at p = 0.029; lift is within noise; es-weak does nothing', async () => {
     const p = await historyProject('facts-dogfood', 'dogfood')
     const all = await facts(p.dir)
@@ -148,7 +149,7 @@ describe('facts on the dogfood history (2 runs, 36 real Cursor attempts)', () =>
       ['×0.20 / ×0.51 / ×0.11', 0.0286, 3, 3, 'fewer'],
     )
     assert.deepEqual(
-      [good?.variant_pass, good?.variant_counted, good?.control_pass, good?.control_counted],
+      [good?.variant_pass, good?.variant_counted, good?.baseline_pass, good?.baseline_counted],
       [12, 12, 11, 12],
     )
     assert.deepEqual(
@@ -169,7 +170,7 @@ describe('facts on the dogfood history (2 runs, 36 real Cursor attempts)', () =>
         [2, 0.0286, 'fewer'],
         [2, 0.0286, 'fewer'],
       ],
-      'each eval, pooled over both runs: 4 against 4, fully separated',
+      'each eval, pooled over both trials: 4 against 4, fully separated',
     )
     const oneRun = (all.effort as Row[]).filter(
       (r) => r.cell_key === 'cursor:composer-2.5/es-good/es-tarball',
@@ -189,18 +190,18 @@ describe('facts on the dogfood history (2 runs, 36 real Cursor attempts)', () =>
       ],
     )
     assert.deepEqual(
-      (all.skill_reads as Row[]).map((r) => [r.skill, r.read, r.attempts, r.first]),
+      (all.skill_reads as Row[]).map((r) => [r.skill, r.read, r.trials, r.first]),
       [
         ['es-good', 6, 6, 4],
         ['es-weak', 6, 6, 4],
         ['es-good', 6, 6, 4],
         ['es-weak', 6, 6, 4],
       ],
-      'every skill attempt read its SKILL.md, at trajectory line 4',
+      'every skill trial read its SKILL.md, at trajectory line 4',
     )
   })
 
-  test('flaky: one failure in 4 comparable attempts is mixed, not flaky', async () => {
+  test('flaky: one failure in 4 comparable trials is mixed, not flaky', async () => {
     const p = await historyProject('facts-flaky', 'dogfood')
     const old = await query(p.dir, 'SELECT eval_key, key FROM cells WHERE pass > 0 AND fail > 0')
     assert.equal(old.length, 1, 'one mixed cell is in cells')
@@ -235,23 +236,23 @@ describe('facts on the harness-compare history (Cursor and Antigravity, 3 runs)'
     const all = await facts(p.dir)
     golden('harness-compare-facts', all)
     const rows = all.factor_effects as Row[]
-    const compareControl = rows.find(
+    const compareBaseline = rows.find(
       (r) =>
         r.tier === 'controlled' &&
         r.factor === 'agent' &&
-        r.context === 'control' &&
+        r.context === 'baseline' &&
         String(r.eval_key).startsWith('evals/compare.es.ts'),
     )
     assert.deepEqual(
       [
-        compareControl?.level,
-        compareControl?.baseline,
-        compareControl?.variant_pass,
-        compareControl?.control_pass,
-        compareControl?.pass_verdict,
+        compareBaseline?.level,
+        compareBaseline?.baseline,
+        compareBaseline?.variant_pass,
+        compareBaseline?.baseline_pass,
+        compareBaseline?.pass_verdict,
       ],
       ['antigravity:gemini-3.8-flash-low', 'cursor:composer-2.5', 0, 2, 'effect'],
-      'antigravity failed both control attempts that cursor passed: 0 of 2 against 2 of 2 excludes 0',
+      'antigravity failed both baseline trials that cursor passed: 0 of 2 against 2 of 2 excludes 0',
     )
     assert.deepEqual(
       rows.filter((r) => r.tier === 'not_measured').map((r) => r.factor),
@@ -282,7 +283,7 @@ describe('canaries: the verdicts flip when the data does', () => {
     const p = await historyProject('canary-effort', 'dogfood')
     edit(p.dir, (record) => {
       for (const e of record.evals as Array<{ attempts: A[] }>) {
-        for (const a of e.attempts)
+        for (const a of e.trials)
           if (a.cell.includes('/es-good/')) a.activity.tools = 200 + a.activity.tools
       }
     })
@@ -295,7 +296,7 @@ describe('canaries: the verdicts flip when the data does', () => {
     edit(p.dir, (record) => {
       if (!String(record.runId).includes('041aef3')) return
       for (const e of record.evals as Array<{ attempts: A[] }>) {
-        for (const a of e.attempts) {
+        for (const a of e.trials) {
           for (const c of a.context)
             if (c.path.endsWith('.ai-sdk-harness-skills.json')) c.sha256 = 'f'.repeat(64)
         }
@@ -354,7 +355,7 @@ describe('canaries: the verdicts flip when the data does', () => {
     const runs = (await query(p.dir, 'SELECT run_id FROM runs ORDER BY run_id')).map((r) =>
       String(r.run_id),
     )
-    const compared = await runCli(p.dir, ['compare', ...runs, '--json'])
+    const compared = await runCli(p.dir, ['diff', ...runs, '--json'])
     assert.equal(compared.code, 0, compared.stderr)
     const rows = JSON.parse(compared.stdout).rows as Array<{ status: string; changes?: string[] }>
     assert.ok(
@@ -375,16 +376,17 @@ describe('canaries: the verdicts flip when the data does', () => {
     assert.deepEqual(observed(await query(same.dir, 'factor_effects')), [])
   })
 
-  test('a config target change is drift on the gate: a policy change, not noise or an effect', async () => {
+  test('a config gate change is drift on the gate: a policy change, not noise or an effect', async () => {
     type C = { fingerprint: string; fingerprintParts: FingerprintParts }
-    const config = (target: string) => fakeConfig({ extra: `runs: 2, target: ${target},` })
+    const config = (gate: string) =>
+      fakeConfig({ extra: 'trials: 2,' }).replace('gate: allPass(),', `gate: ${gate},`)
     const p = await project('canary-gate', {
-      'reeval.config.ts': config('capability()'),
+      'reeval.config.ts': config('anyPass()'),
       'evals/g.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
   async task(c) {
     await c.send('go')
-    if (c.attempt.n === 2) throw new Error('the second attempt fails')
+    if (c.trial.n === 2) throw new Error('the second trial fails')
   },
 })
 `,
@@ -392,46 +394,35 @@ export default defineEval({
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
     assert.equal((await runCli(p.dir)).code, 0)
     assert.deepEqual(await query(p.dir, 'drift'), [], 'twin: the same gate is no drift')
-    edit(p.dir, (record) => {
-      for (const c of record.evals.flatMap((e) => e.cells as C[])) {
-        delete c.fingerprintParts.gate
-        c.fingerprint = fingerprintOf(c.fingerprintParts)
-      }
-    })
-    assert.deepEqual(
-      await query(p.dir, 'drift'),
-      [],
-      'a record from before the gate was a part, with the same gate, is no drift either',
-    )
 
-    writeFileSync(join(p.dir, 'reeval.config.ts'), config('regression()'))
+    writeFileSync(join(p.dir, 'reeval.config.ts'), config('allPass()'))
     assert.equal((await runCli(p.dir)).code, 1)
     const drift = await query(p.dir, 'SELECT changed, noise, real_changed FROM drift')
     assert.deepEqual(drift, [{ changed: 'gate', noise: 0, real_changed: 'gate' }])
     assert.deepEqual(
       (await query(p.dir, 'SELECT fp_gate FROM cells ORDER BY run_id')).map((c) => c.fp_gate),
-      [null, 'any', null],
+      ['anyPass()', 'anyPass()', null],
     )
     assert.deepEqual(
       await query(p.dir, "SELECT factor FROM factor_effects WHERE tier = 'observed'"),
       [],
-      'the gate scores the same attempts, so it has no effect to observe',
+      'the gate scores the same trials, so it has no effect to observe',
     )
     const flaky = await query(p.dir, 'SELECT counted FROM flaky_cells')
-    assert.deepEqual(flaky, [{ counted: 6 }], 'attempts pool across the gate change')
+    assert.deepEqual(flaky, [{ counted: 6 }], 'trials pool across the gate change')
     const { text } = await digestOf(p.dir, ['--vs', 'latest~1'])
-    assert.match(text, /policy change: the gate scores the same attempts differently/)
+    assert.match(text, /policy change: the gate scores the same trials differently/)
   })
 
-  test('mixed outcomes over enough comparable attempts are flaky, caused by the agent', async () => {
+  test('mixed outcomes over enough comparable trials are flaky, caused by the agent', async () => {
     const p = await project('canary-flaky', {
       'reeval.config.ts': fakeConfig(),
-      'evals/f.eval.ts': `import { capability, defineEval } from 'reeval'
+      'evals/f.eval.ts': `import { anyPass, defineEval } from 'reeval'
 export default defineEval({
-  runs: 6, target: capability(),
+  trials: 6, gate: anyPass(),
   async task(c) {
     await c.send('go')
-    if (c.attempt.n % 2 === 0) throw new Error('every other attempt fails')
+    if (c.trial.n % 2 === 0) throw new Error('every other trial fails')
   },
 })
 `,
@@ -441,15 +432,15 @@ export default defineEval({
     assert.deepEqual(flaky, { pass: 3, counted: 6, verdict: 'flaky', cause: 'agent' })
   })
 
-  test('mixed outcomes one attempt short of the minimum are mixed, not flaky', async () => {
+  test('mixed outcomes one trial short of the minimum are mixed, not flaky', async () => {
     const p = await project('canary-mixed', {
       'reeval.config.ts': fakeConfig(),
-      'evals/f.eval.ts': `import { capability, defineEval } from 'reeval'
+      'evals/f.eval.ts': `import { anyPass, defineEval } from 'reeval'
 export default defineEval({
-  runs: 5, target: capability(),
+  trials: 5, gate: anyPass(),
   async task(c) {
     await c.send('go')
-    if (c.attempt.n % 2 === 0) throw new Error('every other attempt fails')
+    if (c.trial.n % 2 === 0) throw new Error('every other trial fails')
   },
 })
 `,
@@ -463,12 +454,12 @@ export default defineEval({
     const flips = (harness: string) => ({
       'reeval.config.ts': fakeConfig({ harness }),
       'evals/f.eval.ts': `import assert from 'node:assert/strict'
-import { capability, defineEval } from 'reeval'
+import { anyPass, defineEval } from 'reeval'
 export default defineEval({
-  runs: 6, target: capability(),
+  trials: 6, gate: anyPass(),
   async task(c) {
     await c.send('go')
-    assert.equal(c.attempt.n % 2, 1, 'a racy check')
+    assert.equal(c.trial.n % 2, 1, 'a racy check')
   },
 })
 `,
@@ -477,7 +468,7 @@ export default defineEval({
     assert.equal((await runCli(same.dir)).code, 0)
     const [flaky] = await query(same.dir, 'SELECT pass, counted, cause FROM flaky_cells')
     assert.deepEqual(flaky, { pass: 3, counted: 6, cause: 'check' })
-    // Twin: each attempt writes something else, so the agent's work differs and may be why.
+    // Twin: each trial writes something else, so the agent's work differs and may be why.
     const differs = await project(
       'flaky-check-twin',
       flips(`{ script: [[{ exec: 'date +%s%N > out.txt' }]] }`),
@@ -545,7 +536,7 @@ describe('effort next to lift', () => {
       [4, 5, 5, 6].map((tools) => ({ ...sample(tools), llmCalls: tools + 1 })),
       [30, 40, 50, 60].map((tools) => sample(tools)),
     )
-    assert.equal(uncounted?.control.llmCalls, undefined)
+    assert.equal(uncounted?.baseline.llmCalls, undefined)
     assert.doesNotMatch(effortLabel(uncounted as never), /LLM calls/)
   })
 
@@ -579,7 +570,7 @@ describe('effort next to lift', () => {
     assert.equal(goose?.tokensNote, undefined)
   })
 
-  test('attempts without usage drop out of the token sample only', () => {
+  test('trials without usage drop out of the token sample only', () => {
     const c = contrastEffort(
       [...[4, 5, 5, 6].map((tools) => sample(tools, { tokens: 100 })), sample(7)],
       [
@@ -595,17 +586,17 @@ describe('effort next to lift', () => {
     assert.doesNotMatch(effortLabel(c), /insufficient/)
   })
 
-  // A three-arm skill study's per-attempt values at 3 runs a cell: tools, tokens (k), agent (s).
-  const arm = (tools: number[], tokensK: number[], agentS: number[]) =>
+  // A three-environment skill study's per-trial values at 3 runs a cell: tools, tokens (k), agent (s).
+  const environment = (tools: number[], tokensK: number[], agentS: number[]) =>
     tools.map((t, i) => ({
       tools: t,
       agentMs: (agentS[i] ?? 0) * 1000,
       fileEdits: 1,
       tokens: (tokensK[i] ?? 0) * 1000,
     }))
-  const noSkill = arm([38, 55, 35], [908, 1117, 1094], [97, 110, 98])
-  const current = arm([28, 26, 26], [576, 430, 394], [69, 59, 63])
-  const fresh = arm([13, 19, 14], [221, 463, 279], [47, 69, 56])
+  const noSkill = environment([38, 55, 35], [908, 1117, 1094], [97, 110, 98])
+  const current = environment([28, 26, 26], [576, 430, 394], [69, 59, 63])
+  const fresh = environment([13, 19, 14], [221, 463, 279], [47, 69, 56])
 
   test('3 against 3 with no overlap on any metric is directional, never an effect', () => {
     const c = contrastEffort(current, noSkill)
@@ -618,18 +609,18 @@ describe('effort next to lift', () => {
     assert.deepEqual(directional(c), ['tools', 'agentS', 'tokens'])
     assert.equal(
       effortLabel(c),
-      'tools 26 vs 38 (×0.68, no overlap), agent 1m 03s vs 1m 38s (×0.64, no overlap), tokens 430k vs 1,094k (×0.39, no overlap): too few attempts to test (n = 3 vs 3)',
+      'tools 26 vs 38 (×0.68, no overlap), agent 1m 03s vs 1m 38s (×0.64, no overlap), tokens 430k vs 1,094k (×0.39, no overlap): too few trials to test (n = 3 vs 3)',
     )
   })
 
-  test('3 against 3 that overlaps says nothing beyond too few attempts', () => {
+  test('3 against 3 that overlaps says nothing beyond too few trials', () => {
     const c = contrastEffort(fresh, current)
     assert.ok(c)
     assert.deepEqual([c.separated, c.timeSeparated, c.tokensSeparated], [true, false, false])
     assert.deepEqual(directional(c), ['tools'])
     assert.equal(
       effortLabel(c),
-      'tools 14 vs 26 (×0.54, no overlap), agent 56s vs 1m 03s (×0.89), tokens 279k vs 430k (×0.65): too few attempts to test (n = 3 vs 3)',
+      'tools 14 vs 26 (×0.54, no overlap), agent 56s vs 1m 03s (×0.89), tokens 279k vs 430k (×0.65): too few trials to test (n = 3 vs 3)',
     )
   })
 
@@ -650,7 +641,7 @@ describe('effort next to lift', () => {
     assert.deepEqual(directional(c), ['tools', 'agentS'])
     assert.equal(
       effortLabel(c),
-      'tools 5 vs 40 (×0.13, no overlap), agent <0.1s vs <0.1s: too few attempts to test (n = 3 vs 3)',
+      'tools 5 vs 40 (×0.13, no overlap), agent <0.1s vs <0.1s: too few trials to test (n = 3 vs 3)',
     )
     const one = contrastEffort([sample(4, { agentMs: 20 })], [sample(30, { agentMs: 400 })])
     assert.ok(one)
@@ -667,7 +658,7 @@ describe('effort next to lift', () => {
   })
 
   test('effort needs 4 runs a cell to be testable', () => {
-    assert.equal(EFFORT_MIN_RUNS, 4)
+    assert.equal(EFFORT_MIN_TRIALS, 4)
     assert.ok(minimumP(3, 3) >= 0.05)
     assert.ok(minimumP(4, 4) < 0.05)
   })
@@ -687,7 +678,7 @@ describe('effort next to lift', () => {
     )
   })
 
-  test('reeval run and summary.md print the arms without an effort table below four tries a side, and reeval compare -v still shows effort', async () => {
+  test('reeval run and summary.md print the environments without an effort table below four trials a side, and reeval compare -v still shows effort', async () => {
     const p = await project('effort-summary', {
       'reeval.config.ts': fakeConfig({ harness: "{ withSkill: { files: { 'ok.txt': 'y' } } }" }),
       'skills/s/SKILL.md': '---\nname: s\ndescription: A skill. Use when testing.\n---\nBody.\n',
@@ -701,7 +692,7 @@ const skilled = defineEnvironment('skilled', ({ skill }) => ({
   skills: [skill.local('../skills/s')],
 }))
 export default defineEval({
-  compare: { control: plain, variants: [skilled] }, runs: 2,
+  compare: { baseline: plain, variants: [skilled] }, trials: 2,
   async task(c) {
     await c.send('go')
     assert.notEqual(await c.readFile('ok.txt'), null)
@@ -711,26 +702,24 @@ export default defineEval({
     })
     const first = await runCli(p.dir)
     assert.equal(first.code, 0, first.stdout)
-    // Two tries a side is below the effort table's four, so only the arms print.
-    assert.match(first.stdout, /^ +skilled +2 of 2 {2}helped\b/m)
+    // Two trials a side is below the effort comparison's four, so vs baseline shows pass lift only.
+    assert.match(first.stdout, /^ +skilled +100% \(2\/2\) .*\+100 pts · helped\b/m)
     assert.doesNotMatch(first.stdout, /^ {2}effort /m)
     const { read } = readRun(p.dir)
     const summary = read('summary.md')
     assert.match(summary, /^## Baseline vs\. variants$/m)
-    assert.match(summary, /^\| Arm \| Pass rate \| Lift \| Pass-rate verdict \|/m)
-    assert.match(summary, /^\| skilled \| 100% \| \+100 pts \| Too few runs \|/m)
+    assert.match(summary, /^\| Environment \| Pass rate \| Lift \| Pass-rate verdict \|/m)
+    assert.match(summary, /^\| skilled \| 100% \| \+100 pts \| Too few trials \|/m)
     assert.equal((await runCli(p.dir)).code, 0)
-    const compare = await runCli(p.dir, ['compare', 'latest~1', 'latest', '-v'])
+    const compare = await runCli(p.dir, ['diff', 'latest~1', 'latest', '-v'])
     assert.equal(compare.code, 0, compare.stderr)
     assert.match(
       compare.stdout,
       /\n {2}fake\/skilled\/fake +lift \+100 \(\+\d+…\+100\)( noise)? → \+100[^\n]* · tools \d+ → \d+/,
     )
-    const plain = await runCli(p.dir, ['compare', 'latest~1', 'latest'])
+    const plain = await runCli(p.dir, ['diff', 'latest~1', 'latest'])
     assert.doesNotMatch(plain.stdout, /lift|tools \d+ →/, 'statistics only with -v')
-    const json = JSON.parse(
-      (await runCli(p.dir, ['compare', 'latest~1', 'latest', '--json'])).stdout,
-    )
+    const json = JSON.parse((await runCli(p.dir, ['diff', 'latest~1', 'latest', '--json'])).stdout)
     const skilled = json.rows[0].perCell.find((c: { key: string }) => c.key === 'fake/skilled/fake')
     assert.deepEqual([skilled.head.effort.n, skilled.head.lift.points], [2, 1])
   })
@@ -753,7 +742,7 @@ export default defineEval({
     assert.equal(names.length, 1)
     const path = join(history, names[0] as string)
     const record = JSON.parse(readFileSync(path, 'utf8')) as {
-      evals: Array<{ attempts: Array<{ cell: string; usage: unknown }> }>
+      evals: Array<{ trials: Array<{ cell: string; usage: unknown }> }>
     }
     const usage = (n: number) => ({
       input: n,
@@ -763,14 +752,14 @@ export default defineEval({
       reasoning: null,
     })
     for (const e of record.evals) {
-      for (const a of e.attempts) {
+      for (const a of e.trials) {
         a.usage = a.cell.includes('/skilled/') ? usage(100) : usage(1000)
       }
     }
     writeFileSync(path, JSON.stringify(record))
     const rebuilt = await runCli(p.dir, [
       'query',
-      `SELECT tokens_median, control_tokens_median, tokens_ratio, tokens_verdict, tokens_note FROM effort WHERE role = 'variant'`,
+      `SELECT tokens_median, baseline_tokens_median, tokens_ratio, tokens_verdict, tokens_note FROM effort WHERE role = 'variant'`,
       '--json',
       '--rebuild',
     ])
@@ -779,7 +768,7 @@ export default defineEval({
     assert.deepEqual(
       withUsage.map((r) => [
         r.tokens_median,
-        r.control_tokens_median,
+        r.baseline_tokens_median,
         r.tokens_ratio,
         r.tokens_verdict,
         r.tokens_note,
@@ -795,9 +784,9 @@ describe('reeval CLI spec', () => {
     const ok = [
       'reeval query effort',
       'npx reeval run --record',
-      'pnpm reeval compare latest~1 latest --md',
-      'reeval analyze latest --vs latest~1 --json',
-      'reeval analyze --vs none',
+      'pnpm reeval diff latest~1 latest --md',
+      'reeval explain latest --vs latest~1 --json',
+      'reeval explain --vs none',
       'reeval run --tag smoke -vv',
       'reeval studio --no-open',
       'reeval image build --dry-run',
@@ -808,7 +797,7 @@ describe('reeval CLI spec', () => {
     ]
     for (const c of ok) assert.equal(checkCommand(c, tables), null, c)
     const bad: Array<[string, RegExp]> = [
-      ['npx reeval compare r1 r2 --include-efficiency', /--include-efficiency isn't a reeval flag/],
+      ['npx reeval diff r1 r2 --include-efficiency', /--include-efficiency isn't a reeval flag/],
       ['reeval eval fix-config --debug-judge', /reeval eval isn't a reeval command/],
       ['reeval run --eval scaffold', /--eval isn't an option of reeval run/],
       ['reeval image build --tag smoke', /--tag isn't an option of reeval image build/],
@@ -818,7 +807,7 @@ describe('reeval CLI spec', () => {
       ],
       ['reeval query effort --run', /--run needs a value/],
       ['reeval show latest --md --json extra', /takes at most 1 argument/],
-      ['reeval run --runs', /--runs needs a value/],
+      ['reeval run --trials', /--trials needs a value/],
       ['cat evals/x.ts', /isn't a reeval command/],
       ['reeval query effort | head', /pipes/],
     ]
@@ -843,7 +832,7 @@ describe('reeval CLI spec', () => {
     const ok = [
       'reeval run --tag skill',
       'reeval run --tag !skill',
-      'reeval run evals/skill.eval.ts --runs 6',
+      'reeval run evals/skill.eval.ts --trials 6',
       'reeval run skill',
       'reeval image build hello',
       'reeval query effort',
@@ -851,7 +840,7 @@ describe('reeval CLI spec', () => {
     for (const c of ok) assert.equal(checkCommand(c, ['effort'], evals), null, c)
     const bad: Array<[string, RegExp]> = [
       [
-        'reeval run --runs 6 --tag nosuchtag',
+        'reeval run --trials 6 --tag nosuchtag',
         /reeval run --tag nosuchtag: no eval in the run has the tag nosuchtag \(tags: skill, smoke\)/,
       ],
       [
@@ -935,8 +924,8 @@ describe('reeval CLI spec', () => {
 })
 
 /** A canned model answer, some of it wrong on purpose; every call is counted in calls.log. */
-const FAKE = `analysis: {
-    model: fakeAnalysis({
+const FAKE = `explain: {
+    model: fakeExplain({
       output: (d) => {
         appendFileSync(new URL('./calls.log', import.meta.url), 'call\\n')
         const good = d.facts.find((f) => f.kind === 'factor' && f.tier === 'pooled' && f.level === 'es-good' && f.eval === 'all evals')
@@ -948,8 +937,8 @@ const FAKE = `analysis: {
         return {
           tldr: 'es-good cuts tool calls; pass-rate lift is within noise.',
           whatHappened: [
-            { text: 'One control attempt failed its judge.', cites: [failure.attempt, failure.id], confidence: 'high' },
-            { text: 'An attempt that never ran.', cites: ['r9/nope/control#1'], confidence: 'high' },
+            { text: 'One baseline trial failed its judge.', cites: [failure.trial, failure.id], confidence: 'high' },
+            { text: 'A trial that never ran.', cites: ['r9/nope/baseline#1'], confidence: 'high' },
             { text: 'A line the evidence does not show.', cites: [e1.id + ':L9999'], confidence: 'low' },
           ],
           results: [
@@ -962,13 +951,13 @@ const FAKE = `analysis: {
           ],
           anomalies: [
             { text: 'Saturated evals.', kind: 'eval-design', cites: [sat.id] },
-            { text: 'The control passed with 0.97.', kind: 'judge', cites: [failure.attempt] },
+            { text: 'The baseline passed with 0.97.', kind: 'judge', cites: [failure.trial] },
             { text: 'Near-threshold scores include 88.', kind: 'other', cites: [sat.id] },
           ],
           actions: [
-            action('npx reeval compare r1 r2 --include-efficiency'),
+            action('npx reeval diff r1 r2 --include-efficiency'),
             action('reeval query efficiency'),
-            action('reeval run --runs 6 --tag nosuchtag'),
+            action('reeval run --trials 6 --tag nosuchtag'),
             action('reeval query effort'),
             action('reeval run --record', ['F999']),
           ],
@@ -978,7 +967,7 @@ const FAKE = `analysis: {
     }),
   },`
 const FAKE_IMPORTS =
-  "import { appendFileSync } from 'node:fs'\nimport { fakeAnalysis } from 'reeval/judge'\n"
+  "import { appendFileSync } from 'node:fs'\nimport { fakeExplain } from 'reeval/judge'\n"
 
 async function fakeProject(name: string) {
   const p = await historyProject(name, 'dogfood', FAKE)
@@ -1009,10 +998,10 @@ function tree(dir: string): Map<string, string> {
 const HEAD = '20260926T104633Z_041aef3_ci_jzvq'
 const BASE = '20260926T104130Z_60f3dc9_cursor-agent_92gs'
 
-describe('reeval analyze', () => {
+describe('reeval explain', () => {
   test('the prompt says insufficient is not measured, and the lift rule has no floor', () => {
     assert.match(SYSTEM_PROMPT, /insufficient is not measured: never put it on a results line/)
-    assert.match(RULES[0] ?? '', /whatever the point estimate or the number of attempts/)
+    assert.match(RULES[0] ?? '', /whatever the point estimate or the number of trials/)
   })
 
   test('the rules say a small sample is directional, not to be over-trusted', () => {
@@ -1077,14 +1066,14 @@ describe('reeval analyze', () => {
       capConfidence('high', { ...empty, invalidCommands: ['reeval eval: not a command'] }),
       'low',
     )
-    const pinned = pinnedAnalysis([
+    const pinned = pinnedExplanation([
       {
         file: 'old.json',
         source: 'cached',
         doc: {
           createdAt: '2026-01-01T00:00:00.000Z',
           error: undefined,
-          analysis: { tldr: 'Older.' },
+          explain: { tldr: 'Older.' },
         },
       },
       {
@@ -1093,7 +1082,7 @@ describe('reeval analyze', () => {
         doc: {
           createdAt: '2026-01-02T00:00:00.000Z',
           error: undefined,
-          analysis: { tldr: 'Newer sentence.' },
+          explain: { tldr: 'Newer sentence.' },
         },
       },
       {
@@ -1102,12 +1091,12 @@ describe('reeval analyze', () => {
         doc: {
           createdAt: '2026-01-03T00:00:00.000Z',
           error: 'the model is down',
-          analysis: { tldr: '' },
+          explain: { tldr: '' },
         },
       },
-    ] as Parameters<typeof pinnedAnalysis>[0])
+    ] as Parameters<typeof pinnedExplanation>[0])
     assert.deepEqual(
-      [pinned?.file, pinned?.source, pinned?.doc.analysis.tldr],
+      [pinned?.file, pinned?.source, pinned?.doc.explain.tldr],
       ['new.json', 'saved', 'Newer sentence.'],
     )
   })
@@ -1136,7 +1125,7 @@ describe('reeval analyze', () => {
       rules: [],
       cli: [],
       instructions: null,
-      attempts: {},
+      trials: {},
       facts: [{ id: 'F1', kind: 'pass@1' }],
       evidence: [],
       dropped: [],
@@ -1184,27 +1173,27 @@ describe('reeval analyze', () => {
   })
 
   test('the digest is facts with ids, evidence by rule, and the verdict rules; --context needs no key', async () => {
-    const p = await historyProject('analyze-context', 'dogfood')
+    const p = await historyProject('explain-context', 'dogfood')
     const { text, digest } = await digestOf(p.dir)
     assert.match(text, new RegExp(`# reeval analysis context: ${HEAD} vs ${BASE}`))
     assert.match(text, /reeval query factor_effects/)
     golden('dogfood-digest-facts', digest.facts)
     const failure = digest.facts.find((f) => f.kind === 'failure')
-    assert.equal(failure?.attempt, 'r2/fix-config/control#1')
+    assert.equal(failure?.trial, 'r2/fix-config/baseline#1')
     const e1 = digest.evidence[0]
-    assert.equal(e1?.ref, 'attempt:r2/fix-config/control#1')
+    assert.equal(e1?.ref, 'trial:r2/fix-config/baseline#1')
     assert.match(
       e1?.lines[0] ?? '',
       /^L39 text: Fixed\./,
       'the final message keeps its trajectory line',
     )
     assert.ok(
-      digest.evidence.some((e) => e.ref === 'attempt:r2/fix-config/control#2'),
+      digest.evidence.some((e) => e.ref === 'trial:r2/fix-config/baseline#2'),
       'and its passing twin',
     )
     assert.ok(digest.evidence.some((e) => e.ref.startsWith('tool-strip:r2/scaffold/es-good#')))
     const scoped = (await digestOf(p.dir, ['--eval', 'fix-config'])).digest
-    assert.ok(Object.keys(scoped.attempts).every((id) => id.includes('/fix-config/')))
+    assert.ok(Object.keys(scoped.trials).every((id) => id.includes('/fix-config/')))
     assert.deepEqual(
       digest.setup?.evals.map((e) => e.tags),
       [[], [], []],
@@ -1213,7 +1202,7 @@ describe('reeval analyze', () => {
   })
 
   test("the digest lists each eval's tags", async () => {
-    const p = await project('analyze-eval-tags', {
+    const p = await project('explain-eval-tags', {
       'reeval.config.ts': fakeConfig({ extra: "record: 'always'," }),
       'evals/sign-in.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
@@ -1238,59 +1227,87 @@ export default defineEval({
     assert.ok(digest.setup?.evals.every((e) => e.id.includes(e.tag)))
   })
 
-  test('the digest includes compare-question answers: rates by cut, ties, error and no pairs', async () => {
-    const p = await project('analyze-compare-answers', {
-      'reeval.config.ts': fakeConfig({ extra: "record: 'always'," }),
-    })
-    cpSync(
-      join(pkgRoot, 'test/fixtures/records/with-answers/evals/.history'),
-      join(p.dir, 'evals/.history'),
-      {
-        recursive: true,
+  test('the digest includes eval-level question answers: pairwise summary, error and freeform', async () => {
+    const p = await project('explain-compare-answers', {
+      'reeval.config.ts': `import { defineConfig } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+import { fakeExplain } from 'reeval/judge'
+import { fakeSandbox } from 'reeval/sandbox'
+export default defineConfig({
+  agents: fakeAgent({
+    files: { 'greet.txt': 'hi\\n' },
+    withSkill: { files: { 'greet.txt': 'Welcome, friend!\\n' } },
+  }),
+  sandbox: fakeSandbox(),
+  record: 'always',
+  trials: 1,
+  explain: {
+    model: fakeExplain({
+      answer: () => ({ answer: 'House skill wrote Welcome.' }),
+      vote: (pair) => {
+        if (pair.question.includes('rate limit')) throw new Error('Rate limit exceeded (429)')
+        return {
+          pick: pair.a.diff?.includes('Welcome') ? 'A' : 'B',
+          reasoning: 'Matched house style',
+        }
       },
-    )
-    const { digest } = await digestOf(p.dir, [
-      '20260929T222130Z_fbc30c8_cursor-agent_33kp',
-      '--vs',
-      'none',
-    ])
-    const questions = digest.facts.filter((f) => f.kind === 'compare-question')
-    assert.equal(questions.length, 4)
+    }),
+  },
+})
+`,
+      'skills/house/SKILL.md':
+        '---\nname: house\ndescription: House greeting.\n---\nSay Welcome.\n',
+      'evals/answers.eval.ts': `import { defineEnvironment, defineEval } from 'reeval'
+const plain = defineEnvironment('plain', {})
+const house = defineEnvironment('with-house-greeting', ({ skill }) => ({
+  skills: [skill.local('../skills/house')],
+}))
+export default defineEval({
+  compare: { baseline: plain, variants: [house] },
+  questions: [
+    'Summarize how each environment wrote greet.txt.',
+    { question: 'Which greeting reads more like our house style?', pairwise: true },
+    { question: 'Which hits the rate limit?', pairwise: true },
+  ],
+  async task(c) {
+    await c.send('write greet.txt')
+  },
+})
+`,
+    })
+    assert.equal((await runCli(p.dir)).code, 0)
+    const { digest } = await digestOf(p.dir, ['--vs', 'none'])
+    const questions = digest.facts.filter((f) => f.kind === 'eval-question')
+    assert.equal(questions.length, 3)
+    const freeform = questions.find((f) => f.mode === 'freeform')
     const house = questions.find(
-      (f) => f.question === 'Which greeting reads more like our house style?' && f.votes === 2,
+      (f) => f.question === 'Which greeting reads more like our house style?',
     )
     const failed = questions.find((f) => f.error === 'Rate limit exceeded (429)')
-    const none = questions.filter((f) => f.note)
+    assert.ok(freeform)
+    assert.equal(freeform.answer, 'House skill wrote Welcome.')
     assert.ok(house)
     assert.equal(house.model, 'fake')
-    assert.equal(house.votes, 2)
-    assert.equal(house.ties, 0)
-    assert.deepEqual(house.rates, [
-      { cut: 'within', name: 'plain', wins: 0, n: 2 },
-      { cut: 'within', name: 'with-house-greeting', wins: 2, n: 2 },
+    assert.equal(house.decided, 1)
+    assert.equal(house.inconsistent, 0)
+    assert.deepEqual(house.summary, [
+      {
+        agentId: 'fake',
+        baseline: 'plain',
+        variant: 'with-house-greeting',
+        wins: 1,
+        losses: 0,
+        ties: 0,
+        inconsistent: 0,
+        total: 1,
+      },
     ])
     assert.equal(house.error, undefined)
     assert.ok(failed)
-    assert.deepEqual(
-      { votes: failed.votes, ties: failed.ties, error: failed.error, note: failed.note },
-      { votes: 0, ties: 0, error: 'Rate limit exceeded (429)', note: undefined },
-    )
-    assert.equal(none.length, 2)
-    assert.ok(
-      none.every(
-        (f) =>
-          f.votes === 0 &&
-          f.error === undefined &&
-          f.note === 'no pairs to judge: attempts that failed their checks are left out',
-      ),
-    )
-    assert.ok(
-      digest.rules.some((r) => r.includes('Compare-question win rates annotate')),
-      'the digest carries the annotation rule',
-    )
+    assert.equal(failed.error, 'Rate limit exceeded (429)')
   })
 
-  test('a tie at a ceiling is tagged from 4 attempts a side, not on fewer', async () => {
+  test('a tie at a ceiling is tagged from 4 trials a side, not on fewer', async () => {
     const tieOf = async (name: string, runs: number) => {
       const p = await compareProject(name, runs)
       const config = join(p.dir, 'reeval.config.ts')
@@ -1308,24 +1325,24 @@ export default defineEval({
       }
     }
     assert.deepEqual(
-      await tieOf('analyze-tie-four', 4),
+      await tieOf('explain-tie-four', 4),
       { smallSample: true, ceiling: 'both always pass' },
       "a ceiling at 4 a side is a tie: every turn's agent time is the same 1s",
     )
     assert.deepEqual(
-      await tieOf('analyze-tie-one', 1),
+      await tieOf('explain-tie-one', 1),
       { smallSample: true, ceiling: undefined },
       'one pass a side is too few to say both always pass',
     )
   })
 
-  test('one counted attempt a side is a direction within noise, flagged as a small sample', async () => {
-    const p = await compareProject('analyze-sparse-lift', 1)
+  test('one counted trial a side is a direction within noise, flagged as a small sample', async () => {
+    const p = await compareProject('explain-sparse-lift', 1)
     const run = await runCli(p.dir, ['run', '-v'])
     assert.equal(run.code, 0, run.stdout)
     assert.match(
       run.stdout,
-      /^ +\S+ +1 of 1 {2}helped\b[^\n]*\n(?: +Pass rate \+100 pts[^\n]*\n)? +difference \+100 points, 95% interval −12…\+100$/m,
+      /^ +\S+ +100% \(1\/1\) .*\+100 pts · helped\b[^\n]*\n +difference \+100 points, 95% interval −12…\+100$/m,
       '-v still prints the interval',
     )
     const { digest } = await digestOf(p.dir)
@@ -1341,16 +1358,21 @@ export default defineEval({
     )
     const controlled = await query(
       p.dir,
-      "SELECT pass_verdict, small_sample, variant_counted, control_counted FROM factor_effects WHERE tier = 'controlled'",
+      "SELECT pass_verdict, small_sample, variant_counted, baseline_counted FROM factor_effects WHERE tier = 'controlled'",
     )
     assert.deepEqual(
-      controlled.map((r) => [r.pass_verdict, r.small_sample, r.variant_counted, r.control_counted]),
+      controlled.map((r) => [
+        r.pass_verdict,
+        r.small_sample,
+        r.variant_counted,
+        r.baseline_counted,
+      ]),
       [['noise', 1, 1, 1]],
     )
   })
 
   test('a changed eval is not comparable, not an effect', async () => {
-    const p = await project('analyze-eval-changed', {
+    const p = await project('explain-eval-changed', {
       'reeval.config.ts': fakeConfig({
         harness: "{ withSkill: { files: { 'ok.txt': 'y' } } }",
         extra: "record: 'always',",
@@ -1366,7 +1388,7 @@ const skilled = defineEnvironment('skilled', ({ skill }) => ({
   skills: [skill.local('../skills/s')],
 }))
 export default defineEval({
-  compare: { control: plain, variants: [skilled] }, runs: 2,
+  compare: { baseline: plain, variants: [skilled] }, trials: 2,
   async task(c) {
     await c.send('go')
     assert.notEqual(await c.readFile('ok.txt'), null)
@@ -1386,7 +1408,7 @@ const skilled = defineEnvironment('skilled', ({ skill }) => ({
   skills: [skill.local('../skills/s')],
 }))
 export default defineEval({
-  compare: { control: plain, variants: [skilled] }, runs: 2,
+  compare: { baseline: plain, variants: [skilled] }, trials: 2,
   async task(c) {
     await c.send('go now')
   },
@@ -1396,7 +1418,7 @@ export default defineEval({
     assert.equal((await runCli(p.dir)).code, 0)
     const observed = await query(
       p.dir,
-      "SELECT factor, pass_verdict, small_sample, note, variant_counted, control_counted FROM factor_effects WHERE tier = 'observed'",
+      "SELECT factor, pass_verdict, small_sample, note, variant_counted, baseline_counted FROM factor_effects WHERE tier = 'observed'",
     )
     assert.ok(observed.length > 0, 'sources drift is an observed factor')
     assert.ok(
@@ -1416,7 +1438,7 @@ export default defineEval({
     const implicit = await digestOf(p.dir)
     assert.ok(
       implicit.digest.facts.some((f) => f.kind === 'eval-changed'),
-      'analyze with no --vs still sees the previous recorded run',
+      'explain with no --vs still sees the previous recorded run',
     )
     const { digest, text } = await digestOf(p.dir, ['--vs', 'latest~1'])
     assert.match(text, /not comparable: the eval changed/)
@@ -1446,16 +1468,16 @@ export default defineEval({
       prompt: string,
       runs: number,
       failFrom: number,
-    ) => `import { capability, defineEval } from 'reeval'
+    ) => `import { anyPass, defineEval } from 'reeval'
 export default defineEval({
-  runs: ${runs}, target: capability(),
+  trials: ${runs}, gate: anyPass(),
   async task(c) {
     await c.send(${JSON.stringify(prompt)})
-    if (c.attempt.n >= ${failFrom}) throw new Error('counted miss')
+    if (c.trial.n >= ${failFrom}) throw new Error('counted miss')
   },
 })
 `
-    const p = await project('analyze-eval-changed-mixed-rate', {
+    const p = await project('explain-eval-changed-mixed-rate', {
       'reeval.config.ts': fakeConfig({ extra: "record: 'always'," }),
       'evals/c.eval.ts': evalFile('go', 9, 9),
     })
@@ -1464,15 +1486,15 @@ export default defineEval({
     assert.equal((await runCli(p.dir)).code, 0)
     const observed = await query(
       p.dir,
-      "SELECT variant_pass, variant_counted, control_pass, control_counted, pass_verdict FROM factor_effects WHERE tier = 'observed'",
+      "SELECT variant_pass, variant_counted, baseline_pass, baseline_counted, pass_verdict FROM factor_effects WHERE tier = 'observed'",
     )
     assert.ok(
       observed.some(
         (r) =>
           r.variant_pass === 6 &&
           r.variant_counted === 10 &&
-          r.control_pass === 8 &&
-          r.control_counted === 9 &&
+          r.baseline_pass === 8 &&
+          r.baseline_counted === 9 &&
           r.pass_verdict === 'not_comparable',
       ),
       `sources drift is 6/10 vs 8/9, not comparable: ${JSON.stringify(observed)}`,
@@ -1503,11 +1525,11 @@ export default defineEval({
   })
 
   test('--vs none analyses this run only, with no ancestor', async () => {
-    const p = await project('analyze-vs-none', {
+    const p = await project('explain-vs-none', {
       'reeval.config.ts': fakeConfig({ extra: "record: 'always'," }),
       'evals/c.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 1,
+  trials: 1,
   async task(c) {
     await c.send('go')
   },
@@ -1519,7 +1541,7 @@ export default defineEval({
       join(p.dir, 'evals/c.eval.ts'),
       `import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 1,
+  trials: 1,
   async task(c) {
     await c.send('go now')
   },
@@ -1531,9 +1553,9 @@ export default defineEval({
       (await digestOf(p.dir)).digest.facts.some((f) => f.kind === 'eval-changed'),
       'the default still compares with the ancestor',
     )
-    const self = await runCli(p.dir, ['analyze', '--vs', 'latest'])
+    const self = await runCli(p.dir, ['explain', '--vs', 'latest'])
     assert.equal(self.code, 2, 'the run against itself')
-    assert.match(self.stderr, /reeval analyze --vs names the run itself/)
+    assert.match(self.stderr, /reeval explain --vs names the run itself/)
     const { text, digest } = await digestOf(p.dir, ['--vs', 'none'])
     assert.match(text.split('\n')[0] ?? '', /^# reeval analysis context: \S+$/)
     assert.equal(digest.scope.base, null)
@@ -1548,7 +1570,7 @@ export default defineEval({
       ),
       '--vs none keeps no cross-run factor rows',
     )
-    const dry = await runCli(p.dir, ['analyze', '--vs', 'none', '--dry-run'])
+    const dry = await runCli(p.dir, ['explain', '--vs', 'none', '--dry-run'])
     assert.equal(dry.code, 0, dry.stderr)
     assert.match(dry.stdout.split('\n')[0] ?? '', /^digest \S+: /)
     assert.doesNotMatch(dry.stdout.split('\n')[0] ?? '', / vs /)
@@ -1560,10 +1582,13 @@ export default defineEval({
     [4, '+100 pts (95% +31…+100)', 'effect', 'effect'],
   ] as const) {
     test(`${runs} against ${runs}: every view gives the same verdict`, async () => {
-      const p = await compareProject(`analyze-lift-${runs}`, runs)
+      const p = await compareProject(`explain-lift-${runs}`, runs)
       const run = await runCli(p.dir)
       assert.equal(run.code, 0, run.stdout)
-      assert.match(run.stdout, new RegExp(`^ +\\S+ +${runs} of ${runs} {2}helped\\b`, 'm'))
+      assert.match(
+        run.stdout,
+        new RegExp(`^ +\\S+ +100% \\(${runs}/${runs}\\) .*\\+100 pts · helped\\b`, 'm'),
+      )
       const { digest } = await digestOf(p.dir)
       const pass = digest.facts.find((f) => f.kind === 'pass@1')
       const variant = (pass?.cells as Array<{ lift?: string; verdict?: string }> | undefined)?.find(
@@ -1591,29 +1616,29 @@ export default defineEval({
     const stats = await import('../src/stats.ts')
     const suite = await import('../src/view/suite.ts')
     const view = await import('../src/view/index.ts')
-    assert.equal(stats.COMPARE_RUNS, 4)
-    assert.equal(suite.COMPARE_RUNS, stats.COMPARE_RUNS)
-    assert.equal(view.COMPARE_RUNS, stats.COMPARE_RUNS)
+    assert.equal(stats.COMPARE_TRIALS, 4)
+    assert.equal(suite.COMPARE_TRIALS, stats.COMPARE_TRIALS)
+    assert.equal(view.COMPARE_TRIALS, stats.COMPARE_TRIALS)
     const src = join(import.meta.dirname, '../src')
     const defines = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.ts'))
-      .filter((f) => /\bconst COMPARE_RUNS\b/.test(readFileSync(join(src, f), 'utf8')))
+      .filter((f) => /\bconst COMPARE_TRIALS\b/.test(readFileSync(join(src, f), 'utf8')))
     assert.deepEqual(defines, ['stats.ts'], 'one definition, which every view imports')
   })
 
   test('claims with invented citations or quotes are dropped; invented CLI flags are rejected', async () => {
-    const p = await fakeProject('analyze-validate')
-    const r = await runCli(p.dir, ['analyze', '--json'])
+    const p = await fakeProject('explain-validate')
+    const r = await runCli(p.dir, ['explain', '--json'])
     assert.equal(r.code, 0, r.stderr)
     const doc = JSON.parse(r.stdout)
     assert.deepEqual(
       [doc.scope.head, doc.scope.base, doc.anchor, doc.route],
       [HEAD, BASE, HEAD, 'fake'],
     )
-    const a = doc.analysis
+    const a = doc.explain
     assert.deepEqual(
       a.whatHappened.map((c: { text: string }) => c.text),
-      ['One control attempt failed its judge.'],
+      ['One baseline trial failed its judge.'],
     )
     assert.deepEqual(
       a.why.map((c: { text: string }) => c.text),
@@ -1642,19 +1667,19 @@ export default defineEval({
     assert.deepEqual(
       v.invalid.filter((x: string) => !x.includes('quote') && !x.includes("isn't in the cited")),
       [
-        'whatHappened[1]: r9/nope/control#1',
+        'whatHappened[1]: r9/nope/baseline#1',
         'whatHappened[2]: E1:L9999',
         "anomalies[1]: 0.97 isn't the cited judge score (0.1)",
         'actions[4]: F999',
       ],
     )
-    assert.match(doc.cited['r2/fix-config/control#1'], /fail/)
-    assert.deepEqual(doc.attempts['r2/fix-config/control#1'], {
+    assert.match(doc.cited['r2/fix-config/baseline#1'], /fail/)
+    assert.deepEqual(doc.trials['r2/fix-config/baseline#1'], {
       runId: HEAD,
       evalSlug: 'evals-fix-config-es-ts-broken-project-fixes-a-broken-config-854800',
-      attempt: 'cursor:composer-2.5/broken-project/es-tarball#1',
+      trial: 'cursor:composer-2.5/broken-project/es-tarball#1',
     })
-    const text = await runCli(p.dir, ['analyze'])
+    const text = await runCli(p.dir, ['explain'])
     assert.doesNotMatch(text.stdout, /verify: none/)
     assert.match(text.stdout, /verify: reeval query effort/)
     assert.match(
@@ -1666,7 +1691,7 @@ export default defineEval({
   })
 
   test('an anomaly that quotes a judge score the record does not have is dropped', () => {
-    const attempt = 'r1/greets/control#1'
+    const trial = 'r1/greets/baseline#1'
     const digest: AnalysisDigest = {
       digestVersion: 3,
       scope: { kind: 'run', head: 'run1', base: null, evals: null },
@@ -1676,15 +1701,15 @@ export default defineEval({
       rules: RULES,
       cli: [],
       instructions: null,
-      attempts: {
-        [attempt]: {
+      trials: {
+        [trial]: {
           run: 'r1',
           runId: 'run1',
           key: 'k',
           eval: 'greets',
           evalSlug: 'greets',
-          cell: 'control',
-          attempt: 'fake/greets/control#1',
+          cell: 'baseline',
+          trial: 'fake/greets/baseline#1',
           outcome: 'pass',
           tools: 1,
           agentS: 1,
@@ -1697,7 +1722,7 @@ export default defineEval({
         {
           id: 'F1',
           kind: 'failure',
-          attempt,
+          trial,
           judges: [{ label: 'tidy', question: 'Is it tidy?', score: 0.87, threshold: 0.8 }],
         },
         { id: 'F2', kind: 'saturation', evals: [], saturated: ['greets'] },
@@ -1705,8 +1730,8 @@ export default defineEval({
       evidence: [
         {
           id: 'E1',
-          ref: `attempt:${attempt}`,
-          why: 'a failing attempt',
+          ref: `trial:${trial}`,
+          why: 'a failing trial',
           lines: ['judge score: 0.87 (threshold 0.8)'],
           priority: 1,
         },
@@ -1724,7 +1749,7 @@ export default defineEval({
     const wrong = validateAnalysis(
       {
         ...blank,
-        anomalies: [{ text: 'The attempt passed with 0.97.', kind: 'judge', cites: [attempt] }],
+        anomalies: [{ text: 'The trial passed with 0.97.', kind: 'judge', cites: [trial] }],
       },
       digest,
       [],
@@ -1739,14 +1764,14 @@ export default defineEval({
     const matched = validateAnalysis(
       {
         ...blank,
-        anomalies: [{ text: 'The attempt passed with 0.87.', kind: 'judge', cites: [attempt] }],
+        anomalies: [{ text: 'The trial passed with 0.87.', kind: 'judge', cites: [trial] }],
       },
       digest,
       [],
     )
     assert.deepEqual(
       matched.body.anomalies.map((a) => a.text),
-      ['The attempt passed with 0.87.'],
+      ['The trial passed with 0.87.'],
     )
     assert.equal(matched.body.anomalies[0]?.unverifiedNumbers, undefined)
     assert.equal(matched.validation.dropped, 0)
@@ -1766,7 +1791,7 @@ export default defineEval({
     const fromFact = validateAnalysis(
       {
         ...blank,
-        anomalies: [{ text: 'The attempt passed with 0.97.', kind: 'judge', cites: ['F1'] }],
+        anomalies: [{ text: 'The trial passed with 0.97.', kind: 'judge', cites: ['F1'] }],
       },
       digest,
       [],
@@ -1791,93 +1816,91 @@ export default defineEval({
   })
 
   test('a cached analysis makes no call; --no-cache does', async () => {
-    const p = await fakeProject('analyze-cache')
-    assert.equal((await runCli(p.dir, ['analyze'])).code, 0)
+    const p = await fakeProject('explain-cache')
+    assert.equal((await runCli(p.dir, ['explain'])).code, 0)
     assert.equal(calls(p.dir), 1)
-    const again = await runCli(p.dir, ['analyze', '--md'])
+    const again = await runCli(p.dir, ['explain', '--md'])
     assert.equal(again.code, 0, again.stderr)
     assert.equal(calls(p.dir), 1, 'the cache answered')
-    assert.match(again.stderr, /cached analysis from/)
-    assert.match(again.stdout, /^## reeval analysis · /)
-    assert.equal(readdirSync(join(p.dir, '.reeval/analysis')).length, 1)
-    const dry = await runCli(p.dir, ['analyze', '--dry-run'])
+    assert.match(again.stderr, /cached explanation from/)
+    assert.match(again.stdout, /^## reeval explain · /)
+    assert.equal(readdirSync(join(p.dir, '.reeval/explain')).length, 1)
+    const dry = await runCli(p.dir, ['explain', '--dry-run'])
     assert.match(dry.stdout, /cache hit/)
     assert.match(dry.stdout, /≈ \d+ tokens \(cap 20000 in, 32000 out\)/)
     assert.doesNotMatch(again.stdout + dry.stdout, /\$\d|USD/, 'tokens only, never dollars')
-    assert.equal((await runCli(p.dir, ['analyze', '--no-cache'])).code, 0)
+    assert.equal((await runCli(p.dir, ['explain', '--no-cache'])).code, 0)
     assert.equal(calls(p.dir), 2)
     assert.equal(
-      (await runCli(p.dir, ['analyze', '--vs', 'latest'])).code,
+      (await runCli(p.dir, ['explain', '--vs', 'latest'])).code,
       2,
       'the run against itself',
     )
   })
 
-  test('--save writes two new files under <run>/analysis/ and nothing else; it never overwrites', async () => {
-    const p = await fakeProject('analyze-save')
+  test('--save writes two new files under <run>/explain/ and nothing else; it never overwrites', async () => {
+    const p = await fakeProject('explain-save')
     const history = join(p.dir, 'evals/.history')
     const before = tree(history)
-    const r = await runCli(p.dir, ['analyze', '--save'])
+    const r = await runCli(p.dir, ['explain', '--save'])
     assert.equal(r.code, 0, r.stderr)
     assert.match(
       r.stderr,
-      /saved evals\/\.history\/.+\/analysis\/.+\.json and .+\.md\. Commit them with git\./,
+      /saved evals\/\.history\/.+\/explain\/.+\.json and .+\.md\. Commit them with git\./,
     )
     const after = tree(history)
     const added = [...after.keys()].filter((k) => !before.has(k))
-    const analysisAdded = added.filter((f) => f.includes('/analysis/'))
-    assert.equal(analysisAdded.length, 2, added.join(', '))
+    const explainAdded = added.filter((f) => f.includes('/explain/'))
+    assert.equal(explainAdded.length, 2, added.join(', '))
     assert.ok(
-      analysisAdded.every((f) =>
-        new RegExp(`^${HEAD}/analysis/\\d{8}T\\d{6}Z_[a-z0-9-]+_[0-9a-f]{8}\\.(json|md)$`).test(f),
+      explainAdded.every((f) =>
+        new RegExp(`^${HEAD}/explain/\\d{8}T\\d{6}Z_[a-z0-9-]+_[0-9a-f]{8}\\.(json|md)$`).test(f),
       ),
-      analysisAdded.join(', '),
+      explainAdded.join(', '),
     )
-    // --save re-renders summary.md and report.json so analysis claims appear; other run files stay byte-identical.
+    // --save re-renders summary.md and report.json so explain claims appear; other run files stay byte-identical.
     for (const [file, hash] of before) {
       if (file.endsWith('/summary.md') || file.endsWith('/report.json')) continue
       assert.equal(after.get(file), hash, `${file} is untouched`)
     }
     assert.ok(after.has(`${HEAD}/summary.md`), 'summary.md still present after re-render')
     assert.ok(after.has(`${HEAD}/report.json`), 'report.json is rendered beside summary.md')
-    assert.equal(readdirSync(join(p.dir, '.reeval/analysis')).length, 1, 'the cache has it too')
+    assert.equal(readdirSync(join(p.dir, '.reeval/explain')).length, 1, 'the cache has it too')
 
-    const twice = await runCli(p.dir, ['analyze', '--save'])
+    const twice = await runCli(p.dir, ['explain', '--save'])
     assert.equal(twice.code, 2)
-    assert.match(twice.stderr, /is already saved for .+\. Saved analyses are never rewritten\./)
+    assert.match(twice.stderr, /is already saved for .+\. Saved explanations are never rewritten\./)
     assert.deepEqual([...tree(history).keys()].sort(), [...after.keys()].sort())
   })
 
-  test("a saved analysis file this reeval can't read is skipped with a warning by show --md and the --save re-render", async () => {
-    const p = await fakeProject('analyze-unreadable')
-    const folder = join(p.dir, 'evals/.history', HEAD, 'analysis')
+  test("a saved explanation file this reeval can't read is skipped with a warning by show --md and the --save re-render", async () => {
+    const p = await fakeProject('explain-unreadable')
+    const folder = join(p.dir, 'evals/.history', HEAD, 'explain')
     mkdirSync(folder, { recursive: true })
-    const good = JSON.parse(
-      readFileSync(
-        join(
-          import.meta.dirname,
-          'fixtures/records/with-observations/evals/.history/20261030T183503Z_7e9208f_cursor-agent_c479/analysis/20261030T183514Z_cursor-agent_6ffd5e1e.json',
-        ),
-        'utf8',
-      ),
-    ) as Record<string, unknown>
+    const saved = await runCli(p.dir, ['explain', HEAD, '--save'])
+    assert.equal(saved.code, 0, saved.stderr)
+    const goodFile = readdirSync(folder).find((f) => f.endsWith('.json'))
+    assert.ok(goodFile, 'saved explanation exists')
+    const good = JSON.parse(readFileSync(join(folder, goodFile), 'utf8')) as Record<string, unknown>
+    rmSync(join(folder, goodFile))
+    rmSync(join(folder, goodFile.replace(/\.json$/, '.md')))
     const unreadable: Record<string, string> = {
       'a-object.json': '{}',
       'b-array.json': '[]',
       'c-null.json': 'null',
-      'd-kind-only.json': '{"kind": "reeval-analysis"}',
-      'e-empty-analysis.json': JSON.stringify({ ...good, anchor: HEAD, analysis: {} }),
+      'd-kind-only.json': '{"kind": "reeval-explain"}',
+      'e-empty-explain.json': JSON.stringify({ ...good, anchor: HEAD, explain: {} }),
     }
     for (const [name, text] of Object.entries(unreadable)) writeFileSync(join(folder, name), text)
     const skipped = [
-      /warning: skipped evals\/\.history\/.+\/d-kind-only\.json has no schemaVersion, which every reeval analysis has, so this reeval can't read it/,
-      /warning: skipped evals\/\.history\/.+\/e-empty-analysis\.json's analysis\.tldr .+, so this reeval can't read it/,
+      /warning: skipped evals\/\.history\/.+\/d-kind-only\.json has no schemaVersion, which every reeval explanation has, so this reeval can't read it/,
+      /warning: skipped evals\/\.history\/.+\/e-empty-explain\.json's explain\.tldr .+, so this reeval can't read it/,
     ]
 
     const show = await runCli(p.dir, ['show', HEAD, '--md'])
     assert.equal(show.code, 0, show.stdout + show.stderr)
     for (const said of skipped) assert.match(show.stderr, said)
-    const save = await runCli(p.dir, ['analyze', HEAD, '--save'])
+    const save = await runCli(p.dir, ['explain', HEAD, '--save'])
     assert.equal(save.code, 0, save.stdout + save.stderr)
     for (const said of skipped) assert.match(save.stderr, said)
   })
@@ -1886,40 +1909,40 @@ export default defineEval({
     const cases: Array<[string, RegExp]> = [
       [
         '',
-        /reeval analyze needs a language model\. Set analysis: \{ model: 'google\/gemini-3\.8-flash' \}.*reeval analyze --context/,
+        /reeval explain needs a language model\. Set explain: \{ model: 'google\/gemini-3\.8-flash' \}.*reeval explain --context/,
       ],
       [
-        "analysis: { model: 'typesafe-ai/jev-1.14.0' },",
-        /analysis\.model in reeval\.config\.ts is "typesafe-ai\/jev-1\.14\.0", an evaluation model: it scores yes\/no questions/,
+        "explain: { model: 'typesafe-ai/jev-1.14.0' },",
+        /explain\.model in reeval\.config\.ts is "typesafe-ai\/jev-1\.14\.0", an evaluation model: it scores yes\/no questions/,
       ],
       [
-        "analysis: { model: 'google/gemini-3.8-flash' },",
+        "explain: { model: 'google/gemini-3.8-flash' },",
         /No credentials for analysis model "google\/gemini-3\.8-flash" \(provider "google"\)\. Set GOOGLE_GENERATIVE_AI_API_KEY.*--context, which needs no key/,
       ],
       [
-        "analysis: { model: 'gemini' },",
-        /analysis\.model in reeval\.config\.ts needs a provider prefix, e\.g\. "google\/gemini" \(got "gemini"\)/,
+        "explain: { model: 'gemini' },",
+        /explain\.model in reeval\.config\.ts needs a provider prefix, e\.g\. "google\/gemini" \(got "gemini"\)/,
       ],
       [
-        'analysis: { maxInputTokens: 10 },',
-        /analysis\.maxInputTokens in reeval\.config\.ts must be a whole number of at least 1000 \(got 10\)/,
+        'explain: { maxInputTokens: 10 },',
+        /explain\.maxInputTokens in reeval\.config\.ts must be a whole number of at least 1000 \(got 10\)/,
       ],
       [
-        'analysis: { maxOutputTokens: 10 },',
-        /analysis\.maxOutputTokens in reeval\.config\.ts must be a whole number of at least 500 \(got 10\)/,
+        'explain: { maxOutputTokens: 10 },',
+        /explain\.maxOutputTokens in reeval\.config\.ts must be a whole number of at least 500 \(got 10\)/,
       ],
       [
-        'analysis: { maxCostUsd: 0.25 },',
-        /Unknown option "maxCostUsd" in analysis in reeval\.config\.ts/,
+        'explain: { maxCostUsd: 0.25 },',
+        /Unknown option "maxCostUsd" in explain in reeval\.config\.ts/,
       ],
     ]
     for (const [analysis, message] of cases) {
-      const p = await historyProject('analyze-errors', 'dogfood', analysis)
-      const r = await runCli(p.dir, ['analyze'])
+      const p = await historyProject('explain-errors', 'dogfood', analysis)
+      const r = await runCli(p.dir, ['explain'])
       assert.equal(r.code, 2, analysis)
       assert.match(r.stderr, message, analysis)
     }
-    const p = await fakeProject('analyze-scratch')
+    const p = await fakeProject('explain-scratch')
     const later = '20260926T120000Z_041aef3_ci_abcd'
     const record = JSON.parse(readFileSync(join(p.dir, 'evals/.history', `${HEAD}.json`), 'utf8'))
     mkdirSync(join(p.dir, '.reeval/runs'), { recursive: true })
@@ -1927,7 +1950,7 @@ export default defineEval({
       join(p.dir, '.reeval/runs', `${later}.json`),
       JSON.stringify({ ...record, runId: later }),
     )
-    const r = await runCli(p.dir, ['analyze', 'latest', '--save'])
+    const r = await runCli(p.dir, ['explain', 'latest', '--save'])
     assert.equal(r.code, 2)
     assert.match(
       r.stderr,
@@ -1936,7 +1959,7 @@ export default defineEval({
   })
 })
 
-/** A study's digest: the run, then `reeval analyze --context` on it alone. */
+/** A study's digest: the run, then `reeval explain --context` on it alone. */
 async function studyDigest(name: string, options: StudyOptions = {}) {
   const p = await project(name, studyFiles(options))
   const run = await runCli(p.dir)
@@ -1944,8 +1967,8 @@ async function studyDigest(name: string, options: StudyOptions = {}) {
   return { p, run, ...(await digestOf(p.dir, ['--vs', 'none'])) }
 }
 
-describe('a study: several arms, every cell ungated', () => {
-  test('names: the control goes by its environment, and attempt ids keep the tag', async () => {
+describe('a study: several environments, every cell ungated', () => {
+  test('names: the baseline goes by its environment, and trial ids keep the tag', async () => {
     const files = studyFiles()
     const script =
       "node -e \"\\n  const fs = require('fs')\\n  process.exit(fs.statSync('src/App.tsx').size ? 0 : 1)\\n\""
@@ -1960,36 +1983,33 @@ describe('a study: several arms, every cell ungated', () => {
     const pass = digest.facts.find((f) => f.kind === 'pass@1') as { cells: Array<{ cell: string }> }
     assert.deepEqual(
       pass.cells.map((c) => c.cell),
-      ['no-skill (control)', 'current-skill', 'new-skill'],
+      ['no-skill (baseline)', 'current-skill', 'new-skill'],
     )
-    assert.ok(
-      Object.keys(digest.attempts).includes('r1/auth/control#1'),
-      'attempt ids keep the tag',
-    )
+    assert.ok(Object.keys(digest.trials).includes('r1/auth/baseline#1'), 'trial ids keep the tag')
   })
 
-  test('the digest frames it as a study, with what each arm read and its effort against the control', async () => {
+  test('the digest frames it as a study, with what each environment read and its effort against the baseline', async () => {
     const { p, digest, text } = await studyDigest('study-digest', {
       instructions: 'Compare both skills against no skill and against each other.',
-      output: `(d) => ({ tldr: 'A study of ' + d.facts.find((f) => f.kind === 'pass@1').cells.length + ' arms.', whatHappened: [], results: [], why: [], anomalies: [], actions: [], confidence: { overall: 'medium', why: 'n = 3' } })`,
+      output: `(d) => ({ tldr: 'A study of ' + d.facts.find((f) => f.kind === 'pass@1').cells.length + ' environments.', whatHappened: [], results: [], why: [], anomalies: [], actions: [], confidence: { overall: 'medium', why: 'n = 3' } })`,
     })
     const d = digest as Digest & { frame: string }
     assert.equal(d.frame, 'study')
     const use = digest.facts.find((f) => f.kind === 'context-use') as
-      | { cells: Array<{ cell: string; perAttempt: Record<string, string> }> }
+      | { cells: Array<{ cell: string; perTrial: Record<string, string> }> }
       | undefined
-    const perAttempt = Object.fromEntries((use?.cells ?? []).map((c) => [c.cell, c.perAttempt]))
+    const perTrial = Object.fromEntries((use?.cells ?? []).map((c) => [c.cell, c.perTrial]))
     assert.equal(
-      perAttempt['no-skill (control)']?.dependency,
+      perTrial['no-skill (baseline)']?.dependency,
       '1 1 1',
       'no skill: it reads the package types',
     )
-    assert.equal(perAttempt['new-skill']?.context, '1 1 1', 'the new skill: its React reference')
-    assert.equal(perAttempt['no-skill (control)']?.context, undefined)
+    assert.equal(perTrial['new-skill']?.context, '1 1 1', 'the new skill: its React reference')
+    assert.equal(perTrial['no-skill (baseline)']?.context, undefined)
     const effort = digest.facts.find((f) => f.kind === 'effort') as
-      | { cells: Array<{ vsControl?: { n: string; separated?: Record<string, boolean> } }> }
+      | { cells: Array<{ vsBaseline?: { n: string; separated?: Record<string, boolean> } }> }
       | undefined
-    const vs = effort?.cells.flatMap((c) => (c.vsControl ? [c.vsControl] : [])) ?? []
+    const vs = effort?.cells.flatMap((c) => (c.vsBaseline ? [c.vsBaseline] : [])) ?? []
     assert.equal(vs.length, 2)
     for (const v of vs as Array<{ n: string; agentS?: string }>) {
       assert.equal(v.n, '3 vs 3')
@@ -2001,12 +2021,12 @@ describe('a study: several arms, every cell ungated', () => {
       text.indexOf('## Project instructions') < text.indexOf('## How reeval decided'),
       'the project instructions come before the rules',
     )
-    const analyzed = await runCli(p.dir, ['analyze', '--vs', 'none'])
+    const analyzed = await runCli(p.dir, ['explain', '--vs', 'none'])
     assert.equal(analyzed.code, 0, analyzed.stderr)
-    assert.match(analyzed.stdout, /A study of 3 arms\./)
+    assert.match(analyzed.stdout, /A study of 3 environments\./)
   })
 
-  test('canary: the same arms with gated variants are not a study', async () => {
+  test('canary: the same environments with gated variants are not a study', async () => {
     const { digest, text } = await studyDigest('study-gated', { gated: true })
     assert.equal((digest as Digest & { frame: string }).frame, 'gate')
     assert.doesNotMatch(text, /This run is a study/)
@@ -2018,16 +2038,16 @@ describe('a study: several arms, every cell ungated', () => {
   })
 })
 
-test('the prompt and rules say a study compares arms, and a label no arm meets explains nothing', () => {
+test('the prompt and rules say a study compares environments, and a label no environment meets explains nothing', () => {
   assert.match(SYSTEM_PROMPT, /When the digest's frame is study/)
   assert.match(SYSTEM_PROMPT, /never make one a why/)
   assert.match(SYSTEM_PROMPT, /setup, rules and cli are context, not citable/)
-  assert.ok(RULES.some((r) => r.includes("can't explain a difference between arms")))
+  assert.ok(RULES.some((r) => r.includes("can't explain a difference between environments")))
   assert.ok(RULES.some((r) => r.startsWith('frame study means')))
 })
 
-describe('contrasts: each pair of arms, variant against variant too', () => {
-  test('reeval query contrasts and the digest set every pair of arms side by side', async () => {
+describe('contrasts: each pair of environments, variant against variant too', () => {
+  test('reeval query contrasts and the digest set every pair of environments side by side', async () => {
     const p = await project('study-contrasts', studyFiles())
     const run = await runCli(p.dir)
     assert.equal(run.code, 0, run.stdout + run.stderr)
@@ -2062,8 +2082,8 @@ describe('contrasts: each pair of arms, variant against variant too', () => {
         (f.checks as Row[]).map((k) => k.label),
       ]),
       [
-        ['current-skill', 'no-skill (control)', '0/3 vs 0/3', 'within noise', []],
-        ['new-skill', 'no-skill (control)', '0/3 vs 0/3', 'within noise', []],
+        ['current-skill', 'no-skill (baseline)', '0/3 vs 0/3', 'within noise', []],
+        ['new-skill', 'no-skill (baseline)', '0/3 vs 0/3', 'within noise', []],
         ['new-skill', 'current-skill', '0/3 vs 0/3', 'within noise', []],
       ],
     )
@@ -2129,7 +2149,7 @@ describe('an analysis cut off at maxOutputTokens', () => {
     return got instanceof Error ? got : null
   }
   const raise =
-    /^The analysis model, anthropic\/claude-sonnet-5, stopped at analysis\.maxOutputTokens \(8000 tokens\) before its analysis was complete\. Raise analysis: \{ maxOutputTokens: 16000 \} in reeval\.config\.ts\.$/
+    /^The explain model, anthropic\/claude-sonnet-5, stopped at explain\.maxOutputTokens \(8000 tokens\) before its explanation was complete\. Raise explain: \{ maxOutputTokens: 16000 \} in reeval\.config\.ts\.$/
 
   test('a reply that is all reasoning names the option, not "No output generated"', async () => {
     const error = await cutOffCall([{ type: 'thinking', thinking: 'Let me look…', signature: 's' }])
@@ -2188,7 +2208,7 @@ describe('an analysis cut off at maxOutputTokens', () => {
     assert.equal(error.name, 'UsageError')
     assert.match(
       error.message,
-      /was asked for up to 8000 output tokens: set analysis: \{ maxOutputTokens \} in reeval\.config\.ts to at most its output limit\.$/,
+      /was asked for up to 8000 output tokens: set explain: \{ maxOutputTokens \} in reeval\.config\.ts to at most its output limit\.$/,
     )
   })
 })

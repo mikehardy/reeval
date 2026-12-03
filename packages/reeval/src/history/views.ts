@@ -1,4 +1,3 @@
-import { blocks } from '../target.ts'
 import { formatDuration } from '../text.ts'
 import type { Outcome } from '../types.ts'
 import { render } from '../ui/layout.ts'
@@ -64,7 +63,10 @@ export function pickBaseline(
   head: HistoryEntry,
   ancestry: string[] | null,
 ): HistoryEntry | null {
-  const earlier = entries.filter((e) => e.runId < head.runId && e.status === 'complete')
+  const earlier = entries.filter(
+    (e) =>
+      e.runId < head.runId && e.status === 'complete' && Boolean(e.oracle) === Boolean(head.oracle),
+  )
   if (ancestry && ancestry.length > 0) {
     const rank = new Map(ancestry.map((sha, i) => [sha, i]))
     let best: HistoryEntry | null = null
@@ -132,7 +134,7 @@ export function history(
       const seen = new Map<string, string>()
       runs.forEach((run, i) => {
         const e = run.evals.find((x) => x.id === id)
-        const notGated = (e?.outcome === 'pass' || e?.outcome === 'fail') && !blocks(e.target)
+        const notGated = (e?.outcome === 'pass' || e?.outcome === 'fail') && !e.gated
         row.outcomes.push(notGated ? 'not_gated' : (e?.outcome ?? null))
         if (!e) return
         if (cellsChanged(seen, id, e.cells)) row.drift.push(i)

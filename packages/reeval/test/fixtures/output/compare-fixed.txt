@@ -1,10 +1,8 @@
-base             20261020T230147Z_958e309_cursor-agent_aamj
-head             20261020T230148Z_958e309_cursor-agent_qghb
+base             20261202T171228Z_aea9fcf_cursor-agent_jppe
+head             20261202T171231Z_aea9fcf_cursor-agent_skq2
 
-fixed            adds a $name button that builds
+fixed            buttons
   fixed            double
-    build            fail → pass
-    types            not run → pass
   +2 same
 
 1 fixed

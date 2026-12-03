@@ -10,8 +10,8 @@ import { readableEventLine } from '../../src/view/events.ts'
 import {
   MIGRATIONS,
   READ_DEFAULTS,
-  readableAnalysis,
   readableCapturePage,
+  readableExplanation,
   readableRecord,
   readableRegrade,
   readableRemarks,
@@ -205,7 +205,10 @@ export async function checkCorpus(current: Map<string, ShapeSchema>): Promise<st
     report(file, [...found])
   }
   for (const a of analyses) {
-    report(a.file, validate(shape('analysis'), readableAnalysis(structuredClone(a.value) as never)))
+    report(
+      a.file,
+      validate(shape('explain'), readableExplanation(structuredClone(a.value) as never)),
+    )
   }
   for (const r of regrades) {
     report(r.file, validate(shape('regrade'), readableRegrade(structuredClone(r.value) as never)))

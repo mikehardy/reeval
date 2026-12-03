@@ -1,14 +1,14 @@
-// Every arm against every other on one harness and sandbox, not only each variant against the
-// control: a study of two skills asks how they differ from each other too. Derived from the
-// record's cells, check tallies and attempts, so it costs no record field. Gating stays a
-// variant against its control.
-import type { CellRecord, CheckTally, CheckVerdict, EvalEntry, Lift } from '../history/types.ts'
+// Every environment against every other on one harness and sandbox, not only each variant against the
+// baseline: a study of two skills asks how they differ from each other too. Derived from the
+// record's cells, check tallies and trials, so it costs no record field. Gating stays a
+// variant against its baseline.
+import type { CellRecord, CheckTally, EvalEntry, GraderVerdict, Lift } from '../history/types.ts'
 import { containsZero, liftInterval, round3 } from '../stats.ts'
 import { cellSamples, contrastEffort, type EffortContrast } from './effort.ts'
 
 /**
- * Where every counted attempt that answered a check passed it (`all`), none did, or some. An
- * attempt that never reached the check didn't answer it, so a side that never ran it has none.
+ * Where every counted trial that answered a check passed it (`all`), none did, or some. An
+ * trial that never reached the check didn't answer it, so a side that never ran it has none.
  */
 const sideOf = (t: CheckTally): 'all' | 'none' | 'some' | undefined => {
   const answered = t.pass + t.fail
@@ -17,7 +17,7 @@ const sideOf = (t: CheckTally): 'all' | 'none' | 'some' | undefined => {
 }
 
 /** Whether one check tells two cells apart; undefined when either side never ran it. */
-export function checkVerdict(a: CheckTally, b: CheckTally): CheckVerdict | undefined {
+export function checkVerdict(a: CheckTally, b: CheckTally): GraderVerdict | undefined {
   const x = sideOf(a)
   const y = sideOf(b)
   if (x === undefined || y === undefined) return undefined
@@ -31,17 +31,19 @@ type PairCell = {
   key: string
   role: string
   sandbox: string
-  /** Persisted cell records name the agent `harness`; the query cache uses `agent`. */
+  /** Persisted cell records have `agent.id` (and `harness`); the query cache uses `agent_id`. */
   harness?: string
-  agent?: string
+  agent?: string | { id: string }
+  agent_id?: string
   checks?: CellRecord['checks']
 }
-const agentKey = (c: PairCell) => c.agent ?? c.harness ?? ''
+const agentKey = (c: PairCell) =>
+  c.agent_id ?? (typeof c.agent === 'string' ? c.agent : c.agent?.id) ?? c.harness ?? ''
 
 /**
  * Each unordered pair of cells on one agent and sandbox, when it has at least two variants
- * (with one, the only pair is the variant against its control, which the cell already has).
- * The control comes first, so a pair is `[later, earlier]`: every variant against the control,
+ * (with one, the only pair is the variant against its baseline, which the cell already has).
+ * The baseline comes first, so a pair is `[later, earlier]`: every variant against the baseline,
  * then each variant against those before it.
  */
 export function contrastPairs<T extends PairCell>(cells: T[]): Array<[T, T]> {
@@ -52,19 +54,19 @@ export function contrastPairs<T extends PairCell>(cells: T[]): Array<[T, T]> {
   }
   const pairs: Array<[T, T]> = []
   for (const group of groups.values()) {
-    const arms = [
-      ...group.filter((c) => c.role === 'control'),
-      ...group.filter((c) => c.role !== 'control'),
+    const environments = [
+      ...group.filter((c) => c.role === 'baseline'),
+      ...group.filter((c) => c.role !== 'baseline'),
     ]
-    if (arms.filter((c) => c.role === 'variant').length < 2) continue
-    for (let j = 1; j < arms.length; j++) {
-      for (let i = 0; i < j; i++) pairs.push([arms[j] as T, arms[i] as T])
+    if (environments.filter((c) => c.role === 'variant').length < 2) continue
+    for (let j = 1; j < environments.length; j++) {
+      for (let i = 0; i < j; i++) pairs.push([environments[j] as T, environments[i] as T])
     }
   }
   return pairs
 }
 
-export type ContrastCheck = { label: string; a: CheckTally; b: CheckTally; verdict: CheckVerdict }
+export type ContrastCheck = { label: string; a: CheckTally; b: CheckTally; verdict: GraderVerdict }
 
 /** Cell `a` against cell `b`: pass@1 lift (`vs` is `b`), effort and each shared check. */
 export type Contrast = {
@@ -86,14 +88,14 @@ const tally = ({ pass, fail, error, notRun, notApplicable = 0 }: CheckTally): Ch
 function pairLift(a: CellRecord, b: CellRecord): Lift | null {
   if (a.passRate === null || b.passRate === null) return null
   const variant = { pass: a.pass, counted: a.pass + a.fail }
-  const control = { pass: b.pass, counted: b.pass + b.fail }
+  const baseline = { pass: b.pass, counted: b.pass + b.fail }
   const { points, low, high } = liftInterval(
     { pass: variant.pass, n: variant.counted },
-    { pass: control.pass, n: control.counted },
+    { pass: baseline.pass, n: baseline.counted },
   )
   return {
     vs: b.key,
-    control,
+    baseline,
     variant,
     points: round3(points),
     interval: { lo: round3(low), hi: round3(high), level: 0.95, method: 'newcombe-wilson' },
@@ -102,7 +104,7 @@ function pairLift(a: CellRecord, b: CellRecord): Lift | null {
 }
 
 /** An eval's contrasts: one per pair `contrastPairs` gives; empty with fewer than two variants. */
-export function contrastsOf(e: Pick<EvalEntry, 'cells' | 'attempts'>): Contrast[] {
+export function contrastsOf(e: Pick<EvalEntry, 'cells' | 'trials'>): Contrast[] {
   return contrastPairs(e.cells).map(([a, b]) => ({
     a: a.key,
     b: b.key,

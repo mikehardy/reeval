@@ -17,7 +17,7 @@ import { pkgRoot } from './helpers.ts'
  * analysis and ATIF schemas.
  */
 const ZOD_MODULES = [
-  'src/view/analysis-schema.ts',
+  'src/view/explain-schema.ts',
   'src/view/atif-schema.ts',
   'src/view/report/schema.ts',
 ]
@@ -145,8 +145,8 @@ test('everything src/view loads runs in any JavaScript runtime: no Node, no pack
 test('zod is allowed in the RunReport, analysis and ATIF schema modules only, and the reeval/view root never loads it', () => {
   assert.deepEqual(walk(viewModules()).problems.sort(), [
     'src/contract/shared.ts imports zod',
-    'src/view/analysis-schema.ts imports zod',
     'src/view/atif-schema.ts imports zod',
+    'src/view/explain-schema.ts imports zod',
     'src/view/report/schema.ts imports zod',
   ])
   const root = walk([join(pkgRoot, 'src/view/index.ts')], ZOD_MODULES)

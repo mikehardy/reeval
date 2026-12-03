@@ -48,16 +48,16 @@ const config = (
   recordedBy: string,
 ) => `import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 
 // A record corpus entry (${note}), recorded by ${recordedBy}.
 // Don't re-record it: test/corpus.test.ts reads it to prove this shape still loads.
 export default defineConfig({
   agents: fakeAgent(),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  analysis: {
-    model: fakeAnalysis({ output: () => ({ tldr: 'corpus', whatHappened: [], results: [], why: [], anomalies: [], actions: [], confidence: { overall: 'low', why: 'corpus' } }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  explain: {
+    model: fakeExplain({ output: () => ({ tldr: 'corpus', whatHappened: [], results: [], why: [], anomalies: [], actions: [], confidence: { overall: 'low', why: 'corpus' } }) }),
   },
 })
 `
@@ -96,7 +96,7 @@ function recordRecipe(): string {
   git(dir, 'commit', '-qm', 'corpus recipe')
   reeval(dir, ['run', '--record', '--events'])
   const [first] = runsIn(dir)
-  reeval(dir, ['analyze', first as string, '--save'])
+  reeval(dir, ['explain', first as string, '--save'])
   return dir
 }
 
@@ -206,10 +206,10 @@ async function main(): Promise<number> {
   return 0
 }
 
-/** Writes `<runId>.zip` beside the run: its record and every file under it but `analysis/`. */
+/** Writes `<runId>.zip` beside the run: its record and every file under it but `explain/`. */
 async function archiveRun(history: string, runId: string): Promise<void> {
   const files = (await filesUnder(join(history, runId)))
-    .filter(([path]) => !path.startsWith('analysis/'))
+    .filter(([path]) => !path.startsWith('explain/'))
     .map(([path, data]) => ({ path: `${runId}/${path}`, data }))
   await writeArchive(join(history, `${runId}.zip`), {
     contents: 'run',

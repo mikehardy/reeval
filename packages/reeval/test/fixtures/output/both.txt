@@ -1,17 +1,19 @@
-· learns-the-house-style-from-the-skill  50%  metric()
+· learns-the-house-style-from-the-skill  report-only
   learner
-    arm             pass            vs control
-    plain           0 of 4
-    with-skill      4 of 4  helped  "house greeting" +100 pts
-    check           plain   with-skill
-    house greeting  0 of 4  4 of 4
-      expected command to succeed, exit code 1
+    variant        pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+    plain          0% (0/4)    0%      0%      –      (0)    (153ms)  –
+      error  score 0.00 below 1: succeeded:house greeting scored 0.00 (4 trials)
+    with-skill     100% (4/4)  100%    100%    –      0      161ms    –            +100 pts · helped
   terse
-    arm             pass
-    plain           0 of 4
-    with-skill      0 of 4  same
-    check           plain   with-skill
-    house greeting  0 of 4  0 of 4
-      expected command to succeed, exit code 1
+    variant        pass rate  pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+    plain          0% (0/4)   0%      0%      –      (0)    (136ms)  –
+      error  score 0.00 below 1: succeeded:house greeting scored 0.00 (4 trials)
+    with-skill     0% (0/4)   0%      0%      –      (0)    (134ms)  –            same
+  trials · terse
+  trial  result                          what happened                       steps  tools  time   cost
+  #1     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      181ms  –
+  #2     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      115ms  –
+  #3     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      90ms   –
+  #4     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      148ms  –
 
-1 eval · 1 report only
+1 eval · 1 report-only

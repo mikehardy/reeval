@@ -1,22 +1,22 @@
-profile judged (--profile) · 3 evals · 14 cells · 56 attempts
-questions/one     a/base/docker     control          ungated    ×4  runs 4 (compare default)
-                  a/skilled/docker  variant skilled  gated any  ×4
-                  b/base/docker     control          ungated    ×4
-                  b/skilled/docker  variant skilled  gated any  ×4
-                  question: Which handles state more cleanly? · shows diff · environment · 8 pairs · google/gemini-3.8-flash
-questions/pinned  a/base/docker     control          ungated    ×4  runs 4 (compare default)
-                  a/skilled/docker  variant skilled  gated any  ×4
-                  b/base/docker     control          ungated    ×4
-                  b/skilled/docker  variant skilled  gated any  ×4
-                  question: Which is shorter? · shows diff · environment · 8 pairs · google/gemini-3.8-flash
-questions/two     a/base/docker     control          ungated    ×4  runs 4 (compare default)
-                  a/skilled/docker  variant skilled  gated any  ×4
-                  a/terse/docker    variant terse    gated any  ×4
-                  b/base/docker     control          ungated    ×4
-                  b/skilled/docker  variant skilled  gated any  ×4
-                  b/terse/docker    variant terse    gated any  ×4
-                  question: Which handles state more cleanly? · shows diff · environment, agent · 36 pairs · google/gemini-3.8-flash
-                  question: Which follows the house style more closely? · shows diff · environment · 24 pairs · google/gemini-3.8-flash
+no suite · 3 evals · 14 cells · 56 trials
+questions/one     a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
+                  a/skilled/docker  variant skilled  ungated  ×4
+                  b/base/docker     baseline         ungated  ×4
+                  b/skilled/docker  variant skilled  ungated  ×4
+                  question: Which handles state more cleanly? · pairwise · google/gemini-3.8-flash
+questions/pinned  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
+                  a/skilled/docker  variant skilled  ungated  ×4
+                  b/base/docker     baseline         ungated  ×4
+                  b/skilled/docker  variant skilled  ungated  ×4
+                  question: Which is shorter? · pairwise · google/gemini-3.8-flash
+questions/two     a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
+                  a/skilled/docker  variant skilled  ungated  ×4
+                  a/terse/docker    variant terse    ungated  ×4
+                  b/base/docker     baseline         ungated  ×4
+                  b/skilled/docker  variant skilled  ungated  ×4
+                  b/terse/docker    variant terse    ungated  ×4
+                  question: How do the variants differ in how they handle state? · google/gemini-3.8-flash
+                  question: Which follows the house style more closely? · pairwise · google/gemini-3.8-flash
 excluded: —
 image docker · cursor · 3 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

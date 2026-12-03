@@ -1,9 +1,9 @@
 // boat.dev VMs as sandboxes: Boat's API (@reeval/vm-api, over @boatdev/sdk) creates and deletes them, and
-// every process runs over SSH with a per-attempt key, the egress gateway's forwarder included, so
+// every process runs over SSH with a per-trial key, the egress gateway's forwarder included, so
 // credentials stay on the host as they do for Docker.
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { connect, isIPv6 } from 'node:net'
+import { BlockList, connect, isIPv6 } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as BoatSdkModule from '@boatdev/sdk'
@@ -16,7 +16,7 @@ import {
   VmNotReady,
   waitReady,
 } from '@reeval/vm-api'
-import { type BoatVmApi, boatApi } from '@reeval/vm-api/boat'
+import { type BoatNetwork, type BoatVmApi, boatApi } from '@reeval/vm-api/boat'
 import type { Check } from '../doctor.ts'
 import { redactSecrets, registerSecret } from '../redact.ts'
 import { hostEnv } from '../secrets-file.ts'
@@ -63,18 +63,18 @@ export type VmService = {
   ttlLimit?: string
   /**
    * A refused start is waited on for as long as the service asks, and only an answer with one of
-   * these codes and its status, which says the service ended the run, stops the run's attempts.
+   * these codes and its status, which says the service ended the run, stops the run's trials.
    */
   endsRun?: Readonly<Record<string, number>>
   /**
    * The spec `spec` becomes under the layout the service's `/limits` names, which decides the
-   * machine type, reuse and attempts per machine in place of the eval's; null, for no layout or
+   * machine type, reuse and trials per machine in place of the eval's; null, for no layout or
    * one it can't read, keeps `spec`.
    */
   laidOut?(spec: VmSpec, layout: unknown): VmSpec | null
   /**
    * The `409` code a keep-alive answers with when the service takes a reused machine back before
-   * its next attempt, which the pool gives up without counting it a failure.
+   * its next trial, which the pool gives up without counting it a failure.
    */
   reclaims?: string
 }
@@ -89,7 +89,7 @@ export type VmSpec = {
   size: string
   maxConcurrent?: number
   reuse?: boolean
-  attemptsPerMachine?: number
+  trialsPerMachine?: number
   /** The saved snapshot each machine starts from, rather than the service's own base. */
   from?: string
 }
@@ -110,8 +110,8 @@ const boatSpec = (sandbox: BoatSandboxDescriptor): VmSpec => ({
   size: sandbox.type ?? 'small',
   ...(sandbox.maxConcurrent !== undefined && { maxConcurrent: sandbox.maxConcurrent }),
   ...(sandbox.reuse !== undefined && { reuse: sandbox.reuse }),
-  ...(sandbox.attemptsPerMachine !== undefined && {
-    attemptsPerMachine: sandbox.attemptsPerMachine,
+  ...(sandbox.trialsPerMachine !== undefined && {
+    trialsPerMachine: sandbox.trialsPerMachine,
   }),
 })
 
@@ -199,19 +199,19 @@ const endsRun = (service: VmService, error: unknown) => {
 }
 
 /**
- * The attempt can't finish on a machine granted `granted` seconds of the `asked` it asked for,
+ * The trial can't finish on a machine granted `granted` seconds of the `asked` it asked for,
  * which leaves `TTL_MARGIN_S` for teardown: an error saying so, rather than the machine stopping
- * mid-attempt.
+ * mid-trial.
  */
 function tooShort(service: VmService, id: string, asked: number, granted?: number | null) {
   const needs = asked - TTL_MARGIN_S
   if (typeof granted !== 'number' || granted >= needs) return null
   return new InfraError(
-    `${service.name} gave sandbox ${id} ${granted}s to live, and the attempt needs ${needs}s, its timeout and setup${service.ttlLimit ?? ''}`,
+    `${service.name} gave sandbox ${id} ${granted}s to live, and the trial needs ${needs}s, its timeout and setup${service.ttlLimit ?? ''}`,
   )
 }
 
-/** `error` from `doing` as an attempt's infra error, a refused credential saying so. */
+/** `error` from `doing` as a trial's infra error, a refused credential saying so. */
 function serviceFailed(service: VmService, error: unknown, doing: string, why?: string) {
   why ??= boatError(error)
   if (status(error) === 401) {
@@ -317,8 +317,8 @@ export async function firstReachable(
     const round = new AbortController()
     const tries = routes.map((r) => probe(r, probeMs, round.signal))
     const results: Array<true | string> = []
-    for (const [i, attempt] of tries.entries()) {
-      results.push(await attempt)
+    for (const [i, trial] of tries.entries()) {
+      results.push(await trial)
       if (results[i] === true) {
         round.abort()
         return { route: routes[i] as SshRoute }
@@ -329,6 +329,118 @@ export async function firstReachable(
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000))
   }
+}
+
+const family = (ip: string) => (isIPv6(ip) ? 'ipv6' : 'ipv4')
+
+/** Whether `address` is one of `list`'s addresses or CIDR ranges. */
+function listed(list: readonly string[], address: string): boolean {
+  const block = new BlockList()
+  for (const entry of list) {
+    const [ip = '', bits] = entry.split('/')
+    try {
+      if (bits) block.addSubnet(ip, Number(bits), family(ip))
+      else block.addAddress(ip, family(ip))
+    } catch {}
+  }
+  return block.check(address, family(address))
+}
+
+/** What a Boat network policy stops reeval doing, on the side it stops it. */
+export type PolicyFinding = {
+  side: 'inbound' | 'outbound'
+  status: 'warn' | 'fail'
+  summary: string
+  fix: string
+}
+
+/**
+ * What Boat network policy `net`, on `where`, stops: SSH from this host, at `caller` (null when
+ * Boat won't say), under inbound `boat-only`; the VM's own traffic under outbound `deny` or `allow`.
+ */
+export function networkFindings(
+  net: BoatNetwork,
+  where: string,
+  caller: string | null,
+  environment = '<environment>',
+): PolicyFinding[] {
+  const found: PolicyFinding[] = []
+  if (net.inbound === 'boat-only' && !(caller && listed(net.inboundAllow, caller))) {
+    const list = !net.inboundAllow.length
+      ? 'is empty'
+      : caller
+        ? `doesn't have this host's address, ${caller}`
+        : "may not have this host's address (Boat didn't say what it is)"
+    found.push({
+      side: 'inbound',
+      // Boat judges SSH by its real address when the list has one of the other IP version.
+      status:
+        caller && !net.inboundAllow.some((e) => family(e.split('/')[0] ?? '') !== family(caller))
+          ? 'fail'
+          : net.inboundAllow.length
+            ? 'warn'
+            : 'fail',
+      summary: `Boat's network policy on ${where} is inbound boat-only, and its inbound list ${list}, so this host can't reach the VMs over SSH`,
+      fix: `add this host's public IPv4 and IPv6 addresses to the inbound list (boat env set ${environment} --allow-from <address>), or set inbound open`,
+    })
+  }
+  if (net.mode === 'deny' || net.mode === 'allow') {
+    found.push({
+      side: 'outbound',
+      status: 'warn',
+      summary: `Boat's network policy on ${where} ${net.mode === 'deny' ? 'denies outbound traffic' : `allows outbound traffic only to ${net.allow.join(', ') || 'no host'}`}, so the VMs can't pull or build images that need other hosts, and allow-all attempts can't reach them`,
+      fix: `allow the hosts the images and attempts need (boat env set ${environment} --network allow --allow <host>), or remove the outbound policy`,
+    })
+  }
+  return found
+}
+
+/**
+ * `error`, a failure to reach Boat sandbox `id` over SSH (`inbound`) or of its own traffic
+ * (`outbound`), with the sandbox's network policy where that explains it; otherwise `error`.
+ */
+export async function withPolicyHint(
+  service: VmService,
+  api: BoatClient,
+  id: string,
+  side: PolicyFinding['side'],
+  error: unknown,
+  run: AbortSignal,
+): Promise<unknown> {
+  if (service.kind !== 'boat' || !(error instanceof InfraError) || run.aborted) return error
+  if (error instanceof PrepareError && error.failure.cause === 'enospc') return error
+  const signal = AbortSignal.any([run, AbortSignal.timeout(LIMITS_TIMEOUT_MS)])
+  const found = await Promise.all([
+    api.network(id, { signal }),
+    side === 'inbound' ? api.callerAddress({ signal }) : null,
+  ])
+    .then(([net, caller]) => networkFindings(net, `sandbox ${id}`, caller))
+    .then((all) => all.find((f) => f.side === side))
+    .catch(() => undefined)
+  if (!found) return error
+  const message = `${error.message}. ${found.summary}: ${found.fix}`
+  return error instanceof PrepareError
+    ? new PrepareError({ ...error.failure, message })
+    : new InfraError(message, { transient: error.transient })
+}
+
+/**
+ * `reeval doctor --online`'s read of the Boat network policy of the default environment, which
+ * reeval's sandboxes start in; nothing when Boat doesn't answer.
+ */
+export async function boatNetworkFindings(
+  sandbox: Pick<BoatSandboxDescriptor, 'apiKey'>,
+  root: string,
+): Promise<PolicyFinding[]> {
+  const api = await boatClient(sandbox, root)
+  const signal = AbortSignal.timeout(LIMITS_TIMEOUT_MS)
+  return Promise.all([api.defaultEnvironment({ signal }), api.callerAddress({ signal })])
+    .then(([env, caller]) =>
+      env?.network
+        ? networkFindings(env.network, `the default environment, ${env.name}`, caller, env.name)
+        : [],
+    )
+    .catch(() => [])
 }
 
 /** Boat refused a start for now: 429, with when to try again if it said. */
@@ -366,7 +478,7 @@ export async function openVmPool(
 ): ReturnType<OpenPool<BoatSandboxDescriptor>> {
   const limits = await readLimits(service, api)
   const spec = laidOut(service, asked, limits)
-  const k = spec.attemptsPerMachine ?? 1
+  const k = spec.trialsPerMachine ?? 1
   const free = limits ? Math.max(1, limits.maxLive - limits.live) : 1
   const hourUsed = limits?.startsThisHour ?? 0
   const left = limits?.startsPerHour === undefined ? null : limits.startsPerHour - hourUsed
@@ -382,7 +494,7 @@ export async function openVmPool(
       },
       ...(spec.maxConcurrent && { machines: Math.ceil(spec.maxConcurrent / k) }),
       ...(service.endsRun && { maxRateWaitMs: Number.POSITIVE_INFINITY }),
-      attemptsPerMachine: k,
+      trialsPerMachine: k,
       reuse: spec.reuse ?? false,
     },
   }
@@ -407,7 +519,7 @@ async function readLimits(service: VmService, api: BoatClient | null): Promise<V
     if (!limitsWarned.has(service.kind)) {
       limitsWarned.add(service.kind)
       console.warn(
-        `warning: ${service.helper} couldn't read the account's limits (${(error as Error)?.message ?? error}), so the run starts one machine at a time and runs its attemptsPerMachine attempts on it`,
+        `warning: ${service.helper} couldn't read the account's limits (${(error as Error)?.message ?? error}), so the run starts one machine at a time and runs its trialsPerMachine trials on it`,
       )
     }
     return null
@@ -436,7 +548,7 @@ export function vmPoolProvider(
         }
         if (endsRun(service, error)) {
           throw new RunStopped(
-            `${service.name} ended the run, so its machines take no more attempts: ${boatError(error)}`,
+            `${service.name} ended the run, so its machines take no more trials: ${boatError(error)}`,
           )
         }
         throw error
@@ -467,7 +579,7 @@ export function vmPoolProvider(
         id: vm.id,
         info: {
           ...vm.info,
-          attemptsPerMachine: spec.attemptsPerMachine ?? 1,
+          trialsPerMachine: spec.trialsPerMachine ?? 1,
           reuse: spec.reuse ?? false,
         },
       }
@@ -576,10 +688,13 @@ export async function startVm(
       },
     }
   } catch (error) {
-    if (id && ready) await api.remove(id).catch(() => {})
-    else if (id) await deleteUntilGone(api, id, { signal }).catch(() => {})
+    let failure = error
+    if (id && ready) {
+      failure = await withPolicyHint(service, api, id, 'inbound', error, signal)
+      await api.remove(id).catch(() => {})
+    } else if (id) await deleteUntilGone(api, id, { signal }).catch(() => {})
     await rm(dir, { recursive: true, force: true })
-    throw error
+    throw failure
   }
 }
 
@@ -643,22 +758,22 @@ export const boatCapacity = async (sandbox: BoatSandboxDescriptor) =>
 
 /**
  * Machines the service would still start for the account (its cap on sandboxes at once, less
- * what's running), and the attempts the run's pool keeps going on them: a minute's starts' worth
- * of machines at most, each running `attemptsPerMachine`.
+ * what's running), and the trials the run's pool keeps going on them: a minute's starts' worth
+ * of machines at most, each running `trialsPerMachine`.
  */
 export async function vmCapacity(
   service: VmService,
   asked: VmSpec,
   api: BoatClient | null,
-): Promise<{ machines: number; attempts: number }> {
+): Promise<{ machines: number; trials: number }> {
   const limits = await readLimits(service, api)
   const spec = laidOut(service, asked, limits)
-  const k = spec.attemptsPerMachine ?? 1
-  if (!limits) return { machines: 1, attempts: Math.min(k, spec.maxConcurrent ?? k) }
+  const k = spec.trialsPerMachine ?? 1
+  if (!limits) return { machines: 1, trials: Math.min(k, spec.maxConcurrent ?? k) }
   const machines = Math.max(0, limits.maxLive - limits.live)
   const perMinute = limits.startsPerMinute
-  const attempts = Math.min(machines, perMinute ?? machines) * k
-  return { machines, attempts: Math.max(1, Math.min(attempts, spec.maxConcurrent ?? attempts)) }
+  const trials = Math.min(machines, perMinute ?? machines) * k
+  return { machines, trials: Math.max(1, Math.min(trials, spec.maxConcurrent ?? trials)) }
 }
 
 /**
@@ -783,7 +898,7 @@ export async function boatDoctor(
       continue
     }
     try {
-      await ctx.deps.boatAccount(sandbox, ctx.root, ctx.online)
+      const found = await ctx.deps.boatAccount(sandbox, ctx.root, ctx.online)
       checks.push({
         id: 'boat',
         status: 'ok',
@@ -791,6 +906,8 @@ export async function boatDoctor(
           ? `Boat takes the key in ${key} and starts ${type} machines`
           : `the Boat SDK loads, and ${key} is set (--online asks Boat whether it takes the key)`,
       })
+      for (const { status, summary, fix } of found)
+        checks.push({ id: 'boat', status, summary, fix })
     } catch (error) {
       checks.push({
         id: 'boat',

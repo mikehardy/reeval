@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 import { output } from './fake-analysis.ts'
 
 const fakeFile = (path: string) =>
@@ -21,9 +21,7 @@ export default defineConfig({
     text: 'I added multiply(a, b) to src/math.js and a test for it.',
   }),
   sandbox: fakeSandbox(),
-  // A canned analysis model from ./fake-analysis.ts, so `reeval analyze` needs no key. Profiles can't set it: for a real one, use a model such as 'anthropic/claude-sonnet-5'.
-  analysis: { model: fakeAnalysis({ output }) },
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: { ...profiles },
+  // A canned explain model from ./fake-analysis.ts, so `reeval explain` needs no key.
+  explain: { model: fakeExplain({ output }) },
+  ...realAgent(),
 })

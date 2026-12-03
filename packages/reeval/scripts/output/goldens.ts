@@ -10,7 +10,13 @@ import { render } from '../../src/ui/layout.ts'
 import { compare, newRows, stackChanges } from '../../src/view/compare.ts'
 import { runHeader } from '../../src/view/header.ts'
 import { readableRecord } from '../../src/view/record.ts'
-import { type EvalResult, type SuiteResult, suiteResult, tallyKey } from '../../src/view/suite.ts'
+import {
+  addToTally,
+  type EvalResult,
+  emptyTally,
+  type SuiteResult,
+  suiteResult,
+} from '../../src/view/suite.ts'
 import { CORPUS_DIR, corpusEntries } from '../schema/corpus.ts'
 
 export type Golden = {
@@ -35,48 +41,34 @@ const RESULTS = [
 ]
 const MEASURE = ['greets-in-the-house-style', 'keeps-the-plain-greeting', 'greets-once']
 
-/** One per layout, from the with-targets entry (scripts/output/project) and real harness runs. */
+/** One per layout, from the with-layouts entry (scripts/output/project). */
 export const GOLDENS: Golden[] = [
-  { name: 'results', entry: 'with-targets', evals: RESULTS },
-  { name: 'results-verbose', entry: 'with-targets', evals: RESULTS, verbose: true },
-  { name: 'results-real', entry: 'real-contract' },
-  { name: 'measure-a-change', entry: 'with-targets', evals: MEASURE },
-  { name: 'measure-a-change-verbose', entry: 'with-targets', evals: MEASURE, verbose: true },
+  { name: 'results', entry: 'with-layouts', evals: RESULTS },
+  { name: 'results-verbose', entry: 'with-layouts', evals: RESULTS, verbose: true },
+  { name: 'measure-a-change', entry: 'with-layouts', evals: MEASURE },
+  { name: 'measure-a-change-verbose', entry: 'with-layouts', evals: MEASURE, verbose: true },
   {
     name: 'compare-harnesses',
-    entry: 'with-targets',
+    entry: 'with-layouts',
     evals: ['greets-in-the-house-style-on-each-agent'],
   },
-  { name: 'compare-harnesses-real', entry: 'real-harnesses' },
-  { name: 'both', entry: 'with-targets', evals: ['learns-the-house-style-from-the-skill'] },
-  { name: 'family', entry: 'with-targets', evals: ['adds-a-button-that-builds', 'choose'] },
-  { name: 'family-with-change', entry: 'with-targets', evals: ['greets-in-the-house-style-2'] },
+  { name: 'both', entry: 'with-layouts', evals: ['learns-the-house-style-from-the-skill'] },
+  { name: 'family', entry: 'with-layouts', evals: ['adds-a-button-that-builds', 'choose'] },
+  { name: 'family-with-change', entry: 'with-layouts', evals: ['greets-in-the-house-style-2'] },
   {
     name: 'family-with-change-verbose',
-    entry: 'with-targets',
+    entry: 'with-layouts',
     evals: ['greets-in-the-house-style-2'],
     verbose: true,
   },
-  { name: 'suite', entry: 'with-targets' },
+  { name: 'suite', entry: 'with-layouts' },
 ]
 
 export const OUTPUT_DIR = join(CORPUS_DIR, '..', 'output')
 
 function tallyOf(evals: EvalResult[], errors: number): SuiteResult['tally'] {
-  const tally: SuiteResult['tally'] = {
-    errors,
-    evals: 0,
-    onTarget: 0,
-    below: 0,
-    reportOnly: 0,
-    infraError: 0,
-    canceled: 0,
-    skipped: 0,
-  }
-  for (const e of evals) {
-    tally[tallyKey(e)]++
-    tally.evals++
-  }
+  const tally = emptyTally(errors)
+  for (const e of evals) addToTally(tally, e)
   return tally
 }
 
@@ -128,34 +120,32 @@ export type CompareGolden = {
   verbose?: boolean
 }
 
-const compared = (...names: string[]) => names.map((n) => `evals/${n}`)
-
-/** One per block `reeval compare` prints, from the with-compare entry (scripts/output/compare). */
+/** One per block `reeval diff` prints, from the with-compare entry (scripts/output/compare). */
 export const COMPARE_GOLDENS: CompareGolden[] = [
   {
     name: 'compare-regressed',
     entry: 'with-compare',
-    evals: compared('greet.eval.ts › greets in the house style'),
+    evals: ['greets-in-the-house-style'],
   },
   {
     name: 'compare-fixed',
     entry: 'with-compare',
-    evals: ['evals/buttons.eval.ts › adds a button that builds'],
+    evals: ['buttons'],
   },
   {
     name: 'compare-cant-compare',
     entry: 'with-compare',
-    evals: compared('billing.eval.ts › bills in minor units with the billing doc'),
+    evals: ['billing'],
   },
   {
     name: 'compare-new-and-removed',
     entry: 'with-compare',
-    evals: compared('greet.eval.ts › greets in Spanish', 'greet.eval.ts › greets in German'),
+    evals: ['side-head', 'side-base'],
   },
   {
     name: 'compare-same-collapsed',
     entry: 'with-compare',
-    evals: compared('greet.eval.ts › writes greet.js', 'greet.eval.ts › greets in French'),
+    evals: ['writes-greet-js', 'greets-in-french'],
   },
   { name: 'compare-no-baseline', entry: 'with-compare', noBaseline: true },
   { name: 'compare', entry: 'with-compare' },

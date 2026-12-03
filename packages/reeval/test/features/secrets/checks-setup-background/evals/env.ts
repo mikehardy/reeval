@@ -12,7 +12,7 @@ const setup = [
 
 export const unbrokered = defineEnvironment('unbrokered', ({ secret }) => ({
   sandbox: docker(),
-  env: { CHECK_TOKEN: secret.fromEnv('REEVAL_FIXTURE_TOKEN', { to: 'checks' }) },
+  env: { CHECK_TOKEN: secret.fromEnv('REEVAL_FIXTURE_TOKEN', { to: 'graders' }) },
   setup,
 }))
 
@@ -20,7 +20,7 @@ export const brokered = defineEnvironment('brokered', ({ secret }) => ({
   sandbox: docker(),
   env: {
     CHECK_TOKEN: secret.fromEnv('REEVAL_FIXTURE_TOKEN', {
-      to: 'checks',
+      to: 'graders',
       hosts: ['api.example.com'],
     }),
   },

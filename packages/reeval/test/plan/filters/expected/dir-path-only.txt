@@ -1,6 +1,6 @@
-no profile · 1 evals · 2 cells · 2 attempts
-right/a  left/-/docker   control  gated any  ×1
-         right/-/docker  control  gated any  ×1
+no suite · 1 evals · 2 cells · 2 trials
+right/a  left/-/docker   baseline  ungated  ×1
+         right/-/docker  baseline  ungated  ×1
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

@@ -6,4 +6,4 @@ const clerk = next.extend('next-clerk', { traits: { auth: 'clerk' } })
 const plain = next.extend('next-plain', { env: { MODE: 'plain' } })
 
 // Traits aren't part of the cell key: each environment is one cell, as without them.
-evaluate('traits', { environments: [next, clerk, plain] }, async () => {})
+evaluate('traits', { environment: [next, clerk, plain] }, async () => {})

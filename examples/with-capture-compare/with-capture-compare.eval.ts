@@ -2,18 +2,16 @@ import { defineEnvironment, defineEval } from 'reeval'
 import { hasFile } from 'reeval/graders'
 
 const site = defineEnvironment('site', ({ directory }) => ({ files: directory('./project') }))
-const withBrand = site.extendEnvironment('brand', ({ skill }) => ({
+const withBrand = site.extend('brand', ({ skill }) => ({
   skills: [skill.local('./skills/brand')],
 }))
 
 export default defineEval({
-  compare: { control: site, variants: [withBrand] },
+  compare: { baseline: site, variants: [withBrand] },
   questions: [
     {
       question: 'Which Sign up button is blue with white text and rounded corners?',
-      across: 'environment',
-      diff: true,
-      artifacts: ['home'],
+      pairwise: true,
     },
   ],
   graders: [hasFile('index.html', /Sign up/)],

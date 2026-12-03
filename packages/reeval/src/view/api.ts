@@ -8,6 +8,7 @@
  *   GET  /api/v1/runs?cursor&limit                          RunList, newest first
  *   GET  /api/v1/runs/:runId/report                         RunReportIndex
  *   GET  /api/v1/runs/:runId/report/evals/:evalId           EvalDetail
+ *   POST /api/v1/runs/:runId/evals/:evalId/ask              { question, pairwise?, model? } → AskQuestionResponse
  *   GET  /api/v1/runs/:runId/artifacts/*path                the file's bytes
  *   GET  /api/v1/runs/:runId/artifacts/*path?cursor&limit   TrajectoryPage, for a .jsonl file
  *
@@ -18,8 +19,11 @@
  */
 
 import type { HistoryEntry } from '../history/types.ts'
+import type { AskQuestionRequest, AskQuestionResponse } from '../questions/types.ts'
 import { parseTrajectory, type TrajectoryLine } from './model.ts'
 import type { EvalDetail, REPORT_VERSION, RunReportIndex } from './report/split.ts'
+
+export type { AskQuestionRequest, AskQuestionResponse }
 
 /** The routes' version, in their prefix: a breaking change to a route or shape bumps it. */
 export const STUDIO_API_VERSION = 1
@@ -39,6 +43,7 @@ export type StudioRoutes = {
   runs: RunList
   report: RunReportIndex
   eval: EvalDetail
+  ask: AskQuestionResponse
   artifact: Uint8Array | TrajectoryPage
 }
 export type StudioRoute = keyof StudioRoutes
@@ -48,6 +53,7 @@ export const STUDIO_ROUTES: readonly StudioRoute[] = [
   'runs',
   'report',
   'eval',
+  'ask',
   'artifact',
 ]
 
@@ -93,6 +99,8 @@ export const studioPaths = {
   report: (runId: string) => `${STUDIO_API_PREFIX}/runs/${runId}/report`,
   eval: (runId: string, evalId: string) =>
     `${STUDIO_API_PREFIX}/runs/${runId}/report/evals/${enc(evalId)}`,
+  ask: (runId: string, evalId: string) =>
+    `${STUDIO_API_PREFIX}/runs/${runId}/evals/${enc(evalId)}/ask`,
   artifact: (runId: string, path: string) => `${STUDIO_API_PREFIX}/runs/${runId}/artifacts/${path}`,
 } satisfies Record<StudioRoute, (...args: string[]) => string>
 
@@ -108,6 +116,7 @@ export type StudioTarget =
   | { route: 'runs' }
   | { route: 'report'; runId: string }
   | { route: 'eval'; runId: string; evalId: string }
+  | { route: 'ask'; runId: string; evalId: string }
   | { route: 'artifact'; runId: string; segments: string[] }
 
 /**
@@ -136,6 +145,16 @@ export function parseStudioPath(pathname: string): StudioTarget | null {
     }
     if (!evalId || evalId.includes('\0')) return null
     return { route: 'eval', runId, evalId }
+  }
+  if (kind === 'evals' && rest.length === 2 && rest[1] === 'ask') {
+    let evalId: string
+    try {
+      evalId = decodeURIComponent(rest[0] as string)
+    } catch {
+      return null
+    }
+    if (!evalId || evalId.includes('\0')) return null
+    return { route: 'ask', runId, evalId }
   }
   if (kind === 'artifacts' && rest.length > 0 && rest.length <= MAX_DEPTH) {
     if (!rest.every((s) => SEGMENT.test(s))) return null

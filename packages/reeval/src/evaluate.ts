@@ -1,5 +1,4 @@
 import { dirname } from 'node:path'
-import { type Grading, runAttempt } from './attempt/index.ts'
 import { bestOfCell } from './best-of.ts'
 import { caseEvalName, caseKeys } from './cases.ts'
 import { declarationProblem } from './contract/declaration.ts'
@@ -14,6 +13,7 @@ import type {
 import {
   collectingFile,
   declarePlanned,
+  getConfigGraders,
   getRunContext,
   registerGroup,
   registerTest,
@@ -36,18 +36,20 @@ import { evalId, relativeFile } from './ids.ts'
 import { environmentInputs } from './inputs.ts'
 import { isObjectLike } from './object.ts'
 import { checkOptions, matchesTags, refuseIllegalCompare, sandboxProvider } from './options.ts'
+import { type OracleDef, oracleList, oracleMeta } from './oracle/define.ts'
 import { type PlannedEval, planEval } from './plan-eval.ts'
 import { maskedVariables, redactSecrets } from './redact.ts'
 import { sandboxKind } from './sandbox/kinds.ts'
+import { suiteMatchesEvalName, suiteMatchesFile } from './suite.ts'
+import { type Grading, runTrial } from './trial/index.ts'
 import type {
-  BuiltinGraderData,
   Case,
   CaseEvalSpec,
   CaseFn,
   CaseOptions,
   Environment,
   EnvironmentData,
-  EnvironmentsData,
+  EnvironmentListData,
   EvalFn,
   EvalOptions,
   EvalOptionsData,
@@ -131,7 +133,7 @@ function splitArgs<F extends (...args: never[]) => unknown>(
 ): [EvalOptions, F] {
   if (typeof a === 'function' && typeof b === 'function') {
     throw new UsageError(
-      `${what}("${name}") got two functions. Options must be a plain object; helpers such as secret are only available in defineConfig and defineEnvironment callbacks. Put the secret in an environment (environments: …) or in the config's env.`,
+      `${what}("${name}") got two functions. Options must be a plain object; helpers such as secret are only available in defineConfig and defineEnvironment callbacks. Put the secret in an environment (environment: …) or in the config's env.`,
     )
   }
   if (typeof a === 'function') return [(b as EvalOptions | undefined) ?? {}, a]
@@ -163,7 +165,7 @@ const givenPaths = new Map<string, string>()
  * `name` as it's declared, recorded and shown: masked as everything reeval writes is, so the
  * eval's id, its artifact directory and every view hold no secret. Two names that mask to the
  * same name are refused rather than numbered: the id is the key history, compare and query
- * group attempts by across runs, and a number would depend on the order of the declarations.
+ * group trials by across runs, and a number would depend on the order of the declarations.
  */
 function shownName(
   kind: 'eval' | 'group' | 'todo',
@@ -231,13 +233,30 @@ const defineGroup =
 function registerTodo(given: string) {
   const name = shownName('todo', given)
   declare({ type: 'todo', name })
+  const ctx = getRunContext()
+  const file = collectingFile()
   const tags = [...new Set(groupStack.flatMap((g) => g.options.tags ?? []))]
-  if (matchesTags(tags, getRunContext().tags)) registerTest(name, { mode: 'todo' }, async () => {})
+  const fullName = [...groupStack.map((g) => g.name), name].join(' > ')
+  if (
+    ctx.suite?.files?.length &&
+    file &&
+    !suiteMatchesFile(relativeFile(ctx.config.root, file), ctx.suite.files)
+  ) {
+    return
+  }
+  if (
+    ctx.suite?.evals?.length &&
+    !suiteMatchesEvalName(name, ctx.suite.evals) &&
+    !suiteMatchesEvalName(fullName, ctx.suite.evals)
+  ) {
+    return
+  }
+  if (matchesTags(tags, ctx.tags)) registerTest(name, { mode: 'todo' }, async () => {})
 }
 
 /**
- * `N` is `runs.bestOf` as written, so an even or fractional literal is a type error. With
- * `cases`, the body takes the attempt and its case, typed from the list.
+ * `N` is `trials.bestOf` as written, so an even or fractional literal is a type error. With
+ * `cases`, the body takes the trial and its case, typed from the list.
  */
 type EvaluateFn = {
   <const T, N extends number = number>(
@@ -287,7 +306,7 @@ function checkUnique(
   const earlier = declared.get(id)
   if (earlier) {
     throw new UsageError(
-      `${where} is declared twice in this file. Each eval needs its own name, or its attempts are merged into one eval.${hint}${separatorHint(path, earlier.path)}`,
+      `${where} is declared twice in this file. Each eval needs its own name, or its trials are merged into one eval.${hint}${separatorHint(path, earlier.path)}`,
     )
   }
   const family = inFamily ? undefined : families.get(id)
@@ -331,8 +350,21 @@ function register(
   givenFamily?: DeclaredFamily,
   named: Named = {},
   grading?: Grading,
+  oracles?: OracleDef[],
 ): void {
-  prepare(mode, given, own, fn, source, hint, givenFamily, undefined, named, grading).commit()
+  prepare(
+    mode,
+    given,
+    own,
+    fn,
+    source,
+    hint,
+    givenFamily,
+    undefined,
+    named,
+    grading,
+    oracles,
+  ).commit()
 }
 
 /** How a one-eval file's eval is named in messages, and why it's skipped. */
@@ -345,7 +377,7 @@ type Prepared = { planned: PlannedEval; commit: () => void }
 function refuseOffMachineGraders(grading: Grading | undefined, run: RunContext, where: string) {
   const grader = grading?.graders.find((g) => g.run.kind === 'code' && g.run.env)
   if (!grader) return
-  const provider = run.profile?.provider ?? run.config.provider
+  const provider = run.config.provider
   if (!provider && run.placement !== 'cloud') return
   const elsewhere = provider ? `on ${provider.kind}()` : 'in the cloud'
   throw new UsageError(
@@ -353,7 +385,7 @@ function refuseOffMachineGraders(grading: Grading | undefined, run: RunContext, 
   )
 }
 
-/** Refuses a judge grader with no model of its own on an attempt whose eval has no judge model. */
+/** Refuses a judge grader with no model of its own on a trial whose eval has no judge model. */
 function checkJudgeModels(
   grading: Grading,
   tests: NonNullable<ReturnType<typeof planEval>['tests']>,
@@ -377,6 +409,7 @@ function prepare(
   where?: CaseWhere,
   named: Named = {},
   grading?: Grading,
+  oracles?: OracleDef[],
 ): Prepared {
   const name = shownName(
     'eval',
@@ -410,8 +443,24 @@ function prepare(
   const run = getRunContext()
   const graders = withDefaultGraders(grading?.graders ?? [], run)
   const graded = graders.length ? { graders, item: grading?.item ?? { key: '' } } : undefined
+  if (oracles?.length) {
+    const graderNames = new Set(graders.map((g) => g.name))
+    const label = named.label ?? `evaluate("${[...groups, name].join(' › ')}")`
+    for (const o of oracles) {
+      if (o.expect === 'pass') continue
+      const missing = o.expect.fail.filter((g) => !graderNames.has(g))
+      if (missing.length) {
+        const have = graders.length
+          ? ` (this eval has: ${graders.map((g) => g.name).join(', ')})`
+          : ' (this eval has no graders)'
+        throw new UsageError(
+          `oracle "${o.name}" in ${label}: expect.fail names "${missing[0]}", which isn't one of this eval's graders${have}.`,
+        )
+      }
+    }
+  }
   refuseOffMachineGraders(
-    grading,
+    graded,
     run,
     named.label ?? `evaluate("${[...groups, name].join(' › ')}")`,
   )
@@ -426,6 +475,14 @@ function prepare(
       ...(where ? { where } : {}),
       ...(named.label ? { label: named.label } : {}),
       ...(named.skipReason ? { skipReason: named.skipReason } : {}),
+      ...(oracles?.length
+        ? {
+            oracles: oracles.map((o) => ({
+              ...oracleMeta(o),
+              ...(o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}),
+            })),
+          }
+        : {}),
     },
     {
       ...run,
@@ -434,11 +491,11 @@ function prepare(
       ...(run.placement && { target: run.placement }),
     },
   )
-  if (grading && planned.tests) checkJudgeModels(grading, planned.tests, named.label ?? name)
+  if (graded && planned.tests) checkJudgeModels(graded, planned.tests, named.label ?? name)
   if (planned.tests) {
     const note = maskedNote([...groupStack.map((g) => g.given), given])
     if (note) {
-      for (const notes of new Set(planned.tests.map((t) => t.attempt.plan.notes))) notes.push(note)
+      for (const notes of new Set(planned.tests.map((t) => t.trial.plan.notes))) notes.push(note)
     }
     const listed = graders.map((g) => ({
       name: g.name,
@@ -449,22 +506,22 @@ function prepare(
         ? { recordsOnly: true as const }
         : {}),
     }))
-    if (listed.length) for (const t of planned.tests) t.attempt.plan.graders = listed
+    if (listed.length) for (const t of planned.tests) t.trial.plan.graders = listed
     registered++
   }
   const commit = () => {
     declarePlanned(planned.harnesses, planned.traits)
     if (!planned.tests) return
     const bestOfCells = new Map<string, ReturnType<typeof bestOfCell>>()
-    const graderSandboxes = [...new Set(grading?.graders.map((g) => g.run))].flatMap((run) =>
+    const graderSandboxes = [...new Set(graded?.graders.map((g) => g.run))].flatMap((run) =>
       run.kind === 'code' && run.env
         ? [{ grader: run.names[0] as string, sandbox: run.env.sandbox }]
         : [],
     )
     for (const { name: testName, spec, ...options } of planned.tests) {
-      const { cell, n, bestOf } = options.attempt
+      const { cell, n, bestOf } = options.trial
       let hooks: Pick<TestOptions, 'ready' | 'settled'> = {}
-      // A resumed run's completed attempts are skipped, but still settle their place in the cell.
+      // A resumed run's completed trials are skipped, but still settle their place in the cell.
       if (bestOf !== undefined) {
         const of = bestOfCells.get(cell.key) ?? bestOfCell(bestOf)
         bestOfCells.set(cell.key, of)
@@ -474,29 +531,32 @@ function prepare(
       if (spec && getRunContext().inputs) {
         const { root } = getRunContext().config
         const found = environmentInputs(spec.environment.layers, spec.sandbox, root)
-        const { attempt } = options
-        const warnings = [...new Set([...attempt.plan.warnings, ...found.warnings])]
-        test.attempt = { ...attempt, plan: { ...attempt.plan, warnings }, inputs: found.inputs }
+        const { trial } = options
+        const warnings = [...new Set([...trial.plan.warnings, ...found.warnings])]
+        test.trial = { ...trial, plan: { ...trial.plan, warnings }, inputs: found.inputs }
       }
       if (spec && graderSandboxes.length)
-        test.attempt = { ...options.attempt, ...test.attempt, graderSandboxes }
-      const readCap = spec && sandboxKind(spec.sandbox).attemptCap?.(spec.sandbox)
+        test.trial = { ...options.trial, ...test.trial, graderSandboxes }
+      const readCap = spec && sandboxKind(spec.sandbox).trialCap?.(spec.sandbox)
       if (spec && test.gate && readCap) {
         const gate = { ...test.gate, limits: { ...test.gate.limits } }
         const before = test.ready
         test.gate = gate
         test.ready = async () => {
           const { config, runId } = getRunContext()
-          const cap = await readCap({ harness: spec.harness, root: config.root, runId })
+          const cap = await readCap({ harness: spec.agent, root: config.root, runId })
           const key = `sandbox:${sandboxProvider(spec.sandbox)}`
           if (cap && gate.limits[key]) gate.limits[key] = Math.min(gate.limits[key], cap)
           return before ? before() : true
         }
       }
+      const oracleDef =
+        spec?.oracle && oracles ? oracles.find((o) => o.name === spec.oracle?.name) : undefined
+      const oracleRun = oracleDef ? { def: oracleDef, item: grading?.item } : undefined
       registerTest(
         testName,
         test,
-        spec ? (handle) => runAttempt(spec, fn, handle, graded) : async () => {},
+        spec ? (handle) => runTrial(spec, fn, handle, graded, oracleRun) : async () => {},
       )
     }
   }
@@ -504,20 +564,19 @@ function prepare(
 }
 
 /**
- * An eval's graders under the config's and then the profile's: a grader replaces one of the same
+ * An eval's graders under the config's and then the suite's: a grader replaces one of the same
  * name before it.
  */
 export function withDefaultGraders(
   own: readonly GraderDef[],
-  run: Pick<RunContext, 'config' | 'profile'>,
+  run: Pick<RunContext, 'config' | 'suite'>,
 ): GraderDef[] {
-  const data = [
-    ...(run.config.graders ?? []),
-    ...((run.profile?.defaults.graders ?? []) as BuiltinGraderData[]),
-  ]
-  const defaults = data.map(
-    (d) => graderDef(builtinFromData(d, "the config's graders")) as GraderDef,
-  )
+  const live = getConfigGraders()
+  const defaults = live.length
+    ? live.map((g) => graderDef(g)).filter((d): d is GraderDef => d !== undefined)
+    : [...(run.config.graders ?? []), ...(run.suite?.graders ?? [])].map(
+        (d) => graderDef(builtinFromData(d, "the config's graders")) as GraderDef,
+      )
   return [...defaults, ...own].filter(
     (g, i, all) => !all.slice(i + 1).some((h) => h.name === g.name),
   )
@@ -535,7 +594,7 @@ const defineEvaluate =
     const where = `evaluate("${shown}")`
     if (isObjectLike(written) && 'where' in written && !('cases' in written)) {
       throw new UsageError(
-        `${where} sets where without cases. where picks case-and-environment pairs; to drop an environment, leave it out of environments.`,
+        `${where} sets where without cases. where picks case-and-environment pairs; to drop an environment, leave it out of environment.`,
       )
     }
     if (isObjectLike(written) && 'cases' in written) {
@@ -576,6 +635,7 @@ function registerCases(
   base?: string,
   legacyCaseNames = false,
   graders?: GraderDef[],
+  oracles?: OracleDef[],
 ): void {
   const { cases, where: pick, ...rest } = written
   if (!Array.isArray(cases)) {
@@ -591,9 +651,9 @@ function registerCases(
       `where in ${where} must be a function from a case and an environment to true or false, e.g. where: ({ case: item, environment }) => item.stacks.includes(environment.traits.stack).`,
     )
   }
-  if (isObjectLike(rest.runs) && 'bestOf' in rest.runs) {
+  if (isObjectLike(rest.trials) && 'bestOf' in rest.trials) {
     throw new UsageError(
-      `${where} has cases, so it can't take runs: { bestOf }: best-of stops each cell on its own, and the cases pool over the runs. Set a fixed count, e.g. runs: 3.`,
+      `${where} has cases, so it can't take trials: { bestOf }: best-of stops each cell on its own, and the cases pool over the runs. Set a fixed count, e.g. trials: 3.`,
     )
   }
   const keys = caseKeys(cases, where)
@@ -614,7 +674,7 @@ function registerCases(
       : caseEvalName(name, keys[i] as string)
     const named = { ...(label ? { label: label(key) } : {}), ...(skipReason ? { skipReason } : {}) }
     const grading = { graders: graders ?? [], item }
-    return prepare(mode, member, own, run, source, '', family, picks, named, grading)
+    return prepare(mode, member, own, run, source, '', family, picks, named, grading, oracles)
   })
   if (pick) applyWhere(where, shownKeys, prepared)
   for (const p of prepared) p.commit()
@@ -660,12 +720,12 @@ function applyWhere(where: string, keys: string[], prepared: Prepared[]): void {
   for (const p of prepared) {
     const own = p.planned.picked?.excluded ?? []
     for (const t of p.planned.tests ?? []) {
-      plans.add(t.attempt.plan)
-      if (own.length) t.attempt.plan.excluded = own
-      if (t.attempt.family) t.attempt.plan.familyExcluded = excluded
+      plans.add(t.trial.plan)
+      if (own.length) t.trial.plan.excluded = own
+      if (t.trial.family) t.trial.plan.familyExcluded = excluded
     }
   }
-  // A completed attempt's plan is a copy that shares its notes.
+  // A completed trial's plan is a copy that shares its notes.
   for (const list of new Set([...plans].map((p) => p.notes))) list.push(...notes)
 }
 
@@ -686,11 +746,12 @@ type SpecOnly = {
   environment?: unknown
   environments?: unknown
   graders?: unknown
+  oracles?: unknown
 }
 
 /**
  * One eval: an eval file's default export. Its id is the file's path from the evals root without
- * `.eval.ts`. With `cases`, the task takes the attempt and its case, typed from the list.
+ * `.eval.ts`. With `cases`, the task takes the trial and its case, typed from the list.
  */
 export function defineEval<const T, N extends number = number>(
   spec: CaseEvalSpec<T, N>,
@@ -734,9 +795,10 @@ export function declareDefault(file: string, module: unknown): void {
   const id = fileEvalId(config.include, rel)
   const bad = badEvalId(id)
   if (bad) throw new UsageError(bad)
-  const { task, skip, environment, environments, graders, ...rest } = value as SpecOnly &
+  const { task, skip, environment, environments, graders, oracles, ...rest } = value as SpecOnly &
     EvalOptions
   const defs = graders === undefined ? undefined : graderList(graders, rel)
+  const oracleDefs = oracles === undefined ? undefined : oracleList(oracles, rel)
   if (typeof task !== 'function') {
     throw new UsageError(
       `its eval has no task. Give defineEval the eval's body, e.g. task: async (c) => { … }.`,
@@ -754,7 +816,7 @@ export function declareDefault(file: string, module: unknown): void {
   }
   const options = {
     ...rest,
-    ...(environment !== undefined ? { environments: environment } : {}),
+    ...(environment !== undefined ? { environment } : {}),
   } as EvalOptions
   const mode: DeclaredMode = skip ? 'skip' : 'run'
   const skipReason = typeof skip === 'string' ? skip : undefined
@@ -763,7 +825,7 @@ export function declareDefault(file: string, module: unknown): void {
     const label = (key: string) => `${rel} case "${key}"`
     const fn = task as CaseFn<unknown>
     const written = options as EvalOptions & CaseOptions<unknown>
-    registerCases(mode, id, written, fn, rel, label, skipReason, base, false, defs)
+    registerCases(mode, id, written, fn, rel, label, skipReason, base, false, defs, oracleDefs)
     return
   }
   if ('where' in options) {
@@ -775,7 +837,18 @@ export function declareDefault(file: string, module: unknown): void {
   const source = { body: bodyHash(fn, rel, file) }
   const named = { label: rel, ...(skipReason ? { skipReason } : {}) }
   const grading = defs && { graders: defs, item: { key: '' } }
-  register(mode, id, withPaths(options, rel, base), fn, source, '', undefined, named, grading)
+  register(
+    mode,
+    id,
+    withPaths(options, rel, base),
+    fn,
+    source,
+    '',
+    undefined,
+    named,
+    grading,
+    oracleDefs,
+  )
 }
 
 /**
@@ -843,11 +916,11 @@ function declareNodes(
 function optionsFrom(written: EvalOptionsData, where: string, base: string): EvalOptions {
   refuseIllegalCompare(written, where)
   const resolved = withPaths(written as GroupOptions, where, base) as EvalOptionsData
-  const { environments, compare, ...rest } = resolved
+  const { environment, compare, ...rest } = resolved
   const missing = missingIn(where)
   const asEnv = (env: EnvironmentData, field: string) =>
     environmentFrom(environmentPaths(env, base, field, missing) as EnvironmentData)
-  const asEnvs = (value: EnvironmentsData, field: string): EnvironmentsData<Environment> => {
+  const asEnvs = (value: EnvironmentListData, field: string): EnvironmentListData<Environment> => {
     if (Array.isArray(value)) return value.map((e, i) => asEnv(e, `${field}[${i}]`))
     if ('only' in value) return value
     if ('add' in value) {
@@ -855,14 +928,13 @@ function optionsFrom(written: EvalOptionsData, where: string, base: string): Eva
     }
     return asEnv(value, field)
   }
-  const own =
-    environments !== undefined ? { environments: asEnvs(environments, 'environments') } : {}
-  if (compare === undefined) return { ...rest, ...own }
+  const own = environment !== undefined ? { environment: asEnvs(environment, 'environment') } : {}
+  if (compare === undefined) return { ...rest, ...own } as EvalOptions
   const variants = compare.variants.map((v, i) => asEnv(v, `compare.variants[${i}]`))
   return {
     ...rest,
-    compare: { ...compare, control: asEnv(compare.control, 'compare.control'), variants },
-  }
+    compare: { ...compare, baseline: asEnv(compare.baseline, 'compare.baseline'), variants },
+  } as EvalOptions
 }
 
 /**

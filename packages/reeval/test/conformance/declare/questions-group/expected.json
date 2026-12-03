@@ -6,7 +6,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -48,8 +48,7 @@
         "questions": [
           {
             "question": "Which handles state more cleanly?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ]
       },
@@ -69,11 +68,11 @@
           "name": "also inherits it",
           "mode": "run",
           "options": {
-            "runs": 2,
-            "target": {
-              "kind": "regression",
-              "threshold": 0.5
-            }
+            "trials": 2,
+            "gate": {
+              "kind": "all-pass"
+            },
+            "minScore": 0.5
           },
           "body": "b2",
           "source": {
@@ -86,7 +85,7 @@
           "mode": "run",
           "options": {
             "compare": {
-              "control": {
+              "baseline": {
                 "kind": "environment",
                 "name": "base",
                 "layers": [
@@ -136,12 +135,7 @@
           "name": "replaces the questions",
           "mode": "run",
           "options": {
-            "questions": [
-              {
-                "question": "What did the agent change?",
-                "diff": true
-              }
-            ]
+            "questions": ["What did the agent change?"]
           },
           "body": "b4",
           "source": {
@@ -170,8 +164,7 @@
         "questions": [
           {
             "question": "Which is shorter?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ]
       },
@@ -182,7 +175,7 @@
           "mode": "run",
           "options": {
             "compare": {
-              "control": {
+              "baseline": {
                 "kind": "environment",
                 "name": "base",
                 "layers": [

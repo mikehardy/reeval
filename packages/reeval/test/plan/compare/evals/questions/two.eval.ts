@@ -2,18 +2,13 @@ import { defineEval } from 'reeval'
 import { base, skilled, terse } from '../envs.ts'
 
 export default defineEval({
-  compare: { control: base, variants: [skilled, terse] },
+  compare: { baseline: base, variants: [skilled, terse] },
   questions: [
-    {
-      question: 'Which handles state more cleanly?',
-      across: ['environment', 'agent'],
-      diff: true,
-    },
+    'How do the variants differ in how they handle state?',
     {
       question: 'Which follows the house style more closely?',
+      pairwise: true,
       model: 'google/gemini-3.8-flash',
-      across: 'environment',
-      diff: true,
     },
   ],
   task: async () => {},

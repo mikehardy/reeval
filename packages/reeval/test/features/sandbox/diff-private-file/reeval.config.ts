@@ -1,9 +1,9 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 // As the agent: a file and a directory only it can read, as `mktemp` and `umask 077` make them.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({
     script: [
       [

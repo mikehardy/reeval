@@ -51,15 +51,12 @@ function project(dir, name) {
     recursive: true,
     filter: (src) => !/[/\\](node_modules|\.reeval)([/\\]|$)/.test(src.slice(dir.length)),
   })
-  // An example imports the shared ../profiles.ts; a copy takes its own, as the README says.
-  const profiles = join(dir, '../profiles.ts')
-  if (existsSync(profiles)) {
-    cpSync(profiles, join(copy, 'profiles.ts'))
+  // An example imports the shared ../agents.ts; a copy takes its own, as the README says.
+  const agents = join(dir, '../agents.ts')
+  if (existsSync(agents)) {
+    cpSync(agents, join(copy, 'agents.ts'))
     const config = join(copy, 'reeval.config.ts')
-    writeFileSync(
-      config,
-      readFileSync(config, 'utf8').replace("'../profiles.ts'", "'./profiles.ts'"),
-    )
+    writeFileSync(config, readFileSync(config, 'utf8').replace("'../agents.ts'", "'./agents.ts'"))
   }
   return copy
 }
@@ -79,7 +76,7 @@ function reeval(cwd, args, env = {}) {
   console.log(args.includes('--json') ? `${out.slice(0, 300)}…` : out)
   return { ...r, out }
 }
-/** The tally on the run's `Done in …` line, e.g. `1 eval · 1 report only` or `2 evals · 1 on target · 1 below`. */
+/** The tally on the run's `Done in …` line, e.g. `1 eval · 1 report-only` or `2 evals · 1 passed · 1 failed gate (allPass)`. */
 const outcome = (r) =>
   stripVTControlCharacters(r.out)
     .split('\n')
@@ -107,7 +104,7 @@ check(`the example plans (${evals} evals)`, plan.status === 0 && evals > 0)
 const run = reeval(example, ['run'])
 check(
   'the example runs',
-  run.status === 0 && /^(\d+) evals? · \1 report only$/.test(outcome(run) ?? ''),
+  run.status === 0 && /^(\d+) evals? · \1 report-only$/.test(outcome(run) ?? ''),
 )
 
 // follow-redirects, under @daytona/sdk, calls Error.captureStackTrace on an object that isn't an
@@ -137,8 +134,8 @@ if (values.docker) {
   check('reeval image build', image.status === 0)
   const r = reeval(fixture, ['run'], env)
   check(
-    'a Docker attempt behind the gateway',
-    r.status === 1 && outcome(r) === '2 evals · 1 on target · 1 below',
+    'a Docker trial behind the gateway',
+    r.status === 1 && outcome(r) === '2 evals · 1 passed · 1 failed gate (allPass)',
   )
 }
 
@@ -189,13 +186,13 @@ function bunInstall() {
       'apps/evals/package.json': json({ name: 'evals', version: '1.0.0', private: true }),
       '.gitignore': 'node_modules\n.reeval\nsandboxes\n',
       'apps/evals/reeval.config.ts': [
-        "import { defineConfig, regression } from 'reeval'",
+        "import { allPass, defineConfig, defineEnvironment } from 'reeval'",
         "import { fakeAgent } from 'reeval/agent'",
         "import { fakeSandbox } from 'reeval/sandbox'",
         'export default defineConfig({',
-        '  target: regression(),',
+        '  gate: allPass(),',
         "  agents: fakeAgent({ script: [[{ reply: 'hi' }]] }),",
-        "  sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }),",
+        "  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),",
         '})',
         '',
       ].join('\n'),
@@ -312,7 +309,7 @@ function bunInstall() {
       } else {
         check(
           `reeval run --bundle installs from ${name} as Bun, with no package manager`,
-          made.status === 0 && installed && r.status === 0 && outcome(r) === '1 eval · 1 on target',
+          made.status === 0 && installed && r.status === 0 && outcome(r) === '1 eval · 1 passed',
         )
       }
     }

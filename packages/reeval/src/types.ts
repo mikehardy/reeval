@@ -21,6 +21,9 @@ import type {
   Experimental_DecisionStatePart,
 } from 'ai'
 import type { Grader, GraderList } from './grade/types.ts'
+
+export type { OracleCellMeta, OracleCheckRecord } from './oracle/types.ts'
+
 import type {
   ArtifactLevel,
   ExportFormat,
@@ -29,6 +32,8 @@ import type {
   RecordMode,
   SecretWarning,
 } from './history/types.ts'
+import type { Oracle, OracleCellMeta, OracleCheckRecord } from './oracle/types.ts'
+import type { EvalQuerySource, EvalQuestionContext, QuestionCitation } from './questions/types.ts'
 
 export type {
   CostUsd,
@@ -45,6 +50,19 @@ export type {
   WebEventType,
 } from '@reeval/agents'
 export type { HarnessOptions, SharedOption, ToolName } from '@reeval/agents/options'
+export type {
+  EvalQuerySource,
+  EvalQuestionContext,
+  FreeformQuestionAnswer,
+  PairOrderJudgment,
+  PairwisePairResult,
+  PairwiseQuestionAnswer,
+  PairwiseSummaryRow,
+  QuestionAnswer,
+  QuestionCitation,
+  QuestionTokenUsage,
+  QuestionTrace,
+} from './questions/types.ts'
 
 /** More than zero and at most 596h: `90s`, `15m`, `1h`, or a number of milliseconds. */
 export type Duration = number | `${number}${'ms' | 's' | 'm' | 'h'}`
@@ -154,7 +172,7 @@ export type CaptureOptions = {
   browser?: boolean
   /**
    * Vision model for `instructions`. Cascades like `question`. Default is `analysis.model`, else
-   * the attempt's judge model, whichever is first a language model; never Jev.
+   * the trial's judge model, whichever is first a language model; never Jev.
    */
   model?: string
 }
@@ -168,7 +186,7 @@ export type BackgroundHandle = {
 export type ServeHandle = BackgroundHandle & { port: number }
 
 /**
- * What `c.capture()` returns: the PNG is also in the attempt record under `artifacts/`, and the
+ * What `c.capture()` returns: the PNG is also in the trial record under `artifacts/`, and the
  * page facts in `artifacts/<name>.capture.json` beside it.
  */
 export type Capture = CapturePage & {
@@ -179,7 +197,7 @@ export type Capture = CapturePage & {
   path: string
   /** What the author asked, including `'full-page'`. */
   viewport: Viewport
-  /** `artifacts/<name>.png` under the attempt directory. */
+  /** `artifacts/<name>.png` under the trial directory. */
   file: { path: string; sha256: string; bytes: number }
 }
 
@@ -249,7 +267,7 @@ export type CapturePageFile = {
  * default `name` is derived from the path. `wait` and `instructions` are call-only.
  */
 export type CaptureCall = {
-  /** The `artifacts/<name>.png` file name: 1 to 100 of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit. Unique within the attempt. */
+  /** The `artifacts/<name>.png` file name: 1 to 100 of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit. Unique within the trial. */
   name?: string
   path?: string
   viewport?: Viewport
@@ -285,7 +303,7 @@ export type TimeSplit = {
 
 /**
  * Costs added up: `basis` is `reported` only when every part was. `unpriced` counts the parts
- * (attempts, or judge calls) that used tokens but have no cost, which `usd` leaves out.
+ * (trials, or judge calls) that used tokens but have no cost, which `usd` leaves out.
  */
 export type CostTotal = CostUsd & { unpriced?: number }
 
@@ -354,7 +372,7 @@ export type JudgeState =
 /** A capture this judge call sent as a file part. Bytes live in the `artifacts/<name>.png` file. */
 export type JudgeArtifactRef = {
   name: string
-  /** The `artifacts/<name>.png` path under the attempt directory. */
+  /** The `artifacts/<name>.png` path under the trial directory. */
   path: string
   sha256: string
   bytes: number
@@ -450,7 +468,7 @@ export type JudgeTrajectory = boolean | 'tools' | 'full' | TrajectoryView
 type OneInput<I, K extends keyof I> = { [P in K]-?: Exclude<I[P], false | undefined> }
 
 /** At least one of `I`'s keys turned on. */
-export type AtLeastOneInput<I> = { [K in keyof I]-?: OneInput<I, K> & Omit<I, K> }[keyof I]
+type AtLeastOneInput<I> = { [K in keyof I]-?: OneInput<I, K> & Omit<I, K> }[keyof I]
 
 /** The inputs one judge call saw, every key set (`false` when off); `artifacts` is recorded apart. */
 export type ResolvedJudgeStateOptions = {
@@ -501,7 +519,7 @@ type JudgeFailure = Omit<
  * What an eval's body gets. The sandbox and the agent session start on the first call that needs
  * them (`send`, `exec`, `readFile`, `writeFile`, `serve` or `capture`), once however many ask.
  */
-export type AttemptContext = {
+export type TrialContext = {
   /** Sends the next turn of this eval's agent session. */
   send(prompt: string): Promise<Turn>
   /**
@@ -537,7 +555,7 @@ export type AttemptContext = {
    */
   writeFile(path: string, contents: string | Uint8Array): Promise<void>
   /**
-   * Records a fact about the attempt under `name`, such as what the agent installed. It never
+   * Records a fact about the trial under `name`, such as what the agent installed. It never
    * affects the outcome. Calling it again with a name replaces its value. The value is JSON, and
    * is masked like the rest of the record.
    */
@@ -545,9 +563,9 @@ export type AttemptContext = {
   /**
    * Asks a decision model the `questions` about `state`, for the task to act on: the AI SDK's
    * `experimental_decide` on the call's `model`, else `decide.model`, else `analysis.model`, with
-   * the attempt's signal. State and questions are masked first, and the call is recorded in the
+   * the trial's signal. State and questions are masked first, and the call is recorded in the
    * trajectory; it's never graded, and its tokens never count as the agent's. A provider failure,
-   * after the AI SDK's retries, fails the attempt as an infrastructure error.
+   * after the AI SDK's retries, fails the trial as an infrastructure error.
    */
   decide<const QUESTIONS extends Record<string, Experimental_DecisionQuestion>>(
     call: DecideCall<QUESTIONS>,
@@ -563,10 +581,10 @@ export type AttemptContext = {
   readonly turns: readonly Turn[]
   /** Aborted on timeout or Ctrl-C. */
   readonly signal: AbortSignal
-  /** Which cell of the matrix this attempt is, and its run number (from 1). */
-  readonly attempt: { id: string; cell: Cell; n: number }
+  /** Which cell of the matrix this trial is, and its run number (from 1). */
+  readonly trial: { id: string; cell: Cell; n: number }
 }
-export type EvalFn = (c: AttemptContext) => Promise<void>
+export type EvalFn = (c: TrialContext) => Promise<void>
 
 /** `c.decide()`'s call: `experimental_decide`'s options, with reeval's model and state. */
 export type DecideCall<QUESTIONS extends Record<string, Experimental_DecisionQuestion>> = {
@@ -597,13 +615,13 @@ export type StateInputs = Pick<
 
 /**
  * One case of an eval with `cases`: an object whose `key` names it in the output and the record,
- * its attempts `<eval>#<key>`. The key is 1–80 characters, with no surrounding whitespace, `#`,
+ * its trials `<eval>#<key>`. The key is 1–80 characters, with no surrounding whitespace, `#`,
  * `›` or control characters, and unique within the eval.
  */
 export type Case<T = unknown> = { key: string } & T
 
-/** The body of an eval with `cases`: the attempt and its case. */
-export type CaseFn<T> = (c: AttemptContext, item: Case<T>) => Promise<void>
+/** The body of an eval with `cases`: the trial and its case. */
+export type CaseFn<T> = (c: TrialContext, item: Case<T>) => Promise<void>
 
 /**
  * One eval over several inputs: each case runs the body with every cell and run, and the cases
@@ -614,7 +632,7 @@ export type CaseOptions<T> = {
   cases: readonly Case<T>[]
   /**
    * Which case and environment pairs run, decided at plan time. It sees each environment's
-   * `traits`, and with `compare` the control, whose answer holds for every variant. Reading
+   * `traits`, and with `compare` the baseline, whose answer holds for every variant. Reading
    * `harness` decides each harness on its own. The pairs it leaves out are listed in `--dry-run`
    * and the record's `excluded`.
    */
@@ -626,13 +644,13 @@ export type Traits = Readonly<Record<string, string | readonly string[]>>
 
 /**
  * One `--trait key=value`, or one key of a profile's `limit.traits`: a cell matches when its
- * control's trait equals one of `values` or, for a list trait, contains one. Every filter must
+ * baseline's trait equals one of `values` or, for a list trait, contains one. Every filter must
  * match.
  */
 export type TraitFilter = {
   key: string
   values: string[]
-  /** As the plan and refusals name it: `--trait lang=ts`, `profiles.ci.limit.traits.lang`. */
+  /** As the plan and refusals name it: `--trait lang=ts`. */
   by: string
 }
 
@@ -658,8 +676,8 @@ export type ExcludedPair = {
 }
 
 /** A canned agent for tests and dry runs, made by `fakeAgent()` in `reeval/agent`. */
-export type FakeHarnessDescriptor = {
-  kind: 'fake'
+export type FakeAgent = {
+  harness: 'fake'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -677,17 +695,17 @@ export type FakeHarnessDescriptor = {
   ignoreAbort?: boolean
   /**
    * Each turn's recorded agent time, exactly, whatever the wall clock says: a test can compare
-   * agent time without scheduling jitter, which four runs a side can tell apart.
+   * agent time without scheduling jitter, which four trials a side can tell apart.
    */
   turnMs?: number
   /** Throw before the first turn starts, to simulate an infra failure. */
   failWith?: string
-  /** The first this many session starts of an attempt never become ready, even when aborted (`true`: every one). */
+  /** The first this many session starts of a trial never become ready, even when aborted (`true`: every one). */
   startHangs?: number | true
   /**
    * A shell command the fake agent runs as its session starts, once per sandbox, as a real
    * adapter's bootstrap installs its CLI: `tart()` bakes it into the image it clones, as it does a
-   * real harness's, so an attempt there finds it done.
+   * real harness's, so a trial there finds it done.
    */
   bootstrap?: string
   /** A reasoning block at the start of every turn. */
@@ -733,7 +751,7 @@ export type FakeHarnessDescriptor = {
   }>
   /** Files and message used instead when the environment gives the agent a skill. */
   withSkill?: { files?: Record<string, string>; text?: string }
-  /** Chance (0–1) that an attempt writes no files and says so, for flaky pass rates. */
+  /** Chance (0–1) that a trial writes no files and says so, for flaky pass rates. */
   flakeRate?: number
   /** US dollars the fake agent says every turn cost, as a harness that reports its cost does; 0 reports none. */
   costUsd?: number
@@ -750,11 +768,11 @@ export type FakeHarnessDescriptor = {
    * `files`. `exec` runs as the agent: with the sandbox's own variables, none of the checks'.
    */
   script?: FakeScriptStep[][]
-  /** The most attempts on this harness kind at once, across the run. */
+  /** The most trials on this harness kind at once, across the run. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
   /**
@@ -793,9 +811,9 @@ export type FakeHarnessDescriptor = {
  * (`'<server>/<tool>'`) starts the environment's stdio MCP server in the sandbox, as an agent
  * would, and calls the tool with no arguments; it's reported as `mcp__<server>__<tool>`.
  * `error` ends the turn there with status `error` and that message, as a provider error would; one
- * worded as a provider's credit, quota or rate limit makes the attempt an infra error.
+ * worded as a provider's credit, quota or rate limit makes the trial an infra error.
  * `refuseKey` ends it as the model API rejecting the key in that variable would, which makes the
- * attempt an infra error.
+ * trial an infra error.
  */
 export type FakeScriptStep =
   | { exec: string }
@@ -808,8 +826,8 @@ export type FakeScriptStep =
  * Cursor's agent through the Cursor TypeScript SDK's local runtime
  * (`@reeval/harness-cursor-sdk`), made by `cursor()`. It reports each turn's tokens.
  */
-export type CursorHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'cursor'
+export type CursorAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'cursor'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -829,11 +847,11 @@ export type CursorHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
   effort?: string
   /** Cell id; defaults to `cursor:<model>`, or `cursor:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most Cursor attempts at once, across the run, e.g. for the account's rate limits. */
+  /** The most Cursor trials at once, across the run, e.g. for the account's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -841,11 +859,11 @@ export type CursorHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
 export type ClaudeCodeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** Claude Code through `@ai-sdk/harness-claude-code`, made by `claudeCode()`. */
-export type ClaudeCodeHarnessDescriptor = Pick<
+export type ClaudeCodeAgent = Pick<
   HarnessOptions,
   'instructions' | 'systemPrompt' | 'tools' | 'commands'
 > & {
-  kind: 'claude-code'
+  harness: 'claude-code'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -860,17 +878,17 @@ export type ClaudeCodeHarnessDescriptor = Pick<
   effort?: ClaudeCodeEffort
   /** Cell id; defaults to `claude-code:<model>`, or `claude-code:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most Claude Code attempts at once, across the run, e.g. for the account's rate limits. */
+  /** The most Claude Code trials at once, across the run, e.g. for the account's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
 /** The Antigravity CLI through `@reeval/harness-antigravity`, made by `antigravity()`. */
-export type AntigravityHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'antigravity'
+export type AntigravityAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'antigravity'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -885,11 +903,11 @@ export type AntigravityHarnessDescriptor = Pick<HarnessOptions, 'instructions'> 
   effort?: string
   /** Cell id; defaults to `antigravity:<model>`, or `antigravity:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most Antigravity attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most Antigravity trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -898,11 +916,11 @@ export type AntigravityHarnessDescriptor = Pick<HarnessOptions, 'instructions'> 
  * on any provider whose key OpenCode sends in a header on known hosts, with that provider's key,
  * and reports no usage (its ACP server counts one call).
  */
-export type OpenCodeHarnessDescriptor = Pick<
+export type OpenCodeAgent = Pick<
   HarnessOptions,
   'instructions' | 'systemPrompt' | 'tools' | 'commands'
 > & {
-  kind: 'opencode'
+  harness: 'opencode'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -920,11 +938,11 @@ export type OpenCodeHarnessDescriptor = Pick<
   effort?: string
   /** Cell id; defaults to `opencode:<model>`, or `opencode:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most OpenCode attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most OpenCode trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -933,8 +951,8 @@ export type OpenCodeHarnessDescriptor = Pick<
  * provider's key, and reads each turn's usage from Goose's `usage_ledger` (its ACP server counts
  * one call).
  */
-export type GooseHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'goose'
+export type GooseAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'goose'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -951,11 +969,11 @@ export type GooseHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
   effort?: string
   /** Cell id; defaults to `goose:<model>`, or `goose:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most Goose attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most Goose trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -964,11 +982,11 @@ export type GooseHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
  * model on its provider's key and reports each model call's tokens. It takes stdio and
  * HTTP MCP servers, not SSE ones.
  */
-export type PiHarnessDescriptor = Pick<
+export type PiAgent = Pick<
   HarnessOptions<Exclude<ToolName, 'webSearch'>>,
   'instructions' | 'systemPrompt' | 'tools' | 'commands'
 > & {
-  kind: 'pi'
+  harness: 'pi'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -986,11 +1004,11 @@ export type PiHarnessDescriptor = Pick<
   effort?: string
   /** Cell id; defaults to `pi:<model>`, or `pi:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most pi attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most pi trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -998,8 +1016,8 @@ export type PiHarnessDescriptor = Pick<
  * OpenAI's Codex CLI through `@reeval/harness-codex` (`codex exec --json`), made by `codex()`.
  * It runs OpenAI models on an OpenAI API key and reports each turn's tokens, reasoning included.
  */
-export type CodexHarnessDescriptor = Pick<HarnessOptions, 'instructions' | 'systemPrompt'> & {
-  kind: 'codex'
+export type CodexAgent = Pick<HarnessOptions, 'instructions' | 'systemPrompt'> & {
+  harness: 'codex'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -1014,11 +1032,11 @@ export type CodexHarnessDescriptor = Pick<HarnessOptions, 'instructions' | 'syst
   effort?: string
   /** Cell id; defaults to `codex:<model>`, or `codex:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most Codex attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most Codex trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -1026,8 +1044,8 @@ export type CodexHarnessDescriptor = Pick<HarnessOptions, 'instructions' | 'syst
  * fx through `@reeval/harness-fx` (`fx acp`), made by `fx()`. It runs on Vercel AI Gateway or
  * OpenAI's API by the model id, or on OpenRouter or Vertex AI, and reports each turn's tokens.
  */
-export type FxHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'fx'
+export type FxAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'fx'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -1049,11 +1067,11 @@ export type FxHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
   effort?: string
   /** Cell id; defaults to `fx:<model>`, or `fx:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most fx attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most fx trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -1061,8 +1079,8 @@ export type FxHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
  * xAI's Grok Build through `@reeval/harness-grok-build` (`grok agent stdio`), made by
  * `grokBuild()`. It runs xAI models on an xAI API key and reports each turn's tokens.
  */
-export type GrokBuildHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'grok-build'
+export type GrokBuildAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'grok-build'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -1077,11 +1095,11 @@ export type GrokBuildHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & 
   effort?: string
   /** Cell id; defaults to `grok-build:<model>`, or `grok-build:<model>[effort=<value>]` when `effort` is set. */
   id?: string
-  /** The most Grok Build attempts at once, across the run, e.g. for the key's rate limits. */
+  /** The most Grok Build trials at once, across the run, e.g. for the key's rate limits. */
   maxConcurrent?: number
   /**
    * How long the harness's session may take to become ready (its bootstrap and first session)
-   * before the attempt is an infra error, after one retry; default 90s.
+   * before the trial is an infra error, after one retry; default 90s.
    */
   startTimeout?: Duration
 }
@@ -1162,18 +1180,18 @@ export type GatewayEntryData =
   | GatewayDescriptor
 
 /** A real coding agent, driven through its AI SDK harness adapter. */
-export type AgentHarnessDescriptor =
-  | CursorHarnessDescriptor
-  | ClaudeCodeHarnessDescriptor
-  | AntigravityHarnessDescriptor
-  | OpenCodeHarnessDescriptor
-  | GooseHarnessDescriptor
-  | PiHarnessDescriptor
-  | CodexHarnessDescriptor
-  | FxHarnessDescriptor
-  | GrokBuildHarnessDescriptor
-/** The agent an attempt runs: a real harness, or the fake one. */
-export type HarnessDescriptor = FakeHarnessDescriptor | AgentHarnessDescriptor
+export type RealAgent =
+  | CursorAgent
+  | ClaudeCodeAgent
+  | AntigravityAgent
+  | OpenCodeAgent
+  | GooseAgent
+  | PiAgent
+  | CodexAgent
+  | FxAgent
+  | GrokBuildAgent
+/** The agent a trial runs: a real harness, or the fake one. */
+export type Agent = FakeAgent | RealAgent
 
 /** A temp directory on the host instead of a container, made by `fakeSandbox()`. */
 export type FakeSandboxDescriptor = {
@@ -1182,7 +1200,7 @@ export type FakeSandboxDescriptor = {
   id?: string
   /** Parent directory for the per-eval workspace (defaults to the OS temp dir). */
   dir?: string
-  /** The most attempts on this sandbox kind at once, across the run. */
+  /** The most trials on this sandbox kind at once, across the run. */
   maxConcurrent?: number
 }
 /** A local Docker container, made by `docker()`, or a Podman one, made by `podman()`. */
@@ -1232,13 +1250,13 @@ export type DockerSandboxDescriptor = {
   /** Processes and threads at once. Default 1024. */
   pids?: number
 }
-/** A macOS VM on this Mac, cloned from `image` for each attempt by Tart, made by `tart()`. */
+/** A macOS VM on this Mac, cloned from `image` for each trial by Tart, made by `tart()`. */
 export type TartSandboxDescriptor = {
   kind: 'tart'
   /** Cell id; defaults to `tart:<image>`, the image's last path segment. */
   id?: string
   /**
-   * The VM each attempt clones: an OCI image such as
+   * The VM each trial clones: an OCI image such as
    * `ghcr.io/cirruslabs/macos-sequoia-base:latest`, or a local VM's name. Tart must have it
    * before the run: `reeval image build` (or `tart pull`) pulls it, and `reeval run` refuses one
    * `tart list` doesn't show.
@@ -1311,7 +1329,7 @@ export type BoatSandboxDescriptor = {
   /**
    * An image that already has the harness baked in, pulled from its registry on a build VM.
    * Preflight builds the image (reeval's for the harness, with none of `image`, `from`,
-   * `dockerfile` or `install`) once into a Boat saved snapshot, and each attempt runs in a
+   * `dockerfile` or `install`) once into a Boat saved snapshot, and each trial runs in a
    * container of it on a VM started from the snapshot.
    */
   image?: string
@@ -1324,18 +1342,18 @@ export type BoatSandboxDescriptor = {
   dockerfile?: string
   /** Baked onto the sandbox image in one build container: in order, no secrets, no workspace. */
   install?: InstallStep[]
-  /** The most attempts on Boat at once, across the run: machines times `attemptsPerMachine`. */
+  /** The most trials on Boat at once, across the run: machines times `trialsPerMachine`. */
   maxConcurrent?: number
   /**
-   * A machine takes another of the run's attempts once one ends, in a new container, instead of
-   * being deleted. Default false, one attempt per slot.
+   * A machine takes another of the run's trials once one ends, in a new container, instead of
+   * being deleted. Default false, one trial per slot.
    */
   reuse?: boolean
   /**
-   * The attempts one machine runs at once, each in a container of its own with its own workspace,
+   * The trials one machine runs at once, each in a container of its own with its own workspace,
    * home, network and egress gateway. Default 1.
    */
-  attemptsPerMachine?: number
+  trialsPerMachine?: number
 }
 /**
  * A Daytona sandbox size, one of Daytona's default snapshots: `small` is 1 vCPU and 1 GiB,
@@ -1381,24 +1399,24 @@ export type DaytonaSandboxDescriptor = {
   install?: InstallStep[]
   /** The sandbox size. Default `medium`. */
   size?: DaytonaSize
-  /** The most attempts on Daytona at once, across the run: machines times `attemptsPerMachine`. */
+  /** The most trials on Daytona at once, across the run: machines times `trialsPerMachine`. */
   maxConcurrent?: number
   /**
-   * A machine takes another of the run's attempts once one ends, instead of being deleted: its
+   * A machine takes another of the run's trials once one ends, instead of being deleted: its
    * user's processes, cron jobs and files are removed and its home put back as the snapshot had
-   * it. Default false, one attempt per slot.
+   * it. Default false, one trial per slot.
    */
   reuse?: boolean
   /**
-   * The attempts one machine runs at once, each as a user of its own with its own home (which
+   * The trials one machine runs at once, each as a user of its own with its own home (which
    * each sees at `/home/reeval`), workspace and egress gateway. Default 1. A harness whose bridge
    * takes a fixed port in the machine (Claude Code, OpenCode, Goose, fx, Grok Build) runs one per
    * machine.
    */
-  attemptsPerMachine?: number
+  trialsPerMachine?: number
 }
 /**
- * boat.dev machines that run each attempt's sandbox, made by `boat()` from
+ * boat.dev machines that run each trial's sandbox, made by `boat()` from
  * `reeval/provider/boat`.
  */
 export type BoatProviderDescriptor = {
@@ -1413,23 +1431,23 @@ export type BoatProviderDescriptor = {
   /** The machine size. Default `small`. */
   type?: BoatMachineType
   /**
-   * The most attempts on Boat at once, across the run: machines times `attemptsPerMachine`.
+   * The most trials on Boat at once, across the run: machines times `trialsPerMachine`.
    * The sandbox's `maxConcurrent` when unset.
    */
   maxConcurrent?: number
   /**
-   * A machine takes another of the run's attempts once one ends, instead of being deleted.
-   * Default false, one attempt per slot.
+   * A machine takes another of the run's trials once one ends, instead of being deleted.
+   * Default false, one trial per slot.
    */
   reuse?: boolean
   /**
-   * The attempts one machine runs at once, each in a container with a network of its own.
+   * The trials one machine runs at once, each in a container with a network of its own.
    * Default 1.
    */
-  attemptsPerMachine?: number
+  trialsPerMachine?: number
 }
 /**
- * Daytona sandboxes that run each attempt's sandbox, made by `daytona()` from
+ * Daytona sandboxes that run each trial's sandbox, made by `daytona()` from
  * `reeval/provider/daytona`.
  */
 export type DaytonaProviderDescriptor = {
@@ -1444,26 +1462,154 @@ export type DaytonaProviderDescriptor = {
   /** The sandbox size. Default `medium`. */
   size?: DaytonaSize
   /**
-   * The most attempts on Daytona at once, across the run: machines times `attemptsPerMachine`.
+   * The most trials on Daytona at once, across the run: machines times `trialsPerMachine`.
    * The sandbox's `maxConcurrent` when unset.
    */
   maxConcurrent?: number
   /**
-   * A machine takes another of the run's attempts once one ends, instead of being deleted, as
-   * `boat({ reuse })` does. Default false, one attempt per slot.
+   * A machine takes another of the run's trials once one ends, instead of being deleted, as
+   * `boat({ reuse })` does. Default false, one trial per slot.
    */
   reuse?: boolean
   /**
-   * The attempts one machine runs at once, as `boat({ attemptsPerMachine })` does. Default 1.
+   * The trials one machine runs at once, as `boat({ trialsPerMachine })` does. Default 1.
    */
-  attemptsPerMachine?: number
+  trialsPerMachine?: number
 }
-/** The machines a run's sandboxes run on, made by `boat()` or `daytona()`. */
-export type ProviderDescriptor = BoatProviderDescriptor | DaytonaProviderDescriptor
+/**
+ * The host variable holding a Vercel API token, made by `secret.fromEnv`.
+ * Optional: when omitted, `vercel()` reads `VERCEL_TOKEN` if set, otherwise falls back to
+ * `@vercel/sandbox`'s local CLI or OIDC authentication.
+ */
+export type VercelToken = { kind: 'secret'; from: string }
+/**
+ * A Vercel Sandbox vCPU count: `1`, or an even number from `2` to `32` (2 GB RAM per vCPU).
+ */
+export type VercelVcpus =
+  | 1
+  | 2
+  | 4
+  | 6
+  | 8
+  | 10
+  | 12
+  | 14
+  | 16
+  | 18
+  | 20
+  | 22
+  | 24
+  | 26
+  | 28
+  | 30
+  | 32
+/**
+ * A sandbox placed on Vercel Sandbox: a `docker()` sandbox on the `vercel()` provider.
+ *
+ * @internal Not part of reeval's public API: `place()` makes it from the sandbox and provider.
+ */
+export type VercelSandboxDescriptor = {
+  kind: 'vercel'
+  /** Cell id; defaults to `vercel`, or `vercel:<image>` for a recipe as for `docker()`, then `:<vcpus>vcpu` with `vcpus`. */
+  id?: string
+  /**
+   * The host variable with the Vercel API token, read on the host only. When omitted, reads
+   * `VERCEL_TOKEN` if set, else falls back to `@vercel/sandbox`'s CLI or OIDC auth.
+   */
+  token?: VercelToken
+  /** Vercel team id override; defaults to `VERCEL_TEAM_ID` or local CLI auth. */
+  teamId?: string
+  /**
+   * Vercel project id override; defaults to `VERCEL_PROJECT_ID`, else auto-creates a
+   * `reeval-sandbox` project under the team.
+   */
+  projectId?: string
+  /**
+   * The start of every sandbox name reeval gives Vercel, so a run's cleanup finds only its own:
+   * lowercase letters, digits and dashes.
+   */
+  prefix: string
+  /** An image in a registry that Vercel Sandbox or its pooled Docker engine can pull. */
+  image?: string
+  /** A Debian or Ubuntu based toolchain image; used in pooled mode (`trialsPerMachine > 1`). */
+  from?: string
+  /** A Dockerfile path; used in pooled mode (`trialsPerMachine > 1`). */
+  dockerfile?: string
+  /** Baked into the image in order, on `from` or reeval's sandbox image: no secrets, no workspace. */
+  install?: InstallStep[]
+  /** vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`. */
+  vcpus?: VercelVcpus
+  /** Preferred Vercel Sandbox region (for example `'iad1'` or `'sfo1'`). */
+  region?: string
+  /** Fallback regions tried in order when `region` fails with a capacity error. */
+  failoverRegions?: string[]
+  /** The most trials on Vercel at once, across the run: machines times `trialsPerMachine`. */
+  maxConcurrent?: number
+  /**
+   * A machine takes another of the run's trials once one ends, instead of being stopped.
+   * Default false, one trial per slot.
+   */
+  reuse?: boolean
+  /**
+   * The trials one machine runs at once. Default `1` (1:1 Firecracker microVM); values `2`..`8`
+   * run a pooled Docker-enabled VM snapshot with one container per trial.
+   */
+  trialsPerMachine?: number
+}
+/**
+ * Vercel Sandboxes that run each trial's sandbox, made by `vercel()` from
+ * `reeval/provider/vercel`.
+ */
+export type VercelProviderDescriptor = {
+  kind: 'vercel'
+  /**
+   * The host variable with the Vercel API token, read on the host only. When omitted, reads
+   * `VERCEL_TOKEN` if set, else falls back to `@vercel/sandbox`'s CLI or OIDC auth.
+   */
+  token?: VercelToken
+  /** Vercel team id override; defaults to `VERCEL_TEAM_ID` or local CLI auth. */
+  teamId?: string
+  /**
+   * Vercel project id override; defaults to `VERCEL_PROJECT_ID`, else auto-creates a
+   * `reeval-sandbox` project under the team.
+   */
+  projectId?: string
+  /**
+   * The start of every sandbox name reeval gives Vercel, so a run's cleanup finds only its own:
+   * lowercase letters, digits and dashes.
+   */
+  prefix: string
+  /** vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`. */
+  vcpus?: VercelVcpus
+  /** Preferred Vercel Sandbox region (for example `'iad1'` or `'sfo1'`). */
+  region?: string
+  /** Fallback regions tried in order when `region` fails with a capacity error. */
+  failoverRegions?: string[]
+  /**
+   * The most trials on Vercel at once, across the run: machines times `trialsPerMachine`.
+   * The sandbox's `maxConcurrent` when unset.
+   */
+  maxConcurrent?: number
+  /**
+   * A machine takes another of the run's trials once one ends, instead of being stopped.
+   * Default false, one trial per slot.
+   */
+  reuse?: boolean
+  /**
+   * The trials one machine runs at once. Default `1` (1:1 Firecracker microVM); values `2`..`8`
+   * run a pooled Docker-enabled VM snapshot with one container per trial.
+   */
+  trialsPerMachine?: number
+}
+/** The machines a run's sandboxes run on, made by `boat()`, `daytona()` or `vercel()`. */
+export type ProviderDescriptor =
+  | BoatProviderDescriptor
+  | DaytonaProviderDescriptor
+  | VercelProviderDescriptor
 /** A cloud VM's size: `small` is 2 vCPUs and 4 GB. @internal */
 export type CloudMachineSize = 'small' | 'medium' | 'large' | 'xlarge'
 /**
- * A VM per attempt from reeval's own VM service, made by `cloud()` from `reeval/internal/vm`.
+ * A VM per trial from reeval's own VM service, made by `cloud()` from `reeval/internal/vm`.
  *
  * @internal Not part of reeval's public API.
  */
@@ -1478,9 +1624,9 @@ export type CloudSandboxDescriptor = {
   size?: CloudMachineSize
   /**
    * An image that already has the harness baked in, pulled from its registry. With any of
-   * `image`, `from`, `dockerfile` or `install`, each attempt runs in a container of the recipe's
-   * image, which each VM pulls or builds as `docker()` does locally as its first attempt starts:
-   * without `reuse`, that's every attempt.
+   * `image`, `from`, `dockerfile` or `install`, each trial runs in a container of the recipe's
+   * image, which each VM pulls or builds as `docker()` does locally as its first trial starts:
+   * without `reuse`, that's every trial.
    */
   image?: string
   /** A Debian or Ubuntu based toolchain image; reeval bakes Node and the harness on top. */
@@ -1489,33 +1635,33 @@ export type CloudSandboxDescriptor = {
   dockerfile?: string
   /** Baked onto the sandbox image in one build container: in order, no secrets, no workspace. */
   install?: InstallStep[]
-  /** Run the agent, setup steps and checks as root in the attempt's container, as `docker({ root })` does. */
+  /** Run the agent, setup steps and checks as root in the trial's container, as `docker({ root })` does. */
   root?: boolean
-  /** Linux capabilities the attempt's container adds back, as `docker({ capabilities })` does. */
+  /** Linux capabilities the trial's container adds back, as `docker({ capabilities })` does. */
   capabilities?: string[]
   /**
-   * The attempt's container's memory, as `docker({ memory })` sets it; the VM's share per slot when
-   * unset. More than that share fails the attempt.
+   * The trial's container's memory, as `docker({ memory })` sets it; the VM's share per slot when
+   * unset. More than that share fails the trial.
    */
   memory?: string | number
   /** Swap on top of `memory`, as `docker({ swap })` sets it. */
   swap?: string | number
-  /** CPUs the attempt's container may use; the VM's share per slot when unset. */
+  /** CPUs the trial's container may use; the VM's share per slot when unset. */
   cpus?: number
-  /** Processes and threads at once in the attempt's container. Default 1024. */
+  /** Processes and threads at once in the trial's container. Default 1024. */
   pids?: number
-  /** The most attempts on cloud VMs at once, across the run: machines times `attemptsPerMachine`. */
+  /** The most trials on cloud VMs at once, across the run: machines times `trialsPerMachine`. */
   maxConcurrent?: number
   /**
-   * A machine takes another of the run's attempts once one ends, instead of being deleted, as
-   * `boat({ reuse })` does. Default false, one attempt per slot.
+   * A machine takes another of the run's trials once one ends, instead of being deleted, as
+   * `boat({ reuse })` does. Default false, one trial per slot.
    */
   reuse?: boolean
   /**
-   * The attempts one machine runs at once, each in a container of its own, as
-   * `boat({ attemptsPerMachine })` does. Default 1.
+   * The trials one machine runs at once, each in a container of its own, as
+   * `boat({ trialsPerMachine })` does. Default 1.
    */
-  attemptsPerMachine?: number
+  trialsPerMachine?: number
 }
 /** A sandbox an eval, environment, profile or config sets. */
 export type DeclaredSandbox =
@@ -1524,8 +1670,12 @@ export type DeclaredSandbox =
   | TartSandboxDescriptor
   | CloudSandboxDescriptor
 
-/** Where an attempt runs: its declared sandbox, or the one `place()` made of it on the run's provider. */
-export type SandboxDescriptor = DeclaredSandbox | BoatSandboxDescriptor | DaytonaSandboxDescriptor
+/** Where a trial runs: its declared sandbox, or the one `place()` made of it on the run's provider. */
+export type SandboxDescriptor =
+  | DeclaredSandbox
+  | BoatSandboxDescriptor
+  | DaytonaSandboxDescriptor
+  | VercelSandboxDescriptor
 
 /**
  * A host environment variable, redacted everywhere reeval writes and recorded by name only. Made by
@@ -1537,10 +1687,10 @@ export type Secret = {
   from?: string
   /** When the host variable is unset, skip it (the record says so) instead of failing. */
   optional?: boolean
-  /** `agent` (default): the container's environment. `checks`: only `c.exec` and `setup` steps. */
-  to?: 'agent' | 'checks'
+  /** `agent` (default): the container's environment. `graders`: only `c.exec`, graders and `setup` steps. */
+  to?: 'agent' | 'graders'
   /**
-   * Brokers the secret: the sandbox gets a per-attempt placeholder, and the Docker egress gateway
+   * Brokers the secret: the sandbox gets a per-trial placeholder, and the Docker egress gateway
    * swaps in the real value only on HTTPS requests to these hosts (`*.example.com` for subdomains).
    */
   hosts?: string[]
@@ -1551,7 +1701,7 @@ export type Secret = {
 export type SubstituteIn = 'header' | 'query' | 'body'
 export type SecretOptions = {
   optional?: boolean
-  to?: 'agent' | 'checks'
+  to?: 'agent' | 'graders'
   hosts?: readonly string[]
   in?: readonly SubstituteIn[]
 }
@@ -1566,7 +1716,7 @@ export type EnvValue = string | Secret
 /** Environment variables by name. */
 export type EnvVars = Record<string, EnvValue>
 
-/** A file on the host, read when an attempt starts. Made by the `file` helper. */
+/** A file on the host, read when a trial starts. Made by the `file` helper. */
 export type HostFile = {
   kind: 'file'
   /** Its path on the host, absolute or relative to the directory of the file it's written in. */
@@ -1676,7 +1826,7 @@ export type InstallStep =
       timeout?: Duration
     }
 /**
- * Runs in every attempt before the agent starts, with secrets, outside the eval timeout: a shell
+ * Runs in every trial before the agent starts, with secrets, outside the eval timeout: a shell
  * command, or `{ run, timeout?, cwd? }`.
  */
 export type SetupStep =
@@ -1695,18 +1845,18 @@ export type SetupStep =
  * default), anywhere including raw TCP and UDP around the gateway (`'allow-all'`), nowhere
  * (`'deny-all'`), or only the listed hosts (`'*.example.com'` matches subdomains). Under a
  * restricted policy the harness's own hosts, brokered secrets' `hosts` and MCP servers' hosts are
- * allowed too; any other request gets a refusal, and the attempt goes on.
+ * allowed too; any other request gets a refusal, and the trial goes on.
  */
 export type EgressPolicy = 'proxy' | 'allow-all' | 'deny-all' | { allow: readonly string[] }
 
 /**
- * An egress policy per phase of the attempt: `setup` covers its files and setup steps, `agent`
+ * An egress policy per phase of the trial: `setup` covers its files and setup steps, `agent`
  * the harness's start, every turn and every check after them. A phase it leaves unset keeps the
  * policy it inherits.
  */
 export type PhasedEgress = { setup?: EgressPolicy; agent?: EgressPolicy }
 
-/** One policy for the whole attempt, or one per phase. */
+/** One policy for the whole trial, or one per phase. */
 export type Egress = EgressPolicy | PhasedEgress
 
 /**
@@ -1737,7 +1887,7 @@ export type GitHelper = (
 /** What an eval runs in: the declarative, phased spec of one environment. */
 export type EnvironmentSpec = {
   /**
-   * Where the attempt runs: `docker()` or `fakeSandbox()`. A child's `extend` / `extendEnvironment`
+   * Where the trial runs: `docker()` or `fakeSandbox()`. A child's `extend` / `extendEnvironment`
    * replaces the parent's entirely when it sets one; install is not merged onto the parent image.
    */
   sandbox?: DeclaredSandbox
@@ -1761,7 +1911,7 @@ export type EnvironmentSpec = {
   files?: Record<string, string | HostFile>
   /** Project rules, written where the harness's agent reads them: `AGENTS.md`, or `CLAUDE.md` for Claude Code. */
   rules?: string | HostFile
-  /** Shell commands run in every attempt before the agent starts; a child's run after its parent's. */
+  /** Shell commands run in every trial before the agent starts; a child's run after its parent's. */
   setup?: SetupStep[]
   /** Skills placed for the agent. */
   skills?: SkillSource[]
@@ -1882,7 +2032,7 @@ export type EnvironmentLayer = {
 
 /**
  * What an eval runs in: the sandbox, skills, MCP servers, files, rules, variables, secrets and
- * setup. Plain data (`layers` root first), plus non-enumerable `extend` / `extendEnvironment`.
+ * setup. Plain data (`layers` root first), plus non-enumerable `extend`.
  */
 export type Environment = {
   readonly kind: 'environment'
@@ -1895,11 +2045,9 @@ export type Environment = {
   /**
    * A child environment layered on this one; wherever it sets a key this one has, it wins.
    * `sandbox` is replaced entirely when the child sets one; when the child omits it, the
-   * parent's sandbox is kept. This is how two `compare` arms share setup: `compare` itself
+   * parent's sandbox is kept. This is how two `compare` environments share setup: `compare` itself
    * never layers.
    */
-  extendEnvironment(name: string, spec: EnvironmentInput): Environment
-  /** Alias of `extendEnvironment`. */
   extend(name: string, spec: EnvironmentInput): Environment
 }
 
@@ -1976,20 +2124,16 @@ export type McpHelper = {
 export type EnvironmentInput = EnvironmentSpec | ((helpers: EnvironmentHelpers) => EnvironmentSpec)
 
 /**
- * An edit of the inherited harness list, as data: `add` appends harnesses, `only` keeps the
+ * An edit of the inherited agent list, as data: `add` appends agents, `only` keeps the
  * inherited ones with these ids, in their order.
  */
-export type HarnessEdit =
-  | { add: HarnessDescriptor | HarnessDescriptor[] }
-  | { only: string | string[] }
+export type AgentEdit = { add: Agent | Agent[] } | { only: string | string[] }
 
 /** One value, a list (each is its own cell), or an edit of the inherited list, as data. */
-export type HarnessData = HarnessDescriptor | HarnessDescriptor[] | HarnessEdit
+export type AgentsData = Agent | Agent[] | AgentEdit
 
-/** `HarnessData`, or a function that edits the inherited list (TypeScript only). */
-export type HarnessOption =
-  | HarnessData
-  | ((inherited: HarnessDescriptor[]) => HarnessDescriptor | HarnessDescriptor[])
+/** `AgentsData`, or a function that edits the inherited list (TypeScript only). */
+export type AgentsOption = AgentsData | ((inherited: Agent[]) => Agent | Agent[])
 
 /**
  * An edit of the inherited environment list: `add` appends environments, `only` keeps the
@@ -1998,312 +2142,120 @@ export type HarnessOption =
 export type EnvironmentEdit<E = Environment> = { add: E | E[] } | { only: string | string[] }
 
 /** One environment, a list (each is its own cell), or an edit of the inherited list, as data. */
-export type EnvironmentsData<E = EnvironmentData> = E | E[] | EnvironmentEdit<E>
+export type EnvironmentListData<E = EnvironmentData> = E | E[] | EnvironmentEdit<E>
 
-/** `EnvironmentsData`, or a function that edits the inherited list (TypeScript only). */
-export type EnvironmentsOption =
-  | EnvironmentsData<Environment>
+/** `EnvironmentListData`, or a function that edits the inherited list (TypeScript only). */
+export type EnvironmentOption =
+  | EnvironmentListData<Environment>
   | ((inherited: Environment[]) => Environment | Environment[])
 
 /**
- * The control and each variant run as their own environments, with the same prompt and checks.
- * `compare` does not layer them. Share setup first with `environment.extend` / `extendEnvironment`.
- * `false` is not a value here: a profile turns compare off with `limit.compare`.
+ * The baseline and each variant run as their own environments, with the same prompt and graders.
+ * `compare` does not layer them. Share setup first with `environment.extend()`.
+ * `false` is not a value here: a suite turns compare off with `compare: false`.
  */
 export type CompareOptions<E = Environment> = {
   /**
    * The environment each variant is measured against. Not layered under the variants, and it
-   * replaces any `environments` the eval inherits.
+   * replaces any `environment` the eval inherits.
    */
-  control: E
+  baseline: E
   /** Other environments, each planned and run as itself. */
   variants: E[]
-  /**
-   * Lift in points from -1 to 1, over the mean score; a variant cell below it fails. Needs a
-   * blocking `target`.
-   */
-  minLift?: number
-  /** Agents (ids or descriptors) to compare on; the others run the control only. */
-  agents?: Array<string | HarnessDescriptor>
+  /** Agents (ids or descriptors) to compare on; the others run the baseline only. */
+  agents?: Array<string | Agent>
 }
+
+/** A freeform eval-level question (valid on any eval): a plain string or `{ question, model? }`. */
+export type NonCompareQuestion =
+  | string
+  | {
+      question: string
+      /** Forbidden without `compare`: `pairwise: true` requires a `compare` eval. */
+      pairwise?: never
+      /** `'provider/model'` that answers it, over `explain.model` and `judge.model`. */
+      model?: string
+    }
 
 /**
- * A question a language model answers after the attempts: its text, or the text and its options.
- * With `across`, it picks between two attempts that differ only in that factor, in both orders;
- * without it, it's asked of each attempt on its own. Without a model, the cascaded
- * `question.model` answers, else `analysis.model`, else the judge's when it's a language model.
- * It's shown only the inputs it turns on, at least one.
+ * An eval-level question answered once after all trials finish, using read-only tools over the
+ * eval's results. Never gates or changes pass/fail. Plain strings and `{ question, model? }` run
+ * on any eval; `{ question, pairwise: true, model? }` runs blinded order-swapped comparisons
+ * across matched pairs and requires `compare`.
  */
-export type Question = Omit<QuestionFields, keyof QuestionInputs> & AtLeastOneInput<QuestionInputs>
+export type Question =
+  | string
+  | {
+      question: string
+      /** Run blinded order-swapped A/B + B/A comparisons across matched pairs. Requires `compare`. */
+      pairwise?: true
+      /** `'provider/model'` that answers it, over `explain.model` and `judge.model`. */
+      model?: string
+    }
 
-/** A question's options, before the at-least-one-input rule that `Question` adds. */
-export type QuestionFields = QuestionInputs & {
-  question: string
-  /** `'provider/model'` that answers it, over the cascaded `question.model`. */
-  model?: string
-  /**
-   * The factor it varies when pairing, or both: `'environment'` holds the harness,
-   * `'harness'` holds the environment. Unset, it's asked of each attempt on its own.
-   */
-  across?: PairFactor | PairFactor[]
-  /** The answers a question asked of each attempt picks from, with a short reason. */
-  choices?: string[]
-  /**
-   * `'all'`: every turn under `turns`, each with its task, output and (with `trajectory`)
-   * trajectory; `'last'`: the last turn only. Default `'all'`.
-   */
-  turns?: 'last' | 'all'
-}
-
-/**
- * What a question is shown of each attempt: a judge's inputs but `contents` (the attempts'
- * workspaces are gone when questions are asked). Every input is off unless the question turns it
- * on, and a question turns on at least one.
- */
-export type QuestionInputs = {
-  /** The prompts the attempt was sent, once for both sides when they match. */
-  task?: boolean
-  /** The final message: the agent's own account of its work. */
-  output?: boolean
-  /** `status path` lines for the changed files, under `diff`'s patterns. */
-  files?: boolean
-  /**
-   * The diff since the eval started. A list is gitignore-style patterns over workspace paths:
-   * the last matching pattern wins and `!` excludes.
-   */
-  diff?: boolean | string[]
-  /**
-   * The trajectory as text lines: `true` is messages and tool calls with tool output clipped,
-   * `'tools'` tool calls only, `'full'` adds reasoning and whole tool output, each subagent's
-   * events under its spawn call; `{ detail, agent, subagents }` picks the detail and whose events
-   * (`TrajectoryView`). It names each harness's tools, so a pair of two harnesses isn't blind.
-   */
-  trajectory?: JudgeTrajectory
-  /** `c.exec` results; a list shows only those commands, as passed to `c.exec`. */
-  checks?: boolean | string[]
-  /** `c.observe()` values, by name; a list shows only those names. */
-  observations?: boolean | string[]
-  /** Each attempt's own captures, by name; `true` sends all of them. */
-  artifacts?: true | string[]
-}
-
-/** A planned question's inputs but `artifacts`, and `turns`: what `compare` resolves. */
-export type QuestionStateOptions = Omit<QuestionInputs, 'artifacts'> & Pick<QuestionFields, 'turns'>
-
-/** `QuestionStateOptions` with every key set: what each side of one question showed. */
-export type ResolvedQuestionStateOptions = {
-  task: boolean
-  output: boolean
-  files: boolean
-  diff: boolean | string[]
-  trajectory: JudgeTrajectory
-  turns: 'last' | 'all'
-  checks: boolean | string[]
-  /** Set only when the question turned it on, so never `false` as written. */
-  observations?: boolean | string[]
-}
-
-/** Defaults for every question below it. What a question is shown is its own, never a default. */
-export type QuestionOptions = {
-  /** `'provider/model'` that answers every question below it without its own `model`. */
-  model?: string
-}
-
-/**
- * A question as planned: its text, the model it names itself, if any, the factors it varies when
- * it's pairwise, its choices, and the inputs it's shown of each attempt.
- */
+/** A question as planned for an eval. */
 export type PlannedQuestion = {
-  /** Its place in the eval's `questions`, from 1, kept when a profile drops one before it. */
+  /** Its 1-based position in the eval's `questions` list (`<eval>/questions/<n>.json`). */
   n: number
   question: string
+  /** Set on a blinded pairwise comparison question. */
+  pairwise?: true
+  /** Effective `'provider/model'` (or `'fake'`) that answers it; unset when skipped. */
   model?: string
-  /** Set on a pairwise question; unset, it's asked of each attempt. */
-  across?: PairFactor | PairFactor[]
-  choices?: string[]
-  /** The inputs it turns on, besides `artifacts`. */
-  state: QuestionStateOptions
-  artifacts?: true | string[]
+  /** Set when a suite disables comparisons (`suite.compare: false`) and drops a pairwise question. */
+  skipped?: string
 }
 
-/** A matrix factor a pairwise question varies; the others are held. */
-export type PairFactor = 'environment' | 'agent'
+/** An option a suite can narrow, and `pin` can protect. */
+export type PinnableKey = 'agents' | 'trials' | 'compare'
 
-/** Which pairs a vote is over: two environments on one harness, or two harnesses on one environment. */
-export type CompareCut = 'within' | 'across'
+/** A gate valid on any eval (with or without `compare`). */
+export type NonCompareGate =
+  | { kind: 'all-pass' }
+  | { kind: 'any-pass' }
+  | {
+      kind: 'pass-rate'
+      /** Minimum pass rate (`pass / counted`), from 0 to 1. */
+      rate: number
+    }
 
-/** One judgment of one pair of attempts, in one order. */
-export type PairVote = {
-  question: string
-  cut: CompareCut
-  /** Set on a within-harness pair: the harness both arms ran on. */
-  harness?: string
-  /** Set on a cross-harness pair: the arm (environment) both harnesses ran. */
-  arm?: string
-  /** The run number both attempts share, from 1. */
-  run: number
-  /** The two sides by name: arms within a harness, harness ids across. */
-  a: string
-  b: string
-  /** `a`, `b` or `'tie'`, mapped back from the blinded labels. */
-  winner: string | 'tie'
-  /** True for the repeat that showed `b` first. */
-  swapped: boolean
-  /** The model's short reason for this pick; omitted when it gave none. Capped. */
-  reason?: string
-  /** The captures each named side showed, by name; set when the question sends `artifacts`. */
-  artifacts?: { a: string[]; b: string[] }
+/** A lift gate, valid only on `compare` evals. */
+export type LiftGate = {
+  kind: 'min-lift'
   /**
-   * `AttemptRecord.key` of side `a`, then `b` (stable cite across runs). Optional on older votes.
+   * Minimum lift in points (from 0 to 1) the 95% Newcombe-Wilson CI lower bound must reach:
+   * `low > 0` when `0`, `low >= min` when `> 0`.
    */
-  attempts?: [string, string]
+  min: number
 }
 
-/** A pairwise question's answer: every vote, and each side's wins over decided votes per cut. */
-export type CompareAnswer = {
-  question: string
-  /** `'provider/model'`, or `fake` for `fakeAnalysis()`. */
-  model: string
-  /** The model id the provider says served the calls, when it reports one. */
-  resolvedModel?: string
-  /** The inputs each side showed, every key resolved; unset on answers recorded before reeval wrote it, which showed the task and the diff. */
-  stateOptions?: ResolvedQuestionStateOptions
-  /** The captures it sent of each side, as asked: `true` for all, or their names. */
-  artifacts?: true | string[]
-  votes: PairVote[]
-  /** Wins over decided pairs, per named side, per cut. */
-  rates: Array<{ cut: CompareCut; name: string; wins: number; n: number }>
-  /** Why some or all of its votes are missing: the model call failed. Outcomes never change. */
-  error?: string
-  /** `questions/<n>.json` under the eval's directory: what the model was sent, per pair and order. */
-  input?: FileRef
+/** One CI pass/fail gate: `allPass()`, `anyPass()`, `passRate(rate)` or `minLift(min)`. */
+export type Gate = NonCompareGate | LiftGate
+
+/** One gate, a list of gates (all must pass), or `false` for report-only. */
+export type GateOption = Gate | Gate[] | false
+
+/** One non-compare gate, a list of them, or `false` for report-only. */
+export type NonCompareGateOption = NonCompareGate | NonCompareGate[] | false
+
+/** Where a resolved gate came from. */
+export type GateSource = 'eval' | 'suite'
+
+/** A gate after combining eval and suite gates, with its provenance. */
+export type ResolvedGate = Gate & {
+  /** Whether the eval (or config) or the active suite contributed this gate. */
+  source: GateSource
 }
 
-/** A screenshot a question sent: its label, and the capture it was; refs only, never the bytes. */
-export type QuestionScreenshot =
-  | {
-      label: string
-      /** The named side it came from. */
-      side: string
-      name: string
-      /** The capture under the run directory; unset when the run kept no artifacts for it. */
-      path?: string
-    }
-  | { label: string; missing: true }
-
-/** One order of one pair as the model was asked it. */
-export type QuestionCall = {
-  cut: CompareCut
-  harness?: string
-  arm?: string
-  run: number
-  /** The two sides by name, as on the votes. */
-  a: string
-  b: string
-  /** True for the repeat that showed `b` first. */
-  swapped: boolean
-  /** Which named side the model saw as A and as B. */
-  labels: { A: string; B: string }
-  system: string
-  /** The prompt as sent, secrets masked; screenshots follow it as image parts. */
-  prompt: string
-  screenshots?: QuestionScreenshot[]
-  /** Set when this call failed. */
-  error?: string
+/** One resolved gate evaluated against an eval's results. */
+export type GateResult = ResolvedGate & {
+  /** Whether this gate passed, failed, or could not be evaluated (`skipped`). */
+  outcome: 'pass' | 'fail' | 'skipped'
+  /** The measured value (pass rate or lift CI lower bound) when applicable. */
+  actual?: number | null
 }
 
-/** `questions/<n>.json`: every call one pairwise question made, in pair order. */
-export type QuestionInput = {
-  question: string
-  model: string
-  stateOptions: ResolvedQuestionStateOptions
-  artifacts?: true | string[]
-  calls: QuestionCall[]
-}
-
-/** A question asked of one attempt on its own, and the model's answer. Never gates. */
-export type AttemptAnswer = {
-  question: string
-  /** `'provider/model'`, or `fake` for `fakeAnalysis()`. */
-  model: string
-  /** The model id the provider says served the call, when it reports one. */
-  resolvedModel?: string
-  /** What the attempt showed, every key resolved. */
-  stateOptions: ResolvedQuestionStateOptions
-  /** The captures it sent, as asked: `true` for all, or their names. */
-  artifacts?: true | string[]
-  /** The answers it picked from; unset on a free-text question. */
-  choices?: string[]
-  /** One of `choices`; unset on a free-text question and when the call failed. */
-  choice?: string
-  /** The model's answer, or its reason for `choice`; capped, and empty when the call failed. */
-  text: string
-  /** Why there's no answer: the model call failed. Outcomes never change. */
-  error?: string
-  /** `questions/<n>.json` under the attempt's directory: what the model was sent. */
-  input?: FileRef
-}
-
-/** An attempt's `questions/<n>.json`: the call a question asked of it made. */
-export type AttemptQuestionInput = {
-  question: string
-  model: string
-  stateOptions: ResolvedQuestionStateOptions
-  artifacts?: true | string[]
-  choices?: string[]
-  system: string
-  /** The prompt as sent, secrets masked; screenshots follow it as image parts. */
-  prompt: string
-  screenshots?: QuestionScreenshot[]
-  /** Set when the call failed. */
-  error?: string
-}
-
-/** An option a profile's `limit` can narrow, and `pin` can protect. */
-export type PinnableKey = 'agents' | 'runs' | 'compare'
-
-/**
- * The eval's rule over its attempts' scores: whether it passes, and whether it can fail the run.
- * `regression` passes when every attempt scores at least `threshold` (pass^k); `capability` when
- * one does (pass@k), and fails the run only with `blocking`. Made by `regression()` and
- * `capability()`; an attempt passes when its score is at least the threshold.
- */
-export type Target =
-  | {
-      kind: 'regression'
-      /** The score, from 0 to 1, every attempt must reach. */
-      threshold: number
-    }
-  | {
-      kind: 'capability'
-      /** The score, from 0 to 1, one attempt must reach. */
-      threshold: number
-      /** Whether a miss fails the run. */
-      blocking: boolean
-    }
-
-/**
- * A target as a record holds it: a `Target`, or in records an older reeval wrote, `metric`, which
- * passed when the mean score reached `threshold` and with none only reported.
- */
-export type RecordedTarget =
-  | Target
-  | {
-      kind: 'metric'
-      /** The mean score, from 0 to 1, the attempts had to reach; unset only reported. */
-      threshold?: number
-    }
-
-/**
- * A cell's gate: `'all'` when every counted attempt must pass, `'any'` when one must,
- * `{ passRate }` when its pass share must reach that (a `runs: { bestOf }` cell; in an
- * older record, its mean score), or `'none'` when its failures don't decide the eval (a compare's
- * control, or in an older record a cell whose target couldn't block). Whether a failed cell
- * fails the run is its target's.
- */
-export type CellGate = 'all' | 'any' | 'none' | { passRate: number }
-
-/** A compare object: `control` and `variants`. Same as `CompareOptions`. */
+/** A compare object: `baseline` and `variants`. Same as `CompareOptions`. */
 export type CompareSpec<E = Environment> = CompareOptions<E>
 
 type OddDigit = '1' | '3' | '5' | '7' | '9'
@@ -2321,61 +2273,51 @@ export type OddAtLeast3<N extends number> = number extends N
       : 'an odd whole number of 3 or more, e.g. 3 or 5'
 
 /**
- * Attempts per cell: a fixed count, or `{ bestOf }`, an odd number of 3 or more, which stops a
- * cell once one side (pass or fail) has a majority: `{ bestOf: 5 }` runs 3 to 5 attempts.
+ * Trials per cell: a fixed count, or `{ bestOf }`, an odd number of 3 or more, which stops a
+ * cell once one side (pass or fail) has a majority: `{ bestOf: 5 }` runs 3 to 5 trials.
  */
-export type Runs<N extends number = number> = number | { bestOf: OddAtLeast3<N> }
+export type Trials<N extends number = number> = number | { bestOf: OddAtLeast3<N> }
 
-/** Options other than `environments` and `compare`, which are exclusive of each other. */
+/** Options other than `environment`, `compare` and `gate`, which couple together. */
 type EvalOptionFields<N extends number = number> = {
   /** Which agents run the eval; each is its own cell. */
-  agents?: HarnessOption
+  agents?: AgentsOption
   /**
    * The default machine when the resolved environment omits `sandbox`. Cascades like `agents`.
    * Not an environment: it does not invent skills, files or a name.
    */
   sandbox?: DeclaredSandbox
   /**
-   * Attempts per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once
-   * a majority of its `n` attempts agree and gates it on that majority; not on a compared eval.
+   * Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once
+   * a majority of its `n` trials agree; not on a compared eval.
    * Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can reach
    * a verdict, and anything else runs once, a case of an eval with `cases` included.
    */
-  runs?: Runs<N>
+  trials?: Trials<N>
   /**
-   * Whether the eval passes and can fail the run, over its attempts' scores: `regression()` or
-   * `capability()`; default `capability()`, which only reports. On a compare it
-   * applies to the variants, and the control only reports.
+   * Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >= minScore`.
+   * Shared by `trial.outcome`, `metrics` and every gate.
    */
-  target?: Target
+  minScore?: number
   /** Variables and secrets for the sandbox, merged by name down the cascade. */
   env?: EnvVars
   /**
-   * Where the sandbox may connect. Replaces the inherited policy, per phase: config, profile
-   * defaults, the environment, then groups and the eval.
+   * Where the sandbox may connect. Replaces the inherited policy, per phase: config, the
+   * environment, then groups and the eval.
    */
   egress?: Egress
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: JudgeOptions
   /** Screenshot defaults for `c.capture()`. Shallow-merged; `viewport` and `model` replace the value. */
   capture?: CaptureOptions
-  /** The model every question that names none of its own is answered by, down the cascade. */
-  question?: QuestionOptions
-  /**
-   * What a language model is asked about the attempts, always a list; they never change pass,
-   * fail or the exit code. A question with `across` picks between pairs of attempts once they all
-   * end; one without is asked of each attempt as it ends. Replaces the inherited list, so `[]`
-   * asks none.
-   */
-  questions?: Question[]
-  /** Per attempt. */
+  /** Per trial. */
   timeout?: Duration
   /**
-   * When each attempt's workspace is copied into its directory in `.reeval/runs`: `true` after
-   * the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.
+   * When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
+   * the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
    */
   snapshot?: SnapshotOption
-  /** Labels for `--tag` and profiles to select by; a group's are added to its evals'. */
+  /** Labels for `--tag` and suites to select by; a group's are added to its evals'. */
   tags?: string[]
   /**
    * The eval's version, part of its fingerprint: bump it when a change the eval file doesn't show
@@ -2383,7 +2325,7 @@ type EvalOptionFields<N extends number = number> = {
    * inside it that set none.
    */
   revision?: Revision
-  /** Keys a profile's `limit` may not narrow for this group or eval. */
+  /** Keys a suite may not narrow for this group or eval. */
   pin?: PinnableKey[]
 }
 
@@ -2392,7 +2334,7 @@ export type Revision = number | string
 
 /**
  * An eval's own source as hashes: its body and case data as declared, and its options and its
- * enclosing groups' in canonical form (`tags`, `revision` and `target` aside).
+ * enclosing groups' in canonical form (`tags`, `revision` and `gate` aside).
  */
 export type EvalSource = {
   /** sha256 of the body function's source text. */
@@ -2407,83 +2349,95 @@ export type EvalSource = {
 }
 
 /**
- * `compare: false` is not an option here: a profile's `limit.compare: false` strips variants.
- * A compare names every arm, so an inherited `environments` is not applied, and the same object
- * can't set both.
+ * `compare: false` is not an option here: a suite's `compare: false` strips variants.
+ * A compare names every environment, so an inherited `environment` is not applied, and the same
+ * object can't set both. `minLift()` in `gate` and `pairwise: true` in `questions` require `compare`.
  */
-type EnvironmentOrCompare<E, Envs> =
+type EnvironmentOrCompare<E, Envs, NoCompareQ = NonCompareQuestion> =
   | {
       /**
        * What this group or eval runs in: one environment, or a list, each its own cell beside
-       * each harness. `{ add }` and `{ only }` edit the inherited list.
+       * each agent. `{ add }` and `{ only }` edit the inherited list.
        */
-      environments?: Envs
+      environment?: Envs
       compare?: never
+      /**
+       * Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, a list of them,
+       * or `false` (or omitted) for report-only. `minLift()` requires `compare`.
+       */
+      gate?: NonCompareGateOption
+      /**
+       * Eval-level report-only questions answered once after all trials finish using read-only
+       * tools. Never gates. `pairwise: true` requires `compare`. Replaces any inherited list.
+       */
+      questions?: NoCompareQ[]
     }
   | {
-      /** Forbidden beside `compare`, whose `control` names what the eval runs in. */
-      environments?: never
-      /** Environments to run side by side; `control` is what each variant is measured against. */
-      compare: CompareSpec<E>
-    }
-
-/** `N` is `runs.bestOf` as written, so an even or fractional literal is a type error. */
-export type EvalOptions<N extends number = number> = EvalOptionFields<N> &
-  EnvironmentOrCompare<Environment, EnvironmentsOption>
-export type GroupOptions<N extends number = number> = EvalOptions<N>
-
-/** What a `defineEval` eval runs in: `environment` or a `compare`, not both. */
-type SpecEnvironment =
-  | {
-      /** What the eval runs in: one environment, or a list, each its own cell beside each agent. */
-      environment?: EnvironmentsOption
-      compare?: never
-    }
-  | {
-      /** Forbidden beside `compare`, whose `control` names what the eval runs in. */
+      /** Forbidden beside `compare`, whose `baseline` names what the eval runs in. */
       environment?: never
-      /** Environments to run side by side; `control` is what each variant is measured against. */
-      compare: CompareSpec
+      /** Environments to run side by side; `baseline` is what each variant is measured against. */
+      compare: CompareSpec<E>
+      /**
+       * Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, `minLift(min)`,
+       * a list of them, or `false` (or omitted) for report-only. Pass gates apply to variant cells
+       * only; `minLift()` checks the 95% Newcombe-Wilson CI lower bound of lift vs baseline.
+       */
+      gate?: GateOption
+      /**
+       * Eval-level report-only questions answered once after all trials finish using read-only
+       * tools. Never gates. Set `pairwise: true` for blinded order-swapped A/B comparisons across
+       * matched pairs. Replaces any inherited list.
+       */
+      questions?: Question[]
     }
+
+/** `N` is `trials.bestOf` as written, so an even or fractional literal is a type error. */
+export type EvalOptions<N extends number = number> = EvalOptionFields<N> &
+  EnvironmentOrCompare<Environment, EnvironmentOption>
+export type GroupOptions<N extends number = number> = EvalOptions<N>
 
 /** `defineEval`'s fields besides the task and the cases. */
 type SpecFields<N extends number> = EvalOptionFields<N> &
-  SpecEnvironment & {
+  EnvironmentOrCompare<Environment, EnvironmentOption> & {
     /** Skips the eval, listed and counted as skipped: `true`, or why. */
     skip?: boolean | string
   }
 
-/** What `defineEval` takes: the eval's options and its task, one attempt's body. */
+/** What `defineEval` takes: the eval's options and its task, one trial's body. */
 export type EvalSpec<N extends number = number> = SpecFields<N> & {
-  /** The eval's body, run once per attempt. */
+  /** The eval's body, run once per trial. */
   task: EvalFn
-  /** What grades each attempt once the task returns: `defineGrader` graders, each by its name. */
+  /** What grades each trial once the task returns: `defineGrader` graders, each by its name. */
   graders?: GraderList
+  /** Deterministic reference solutions and canaries (`defineOracle`), run only with `--oracle`. */
+  oracles?: readonly Oracle<unknown>[]
 }
 
-/** What `defineEval` takes with `cases`: the task takes the attempt and its case. */
+/** What `defineEval` takes with `cases`: the task takes the trial and its case. */
 export type CaseEvalSpec<T, N extends number = number> = SpecFields<N> &
   CaseOptions<T> & {
-    /** The eval's body, run once per attempt of each case. */
+    /** The eval's body, run once per trial of each case. */
     task: CaseFn<T>
-    /** What grades each attempt once the task returns; each grader reads the attempt's case. */
+    /** What grades each trial once the task returns; each grader reads the trial's case. */
     graders?: GraderList<NoInfer<T>>
+    /** Deterministic reference solutions and canaries (`defineOracle`), run only with `--oracle`. */
+    oracles?: readonly Oracle<NoInfer<T>>[]
   }
 
 /**
- * `EvalOptions` in their data forms, as JSON carries them: the harness as data, the judge's model
+ * `EvalOptions` in their data forms, as JSON carries them: the agent as data, the judge's model
  * by name or a fake judge, and environments without `extend`. The same `environment` / compare
  * object split as `EvalOptions`.
  */
 export type EvalOptionsData = Omit<EvalOptionFields, 'agents' | 'judge'> & {
   /** Which agents run the eval; each is its own cell. */
-  agents?: HarnessData
+  agents?: AgentsData
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: ConfigJudgeOptions
-} & EnvironmentOrCompare<EnvironmentData, EnvironmentsData>
+} & EnvironmentOrCompare<EnvironmentData, EnvironmentListData, NonCompareQuestion>
 
-/** An `Environment` as data, as JSON carries it: without `extend` / `extendEnvironment`. */
-export type EnvironmentData = Omit<Environment, 'extendEnvironment' | 'extend' | 'traits'>
+/** An `Environment` as data, as JSON carries it: without `extend`. */
+export type EnvironmentData = Omit<Environment, 'extend' | 'traits'>
 
 /** The config file is plain data sent to workers, so its judge model can't be an object. */
 export type ConfigJudgeOptions = Omit<JudgeOptions, 'model'> & {
@@ -2607,12 +2561,12 @@ export type HistoryConfig = {
    */
   store?: HistoryStoreDescriptor
   /**
-   * Artifacts recorded next to each run: every attempt's, failed attempts' only (the default), or
-   * none. The setup log and each `c.exec` log are an attempt's artifacts too.
+   * Artifacts recorded next to each run: every trial's, failed trials' only (the default), or
+   * none. The setup log and each `c.exec` log are a trial's artifacts too.
    */
   artifacts?: ArtifactLevel
   /**
-   * Each attempt's debug data uploaded with the run to a remote store: none (the default), its
+   * Each trial's debug data uploaded with the run to a remote store: none (the default), its
    * gateway requests (`requests.ndjson`, which holds prompts and responses), or all of it
    * (`debug.log` and `trace.ndjson` too). Rescanned for secrets first; `local()` takes `'none'` only.
    */
@@ -2639,164 +2593,115 @@ export type HistoryConfigData = Omit<HistoryConfig, 'store'> & {
   store?: HistoryStoreDescriptor
 }
 
-/** Run-level caps. `attempts` is checked against the plan; `duration` while running. */
+/** Run-level caps. `trials` is checked against the plan; `duration` while running. */
 export type Budget = {
-  /** The most attempts the plan may have. */
-  attempts?: number
-  /** How long the run may go on, from the first attempt's start. */
+  /** The most trials the plan may have. */
+  trials?: number
+  /** How long the run may go on, from the first trial's start. */
   duration?: Duration
 }
 
-/** What evals get when they don't say otherwise: under groups and evals. */
-export type ProfileDefaults = {
-  /** The agents every eval runs on, in place of the eval's own unless it pins them. */
-  agents?: HarnessDescriptor | HarnessDescriptor[]
-  /** The default machine when the resolved environment omits `sandbox`. */
-  sandbox?: DeclaredSandbox
-  /** What every eval runs in when it names no environment: one, or a list (a cell each). */
-  environments?: Environment | Environment[]
-  /** Attempts per cell: a number, or `{ bestOf: n }` (odd, 3 or more). */
-  runs?: Runs
-  /** Whether each eval passes and can fail the run, over its attempts' scores. */
-  target?: Target
-  /** Variables and secrets for the sandbox, merged by name over the config's. */
-  env?: EnvVars
-  /** Where the sandbox may connect; replaces the config's policy, per phase. */
-  egress?: Egress
-  /** Defaults for judge graders, merged field by field over the config's. */
-  judge?: ConfigJudgeOptions
-  /** Per attempt. */
-  timeout?: Duration
-  /** Screenshot defaults for `c.capture()`, shallow-merged over the config's. */
-  capture?: CaptureOptions
-  /** Defaults for every question, merged over the config's. */
-  question?: QuestionOptions
-  /** When each attempt's workspace is copied; merged over the config's. */
-  snapshot?: SnapshotOption
-  /**
-   * `reeval/graders`' built-ins every eval grades with, their options data: merged by name over
-   * the config's, and under each eval's own.
-   */
-  graders?: ReadonlyArray<Grader | BuiltinGraderData>
-}
-
-/** Over every eval, and it can only narrow; `pin` on a group or eval skips it. */
-export type ProfileLimit = {
-  /** The most runs per cell. */
-  runs?: number
-  /** `false` runs the control only; `{ maxVariants }` keeps the first n variants. */
-  compare?: false | { maxVariants: number }
-  /** Agent ids to allow; evals left with none are skipped. */
-  agents?: string[]
-  /**
-   * Cells to run, by their environment's traits (with `compare`, the control's): each key's trait
-   * must equal the value, or one of a list's, or for a list trait contain it. Evals left with no
-   * cell are skipped.
-   */
-  traits?: Record<string, string | string[]>
-}
-
-/** How a run is sized: chosen with `--profile`, `REEVAL_PROFILE` or `defaultProfile`. */
-export type Profile = {
-  /** What evals get when they don't say otherwise: under groups and evals. */
-  defaults?: ProfileDefaults
-  /** Caps over every eval, which only narrow; `pin` on a group or eval skips them. */
-  limit?: ProfileLimit
-  /** Judge settings for this profile, the same as `defaults.judge`, which wins field by field. */
-  judge?: ConfigJudgeOptions
+/** A suite's options: selection (`files`, `tags`, `evals`) and run sizing / gating. */
+export type SuiteSpec = {
+  /** Glob patterns of eval files to include (combined with `tags` and `evals`). */
+  files?: string[]
+  /** Tag filters (`'!slow'` excludes; combined with `files` and `evals`). */
+  tags?: string[]
+  /** Eval names, globs, or regular expressions to include (combined with `files` and `tags`). */
+  evals?: Array<string | RegExp>
+  /** Default trials per cell when an eval sets none. */
+  trials?: Trials
+  /** Hard ceiling on trials per cell (`min(resolved, maxTrials)`); `pin: ['trials']` skips it. */
+  maxTrials?: number
+  /** `false` strips variants from `compare` evals; `pin: ['compare']` skips it. */
+  compare?: false
+  /** Agent ids or descriptors to run this suite on; `pin: ['agents']` skips it. */
+  agents?: Agent | Agent[] | string[]
   /** Merged over the config's `budget`. */
   budget?: Budget
-  /** When this profile's runs are copied into the history folder. */
+  /** When this suite's runs are copied into the history folder. */
   record?: RecordMode
   /**
-   * The history this profile records to and every history command reads with `--profile`, merged
-   * over the config's `history` key by key.
+   * The history this suite records to and every history command reads with `--suite`: merged over
+   * the config's `history` key by key, or `false` to disable recording/history for this suite.
    */
-  history?: HistoryConfig
-  /** Tag filters for this profile, like `--tag` (`'!slow'` excludes). */
-  tags?: string[]
-  /** Replaces the config's `gateway` list for this profile's runs. */
-  gateway?: GatewayDescriptor[]
-  /** Replaces the config's `cloud` for this profile's runs. */
-  cloud?: boolean
-  /** Replaces the config's `provider` for this profile's runs. */
-  provider?: ProviderDescriptor
+  history?: HistoryConfig | false
+  /**
+   * Graders of any kind (built-ins, `judge()`, `defineGrader()`) run on every eval in this suite:
+   * merged additively by name over the config's graders and under each eval's own.
+   */
+  graders?: ReadonlyArray<Grader | BuiltinGraderData>
+  /**
+   * Eval-level CI gate override/addition: `false` disables all gates on selected evals; omitted
+   * defers to each eval's own `gate`; set appends to each eval's `gate` (AND semantics).
+   */
+  gate?: GateOption
+  /** Run oracles instead of agents: `true` for all oracles, or a list of oracle names. */
+  oracle?: boolean | string[]
 }
 
-/** A canned analysis for tests; see `fakeAnalysis()` in `reeval/judge`. */
-export type FakeAnalysisModel = {
-  kind: 'fake-analysis'
+/** A named suite created by `defineSuite(name, spec)`. */
+export type Suite = SuiteSpec & {
+  readonly kind: 'suite'
+  /** The suite's name, chosen with `--suite` / `-s`, `REEVAL_SUITE` or `defaultSuite`. */
+  readonly name: string
+}
+
+/** The default suite when neither `--suite`, `--no-suite` nor `REEVAL_SUITE` is given. */
+export type DefaultSuite = string | { ci?: string; local?: string; cloud?: string }
+
+/** A canned explanation model for tests; see `fakeExplain()` in `reeval/judge`. */
+export type FakeExplainModel = {
+  kind: 'fake-explain'
   /** The model's structured answer, or a function of the digest it was given. */
   output?: unknown | ((digest: unknown) => unknown)
   /**
-   * How it answers pairwise questions: a fixed pick, a function of the blinded pair, or
-   * `{ error }` to fail every call. A pick may be `{ winner, reason? }`. Default `'tie'`.
+   * How it answers `pairwise: true` passes: a fixed pick, a function of the blinded pair, or
+   * `{ error }` to fail every call. A pick may be `{ pick, reasoning? }`. Default `'tie'`.
    */
-  vote?: FakePick | ((pair: BlindPair) => FakePick) | { error: string }
+  vote?: FakePick | ((pair: FakePairInput) => FakePick | Promise<FakePick>) | { error: string }
   /**
-   * How it answers questions asked of each attempt: a fixed answer, a function of the attempt as
-   * the model sees it, or `{ error }` to fail every call. An answer may be `{ choice?, text? }`.
-   * Default the first of the question's `choices`, with the text `fake answer`.
+   * How it answers freeform eval-level questions: a fixed answer, a function of the eval context
+   * and query source, or `{ error }` to fail every call. Default `'fake answer'`.
    */
-  answer?: FakeAnswer | ((attempt: BlindAttempt) => FakeAnswer) | { error: string }
+  answer?:
+    | FakeAnswer
+    | ((input: FakeQuestionInput) => FakeAnswer | Promise<FakeAnswer>)
+    | { error: string }
 }
 
-/** A blinded label's pick: the attempt shown first (`A`), second (`B`), or neither. */
+/** A blinded label's pick: Candidate A, Candidate B, or tie. */
 export type FakeVote = 'A' | 'B' | 'tie'
 
-/** A fake pairwise pick, optionally with a reason. */
-export type FakePick = FakeVote | { winner: FakeVote; reason?: string }
+/** A fake pairwise pick, optionally with concise reasoning. */
+export type FakePick = FakeVote | { pick: FakeVote; reasoning?: string }
 
-/** A fake per-attempt answer: its text, or a choice and its reason. */
-export type FakeAnswer = string | { choice?: string; text?: string }
+/** A fake freeform question answer: plain text, or text with trial citations. */
+export type FakeAnswer = string | { answer: string; citations?: QuestionCitation[] }
 
-/** What a pairwise question's model is shown: the prompt, and the two sides in slot order. */
-export type BlindPair = { question: string; prompt: string; a: BlindSide; b: BlindSide }
-
-/** What a per-attempt question's model is shown: the prompt, its choices, and the attempt. */
-export type BlindAttempt = {
+/** Input passed to a fake freeform question handler. */
+export type FakeQuestionInput = {
   question: string
-  prompt: string
-  choices?: string[]
-  attempt: BlindSide
+  context: EvalQuestionContext
+  source: EvalQuerySource
 }
 
-/** A turn of one side, with the inputs its question turned on. */
-export type BlindTurn = { task?: string; output?: string; trajectory?: string }
-
-/**
- * One side of a blinded pair, or the attempt a per-attempt question is asked of: only the inputs
- * its question turned on. With `turns: 'all'`, `task`, `output` and `trajectory` are
- * under `turns`; a task both sides of a pair share is the pair's prompt's, not either side's.
- */
-export type BlindSide = BlindTurn & {
-  turns?: BlindTurn[]
-  files?: string[]
-  /** The diff as the model sees it: dependency and binary noise dropped. */
-  diff?: string
-  /** A command the other side ran and this one didn't is `{ command, notRun: true }`. */
-  checks?: Array<
-    | { command: string; exitCode: number; stdout: string; stderr: string }
-    | {
-        command: string
-        notRun: true
-      }
-  >
-  /** Its `c.observe()` values; a name the question lists that it never observed is `missing`. */
-  observations?: Array<{ name: string; value: JSONValue } | { name: string; missing: true }>
-  /** Its captures, in the order sent, labeled by position; a name it lacks is `missing`. */
-  artifacts?: Array<
-    { label: string; mediaType: 'image/png'; bytes: number } | { label: string; missing: true }
-  >
+/** Input passed to a fake blinded pairwise pass handler. */
+export type FakePairInput = {
+  question: string
+  context: EvalQuestionContext
+  a: { diff: string; files: string[] }
+  b: { diff: string; files: string[] }
+  source: EvalQuerySource
 }
 
-/** `reeval analyze`: a language model (not an evaluation model) and what matters in this project. */
-export type AnalysisConfig = {
+/** `reeval explain`: a language model (not an evaluation model) and what matters in this project. */
+export type ExplainConfig = {
   /**
-   * `'provider/model'`, e.g. `'google/gemini-3.8-flash'`. Unset, `reeval analyze` and questions
+   * `'provider/model'`, e.g. `'google/gemini-3.8-flash'`. Unset, `reeval explain` and questions
    * fall back to the judge's when it's a language model.
    */
-  model?: string | FakeAnalysisModel
+  model?: string | FakeExplainModel
   /** Added to the prompt, e.g. "Fewer tool calls count as a win. The skill under test is reeval-good." */
   instructions?: string
   /** The digest's cap; evidence is dropped, lowest priority first, to fit (default 20000). */
@@ -2809,7 +2714,7 @@ export type ReevalConfig = {
   /** Globs of eval files, relative to the config's directory; default every `.eval.ts` under `evals`. */
   include?: string[]
   /** The agents every eval runs on, unless the eval names its own; default Cursor. */
-  agents?: HarnessDescriptor | HarnessDescriptor[]
+  agents?: Agent | Agent[]
   /**
    * The default machine when the resolved environment omits `sandbox`. Not an environment:
    * it does not invent skills, files or a name. Implicit `docker()` when nobody sets one.
@@ -2819,28 +2724,30 @@ export type ReevalConfig = {
    * What every eval runs in when it names no environment and has no compare: one, or a list (a
    * cell each).
    */
-  environments?: Environment | Environment[]
+  environment?: Environment | Environment[]
   /**
-   * Attempts per cell: a number, or `{ bestOf: n }` (odd, 3 or more); unset, a compare with
+   * Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more); unset, a compare with
    * variants runs 4 a side and anything else once.
    */
-  runs?: Runs
+  trials?: Trials
+  /** Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >= minScore`. */
+  minScore?: number
   /**
-   * Whether each eval passes and can fail the run, over its attempts' scores; default
-   * `capability()`, which only reports.
+   * Default eval-level CI pass/fail rule when an eval sets none: `allPass()`, `anyPass()`,
+   * `passRate(rate)`, `minLift(min)`, a list of them, or `false` (default, report-only).
    */
-  target?: Target
+  gate?: GateOption
   /** Variables and secrets for the sandbox, merged by name down the cascade. */
   env?: EnvVars
   /** Where the sandbox may connect; default `'proxy'` in both phases. */
   egress?: Egress
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: ConfigJudgeOptions
-  /** Per attempt; default `'15m'`. */
+  /** Per trial; default `'15m'`. */
   timeout?: Duration
   /**
-   * `reeval/graders`' built-ins every eval grades with, their options data, under each eval's
-   * own: an eval's grader of the same name replaces one.
+   * Graders of any kind (built-ins, `judge()`, `defineGrader()`) run on every eval, under each
+   * suite's and eval's own: a later grader of the same name replaces an earlier one.
    */
   graders?: ReadonlyArray<Grader | BuiltinGraderData>
   /**
@@ -2848,45 +2755,43 @@ export type ReevalConfig = {
    * binary when `c.capture()` runs; it does not change this object.
    */
   capture?: CaptureOptions
-  /** Defaults for every question: the model that answers it and what it's shown of each attempt. Merged down the cascade. */
-  question?: QuestionOptions
   /** The decision model `c.decide()` calls when the call names none. */
   decide?: DecideConfig
   /**
-   * When each attempt's workspace is copied into its directory in `.reeval/runs`: `true` after
-   * the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.
+   * When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
+   * the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
    */
   snapshot?: SnapshotOption
-  /** How many attempts run at once. `--concurrency` and `REEVAL_CONCURRENCY` override it. */
+  /** How many trials run at once. `--concurrency` and `REEVAL_CONCURRENCY` override it. */
   concurrency?: number
   /** When runs are copied into the history folder: `reeval record` only, in CI, or on every run. */
   record?: RecordMode
   /**
-   * Formats each attempt with a trajectory is also written in as its run ends, beside its
+   * Formats each trial with a trajectory is also written in as its run ends, beside its
    * trajectory: `'atif'` writes `atif.json`, a Harbor ATIF trajectory. `reeval export --format`
    * writes the same files for a run afterwards.
    */
   exports?: ExportFormat[]
-  /** Where recorded runs are kept, and which attempts keep their artifacts there. */
+  /** Where recorded runs are kept, and which trials keep their artifacts there. */
   history?: HistoryConfig
-  /** Caps on a run; a profile's `budget` is merged over it. */
+  /** Caps on a run; a suite's `budget` is merged over it. */
   budget?: Budget
-  /** Named presets of `defaults`, `limit`, `judge`, `budget`, `record` and `tags`. */
-  profiles?: Record<string, Profile>
+  /** Named suites defined with `defineSuite(name, spec)`. */
+  suites?: Suite[]
   /**
-   * The profile when neither `--profile` nor `REEVAL_PROFILE` names one: `cloud` for a run `--cloud`
-   * or the config's `cloud` sends to the cloud, else `ci` when `CI` is set, else `local`.
+   * The suite when neither `--suite`, `--no-suite` nor `REEVAL_SUITE` names one: a suite name,
+   * or `{ local?, ci?, cloud? }` by environment.
    */
-  defaultProfile?: { ci?: string; local?: string; cloud?: string }
+  defaultSuite?: DefaultSuite
   /** `unbrokered: 'error'` refuses Docker secrets without `hosts`, and credential-like MCP headers and `env` values written as plain strings, instead of warning (default `'warn'`). */
   secrets?: { unbrokered?: 'warn' | 'error' }
   /**
    * Local debug data in `.reeval/debug`: how many runs to keep (default 20), and how many MB of raw
-   * trace each attempt buffers for trace.ndjson (default 8; the oldest entries go first).
+   * trace each trial buffers for trace.ndjson (default 8; the oldest entries go first).
    */
   debug?: { keep?: number; traceBufferMb?: number }
-  /** `reeval analyze`, and questions without a model of their own. */
-  analysis?: AnalysisConfig
+  /** `reeval explain`, and questions without a model of their own. */
+  explain?: ExplainConfig
   /**
    * The gateways model calls may go through, in the order you prefer them: each harness takes
    * the first that can serve it. `direct()`, each provider's own key, ends the list unless it's listed
@@ -2895,12 +2800,12 @@ export type ReevalConfig = {
   gateway?: GatewayDescriptor[]
   /**
    * `reeval run` runs in the cloud at `REEVAL_CLOUD_URL` instead of this machine.
-   * `--cloud` and `--local` override it, and a profile's `cloud` replaces it. Default `false`.
+   * `--cloud` and `--local` override it. Default `false`.
    */
   cloud?: boolean
   /**
-   * The machines every attempt's sandbox runs on: `boat()` or `daytona()`, a container of the
-   * sandbox's image on each. This machine when unset. A profile's `provider` replaces it.
+   * The machines every trial's sandbox runs on: `boat()` or `daytona()`, a container of the
+   * sandbox's image on each. This machine when unset.
    */
   provider?: ProviderDescriptor
 }
@@ -2913,7 +2818,7 @@ export type DecideConfig = {
   /**
    * The decision model's `'provider/model'`, e.g. `'typesafe-ai/jev'`, which resolves through the
    * config's `gateway` list as `<provider>.decisionModel(<id>)`. Unset, `c.decide()` asks
-   * `analysis.model`. An AI SDK decision model object goes on the call.
+   * `explain.model`. An AI SDK decision model object goes on the call.
    */
   model?: string
   /** How long one call may take, its AI SDK retries included. Unset, no limit but the eval's. */
@@ -2933,75 +2838,60 @@ export type ConfigJudgeData = Omit<ConfigJudgeOptions, 'model'> & {
   model?: string | FakeJudgeData
 }
 
-/** `fakeAnalysis()` as data: canned answers, without the functions of the digest or pair. */
-export type FakeAnalysisData = {
-  kind: 'fake-analysis'
+/** `fakeExplain()` as data: canned answers, without the functions of the digest or pair. */
+export type FakeExplainData = {
+  kind: 'fake-explain'
   /** The model's structured answer. */
   output?: unknown
   /** How it answers pairwise questions: a fixed pick, or `{ error }` to fail every call. */
   vote?: FakePick | { error: string }
-  /** How it answers questions asked of each attempt: a fixed answer, or `{ error }` to fail every call. */
+  /** How it answers questions asked of each trial: a fixed answer, or `{ error }` to fail every call. */
   answer?: FakeAnswer | { error: string }
 }
 
-/** `AnalysisConfig` as data: the model by name, or a fake analysis. */
-export type AnalysisConfigData = Omit<AnalysisConfig, 'model'> & {
+/** `ExplainConfig` as data: the model by name, or a fake explain model. */
+export type ExplainConfigData = Omit<ExplainConfig, 'model'> & {
   /**
-   * `'provider/model'`, e.g. `'google/gemini-3.8-flash'`. Unset, `reeval analyze` and questions
+   * `'provider/model'`, e.g. `'google/gemini-3.8-flash'`. Unset, `reeval explain` and questions
    * fall back to the judge's when it's a language model.
    */
-  model?: string | FakeAnalysisData
+  model?: string | FakeExplainData
 }
 
-/** `ProfileDefaults` as data: the environment without `extend`, and the judge as data. */
-export type ProfileDefaultsData = Omit<ProfileDefaults, 'environments' | 'judge' | 'graders'> & {
+/** `Suite` as plain data, as `reeval.yaml` carries it. */
+export type SuiteData = Omit<Suite, 'evals' | 'graders' | 'history'> & {
+  /** Eval names or globs to include (combined with `files` and `tags`). */
+  evals?: string[]
   /** `reeval/graders`' built-ins as data, merged by name over the config's. */
   graders?: BuiltinGraderData[]
-  /** What every eval runs in when it names no environment: one, or a list (a cell each). */
-  environments?: EnvironmentData | EnvironmentData[]
-  /** Defaults for judge graders, merged field by field over the config's. */
-  judge?: ConfigJudgeData
-}
-
-/** `Profile` as data: its defaults and judge as data. */
-export type ProfileData = Omit<Profile, 'defaults' | 'judge' | 'gateway' | 'history'> & {
-  /** What evals get when they don't say otherwise: under groups and evals. */
-  defaults?: ProfileDefaultsData
-  /** Judge settings for this profile, the same as `defaults.judge`, which wins field by field. */
-  judge?: ConfigJudgeData
-  /** Replaces the config's `gateway` list for this profile's runs. */
-  gateway?: GatewayEntryData[]
-  /**
-   * The history this profile records to and every history command reads with `--profile`, merged
-   * over the config's `history` key by key.
-   */
-  history?: HistoryConfigData
+  /** The history this suite records to, or `false` to disable history. */
+  history?: HistoryConfigData | false
 }
 
 /**
  * `ReevalConfig` in its data forms, as `reeval.yaml` or another language carries it: the
- * environment without `extend`, judge and analysis models by name or as fakes with fixed answers,
- * and profiles the same way. AI SDK model objects and fake score functions are TypeScript only.
+ * environment without `extend`, judge and explain models by name or as fakes with fixed answers,
+ * and suites the same way. AI SDK model objects and fake score functions are TypeScript only.
  */
 export type ReevalConfigData = Omit<
   ReevalConfig,
-  'environments' | 'judge' | 'profiles' | 'analysis' | 'gateway' | 'history' | 'graders'
+  'environment' | 'judge' | 'suites' | 'explain' | 'gateway' | 'history' | 'graders'
 > & {
   /** `reeval/graders`' built-ins as data, which every eval grades with under its own. */
   graders?: BuiltinGraderData[]
-  /** Where recorded runs are kept, and which attempts keep their artifacts there. */
+  /** Where recorded runs are kept, and which trials keep their artifacts there. */
   history?: HistoryConfigData
   /**
    * What every eval runs in when it names no environment and has no compare: one, or a list (a
    * cell each).
    */
-  environments?: EnvironmentData | EnvironmentData[]
+  environment?: EnvironmentData | EnvironmentData[]
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: ConfigJudgeData
-  /** Named presets of `defaults`, `limit`, `judge`, `budget`, `record` and `tags`. */
-  profiles?: Record<string, ProfileData>
-  /** `reeval analyze`, and questions without a model of their own. */
-  analysis?: AnalysisConfigData
+  /** Named suites defined with `defineSuite(name, spec)`. */
+  suites?: SuiteData[]
+  /** `reeval explain`, and questions without a model of their own. */
+  explain?: ExplainConfigData
   /**
    * The gateways model calls may go through, in the order you prefer them: each harness takes
    * the first that can serve it. `direct`, each provider's own key, ends the list unless it's listed
@@ -3018,29 +2908,39 @@ export type ConfigHelpers = EnvironmentHelpers & {
   command: string
   /** `process.env`. */
   hostEnv: NodeJS.ProcessEnv
-  /** The profile named by `--profile` or `REEVAL_PROFILE` (not `defaultProfile`), else undefined. */
-  profile: string | undefined
+  /** The suite named by `--suite` or `REEVAL_SUITE` (not `defaultSuite`), else undefined. */
+  suite: string | undefined
 }
 
-/** A profile as the run uses it, with why it was chosen. */
-export type ResolvedProfile = {
+/** A suite's `evals` filter in IPC-serializable form (`RegExp` serialized as `{ regexp, flags }`). */
+export type SerializedEvalMatcher = string | { regexp: string; flags: string }
+
+/** A suite as the run uses it, with why it was chosen. */
+export type ResolvedSuite = {
   name: string
-  /** `--profile`, `REEVAL_PROFILE`, `auto: CI is set` or `default`. */
+  /** `--suite`, `REEVAL_SUITE`, `auto: CI is set` or `default`. */
   reason: string
-  defaults: ProfileDefaults
-  limit: ProfileLimit
-  judge: ConfigJudgeOptions
+  files?: string[]
   tags: string[]
+  evals?: SerializedEvalMatcher[]
+  trials?: Trials
+  maxTrials?: number
+  compare?: false
+  /** Agent descriptors (replacing defaults) or agent id allowlist. */
+  agents?: { kind: 'descriptors'; agents: Agent[] } | { kind: 'ids'; ids: string[] }
   budget: Budget
   record?: RecordMode
-  /** The profile's own `gateway` list, which replaces the config's. */
-  gateway?: GatewayDescriptor[]
-  /** The profile's own `cloud`, which replaces the config's. */
-  cloud?: boolean
-  /** The profile's own `provider`, which replaces the config's. */
-  provider?: ProviderDescriptor
-  /** The profile's `history` merged over the config's, when it sets one. */
-  history?: ResolvedHistory
+  /** `false` disables history for this suite; `ResolvedHistory` overrides config's; undefined inherits. */
+  history?: ResolvedHistory | false
+  /** Plain-data built-in graders from this suite; runtime TS graders load via `RunContext.configPath`. */
+  graders?: BuiltinGraderData[]
+  /** Planned grader metadata for `--dry-run` / remote runners (includes runtime TS graders). */
+  plannedGraders?: PlannedGrader[]
+  /** Whether this suite defines runtime TS graders that forked workers must load from `configPath`. */
+  hasRuntimeGraders?: boolean
+  gate?: GateOption
+  /** Run oracles instead of agents: `true` for all oracles, or a list of oracle names. */
+  oracle?: true | string[]
 }
 
 /** Where a resolved history's runs are kept. */
@@ -3073,48 +2973,54 @@ export type ResolvedConfig = {
   root: string
   /** The config file as typed from the current directory, or `reeval.config.ts` without one. */
   file: string
+  /** Absolute path to the loaded TS/JS config file when present, for workers loading runtime graders. */
+  configPath?: string
   /** The keys the config sets, for `reeval report`'s config shape. */
   optionKeys?: string[]
   include: string[]
-  harness: HarnessDescriptor[]
+  agents: Agent[]
   /**
    * The default machine when the resolved environment omits `sandbox`. `defineConfig({ sandbox })`
-   * sets it; profile defaults, groups and evals cascade over it. Implicit `docker()` when nobody
-   * sets one.
+   * sets it; groups and evals cascade over it. Implicit `docker()` when nobody sets one.
    */
   sandbox: SandboxDescriptor
   /** Empty when the config names none. */
-  environments: Environment[]
+  environment: Environment[]
   /** Unset leaves each eval its default: 4 for a compare with variants, otherwise 1. */
-  runs: Runs | undefined
-  /** Unset means `capability()`. */
-  target: Target | undefined
+  trials: Trials | undefined
+  /** Per-trial score threshold (default `1`). */
+  minScore?: number
+  /** Default eval-level CI gate when an eval sets none; unset means report-only. */
+  gate?: GateOption
   env: EnvVars
   egress?: Egress
   judge: ConfigJudgeOptions
   timeoutMs: number
   capture: CaptureOptions
-  question: QuestionOptions
   decide: { model?: string; timeoutMs?: number }
   snapshot: ResolvedSnapshot
-  /** The config's `graders` as data; unset when it sets none. */
+  /** Plain-data built-in graders from the config; runtime TS graders load via `configPath`. */
   graders?: BuiltinGraderData[]
+  /** Planned grader metadata for `--dry-run` / remote runners (includes runtime TS graders). */
+  plannedGraders?: PlannedGrader[]
+  /** Whether the config defines runtime TS graders that forked workers must load from `configPath`. */
+  hasRuntimeGraders?: boolean
   /** The config's own `concurrency`; see `resolveConcurrency` for the run's. */
   concurrency: number | undefined
   record: RecordMode
   exports: ExportFormat[]
   history: ResolvedHistory
   /**
-   * Each profile's `history` resolved over the config's, for the profiles that set one; their
-   * `profiles` entries leave it out.
+   * Each suite's `history` resolved over the config's (`false` disables history), for suites that
+   * set one.
    */
-  profileHistory: Record<string, ResolvedHistory>
+  suiteHistory: Record<string, ResolvedHistory | false>
   budget: Budget
-  profiles: Record<string, Omit<Profile, 'history'>>
-  defaultProfile: { ci?: string; local?: string; cloud?: string }
+  suites: Record<string, Omit<ResolvedSuite, 'reason'>>
+  defaultSuite: { ci?: string; local?: string; cloud?: string }
   secrets: { unbrokered: 'warn' | 'error' }
   debug: { keep: number; traceBufferBytes: number }
-  analysis: AnalysisConfig & {
+  explain: ExplainConfig & {
     maxInputTokens: number
     maxOutputTokens: number
   }
@@ -3126,7 +3032,7 @@ export type ResolvedConfig = {
   /** Whether the config sets `gateway`, so the plan shows where each cell resolved. */
   gatewaySet: boolean
   cloud: boolean
-  /** The machines every attempt's sandbox runs on; this machine when unset. */
+  /** The machines every trial's sandbox runs on; this machine when unset. */
   provider?: ProviderDescriptor
 }
 
@@ -3134,7 +3040,7 @@ export type Outcome = 'pass' | 'fail' | 'infra_error' | 'skipped'
 export type ErrorKind = 'assertion' | 'timeout' | 'aborted' | 'infra' | 'judge'
 
 /**
- * The sandbox an attempt needed that couldn't be prepared before the run, on each attempt that
+ * The sandbox a trial needed that couldn't be prepared before the run, on each trial that
  * needed it: its provider's stage (Docker's `image`, `from`, `dockerfile`, `harness` or
  * `install`, or `workspace` for a git workspace, whose `ref` is `repo#ref:path`), what was being
  * made, the class (`config`, `transient` after the retries, or `resource`), a named cause
@@ -3150,16 +3056,16 @@ export type PrepareFailureRecord = {
 }
 
 /**
- * The sandbox ran out of a resource during the attempt: `oom` is the kernel killing `kills`
- * processes at its memory limit. The attempt is then an infra error, whatever its checks said.
+ * The sandbox ran out of a resource during the trial: `oom` is the kernel killing `kills`
+ * processes at its memory limit. The trial is then an infra error, whatever its checks said.
  */
 export type ResourceFailureRecord = { cause: 'oom'; kills: number }
 
 /**
- * Why an attempt failed; `prepare` when its sandbox couldn't be prepared, `resource` when it ran
+ * Why a trial failed; `prepare` when its sandbox couldn't be prepared, `resource` when it ran
  * out of one, `provider` when the model provider stopped a turn.
  */
-export type AttemptError = {
+export type TrialError = {
   kind: ErrorKind
   message: string
   prepare?: PrepareFailureRecord
@@ -3173,10 +3079,10 @@ export type AttemptError = {
 }
 
 /**
- * What the eval's task threw that failed the attempt: an `EvalError`, or any other error. Not a
+ * What the eval's task threw that failed the trial: an `EvalError`, or any other error. Not a
  * timeout, a cancel or an infra error.
  */
-export type AttemptFailure = {
+export type TrialFailure = {
   kind: 'task'
   /** The `EvalError`'s reason, or the error's message: one line, cut at 200 characters, masked. */
   reason: string
@@ -3184,7 +3090,7 @@ export type AttemptFailure = {
   meta?: { [key: string]: JSONValue }
   /** The class of an error that isn't an `EvalError`, such as `TypeError`; absent for an `EvalError`. */
   name?: string
-  /** How many turns the attempt had sent when the task threw: 0 before the first. */
+  /** How many turns the trial had sent when the task threw: 0 before the first. */
   turn: number
   /** The error's stack, masked, its paths relative to the project; absent when it had none. */
   stack?: string
@@ -3223,7 +3129,7 @@ export type TurnRecord = Pick<
  * One start of a stdio MCP server during a turn (`turns[].mcpStartup`, in start order), timed by
  * reeval's MCP timer, which every stdio server runs through. An agent CLI that starts one process
  * per turn starts its servers on every turn; a CLI that keeps a session starts them on the first
- * turn only. A server that doesn't answer within 60s fails the attempt as an infra
+ * turn only. A server that doesn't answer within 60s fails the trial as an infra
  * error naming it; one whose client closes it first doesn't. `mcpStartup` is absent when the
  * environment has no stdio MCP server, or the sandbox has no `node` to run the timer.
  */
@@ -3246,11 +3152,11 @@ export type PhaseTimings = {
   judgeMs: number
 }
 
-export type CellRole = 'control' | 'variant'
+export type CellRole = 'baseline' | 'variant'
 
 /**
  * A cell of an evaluation combines a harness, an environment (`-` when none is set), and that
- * environment's sandbox id. With `compare`, the control is `compare.control` and each variant is
+ * environment's sandbox id. With `compare`, the baseline is `compare.baseline` and each variant is
  * that environment on its own, including its sandbox.
  */
 export type Cell = {
@@ -3273,9 +3179,9 @@ export type Cell = {
    */
   sandbox: string
   /**
-   * `variant` on a compare's variant cell, else `control`: the compare's control, or any cell of
+   * `variant` on a compare's variant cell, else `baseline`: the compare's baseline, or any cell of
    * an eval without `compare`, each environment of an `environments` grid included. A variant's
-   * lift is against the `control` cell on its harness and sandbox.
+   * lift is against the `baseline` cell on its harness and sandbox.
    */
   role: CellRole
   /** The variant's name, for variant cells. */
@@ -3284,7 +3190,7 @@ export type Cell = {
   traits?: Traits
 }
 
-/** A plugin as an attempt placed it. */
+/** A plugin as a trial placed it. */
 export type PluginRecord = {
   /** The manifest's `name`. */
   name: string
@@ -3320,7 +3226,7 @@ export type EnvironmentRecord = {
   label?: string
   /** Report description from the environment spec; unset when none was given. */
   description?: string
-  /** The previous `extendEnvironment` layer's name, else null. */
+  /** The previous `extend` layer's name, else null. */
   parent: string | null
   /** Keys a later layer replaced, for example `env.KEY`, `skills.typescript`, `mcp.docs`, or `rules`. */
   overrides: string[]
@@ -3358,7 +3264,7 @@ export type EnvironmentRecord = {
   /** Optional secrets whose host variable was unset, so they weren't injected. */
   unset: string[]
   /**
-   * The policy the attempt's agent phase ran under (the harness's start, its turns and the checks),
+   * The policy the trial's agent phase ran under (the harness's start, its turns and the checks),
    * from the options and the environment; in the digest unless `proxy`.
    */
   egress: EgressPolicy
@@ -3384,7 +3290,7 @@ export type EnvironmentRecord = {
 }
 
 /**
- * An attempt's network traffic. `allowed` is every host a restricted policy let through, its own
+ * A trial's network traffic. `allowed` is every host a restricted policy let through, its own
  * and the automatic ones; null under `proxy` and `allow-all`. `recorded` is false when the sandbox
  * can't see the traffic, and then `contacted`, `blocked` and `unresolved` are empty. Bytes are
  * counted between the sandbox and the egress gateway, TLS included. `expectedBlocked` are refused
@@ -3456,8 +3362,8 @@ export type EgressRecord = {
   }>
 }
 
-/** The image an attempt's container started from, and how reeval made it. */
-export type AttemptImage = {
+/** The image a trial's container started from, and how reeval made it. */
+export type TrialImage = {
   ref: string
   /** Content-addressed image id (`sha256:…`). */
   id: string
@@ -3476,16 +3382,18 @@ export type AttemptImage = {
 }
 
 /**
- * The saved image a VM sandbox's attempt ran in: the provider's snapshot its VM started from, and
- * the image in it that the attempt's container ran, built from the sandbox's image recipe.
+ * The saved image a VM sandbox's trial ran in: the provider's snapshot its VM started from, and
+ * the image in it that the trial's container ran, built from the sandbox's image recipe.
  */
 export type SandboxBase = {
-  /** Who keeps the snapshot: `boat`. */
-  provider: 'boat'
+  /** Who keeps the snapshot: `boat` or `vercel`. */
+  provider: 'boat' | 'vercel'
   /** The snapshot's name. */
   snapshot: string
-  /** The image in the snapshot the attempt's container ran. */
+  /** The image in the snapshot the trial's container ran. */
   image: string
+  /** The region the snapshot lives in, when regional (e.g. `vercel`). */
+  region?: string
   /** The recipe's content key, which names both. */
   key: string
   /** False when a base image couldn't be resolved to a digest, so the key names its tag. */
@@ -3494,7 +3402,7 @@ export type SandboxBase = {
   built: boolean
 }
 
-/** The image a `tart()` attempt's VM was cloned from. */
+/** The image a `tart()` trial's VM was cloned from. */
 export type VmImage = {
   /** The image as `tart({ image })` names it. */
   ref: string
@@ -3503,22 +3411,22 @@ export type VmImage = {
 }
 
 /**
- * What an attempt's sandbox gave it and what it used, measured from when the sandbox started
+ * What a trial's sandbox gave it and what it used, measured from when the sandbox started
  * until teardown. A value the sandbox can't measure is left out, never estimated.
  */
-export type AttemptResources = {
+export type TrialResources = {
   /**
-   * `container`: the container's own cgroup, so only the attempt's processes count (Docker,
+   * `container`: the container's own cgroup, so only the trial's processes count (Docker,
    * Podman). `machine`: the whole VM, its system processes included (`boat()`, `daytona()`,
    * `tart()`).
    */
   scope: 'container' | 'machine'
   /**
-   * The VM ran other attempts at the same time (`attemptsPerMachine` above 1), so its
-   * whole-VM usage isn't this attempt's: `usage` is left out.
+   * The VM ran other trials at the same time (`trialsPerMachine` above 1), so its
+   * whole-VM usage isn't this trial's: `usage` is left out.
    */
   shared?: true
-  /** What the attempt ran on. */
+  /** What the trial ran on. */
   machine: {
     /** The sandbox's provider: `docker`, `podman`, `boat`, `daytona` or `tart`. */
     sandbox: string
@@ -3532,12 +3440,12 @@ export type AttemptResources = {
     /** The name reeval gave the VM, where the provider keeps one apart from its id. */
     name?: string
     /**
-     * CPUs the attempt could use: the container's CPU quota (a `daytona()` sandbox's too), else the
+     * CPUs the trial could use: the container's CPU quota (a `daytona()` sandbox's too), else the
      * CPUs the VM has (a macOS VM's `sysctl hw.ncpu`).
      */
     vcpus?: number
     /**
-     * Memory the attempt could use, in bytes: the container's limit (a `daytona()` sandbox's too),
+     * Memory the trial could use, in bytes: the container's limit (a `daytona()` sandbox's too),
      * else the VM's total (a macOS VM's `sysctl hw.memsize`).
      */
     memoryBytes?: number
@@ -3546,7 +3454,7 @@ export type AttemptResources = {
   usage?: {
     /** Milliseconds between the first reading and the last. */
     durationMs: number
-    /** Milliseconds between readings while the attempt ran. */
+    /** Milliseconds between readings while the trial ran. */
     sampleMs: number
     /** CPU time over `durationMs`, in seconds: user and system, every CPU added up. */
     cpuSeconds: number
@@ -3621,13 +3529,13 @@ export type StartRetry = {
 }
 
 /**
- * A process the setup steps left running in a Docker sandbox with a `to: 'checks'` secret without
+ * A process the setup steps left running in a Docker sandbox with a `to: 'graders'` secret without
  * `hosts` in its environment: it holds the real value while the agent works.
  */
 export type SetupProcess = {
   /** Its command line, cut at 200 characters. */
   command: string
-  /** The `to: 'checks'` secrets without `hosts` in its environment, by name. */
+  /** The `to: 'graders'` secrets without `hosts` in its environment, by name. */
   secrets: string[]
 }
 
@@ -3661,7 +3569,7 @@ export type AssertionRecord = {
   /**
    * `error`: the matcher couldn't answer (a subject it can't read, an event the harness doesn't
    * report). `not_applicable`: `expect.skip` (or a language runner's equivalent); never fails the
-   * attempt and leaves the check's pass/fail denominator.
+   * trial and leaves the check's pass/fail denominator.
    */
   status: 'pass' | 'fail' | 'error' | 'not_applicable'
   /**
@@ -3697,18 +3605,18 @@ export type Observation = {
    * `file` instead.
    */
   value: JSONValue
-  /** How many turns the attempt had sent when the value was given: 0 before the first. */
+  /** How many turns the trial had sent when the value was given: 0 before the first. */
   turn: number
   /** sha256 of `value`'s JSON as recorded, masked. Absent on older records. */
   sha256?: string
   /**
-   * `observations/<n>.json` in the attempt's directory: the value's masked JSON, where it's over
-   * 4 KiB. It counts toward the attempt's 100 MiB beside its record.
+   * `observations/<n>.json` in the trial's directory: the value's masked JSON, where it's over
+   * 4 KiB. It counts toward the trial's 100 MiB beside its record.
    */
   file?: FileRef
 }
 
-/** One grader's result on an attempt, from a grader in the eval's `graders`. */
+/** One grader's result on a trial, from a grader in the eval's `graders`. */
 export type GradeRecord = {
   /** The grader's name, unique in its eval: a built-in's is `<kind>:<main argument>` unless it's given one. */
   grader: string
@@ -3726,16 +3634,16 @@ export type GradeRecord = {
    * for a grade that has no score, which is recorded only.
    */
   score: number | null
-  /** Its share of the attempt's score; 0 records only. */
+  /** Its share of the trial's score; 0 records only. */
   weight: number
-  /** Whether a score under 1 (or an error) makes the attempt's score 0. */
+  /** Whether a score under 1 (or an error) makes the trial's score 0. */
   required: boolean
   /** Why it has no grade: `grade` threw or timed out, or its grade or score wasn't valid. */
   error?: string
   fingerprint: GradeFingerprint
   /** sha256 of the `score` function and the local modules of the file it's defined in; unset without one. */
   scoreDigest?: string
-  /** What the grader read from the attempt, by content hash, in first-read order. */
+  /** What the grader read from the trial, by content hash, in first-read order. */
   reads: GradeReads
   /** A judge grader's call to each model, and its reference; unset for any other. */
   judge?: JudgeGrade
@@ -3773,7 +3681,7 @@ export type JudgeGradeCall = {
   retries?: JudgeRetry[]
 }
 
-/** What makes two grades of the same attempt comparable: equal digests, the same grade. */
+/** What makes two grades of the same trial comparable: equal digests, the same grade. */
 export type GradeFingerprint = {
   /** sha256 over the other parts. */
   digest: string
@@ -3829,9 +3737,9 @@ export type BuiltinGraderData = {
   args?: JSONValue[]
   /** In place of `<kind>:<main argument>`, to tell two of one kind apart in one eval. */
   name?: string
-  /** Its share of the attempt's score. Default 1; 0 records only. */
+  /** Its share of the trial's score. Default 1; 0 records only. */
   weight?: number
-  /** A failed natural pass (or an error) makes the attempt's score 0. Default false. */
+  /** A failed natural pass (or an error) makes the trial's score 0. Default false. */
   required?: boolean
 }
 
@@ -3848,21 +3756,21 @@ export type PlannedGrader = {
   recordsOnly?: true
 }
 
-/** The attempt's observations, captures and kept files a grader read, by content hash. */
+/** The trial's observations, captures and kept files a grader read, by content hash. */
 export type GradeReads = {
   observations?: Array<{ name: string; sha256: string }>
   artifacts?: Array<{ name: string; sha256: string }>
   files?: Array<{ path: string; sha256: string }>
 }
 
-/** Full per-attempt payload, written to disk by the worker. */
+/** Full per-trial payload, written to disk by the worker. */
 export type EvalRecord = {
-  /** When the worker began the attempt (its scheduler lease), for start order across the run. */
+  /** When the worker began the trial (its scheduler lease), for start order across the run. */
   startedAt?: string
   outcome: Exclude<Outcome, 'skipped'>
-  error: AttemptError | null
-  /** See `AttemptRecord.failure`. */
-  failure?: AttemptFailure
+  error: TrialError | null
+  /** See `TrialRecord.failure`. */
+  failure?: TrialFailure
   /**
    * True when the eval body read `turn.status` (so a mid-turn error was intentional). False when a
    * turn errored and the body never inspected status. Absent on older records.
@@ -3874,9 +3782,9 @@ export type EvalRecord = {
   /** Each foreground `c.exec`: its last try's output, and `durationMs` over all its tries. */
   checks: Array<
     { command: string; durationMs: number } & ExecResult & {
-        /** See `AttemptRecord.checks`. */
+        /** See `TrialRecord.checks`. */
         label?: string
-        /** See `AttemptRecord.checks`. */
+        /** See `TrialRecord.checks`. */
         turn?: number
         /** The `retries` it was given, when more than 0. */
         retries?: number
@@ -3886,15 +3794,17 @@ export type EvalRecord = {
   >
   /** An older reeval's `expect` and `expect.require` matcher calls that settled, in call order; unset with none. */
   assertions?: AssertionRecord[]
-  /** See `AttemptRecord.observations`. */
+  /** See `TrialRecord.observations`. */
   observations?: Observation[]
-  /** See `AttemptRecord.grades`. */
+  /** See `TrialRecord.grades`. */
   grades?: GradeRecord[]
-  /** See `AttemptRecord.score`. */
+  /** See `TrialRecord.score`. */
   score?: number
+  /** Oracle verification outcome for an oracle trial. */
+  oracleCheck?: OracleCheckRecord
   /**
    * An older reeval's `c.judge()` verdicts, in call order, with `retries` when transient provider
-   * errors were retried on the way to the verdict. `call` is the call's place among the attempt's
+   * errors were retried on the way to the verdict. `call` is the call's place among the trial's
    * `c.judge()` calls, failed ones included, which its judgment key is numbered by.
    */
   judgements: Array<
@@ -3916,33 +3826,33 @@ export type EvalRecord = {
   /** What each `c.judge()` call of an older reeval saw, in call order, including calls that errored. */
   judgeInputs?: JudgeInput[]
   environment?: EnvironmentRecord
-  image?: AttemptImage | null
-  /** See `AttemptRecord.vmImage`. */
+  image?: TrialImage | null
+  /** See `TrialRecord.vmImage`. */
   vmImage?: VmImage
-  /** See `AttemptRecord.sandboxBase`. */
+  /** See `TrialRecord.sandboxBase`. */
   sandboxBase?: SandboxBase
-  /** See `AttemptRecord.resources`. */
-  resources?: AttemptResources
+  /** See `TrialRecord.resources`. */
+  resources?: TrialResources
   /** Names of the variables and secrets set in the sandbox, and of the brokered secrets among them. */
   env?: { vars: string[]; secrets: string[]; brokered: string[] }
   /** The environment's setup steps as they ran, output redacted later. */
   setup?: Array<{ run: string; exitCode: number | null; durationMs: number; output: string }>
-  /** See `AttemptRecord.setupProcesses`. */
+  /** See `TrialRecord.setupProcesses`. */
   setupProcesses?: SetupProcess[]
-  /** See `AttemptRecord.serves`. */
+  /** See `TrialRecord.serves`. */
   serves?: ServeRecord[]
   egress?: EgressRecord
-  /** See `AttemptRecord.servedModels`. */
+  /** See `TrialRecord.servedModels`. */
   servedModels?: string[] | null
-  /** See `AttemptRecord.askedModels`. */
+  /** See `TrialRecord.askedModels`. */
   askedModels?: string[]
-  /** See `AttemptRecord.upstreams`. */
+  /** See `TrialRecord.upstreams`. */
   upstreams?: Array<{ provider: string; calls: number }>
-  /** See `AttemptRecord.reportedCostUsd`. */
+  /** See `TrialRecord.reportedCostUsd`. */
   reportedCostUsd?: number
-  /** See `AttemptRecord.secretWarnings`. */
+  /** See `TrialRecord.secretWarnings`. */
   secretWarnings?: SecretWarning[]
-  /** See `AttemptRecord.timeSplit`. */
+  /** See `TrialRecord.timeSplit`. */
   timeSplit?: TimeSplit
   /**
    * PNGs from `c.capture()`. Bytes live in a sidecar next to this JSON
@@ -3965,17 +3875,17 @@ export type EvalRecord = {
    * `decision` lines, never into the history record.
    */
   decisions?: DecisionRecord[]
-  /** See `AttemptRecord.snapshots`. */
+  /** See `TrialRecord.snapshots`. */
   snapshots?: Snapshot[]
   /**
-   * See `AttemptRecord.workspace`. Its archive and manifest wait in a sidecar next to this JSON
+   * See `TrialRecord.workspace`. Its archive and manifest wait in a sidecar next to this JSON
    * (`<stem>.workspace/`), and `sha256` is the archive's.
    */
   workspace?: KeptWorkspace & { sha256?: string }
 }
 
 /**
- * The workspace as the attempt left it, kept whole in its directory as `workspace.tar.gz`, with
+ * The workspace as the trial left it, kept whole in its directory as `workspace.tar.gz`, with
  * `workspace.json` listing each file's hash, or why it wasn't.
  */
 export type KeptWorkspace = {
@@ -3993,7 +3903,7 @@ export type KeptWorkspace = {
    */
   dropped: string[]
   /**
-   * Why it wasn't kept: `size` when it was over 200 MiB uncompressed, or with the attempt's large
+   * Why it wasn't kept: `size` when it was over 200 MiB uncompressed, or with the trial's large
    * observed values over 100 MiB compressed, or the run's kept workspaces passed 5 GiB; `error`
    * when the sandbox couldn't archive it; null when it was.
    */
@@ -4001,7 +3911,7 @@ export type KeptWorkspace = {
 }
 
 /**
- * A copy of the attempt's workspace, taken in the sandbox (never recorded into the history
+ * A copy of the trial's workspace, taken in the sandbox (never recorded into the history
  * folder), or why it wasn't.
  */
 export type Snapshot = {
@@ -4089,7 +3999,7 @@ export type CaptureStep = {
   ended: 'final' | 'done' | 'stopped'
 }
 
-/** Attempt-level capture vision spend; not harness usage. */
+/** Trial-level capture vision spend; not harness usage. */
 export type CaptureUseSpend = {
   model: string
   moves: number
@@ -4098,7 +4008,7 @@ export type CaptureUseSpend = {
 
 /**
  * A file part of a decision's state as it's recorded: its bytes' hash and size instead of the
- * bytes, and the capture it is, when it's one of the attempt's.
+ * bytes, and the capture it is, when it's one of the trial's.
  */
 export type DecisionFileRecord = {
   type: 'file'
@@ -4136,7 +4046,7 @@ export type DecisionRecord = {
   resolvedModel?: string
   /** The gateway from the config's `gateway` list the call went through; unset for a model object. */
   gateway?: GatewayName
-  /** How many turns the attempt had sent when it was asked: 0 before the first. */
+  /** How many turns the trial had sent when it was asked: 0 before the first. */
   turn: number
   startedAt: string
   durationMs: number
@@ -4156,7 +4066,7 @@ export type DecisionRecord = {
   error?: string
 }
 
-/** What an attempt's `c.decide()` calls used: never the agent's `usage` or cost. */
+/** What a trial's `c.decide()` calls used: never the agent's `usage` or cost. */
 export type DecisionUseSpend = {
   calls: number
   usage: TokenUsage | null
@@ -4164,35 +4074,37 @@ export type DecisionUseSpend = {
   costUsd?: number
 }
 
-/** Which environment ran as the control, so the studio can show it. */
+/** Which environment ran as the baseline, so the studio can show it. */
 export type EvalCompareMeta = {
-  /** The control's environment name. */
+  /** The baseline's environment name. */
   baseline: string
   /**
-   * Not written, since a compare names its control. A record that has it ran the eval's cascaded
-   * environment (`'environment'`) or an empty one named `baseline` (`'empty'`) as the control.
+   * Not written, since a compare names its baseline. A record that has it ran the eval's cascaded
+   * environment (`'environment'`) or an empty one named `baseline` (`'empty'`) as the baseline.
    */
   from?: 'environment' | 'empty'
 }
 
-/** How an eval was sized for the plan: what it asked for, and what a profile changed. */
+/** How an eval was sized for the plan: what it asked for, and what a suite changed. */
 export type EvalPlan = {
   harnesses: number
   /** Variants run, of those the eval compares; null without `compare`. */
   variants: { run: number; of: number } | null
   /** Set when the eval compares variant cells. */
   compare?: EvalCompareMeta
-  /** The eval's questions, answered after its attempts; unset without any, or when a profile dropped them all. */
+  /** The eval's questions, answered after its trials; unset without any, or when a suite dropped them all. */
   questions?: PlannedQuestion[]
-  /** Attempts per cell; with `bestOf`, the most a cell runs. */
-  runs: number
-  /** Set by `runs: { bestOf }`: each cell stops once a majority of this many attempts agree. */
+  /** Trials per cell; with `bestOf`, the most a cell runs. */
+  trials: number
+  /** Set by `trials: { bestOf }`: each cell stops once a majority of this many trials agree. */
   bestOf?: number
-  /** The eval's target, the default `capability()` included; unset in records from before targets. */
-  target?: RecordedTarget
-  /** In records from before targets, the eval's gate when it set one. Never written now. */
-  gate?: 'all' | 'observe' | { passRate: number }
-  attempts: number
+  /** Per-trial score threshold (0 to 1, default `1`). */
+  minScore: number
+  /** Whether this eval's gates can fail the run (`false` when report-only or `suite.gate: false`). */
+  gated: boolean
+  /** Resolved CI gates with provenance (`source: 'eval' | 'suite'`). Empty when report-only. */
+  gates: ResolvedGate[]
+  totalTrials: number
   /** The case and environment pairs `where` left out of this case; unset when none. */
   excluded?: ExcludedPair[]
   /**
@@ -4200,24 +4112,24 @@ export type EvalPlan = {
    * keeps a case it left out everywhere; unset when none.
    */
   familyExcluded?: ExcludedPair[]
-  /** The environments `--trait` or a profile's `limit.traits` left out; unset when none. */
+  /** The environments `--trait` left out; unset when none. */
   traitExcluded?: string[]
   notes: string[]
-  /** Why the eval doesn't run at all, e.g. a profile's harness limit left none. */
+  /** Why the eval doesn't run at all, e.g. a suite's agent filter left none. */
   skip?: string
   /** Warnings about the eval's setup, e.g. a moving git ref. */
   warnings: string[]
   /** Its sandbox runs as root, with capabilities added back or with host devices; empty for a skipped eval. */
   sandboxWarnings: SandboxWarning[]
-  /** Secrets any of its attempts brokers, as `NAME → host, host`. */
+  /** Secrets any of its trials brokers, as `NAME → host, host`. */
   brokered: string[]
-  /** Each distinct egress policy its attempts run under, by environment and harness. */
+  /** Each distinct egress policy its trials run under, by environment and agent. */
   egress: PlanEgress[]
-  /** Each distinct git workspace its attempts start from, as `repo#ref:path`. */
+  /** Each distinct git workspace its trials start from, as `repo#ref:path`. */
   workspaces: string[]
   /** Resolved camera defaults when any field is set. */
   capture?: CaptureOptions
-  /** The eval's graders, the config's and profile's included; unset without any. */
+  /** The eval's graders, the config's and suite's included; unset without any. */
   graders?: PlannedGrader[]
 }
 
@@ -4229,13 +4141,13 @@ export type EvalPlan = {
 export type SandboxWarning = {
   kind: 'root' | 'capabilities' | 'devices'
   /** Which level set the sandbox. */
-  level: 'config' | 'profile' | 'group' | 'eval'
+  level: 'config' | 'group' | 'eval'
   /**
-   * The value is the level as reeval names it: the `reeval.config.ts` file, `profiles.pr.defaults`,
-   * or the eval file, such as `evals/installs-deps.eval.ts`.
+   * The value is the level as reeval names it: the `reeval.config.ts` file, or the eval file,
+   * such as `evals/installs-deps.eval.ts`.
    */
   where: string
-  /** The evaluation file that sets it, for a group or evaluation; null for the config or a profile. */
+  /** The evaluation file that sets it, for a group or evaluation; null for the config. */
   file: string | null
   /** The capabilities added back, for `capabilities`. */
   capabilities?: string[]
@@ -4258,13 +4170,13 @@ export type PlanEgress = {
 }
 
 /**
- * An attempt's egress: the agent phase's policy (the harness's start, its turns and the checks),
+ * A trial's egress: the agent phase's policy (the harness's start, its turns and the checks),
  * and `setup`'s when the setup phase (files and setup steps) runs under another.
  */
 export type PlannedEgress = PlannedPhaseEgress & { setup?: PlannedPhaseEgress }
 
-/** Set when an attempt is registered, so the reporter has it even for skipped attempts. */
-export type AttemptMeta = {
+/** Set when a trial is registered, so the reporter has it even for skipped trials. */
+export type TrialMeta = {
   name: string
   groups: string[]
   tags: string[]
@@ -4274,35 +4186,32 @@ export type AttemptMeta = {
   source: EvalSource
   cell: Cell
   n: number
-  /** The harness, then the role (with `compare`), plus `#n` when it has several runs. */
+  /** The agent, then the role (with `compare`), plus `#n` when it has several trials. */
   label: string
-  harness: HarnessDescriptor
+  agent: Agent
   sandbox: SandboxDescriptor
-  /** The levels that set its sandbox and harness: `reeval.config.ts`, `profiles.pr.defaults`, `group("net")` or `evaluate("x")`; with `pluginBuilds`, the environment its plugin builds come from (`environment review in evals/review.eval.ts`). */
-  setBy: { sandbox: string; harness: string; pluginBuilds?: string }
-  /** How its cell's attempts decide the cell's outcome; `'none'` when they don't fail the run. */
-  gate: CellGate
+  /** The levels that set its sandbox and agent: `reeval.config.ts`, `suites.pr`, `group("net")` or `defineEval`; with `pluginBuilds`, the environment its plugin builds come from (`environment review in evals/review.eval.ts`). */
+  setBy: { sandbox: string; agent: string; pluginBuilds?: string }
+  /** Per-trial score threshold (0 to 1, default `1`). */
+  minScore: number
+  /** Whether this eval's gates can fail the run. */
+  gated: boolean
+  /** Resolved CI gates with provenance (`source: 'eval' | 'suite'`). Empty when report-only. */
+  gates: ResolvedGate[]
   /**
-   * The eval's target, which its attempts pass at the threshold of; unset in records from before
-   * targets.
-   */
-  target?: RecordedTarget
-  /** Set on variant attempts whose compare has a `minLift`. */
-  minLift?: number
-  /**
-   * Set by `runs: { bestOf }`: past the majority's first attempts, this one runs only when the
-   * cell's earlier attempts haven't reached a majority.
+   * Set by `trials: { bestOf }`: past the majority's first trials, this one runs only when the
+   * cell's earlier trials haven't reached a majority.
    */
   bestOf?: number
-  /** The secrets this attempt brokers, as `NAME → host, host`. */
+  /** The secrets this trial brokers, as `NAME → host, host`. */
   brokered: string[]
   /**
    * The host variables its secrets read, by name: the CLI's own process masks their values on
-   * screen, since the attempt's worker is the only other process that knows them.
+   * screen, since the trial's worker is the only other process that knows them.
    */
   secretVars: string[]
   egress: PlannedEgress
-  /** The git repository its workspace starts as, which the CLI fetches before any attempt. */
+  /** The git repository its workspace starts as, which the CLI fetches before any trial. */
   workspace?: GitWorkspace
   /** The paths its environment's `files` write, layered and sorted; unset when there are none. */
   files?: string[]
@@ -4318,7 +4227,7 @@ export type AttemptMeta = {
    */
   inputs?: LocalInput[]
   plan: EvalPlan
-  /** Why this attempt does not run, e.g. it already completed in a resumed run. */
+  /** Why this trial does not run, e.g. it already completed in a resumed run. */
   skip?: string
   /** Set when the eval is a case of an eval with `cases`. */
   family?: FamilyMeta
@@ -4326,10 +4235,12 @@ export type AttemptMeta = {
   gateway?: ResolvedGateway
   /**
    * Its judge's `'provider/model'`, as the config, profile, groups and eval set it, and the
-   * gateway its calls go through, so the run checks the judge's key before any attempt starts.
+   * gateway its calls go through, so the run checks the judge's key before any trial starts.
    * Unset for a fake judge, a model object, or none.
    */
   judge?: { model: string; gateway?: GatewayName }
+  /** Oracle metadata when this trial runs an oracle (`defineOracle`). */
+  oracle?: OracleCellMeta
 }
 
 /** Where a cell's harness resolved in the `gateway` list, and the entries before it that couldn't serve it. */
@@ -4355,7 +4266,7 @@ export type EvalMeta = {
   outcome: EvalRecord['outcome']
   errorKind: ErrorKind | null
   /** What the task threw, without its stack. */
-  failure?: Omit<AttemptFailure, 'stack'>
+  failure?: Omit<TrialFailure, 'stack'>
   judgements: Array<Pick<Verdict, 'verdict' | 'score' | 'threshold'> & { question: string }>
   /** Each turn that ended in an error, as `turn 2 error: <message>`, so a failure shows why. */
   turnErrors?: string[]
@@ -4369,31 +4280,35 @@ export type RunContext = {
   runId: string
   stagingDir: string
   config: ResolvedConfig
-  /** `reeval run --runs n`: overrides every level. */
-  runs?: number
+  /** `reeval run --trials n`: overrides every level. */
+  trials?: number
   /** `reeval run --tag` and the profile's tags: each is a tag, or `!tag` to exclude; all must hold. */
   tags: string[]
   /** `reeval run --trait`: the cells to run, by their environment's traits; all must hold. */
   traits?: TraitFilter[]
-  /** `reeval run --cell`: only attempts on these cell keys or `cell#n` ids. */
+  /** `reeval run --cell`: only trials on these cell keys or `cell#n` ids. */
   cells?: string[]
-  /** How many attempts run at once, across the run. */
+  /** `reeval run --oracle` or suite `oracle`: run oracles instead of agents (`true` for all, or named). */
+  oracle?: true | string[]
+  /** How many trials run at once, across the run. */
   concurrency: number
-  profile: ResolvedProfile | null
-  /** `-v` (1) or `-vv` (2) streams the attempts' debug lines; 0 only writes debug.log. */
+  suite: ResolvedSuite | null
+  /** Absolute path to the loaded TS/JS config file, for workers loading runtime config/suite graders. */
+  configPath?: string
+  /** `-v` (1) or `-vv` (2) streams the trials' debug lines; 0 only writes debug.log. */
   verbosity?: 0 | 1 | 2
   /** The config file, relative to the current directory, for the debug trace; unset without one. */
   configFile?: string
-  /** Attempt keys already finished when this run was resumed; workers register them as skip. */
+  /** Trial keys already finished when this run was resumed; workers register them as skip. */
   completed?: string[]
   /**
    * What Cursor's model catalog says of each planned Cursor model's effort, as preflight read it
    * for the run's key; unset before then, or without a key.
    */
   cursorEfforts?: CursorEfforts
-  /** Where the attempts' sandboxes run: `cloud` on a cloud run's own machines; here when unset. */
+  /** Where the trials' sandboxes run: `cloud` on a cloud run's own machines; here when unset. */
   placement?: 'cloud'
-  /** `reeval run --dry-run --json`: each attempt lists the host files it reads in `inputs`. */
+  /** `reeval run --dry-run --json`: each trial lists the host files it reads in `inputs`. */
   inputs?: boolean
 }
 

@@ -5,13 +5,13 @@
       "name": "best of",
       "mode": "run",
       "options": {
-        "runs": {
+        "trials": {
           "bestOf": 3
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
-        }
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.8
       },
       "body": "b1",
       "source": {
@@ -23,12 +23,8 @@
       "name": "capability reports",
       "mode": "run",
       "options": {
-        "runs": 3,
-        "target": {
-          "kind": "capability",
-          "threshold": 0.5,
-          "blocking": false
-        }
+        "trials": 3,
+        "minScore": 0.5
       },
       "body": "b2",
       "source": {
@@ -40,11 +36,9 @@
       "name": "capability",
       "mode": "run",
       "options": {
-        "runs": 3,
-        "target": {
-          "kind": "capability",
-          "threshold": 1,
-          "blocking": true
+        "trials": 3,
+        "gate": {
+          "kind": "any-pass"
         }
       },
       "body": "b3",
@@ -57,10 +51,10 @@
       "name": "cases regression [chat]",
       "mode": "run",
       "options": {
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
-        }
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.8
       },
       "body": "b4",
       "source": {
@@ -78,10 +72,10 @@
       "name": "cases regression [rag]",
       "mode": "run",
       "options": {
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
-        }
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.8
       },
       "body": "b5",
       "source": {
@@ -100,7 +94,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -139,11 +133,11 @@
             }
           ]
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
+        "gate": {
+          "kind": "all-pass"
         },
-        "runs": 2
+        "minScore": 0.8,
+        "trials": 2
       },
       "body": "b6",
       "source": {
@@ -156,7 +150,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -195,12 +189,7 @@
             }
           ]
         },
-        "target": {
-          "kind": "capability",
-          "threshold": 1,
-          "blocking": false
-        },
-        "runs": 4
+        "trials": 4
       },
       "body": "b7",
       "source": {
@@ -212,7 +201,7 @@
       "name": "reports",
       "mode": "run",
       "options": {
-        "runs": 3
+        "trials": 3
       },
       "body": "b8",
       "source": {

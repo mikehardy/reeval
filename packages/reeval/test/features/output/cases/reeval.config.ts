@@ -1,9 +1,9 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({}),
   sandbox: fakeSandbox(),
 })

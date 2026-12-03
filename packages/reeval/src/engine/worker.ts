@@ -1,7 +1,8 @@
 // One eval file's worker: loads the file, reports what it declares, and with a selection, runs
-// those attempts and exits. The main process starts a fresh one per file (./pool.ts), from the
+// those trials and exits. The main process starts a fresh one per file (./pool.ts), from the
 // copy of reeval the project itself resolves, so the file registers with the reeval it imports.
 
+import { loadConfigGraders } from '../config.ts'
 import { trackLoad } from '../inputs-load.ts'
 import { loadEvalModule } from '../language-runner/load.ts'
 import { useSchedulerChannel } from '../scheduler/client.ts'
@@ -10,7 +11,7 @@ import type { LocalInput, RunContext } from '../types.ts'
 import { collect, collectingFile, registerGroup, registerTest } from './collector.ts'
 import { type FromWorker, PROTOCOL, type ToWorker } from './protocol.ts'
 import { type Reporter, routeConsole, runTests, serializeError } from './run.ts'
-import { useEngine } from './runtime.ts'
+import { setConfigGraders, useEngine } from './runtime.ts'
 
 /** The worker's side of its IPC channel. */
 export type Channel = {
@@ -41,7 +42,7 @@ export function startWorker(channel: Channel): Worker {
     else stop()
   })
   // The main process closed the channel after `done`, or is gone (the CLI was killed): cancel, let
-  // every attempt clean up, then go. A file still loading has nothing to clean up and may never
+  // every trial clean up, then go. A file still loading has nothing to clean up and may never
   // finish (a top-level await, a language runner that hangs), so the worker goes at once; exiting
   // kills its language runner.
   channel.onDisconnect(() => {
@@ -75,6 +76,11 @@ export function startWorker(channel: Channel): Worker {
     })
     routeConsole(reporter)
     try {
+      setConfigGraders(
+        run.configPath && (run.config.hasRuntimeGraders || run.suite?.hasRuntimeGraders)
+          ? await loadConfigGraders(run.configPath, 'run', run.suite?.name)
+          : [],
+      )
       const tracked = run.inputs ? trackLoad(run.config.root) : undefined
       let loaded: LocalInput[] = []
       let tests: Awaited<ReturnType<typeof collect>>
@@ -85,16 +91,14 @@ export function startWorker(channel: Channel): Worker {
       }
       channel.send({
         t: 'collected',
-        tests: tests.map(({ index, name, groups, mode, options: { attempt } }) => ({
+        tests: tests.map(({ index, name, groups, mode, options: { trial } }) => ({
           index,
           name,
           groups,
           mode,
-          ...(attempt
+          ...(trial
             ? {
-                attempt: tracked
-                  ? { ...attempt, inputs: [...loaded, ...(attempt.inputs ?? [])] }
-                  : attempt,
+                trial: tracked ? { ...trial, inputs: [...loaded, ...(trial.inputs ?? [])] } : trial,
               }
             : {}),
         })),

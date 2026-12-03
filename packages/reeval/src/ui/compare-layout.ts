@@ -19,17 +19,18 @@ import type {
 } from '../view/compare.ts'
 import { formatUsd } from '../view/cost.ts'
 import { effortChangeLabel } from '../view/effort.ts'
+import { tallyParts } from '../view/gate-display.ts'
 import { type Measure, measuresLine } from '../view/measures.ts'
 import { observedShift } from '../view/observations.ts'
 import {
+  addToTally,
   type CaseResult,
   type CellResult,
   type CheckResult,
   type EvalResult,
+  emptyTally,
   type ResultOutcome,
   type SuiteResult,
-  type SuiteTally,
-  tallyKey,
 } from '../view/suite.ts'
 import { type Colors, colors, type Paint } from './colors.ts'
 import {
@@ -50,7 +51,6 @@ import {
   t,
   table,
 } from './layout.ts'
-import { tallyParts } from './target.ts'
 
 /** One side of a compare: its run id, its facts, and where its commit stands. */
 export type CompareSide = {
@@ -152,7 +152,7 @@ const sideOutcome = (row: CompareRow, side: 'base' | 'head'): ResultOutcome | nu
  */
 const shownOutcome = (row: CompareRow, side: 'base' | 'head', unit?: Unit): Shown | null => {
   const o = sideOutcome(row, side)
-  return (o === 'pass' || o === 'fail') && unit && !unit.result.blocking ? 'not_gated' : o
+  return (o === 'pass' || o === 'fail') && unit && !unit.result.gated ? 'not_gated' : o
 }
 
 /** An eval, or one case of an eval with `cases`, as compare rows name it: by its id or case key. */
@@ -241,7 +241,7 @@ type CheckState = 'pass' | 'fail' | 'not run'
 
 /**
  * A check's state in one cell. A comparable eval runs the same checks on both sides, so a check
- * the cell never recorded is one no attempt reached: not run, never a failure.
+ * the cell never recorded is one no trial reached: not run, never a failure.
  */
 function stateOf(k: CheckResult | undefined): CheckState {
   if (!k || k.outcome.status === 'not run') return 'not run'
@@ -337,7 +337,7 @@ function flips(
   }
   const label = labeler(
     pairs.map(([, h]) => h),
-    ['harness', 'arm', 'sandbox'],
+    ['harness', 'environment', 'sandbox'],
   )
   return pairs.flatMap(([b, h]) => {
     const items = rows(b, h, 4)
@@ -352,7 +352,7 @@ const idRow = (c: Colors, side: 'base' | 'head', id: string, outcome?: Shown | n
 
 /**
  * `gate  passRate 0.5 → all  base would fail under it`: a changed gate, and base's outcome with
- * its recorded attempts scored under head's gate.
+ * its recorded trials scored under head's gate.
  */
 function gateRows(c: Colors, row: CompareRow): Item[] {
   if (!row.gate) return []
@@ -715,21 +715,13 @@ function noBaseline(c: Colors, input: CompareInput, opts: CompareOptions): strin
   const { suite, runId } = input.head
   const blocks = renderBlocks(suite, { color: opts.color, verbose: opts.verbose })
   const units = unitsOf(suite)
-  // Every eval is new, so each counts where the run's own tally counts it: against its target.
+  // Every eval is new, so each counts where the run's own tally counts it: against its gates.
   const tally = (rows: CompareRow[], noun: string) => {
-    const t: SuiteTally = {
-      errors: 0,
-      evals: 0,
-      onTarget: 0,
-      below: 0,
-      reportOnly: 0,
-      infraError: 0,
-      canceled: 0,
-      skipped: 0,
-    }
+    const t = emptyTally()
     for (const r of rows) {
       const outcome = sideOutcome(r, 'head')
-      if (outcome) t[tallyKey({ outcome, blocking: units.get(r.id)?.result.blocking ?? true })]++
+      const res = units.get(r.id)?.result
+      if (outcome) addToTally(t, { outcome, gated: res?.gated ?? true, gates: res?.gates }, false)
     }
     const paint = { red: c.red, green: c.green, yellow: c.yellow, dim: c.dim }
     const counts = tallyParts(t).map((p) => (p.tone ? paint[p.tone](p.text) : p.text))

@@ -1,0 +1,14 @@
+no suite · 5 evals · 10 cells · 10 trials
+added-agent     a/-/docker  baseline  ungated  ×1
+                b/-/docker  baseline  ungated  ×1
+                c/-/docker  baseline  ungated  ×1
+replaced-agent  c/-/docker  baseline  ungated  ×1
+threshold       a/-/docker  baseline  gated    ×1  gate allPass() · minScore 0.8
+                b/-/docker  baseline  gated    ×1
+trials-2        a/-/docker  baseline  ungated  ×1
+                b/-/docker  baseline  ungated  ×1
+trials-3        a/-/docker  baseline  ungated  ×1
+                b/-/docker  baseline  ungated  ×1
+excluded: —
+image docker · cursor · 5 evals
+  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

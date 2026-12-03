@@ -4,7 +4,42 @@
   "title": "DeclarationTree",
   "$ref": "#/$defs/DeclarationTree",
   "$defs": {
-    "AntigravityHarnessDescriptor": {
+    "Agent": {
+      "description": "The agent a trial runs: a real harness, or the fake one.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FakeAgent"
+        },
+        {
+          "$ref": "#/$defs/CursorAgent"
+        },
+        {
+          "$ref": "#/$defs/ClaudeCodeAgent"
+        },
+        {
+          "$ref": "#/$defs/AntigravityAgent"
+        },
+        {
+          "$ref": "#/$defs/OpenCodeAgent"
+        },
+        {
+          "$ref": "#/$defs/GooseAgent"
+        },
+        {
+          "$ref": "#/$defs/PiAgent"
+        },
+        {
+          "$ref": "#/$defs/CodexAgent"
+        },
+        {
+          "$ref": "#/$defs/FxAgent"
+        },
+        {
+          "$ref": "#/$defs/GrokBuildAgent"
+        }
+      ]
+    },
+    "AntigravityAgent": {
       "description": "The Antigravity CLI through `@reeval/harness-antigravity`, made by `antigravity()`.",
       "type": "object",
       "properties": {
@@ -17,6 +52,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "antigravity"
+        },
         "id": {
           "description": "Cell id; defaults to `antigravity:<model>`, or `antigravity:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -27,12 +66,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "antigravity"
-        },
         "maxConcurrent": {
-          "description": "The most Antigravity attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most Antigravity trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -41,11 +76,11 @@
           "minLength": 1
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
     "BuiltinGraderData": {
@@ -67,11 +102,11 @@
           "type": "string"
         },
         "required": {
-          "description": "A failed natural pass (or an error) makes the attempt's score 0. Default false.",
+          "description": "A failed natural pass (or an error) makes the trial's score 0. Default false.",
           "type": "boolean"
         },
         "weight": {
-          "description": "Its share of the attempt's score. Default 1; 0 records only.",
+          "description": "Its share of the trial's score. Default 1; 0 records only.",
           "type": "number",
           "minimum": 0
         }
@@ -113,7 +148,7 @@
           "type": "boolean"
         },
         "model": {
-          "description": "Vision model for `instructions`. Cascades like `question`. Default is `analysis.model`, else the attempt's judge model, whichever is first a language model; never Jev.",
+          "description": "Vision model for `instructions`. Cascades like `question`. Default is `analysis.model`, else the trial's judge model, whichever is first a language model; never Jev.",
           "type": "string",
           "format": "includes",
           "pattern": "\\/"
@@ -157,7 +192,7 @@
       "required": ["height", "width"],
       "additionalProperties": false
     },
-    "ClaudeCodeHarnessDescriptor": {
+    "ClaudeCodeAgent": {
       "description": "Claude Code through `@ai-sdk/harness-claude-code`, made by `claudeCode()`.",
       "type": "object",
       "properties": {
@@ -179,6 +214,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "claude-code"
+        },
         "id": {
           "description": "Cell id; defaults to `claude-code:<model>`, or `claude-code:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -189,12 +228,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "claude-code"
-        },
         "maxConcurrent": {
-          "description": "The most Claude Code attempts at once, across the run, e.g. for the account's rate limits.",
+          "description": "The most Claude Code trials at once, across the run, e.g. for the account's rate limits.",
           "type": "number"
         },
         "model": {
@@ -203,7 +238,7 @@
           "minLength": 1
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         },
         "systemPrompt": {
@@ -221,21 +256,15 @@
           }
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
     "CloudSandboxDescriptor": {
-      "description": "A VM per attempt from reeval's own VM service, made by `cloud()` from `reeval/internal/vm`.",
+      "description": "A VM per trial from reeval's own VM service, made by `cloud()` from `reeval/internal/vm`.",
       "type": "object",
       "properties": {
-        "attemptsPerMachine": {
-          "description": "The attempts one machine runs at once, each in a container of its own, as `boat({ attemptsPerMachine })` does. Default 1.",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 8
-        },
         "capabilities": {
-          "description": "Linux capabilities the attempt's container adds back, as `docker({ capabilities })` does.",
+          "description": "Linux capabilities the trial's container adds back, as `docker({ capabilities })` does.",
           "type": "array",
           "items": {
             "type": "string",
@@ -243,7 +272,7 @@
           }
         },
         "cpus": {
-          "description": "CPUs the attempt's container may use; the VM's share per slot when unset.",
+          "description": "CPUs the trial's container may use; the VM's share per slot when unset.",
           "type": "number",
           "exclusiveMinimum": 0
         },
@@ -263,7 +292,7 @@
           "pattern": "\\S"
         },
         "image": {
-          "description": "An image that already has the harness baked in, pulled from its registry. With any of `image`, `from`, `dockerfile` or `install`, each attempt runs in a container of the recipe's image, which each VM pulls or builds as `docker()` does locally as its first attempt starts: without `reuse`, that's every attempt.",
+          "description": "An image that already has the harness baked in, pulled from its registry. With any of `image`, `from`, `dockerfile` or `install`, each trial runs in a container of the recipe's image, which each VM pulls or builds as `docker()` does locally as its first trial starts: without `reuse`, that's every trial.",
           "type": "string",
           "pattern": "\\S"
         },
@@ -280,11 +309,11 @@
           "const": "cloud"
         },
         "maxConcurrent": {
-          "description": "The most attempts on cloud VMs at once, across the run: machines times `attemptsPerMachine`.",
+          "description": "The most trials on cloud VMs at once, across the run: machines times `trialsPerMachine`.",
           "type": "number"
         },
         "memory": {
-          "description": "The attempt's container's memory, as `docker({ memory })` sets it; the VM's share per slot when unset. More than that share fails the attempt.",
+          "description": "The trial's container's memory, as `docker({ memory })` sets it; the VM's share per slot when unset. More than that share fails the trial.",
           "anyOf": [
             {
               "type": "string",
@@ -298,17 +327,17 @@
           ]
         },
         "pids": {
-          "description": "Processes and threads at once in the attempt's container. Default 1024.",
+          "description": "Processes and threads at once in the trial's container. Default 1024.",
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
         },
         "reuse": {
-          "description": "A machine takes another of the run's attempts once one ends, instead of being deleted, as `boat({ reuse })` does. Default false, one attempt per slot.",
+          "description": "A machine takes another of the run's trials once one ends, instead of being deleted, as `boat({ reuse })` does. Default false, one trial per slot.",
           "type": "boolean"
         },
         "root": {
-          "description": "Run the agent, setup steps and checks as root in the attempt's container, as `docker({ root })` does.",
+          "description": "Run the agent, setup steps and checks as root in the trial's container, as `docker({ root })` does.",
           "type": "boolean"
         },
         "size": {
@@ -329,12 +358,18 @@
               "maximum": 9007199254740991
             }
           ]
+        },
+        "trialsPerMachine": {
+          "description": "The trials one machine runs at once, each in a container of its own, as `boat({ trialsPerMachine })` does. Default 1.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
         }
       },
       "required": ["kind"],
       "additionalProperties": false
     },
-    "CodexHarnessDescriptor": {
+    "CodexAgent": {
       "description": "OpenAI's Codex CLI through `@reeval/harness-codex` (`codex exec --json`), made by `codex()`. It runs OpenAI models on an OpenAI API key and reports each turn's tokens, reasoning included.",
       "type": "object",
       "properties": {
@@ -347,6 +382,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "codex"
+        },
         "id": {
           "description": "Cell id; defaults to `codex:<model>`, or `codex:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -357,12 +396,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "codex"
-        },
         "maxConcurrent": {
-          "description": "The most Codex attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most Codex trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -371,7 +406,7 @@
           "pattern": "^[\\w.-]+$"
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         },
         "systemPrompt": {
@@ -380,7 +415,7 @@
           "pattern": "\\S"
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
     "ConfigJudgeOptions": {
@@ -439,7 +474,7 @@
       },
       "required": []
     },
-    "CursorHarnessDescriptor": {
+    "CursorAgent": {
       "description": "Cursor's agent through the Cursor TypeScript SDK's local runtime (`@reeval/harness-cursor-sdk`), made by `cursor()`. It reports each turn's tokens.",
       "type": "object",
       "properties": {
@@ -452,6 +487,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "cursor"
+        },
         "id": {
           "description": "Cell id; defaults to `cursor:<model>`, or `cursor:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -462,12 +501,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "cursor"
-        },
         "maxConcurrent": {
-          "description": "The most Cursor attempts at once, across the run, e.g. for the account's rate limits.",
+          "description": "The most Cursor trials at once, across the run, e.g. for the account's rate limits.",
           "type": "number"
         },
         "model": {
@@ -486,11 +521,11 @@
           }
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
     "DeclarationTree": {
@@ -508,7 +543,7 @@
       "additionalProperties": false
     },
     "DeclaredEval": {
-      "description": "An `evaluate`: one eval, planned into a test per attempt.",
+      "description": "An `evaluate`: one eval, planned into a test per trial.",
       "type": "object",
       "properties": {
         "body": {
@@ -520,7 +555,7 @@
           "$ref": "#/$defs/DeclaredFamily"
         },
         "graders": {
-          "description": "`reeval/graders`' built-ins the eval grades each attempt with, as data.",
+          "description": "`reeval/graders`' built-ins the eval grades each trial with, as data.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/BuiltinGraderData"
@@ -809,7 +844,7 @@
       ]
     },
     "Egress": {
-      "description": "One policy for the whole attempt, or one per phase.",
+      "description": "One policy for the whole trial, or one per phase.",
       "anyOf": [
         {
           "$ref": "#/$defs/EgressPolicy"
@@ -820,7 +855,7 @@
       ]
     },
     "EgressPolicy": {
-      "description": "Where the sandbox may connect: any host over HTTP(S) through the egress gateway (`'proxy'`, the default), anywhere including raw TCP and UDP around the gateway (`'allow-all'`), nowhere (`'deny-all'`), or only the listed hosts (`'*.example.com'` matches subdomains). Under a restricted policy the harness's own hosts, brokered secrets' `hosts` and MCP servers' hosts are allowed too; any other request gets a refusal, and the attempt goes on.",
+      "description": "Where the sandbox may connect: any host over HTTP(S) through the egress gateway (`'proxy'`, the default), anywhere including raw TCP and UDP around the gateway (`'allow-all'`), nowhere (`'deny-all'`), or only the listed hosts (`'*.example.com'` matches subdomains). Under a restricted policy the harness's own hosts, brokered secrets' `hosts` and MCP servers' hosts are allowed too; any other request gets a refusal, and the trial goes on.",
       "anyOf": [
         {
           "type": "string",
@@ -851,7 +886,7 @@
       ]
     },
     "EnvironmentData": {
-      "description": "An `Environment` as data, as JSON carries it: without `extend` / `extendEnvironment`.",
+      "description": "An `Environment` as data, as JSON carries it: without `extend`.",
       "type": "object",
       "properties": {
         "kind": {
@@ -958,11 +993,11 @@
           ]
         },
         "sandbox": {
-          "description": "Where the attempt runs: `docker()` or `fakeSandbox()`. A child's `extend` / `extendEnvironment` replaces the parent's entirely when it sets one; install is not merged onto the parent image.",
+          "description": "Where the trial runs: `docker()` or `fakeSandbox()`. A child's `extend` / `extendEnvironment` replaces the parent's entirely when it sets one; install is not merged onto the parent image.",
           "$ref": "#/$defs/DeclaredSandbox"
         },
         "setup": {
-          "description": "Shell commands run in every attempt before the agent starts; a child's run after its parent's.",
+          "description": "Shell commands run in every trial before the agent starts; a child's run after its parent's.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SetupStep"
@@ -1026,7 +1061,7 @@
       }
     },
     "EvalOptionsData": {
-      "description": "`EvalOptions` in their data forms, as JSON carries them: the harness as data, the judge's model by name or a fake judge, and environments without `extend`. The same `environment` / compare object split as `EvalOptions`.",
+      "description": "`EvalOptions` in their data forms, as JSON carries them: the agent as data, the judge's model by name or a fake judge, and environments without `extend`. The same `environment` / compare object split as `EvalOptions`.",
       "anyOf": [
         {
           "type": "object",
@@ -1035,39 +1070,39 @@
               "description": "Which agents run the eval; each is its own cell.",
               "anyOf": [
                 {
-                  "$ref": "#/$defs/AntigravityHarnessDescriptor"
+                  "$ref": "#/$defs/AntigravityAgent"
                 },
                 {
-                  "$ref": "#/$defs/ClaudeCodeHarnessDescriptor"
+                  "$ref": "#/$defs/ClaudeCodeAgent"
                 },
                 {
-                  "$ref": "#/$defs/CodexHarnessDescriptor"
+                  "$ref": "#/$defs/CodexAgent"
                 },
                 {
-                  "$ref": "#/$defs/CursorHarnessDescriptor"
+                  "$ref": "#/$defs/CursorAgent"
                 },
                 {
-                  "$ref": "#/$defs/FakeHarnessDescriptor"
+                  "$ref": "#/$defs/FakeAgent"
                 },
                 {
-                  "$ref": "#/$defs/FxHarnessDescriptor"
+                  "$ref": "#/$defs/FxAgent"
                 },
                 {
-                  "$ref": "#/$defs/GooseHarnessDescriptor"
+                  "$ref": "#/$defs/GooseAgent"
                 },
                 {
-                  "$ref": "#/$defs/GrokBuildHarnessDescriptor"
+                  "$ref": "#/$defs/GrokBuildAgent"
                 },
                 {
-                  "$ref": "#/$defs/OpenCodeHarnessDescriptor"
+                  "$ref": "#/$defs/OpenCodeAgent"
                 },
                 {
-                  "$ref": "#/$defs/PiHarnessDescriptor"
+                  "$ref": "#/$defs/PiAgent"
                 },
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/HarnessDescriptor"
+                    "$ref": "#/$defs/Agent"
                   }
                 },
                 {
@@ -1076,39 +1111,39 @@
                     "add": {
                       "anyOf": [
                         {
-                          "$ref": "#/$defs/AntigravityHarnessDescriptor"
+                          "$ref": "#/$defs/AntigravityAgent"
                         },
                         {
-                          "$ref": "#/$defs/ClaudeCodeHarnessDescriptor"
+                          "$ref": "#/$defs/ClaudeCodeAgent"
                         },
                         {
-                          "$ref": "#/$defs/CodexHarnessDescriptor"
+                          "$ref": "#/$defs/CodexAgent"
                         },
                         {
-                          "$ref": "#/$defs/CursorHarnessDescriptor"
+                          "$ref": "#/$defs/CursorAgent"
                         },
                         {
-                          "$ref": "#/$defs/FakeHarnessDescriptor"
+                          "$ref": "#/$defs/FakeAgent"
                         },
                         {
-                          "$ref": "#/$defs/FxHarnessDescriptor"
+                          "$ref": "#/$defs/FxAgent"
                         },
                         {
-                          "$ref": "#/$defs/GooseHarnessDescriptor"
+                          "$ref": "#/$defs/GooseAgent"
                         },
                         {
-                          "$ref": "#/$defs/GrokBuildHarnessDescriptor"
+                          "$ref": "#/$defs/GrokBuildAgent"
                         },
                         {
-                          "$ref": "#/$defs/OpenCodeHarnessDescriptor"
+                          "$ref": "#/$defs/OpenCodeAgent"
                         },
                         {
-                          "$ref": "#/$defs/PiHarnessDescriptor"
+                          "$ref": "#/$defs/PiAgent"
                         },
                         {
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/HarnessDescriptor"
+                            "$ref": "#/$defs/Agent"
                           }
                         }
                       ]
@@ -1142,43 +1177,43 @@
               "$ref": "#/$defs/CaptureOptions"
             },
             "compare": {
-              "description": "Environments to run side by side; `control` is what each variant is measured against.",
+              "description": "Environments to run side by side; `baseline` is what each variant is measured against.",
               "type": "object",
               "properties": {
                 "agents": {
-                  "description": "Agents (ids or descriptors) to compare on; the others run the control only.",
+                  "description": "Agents (ids or descriptors) to compare on; the others run the baseline only.",
                   "type": "array",
                   "items": {
                     "anyOf": [
                       {
-                        "$ref": "#/$defs/AntigravityHarnessDescriptor"
+                        "$ref": "#/$defs/AntigravityAgent"
                       },
                       {
-                        "$ref": "#/$defs/ClaudeCodeHarnessDescriptor"
+                        "$ref": "#/$defs/ClaudeCodeAgent"
                       },
                       {
-                        "$ref": "#/$defs/CodexHarnessDescriptor"
+                        "$ref": "#/$defs/CodexAgent"
                       },
                       {
-                        "$ref": "#/$defs/CursorHarnessDescriptor"
+                        "$ref": "#/$defs/CursorAgent"
                       },
                       {
-                        "$ref": "#/$defs/FakeHarnessDescriptor"
+                        "$ref": "#/$defs/FakeAgent"
                       },
                       {
-                        "$ref": "#/$defs/FxHarnessDescriptor"
+                        "$ref": "#/$defs/FxAgent"
                       },
                       {
-                        "$ref": "#/$defs/GooseHarnessDescriptor"
+                        "$ref": "#/$defs/GooseAgent"
                       },
                       {
-                        "$ref": "#/$defs/GrokBuildHarnessDescriptor"
+                        "$ref": "#/$defs/GrokBuildAgent"
                       },
                       {
-                        "$ref": "#/$defs/OpenCodeHarnessDescriptor"
+                        "$ref": "#/$defs/OpenCodeAgent"
                       },
                       {
-                        "$ref": "#/$defs/PiHarnessDescriptor"
+                        "$ref": "#/$defs/PiAgent"
                       },
                       {
                         "type": "string"
@@ -1186,13 +1221,9 @@
                     ]
                   }
                 },
-                "control": {
-                  "description": "The environment each variant is measured against. Not layered under the variants, and it replaces any `environments` the eval inherits.",
+                "baseline": {
+                  "description": "The environment each variant is measured against. Not layered under the variants, and it replaces any `environment` the eval inherits.",
                   "$ref": "#/$defs/EnvironmentData"
-                },
-                "minLift": {
-                  "description": "Lift in points from -1 to 1, over the mean score; a variant cell below it fails. Needs a blocking `target`.",
-                  "type": "number"
                 },
                 "variants": {
                   "description": "Other environments, each planned and run as itself.",
@@ -1202,10 +1233,10 @@
                   }
                 }
               },
-              "required": ["control", "variants"]
+              "required": ["baseline", "variants"]
             },
             "egress": {
-              "description": "Where the sandbox may connect. Replaces the inherited policy, per phase: config, profile defaults, the environment, then groups and the eval.",
+              "description": "Where the sandbox may connect. Replaces the inherited policy, per phase: config, the environment, then groups and the eval.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/PhasedEgress"
@@ -1231,23 +1262,71 @@
               "description": "Variables and secrets for the sandbox, merged by name down the cascade.",
               "$ref": "#/$defs/EnvVars"
             },
+            "gate": {
+              "description": "Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, `minLift(min)`, a list of them, or `false` (or omitted) for report-only. Pass gates apply to variant cells only; `minLift()` checks the 95% Newcombe-Wilson CI lower bound of lift vs baseline.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/LiftGate"
+                },
+                {
+                  "const": false
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Gate"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "all-pass"
+                    }
+                  },
+                  "required": ["kind"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "any-pass"
+                    }
+                  },
+                  "required": ["kind"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "pass-rate"
+                    },
+                    "rate": {
+                      "description": "Minimum pass rate (`pass / counted`), from 0 to 1.",
+                      "type": "number"
+                    }
+                  },
+                  "required": ["kind", "rate"]
+                }
+              ]
+            },
             "judge": {
               "description": "Defaults for judge graders, merged field by field down the cascade.",
               "$ref": "#/$defs/ConfigJudgeOptions"
             },
+            "minScore": {
+              "description": "Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >= minScore`. Shared by `trial.outcome`, `metrics` and every gate.",
+              "type": "number"
+            },
             "pin": {
-              "description": "Keys a profile's `limit` may not narrow for this group or eval.",
+              "description": "Keys a suite may not narrow for this group or eval.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/PinnableKey"
               }
             },
-            "question": {
-              "description": "The model every question that names none of its own is answered by, down the cascade.",
-              "$ref": "#/$defs/QuestionOptions"
-            },
             "questions": {
-              "description": "What a language model is asked about the attempts, always a list; they never change pass, fail or the exit code. A question with `across` picks between pairs of attempts once they all end; one without is asked of each attempt as it ends. Replaces the inherited list, so `[]` asks none.",
+              "description": "Eval-level report-only questions answered once after all trials finish using read-only tools. Never gates. Set `pairwise: true` for blinded order-swapped A/B comparisons across matched pairs. Replaces any inherited list.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Question"
@@ -1261,23 +1340,6 @@
                 },
                 {
                   "type": "string"
-                }
-              ]
-            },
-            "runs": {
-              "description": "Attempts per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once a majority of its `n` attempts agree and gates it on that majority; not on a compared eval. Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can reach a verdict, and anything else runs once, a case of an eval with `cases` included.",
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "bestOf": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["bestOf"]
                 }
               ]
             },
@@ -1299,7 +1361,7 @@
               ]
             },
             "snapshot": {
-              "description": "When each attempt's workspace is copied into its directory in `.reeval/runs`: `true` after the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.",
+              "description": "When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/SnapshotOptions"
@@ -1313,49 +1375,14 @@
               ]
             },
             "tags": {
-              "description": "Labels for `--tag` and profiles to select by; a group's are added to its evals'.",
+              "description": "Labels for `--tag` and suites to select by; a group's are added to its evals'.",
               "type": "array",
               "items": {
                 "type": "string"
               }
             },
-            "target": {
-              "description": "Whether the eval passes and can fail the run, over its attempts' scores: `regression()` or `capability()`; default `capability()`, which only reports. On a compare it applies to the variants, and the control only reports.",
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "blocking": {
-                      "description": "Whether a miss fails the run.",
-                      "type": "boolean"
-                    },
-                    "kind": {
-                      "const": "capability"
-                    },
-                    "threshold": {
-                      "description": "The score, from 0 to 1, one attempt must reach.",
-                      "type": "number"
-                    }
-                  },
-                  "required": ["blocking", "kind", "threshold"]
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "regression"
-                    },
-                    "threshold": {
-                      "description": "The score, from 0 to 1, every attempt must reach.",
-                      "type": "number"
-                    }
-                  },
-                  "required": ["kind", "threshold"]
-                }
-              ]
-            },
             "timeout": {
-              "description": "Per attempt.",
+              "description": "Per trial.",
               "anyOf": [
                 {
                   "type": "number"
@@ -1373,6 +1400,23 @@
                   "type": "string"
                 }
               ]
+            },
+            "trials": {
+              "description": "Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once a majority of its `n` trials agree; not on a compared eval. Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can reach a verdict, and anything else runs once, a case of an eval with `cases` included.",
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bestOf": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["bestOf"]
+                }
+              ]
             }
           },
           "required": ["compare"]
@@ -1384,39 +1428,39 @@
               "description": "Which agents run the eval; each is its own cell.",
               "anyOf": [
                 {
-                  "$ref": "#/$defs/AntigravityHarnessDescriptor"
+                  "$ref": "#/$defs/AntigravityAgent"
                 },
                 {
-                  "$ref": "#/$defs/ClaudeCodeHarnessDescriptor"
+                  "$ref": "#/$defs/ClaudeCodeAgent"
                 },
                 {
-                  "$ref": "#/$defs/CodexHarnessDescriptor"
+                  "$ref": "#/$defs/CodexAgent"
                 },
                 {
-                  "$ref": "#/$defs/CursorHarnessDescriptor"
+                  "$ref": "#/$defs/CursorAgent"
                 },
                 {
-                  "$ref": "#/$defs/FakeHarnessDescriptor"
+                  "$ref": "#/$defs/FakeAgent"
                 },
                 {
-                  "$ref": "#/$defs/FxHarnessDescriptor"
+                  "$ref": "#/$defs/FxAgent"
                 },
                 {
-                  "$ref": "#/$defs/GooseHarnessDescriptor"
+                  "$ref": "#/$defs/GooseAgent"
                 },
                 {
-                  "$ref": "#/$defs/GrokBuildHarnessDescriptor"
+                  "$ref": "#/$defs/GrokBuildAgent"
                 },
                 {
-                  "$ref": "#/$defs/OpenCodeHarnessDescriptor"
+                  "$ref": "#/$defs/OpenCodeAgent"
                 },
                 {
-                  "$ref": "#/$defs/PiHarnessDescriptor"
+                  "$ref": "#/$defs/PiAgent"
                 },
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/HarnessDescriptor"
+                    "$ref": "#/$defs/Agent"
                   }
                 },
                 {
@@ -1425,39 +1469,39 @@
                     "add": {
                       "anyOf": [
                         {
-                          "$ref": "#/$defs/AntigravityHarnessDescriptor"
+                          "$ref": "#/$defs/AntigravityAgent"
                         },
                         {
-                          "$ref": "#/$defs/ClaudeCodeHarnessDescriptor"
+                          "$ref": "#/$defs/ClaudeCodeAgent"
                         },
                         {
-                          "$ref": "#/$defs/CodexHarnessDescriptor"
+                          "$ref": "#/$defs/CodexAgent"
                         },
                         {
-                          "$ref": "#/$defs/CursorHarnessDescriptor"
+                          "$ref": "#/$defs/CursorAgent"
                         },
                         {
-                          "$ref": "#/$defs/FakeHarnessDescriptor"
+                          "$ref": "#/$defs/FakeAgent"
                         },
                         {
-                          "$ref": "#/$defs/FxHarnessDescriptor"
+                          "$ref": "#/$defs/FxAgent"
                         },
                         {
-                          "$ref": "#/$defs/GooseHarnessDescriptor"
+                          "$ref": "#/$defs/GooseAgent"
                         },
                         {
-                          "$ref": "#/$defs/GrokBuildHarnessDescriptor"
+                          "$ref": "#/$defs/GrokBuildAgent"
                         },
                         {
-                          "$ref": "#/$defs/OpenCodeHarnessDescriptor"
+                          "$ref": "#/$defs/OpenCodeAgent"
                         },
                         {
-                          "$ref": "#/$defs/PiHarnessDescriptor"
+                          "$ref": "#/$defs/PiAgent"
                         },
                         {
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/HarnessDescriptor"
+                            "$ref": "#/$defs/Agent"
                           }
                         }
                       ]
@@ -1491,7 +1535,7 @@
               "$ref": "#/$defs/CaptureOptions"
             },
             "egress": {
-              "description": "Where the sandbox may connect. Replaces the inherited policy, per phase: config, profile defaults, the environment, then groups and the eval.",
+              "description": "Where the sandbox may connect. Replaces the inherited policy, per phase: config, the environment, then groups and the eval.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/PhasedEgress"
@@ -1517,8 +1561,8 @@
               "description": "Variables and secrets for the sandbox, merged by name down the cascade.",
               "$ref": "#/$defs/EnvVars"
             },
-            "environments": {
-              "description": "What this group or eval runs in: one environment, or a list, each its own cell beside each harness. `{ add }` and `{ only }` edit the inherited list.",
+            "environment": {
+              "description": "What this group or eval runs in: one environment, or a list, each its own cell beside each agent. `{ add }` and `{ only }` edit the inherited list.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/EnvironmentData"
@@ -1569,26 +1613,71 @@
                 }
               ]
             },
+            "gate": {
+              "description": "Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, a list of them, or `false` (or omitted) for report-only. `minLift()` requires `compare`.",
+              "anyOf": [
+                {
+                  "const": false
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/NonCompareGate"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "all-pass"
+                    }
+                  },
+                  "required": ["kind"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "any-pass"
+                    }
+                  },
+                  "required": ["kind"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "pass-rate"
+                    },
+                    "rate": {
+                      "description": "Minimum pass rate (`pass / counted`), from 0 to 1.",
+                      "type": "number"
+                    }
+                  },
+                  "required": ["kind", "rate"]
+                }
+              ]
+            },
             "judge": {
               "description": "Defaults for judge graders, merged field by field down the cascade.",
               "$ref": "#/$defs/ConfigJudgeOptions"
             },
+            "minScore": {
+              "description": "Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >= minScore`. Shared by `trial.outcome`, `metrics` and every gate.",
+              "type": "number"
+            },
             "pin": {
-              "description": "Keys a profile's `limit` may not narrow for this group or eval.",
+              "description": "Keys a suite may not narrow for this group or eval.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/PinnableKey"
               }
             },
-            "question": {
-              "description": "The model every question that names none of its own is answered by, down the cascade.",
-              "$ref": "#/$defs/QuestionOptions"
-            },
             "questions": {
-              "description": "What a language model is asked about the attempts, always a list; they never change pass, fail or the exit code. A question with `across` picks between pairs of attempts once they all end; one without is asked of each attempt as it ends. Replaces the inherited list, so `[]` asks none.",
+              "description": "Eval-level report-only questions answered once after all trials finish using read-only tools. Never gates. `pairwise: true` requires `compare`. Replaces any inherited list.",
               "type": "array",
               "items": {
-                "$ref": "#/$defs/Question"
+                "$ref": "#/$defs/NonCompareQuestion"
               }
             },
             "revision": {
@@ -1599,23 +1688,6 @@
                 },
                 {
                   "type": "string"
-                }
-              ]
-            },
-            "runs": {
-              "description": "Attempts per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once a majority of its `n` attempts agree and gates it on that majority; not on a compared eval. Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can reach a verdict, and anything else runs once, a case of an eval with `cases` included.",
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "bestOf": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["bestOf"]
                 }
               ]
             },
@@ -1637,7 +1709,7 @@
               ]
             },
             "snapshot": {
-              "description": "When each attempt's workspace is copied into its directory in `.reeval/runs`: `true` after the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.",
+              "description": "When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/SnapshotOptions"
@@ -1651,49 +1723,14 @@
               ]
             },
             "tags": {
-              "description": "Labels for `--tag` and profiles to select by; a group's are added to its evals'.",
+              "description": "Labels for `--tag` and suites to select by; a group's are added to its evals'.",
               "type": "array",
               "items": {
                 "type": "string"
               }
             },
-            "target": {
-              "description": "Whether the eval passes and can fail the run, over its attempts' scores: `regression()` or `capability()`; default `capability()`, which only reports. On a compare it applies to the variants, and the control only reports.",
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "blocking": {
-                      "description": "Whether a miss fails the run.",
-                      "type": "boolean"
-                    },
-                    "kind": {
-                      "const": "capability"
-                    },
-                    "threshold": {
-                      "description": "The score, from 0 to 1, one attempt must reach.",
-                      "type": "number"
-                    }
-                  },
-                  "required": ["blocking", "kind", "threshold"]
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "regression"
-                    },
-                    "threshold": {
-                      "description": "The score, from 0 to 1, every attempt must reach.",
-                      "type": "number"
-                    }
-                  },
-                  "required": ["kind", "threshold"]
-                }
-              ]
-            },
             "timeout": {
-              "description": "Per attempt.",
+              "description": "Per trial.",
               "anyOf": [
                 {
                   "type": "number"
@@ -1711,18 +1748,35 @@
                   "type": "string"
                 }
               ]
+            },
+            "trials": {
+              "description": "Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once a majority of its `n` trials agree; not on a compared eval. Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can reach a verdict, and anything else runs once, a case of an eval with `cases` included.",
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bestOf": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["bestOf"]
+                }
+              ]
             }
           },
           "required": []
         }
       ]
     },
-    "FakeHarnessDescriptor": {
+    "FakeAgent": {
       "description": "A canned agent for tests and dry runs, made by `fakeAgent()` in `reeval/agent`.",
       "type": "object",
       "properties": {
         "bootstrap": {
-          "description": "A shell command the fake agent runs as its session starts, once per sandbox, as a real adapter's bootstrap installs its CLI: `tart()` bakes it into the image it clones, as it does a real harness's, so an attempt there finds it done.",
+          "description": "A shell command the fake agent runs as its session starts, once per sandbox, as a real adapter's bootstrap installs its CLI: `tart()` bakes it into the image it clones, as it does a real harness's, so a trial there finds it done.",
           "type": "string",
           "pattern": "\\S"
         },
@@ -1761,12 +1815,16 @@
           }
         },
         "flakeRate": {
-          "description": "Chance (0–1) that an attempt writes no files and says so, for flaky pass rates.",
+          "description": "Chance (0–1) that a trial writes no files and says so, for flaky pass rates.",
           "type": "number"
         },
         "gateway": {
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
+        },
+        "harness": {
+          "type": "string",
+          "const": "fake"
         },
         "id": {
           "description": "Cell id; defaults to `fake`.",
@@ -1776,10 +1834,6 @@
         "ignoreAbort": {
           "description": "Sits out `delayMs` even after an abort, like an agent that doesn't stop when it's told to.",
           "type": "boolean"
-        },
-        "kind": {
-          "type": "string",
-          "const": "fake"
         },
         "layout": {
           "description": "Behave like this agent: its image, and where it reads rules and skills (`CLAUDE.md` and `.claude/skills` for `claude-code`, `~/.gemini/config/skills` for `antigravity`, `~/.config/opencode/skills` for `opencode`, Goose's private home for `goose`, `~/.pi/agent/skills` for `pi`, `~/.agents/skills` for `codex`, fx's private home for `fx`, Grok's private home for `grok-build`). Defaults to the fake's own (`AGENTS.md`, `.agents/skills`) in Cursor's image.",
@@ -1797,7 +1851,7 @@
           ]
         },
         "maxConcurrent": {
-          "description": "The most attempts on this harness kind at once, across the run.",
+          "description": "The most trials on this harness kind at once, across the run.",
           "type": "number"
         },
         "reasoning": {
@@ -1819,7 +1873,7 @@
           "type": "string"
         },
         "startHangs": {
-          "description": "The first this many session starts of an attempt never become ready, even when aborted (`true`: every one).",
+          "description": "The first this many session starts of a trial never become ready, even when aborted (`true`: every one).",
           "anyOf": [
             {
               "type": "number"
@@ -1831,7 +1885,7 @@
           ]
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         },
         "subagents": {
@@ -1926,7 +1980,7 @@
           }
         },
         "turnMs": {
-          "description": "Each turn's recorded agent time, exactly, whatever the wall clock says: a test can compare agent time without scheduling jitter, which four runs a side can tell apart.",
+          "description": "Each turn's recorded agent time, exactly, whatever the wall clock says: a test can compare agent time without scheduling jitter, which four trials a side can tell apart.",
           "type": "number",
           "minimum": 0
         },
@@ -1973,7 +2027,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["kind"],
+      "required": ["harness"],
       "additionalProperties": false
     },
     "FakeJudgeModel": {
@@ -2031,7 +2085,7 @@
           "const": "fake"
         },
         "maxConcurrent": {
-          "description": "The most attempts on this sandbox kind at once, across the run.",
+          "description": "The most trials on this sandbox kind at once, across the run.",
           "type": "number"
         }
       },
@@ -2039,7 +2093,7 @@
       "additionalProperties": false
     },
     "FakeScriptStep": {
-      "description": "One action of a scripted fake agent. `exec` is reported as a `shell` tool call whose output is the command's stdout, `write` as file edits, and `reply` is the turn's final message. `mcp` (`'<server>/<tool>'`) starts the environment's stdio MCP server in the sandbox, as an agent would, and calls the tool with no arguments; it's reported as `mcp__<server>__<tool>`. `error` ends the turn there with status `error` and that message, as a provider error would; one worded as a provider's credit, quota or rate limit makes the attempt an infra error. `refuseKey` ends it as the model API rejecting the key in that variable would, which makes the attempt an infra error.",
+      "description": "One action of a scripted fake agent. `exec` is reported as a `shell` tool call whose output is the command's stdout, `write` as file edits, and `reply` is the turn's final message. `mcp` (`'<server>/<tool>'`) starts the environment's stdio MCP server in the sandbox, as an agent would, and calls the tool with no arguments; it's reported as `mcp__<server>__<tool>`. `error` ends the turn there with status `error` and that message, as a provider error would; one worded as a provider's credit, quota or rate limit makes the trial an infra error. `refuseKey` ends it as the model API rejecting the key in that variable would, which makes the trial an infra error.",
       "anyOf": [
         {
           "type": "object",
@@ -2111,7 +2165,7 @@
         }
       ]
     },
-    "FxHarnessDescriptor": {
+    "FxAgent": {
       "description": "fx through `@reeval/harness-fx` (`fx acp`), made by `fx()`. It runs on Vercel AI Gateway or OpenAI's API by the model id, or on OpenRouter or Vertex AI, and reports each turn's tokens.",
       "type": "object",
       "properties": {
@@ -2124,6 +2178,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "fx"
+        },
         "id": {
           "description": "Cell id; defaults to `fx:<model>`, or `fx:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -2134,12 +2192,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "fx"
-        },
         "maxConcurrent": {
-          "description": "The most fx attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most fx trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -2148,12 +2202,59 @@
           "minLength": 1
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
+    },
+    "Gate": {
+      "description": "One CI pass/fail gate: `allPass()`, `anyPass()`, `passRate(rate)` or `minLift(min)`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "all-pass"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "any-pass"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pass-rate"
+            },
+            "rate": {
+              "description": "Minimum pass rate (`pass / counted`), from 0 to 1.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": ["kind", "rate"],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/LiftGate"
+        }
+      ]
     },
     "GatewayName": {
       "description": "A gateway the config lists by name: `direct` is each provider's own key, as without `gateway`; `vercel` is Vercel AI Gateway; `openrouter` is OpenRouter; `vertex` is Google Cloud's Vertex AI.",
@@ -2198,7 +2299,7 @@
       "required": ["kind", "repo", "url"],
       "additionalProperties": false
     },
-    "GooseHarnessDescriptor": {
+    "GooseAgent": {
       "description": "Goose through `@reeval/harness-goose` (`goose acp`), made by `goose()`. It runs a model on its provider's key, and reads each turn's usage from Goose's `usage_ledger` (its ACP server counts one call).",
       "type": "object",
       "properties": {
@@ -2211,6 +2312,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "goose"
+        },
         "id": {
           "description": "Cell id; defaults to `goose:<model>`, or `goose:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -2221,12 +2326,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "goose"
-        },
         "maxConcurrent": {
-          "description": "The most Goose attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most Goose trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -2235,14 +2336,14 @@
           "pattern": "^[\\w.-]+\\/[\\w.-]+$"
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
-    "GrokBuildHarnessDescriptor": {
+    "GrokBuildAgent": {
       "description": "xAI's Grok Build through `@reeval/harness-grok-build` (`grok agent stdio`), made by `grokBuild()`. It runs xAI models on an xAI API key and reports each turn's tokens.",
       "type": "object",
       "properties": {
@@ -2255,6 +2356,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "grok-build"
+        },
         "id": {
           "description": "Cell id; defaults to `grok-build:<model>`, or `grok-build:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -2265,12 +2370,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "grok-build"
-        },
         "maxConcurrent": {
-          "description": "The most Grok Build attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most Grok Build trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -2279,50 +2380,15 @@
           "pattern": "^[\\w.-]+$"
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
-    "HarnessDescriptor": {
-      "description": "The agent an attempt runs: a real harness, or the fake one.",
-      "oneOf": [
-        {
-          "$ref": "#/$defs/FakeHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/CursorHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/ClaudeCodeHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/AntigravityHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/OpenCodeHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/GooseHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/PiHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/CodexHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/FxHarnessDescriptor"
-        },
-        {
-          "$ref": "#/$defs/GrokBuildHarnessDescriptor"
-        }
-      ]
-    },
     "HostFile": {
-      "description": "A file on the host, read when an attempt starts. Made by the `file` helper.",
+      "description": "A file on the host, read when a trial starts. Made by the `file` helper.",
       "type": "object",
       "properties": {
         "kind": {
@@ -2392,6 +2458,24 @@
           "type": "string"
         }
       ]
+    },
+    "LiftGate": {
+      "description": "A lift gate, valid only on `compare` evals.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "min-lift"
+        },
+        "min": {
+          "description": "Minimum lift in points (from 0 to 1) the 95% Newcombe-Wilson CI lower bound must reach: `low > 0` when `0`, `low >= min` when `> 0`.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": ["kind", "min"],
+      "additionalProperties": false
     },
     "McpServer": {
       "description": "An MCP server the agent gets, made by the `mcp` helper: a command in the sandbox, or a URL.",
@@ -2468,7 +2552,75 @@
         }
       ]
     },
-    "OpenCodeHarnessDescriptor": {
+    "NonCompareGate": {
+      "description": "A gate valid on any eval (with or without `compare`).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "all-pass"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "any-pass"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pass-rate"
+            },
+            "rate": {
+              "description": "Minimum pass rate (`pass / counted`), from 0 to 1.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": ["kind", "rate"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NonCompareQuestion": {
+      "description": "A freeform eval-level question (valid on any eval): a plain string or `{ question, model? }`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "description": "`'provider/model'` that answers it, over `explain.model` and `judge.model`.",
+              "type": "string"
+            },
+            "question": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": ["question"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "OpenCodeAgent": {
       "description": "OpenCode through `@reeval/harness-opencode` (`opencode acp`), made by `opencode()`. It runs on any provider whose key OpenCode sends in a header on known hosts, with that provider's key, and reports no usage (its ACP server counts one call).",
       "type": "object",
       "properties": {
@@ -2490,6 +2642,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "opencode"
+        },
         "id": {
           "description": "Cell id; defaults to `opencode:<model>`, or `opencode:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -2500,12 +2656,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "opencode"
-        },
         "maxConcurrent": {
-          "description": "The most OpenCode attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most OpenCode trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -2514,7 +2666,7 @@
           "minLength": 1
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         },
         "systemPrompt": {
@@ -2532,7 +2684,7 @@
           }
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
     "OpenRouterGatewayDescriptor": {
@@ -2551,13 +2703,8 @@
       "required": ["kind"],
       "additionalProperties": false
     },
-    "PairFactor": {
-      "description": "A matrix factor a pairwise question varies; the others are held.",
-      "type": "string",
-      "enum": ["environment", "agent", "harness"]
-    },
     "PhasedEgress": {
-      "description": "An egress policy per phase of the attempt: `setup` covers its files and setup steps, `agent` the harness's start, every turn and every check after them. A phase it leaves unset keeps the policy it inherits.",
+      "description": "An egress policy per phase of the trial: `setup` covers its files and setup steps, `agent` the harness's start, every turn and every check after them. A phase it leaves unset keeps the policy it inherits.",
       "type": "object",
       "properties": {
         "agent": {
@@ -2569,7 +2716,7 @@
       },
       "additionalProperties": false
     },
-    "PiHarnessDescriptor": {
+    "PiAgent": {
       "description": "pi through `@reeval/harness-pi` (`pi --mode json` in the sandbox), made by `pi()`. It runs a model on its provider's key and reports each model call's tokens. It takes stdio and HTTP MCP servers, not SSE ones.",
       "type": "object",
       "properties": {
@@ -2591,6 +2738,10 @@
           "description": "The gateway this harness's model calls go through, by name. It skips the config's `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this harness.",
           "$ref": "#/$defs/GatewayName"
         },
+        "harness": {
+          "type": "string",
+          "const": "pi"
+        },
         "id": {
           "description": "Cell id; defaults to `pi:<model>`, or `pi:<model>[effort=<value>]` when `effort` is set.",
           "type": "string",
@@ -2601,12 +2752,8 @@
           "type": "string",
           "pattern": "\\S"
         },
-        "kind": {
-          "type": "string",
-          "const": "pi"
-        },
         "maxConcurrent": {
-          "description": "The most pi attempts at once, across the run, e.g. for the key's rate limits.",
+          "description": "The most pi trials at once, across the run, e.g. for the key's rate limits.",
           "type": "number"
         },
         "model": {
@@ -2615,7 +2762,7 @@
           "pattern": "^[\\w.-]+\\/\\S+$"
         },
         "startTimeout": {
-          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the attempt is an infra error, after one retry; default 90s.",
+          "description": "How long the harness's session may take to become ready (its bootstrap and first session) before the trial is an infra error, after one retry; default 90s.",
           "$ref": "#/$defs/Duration"
         },
         "systemPrompt": {
@@ -2633,12 +2780,12 @@
           }
         }
       },
-      "required": ["kind", "model"],
+      "required": ["harness", "model"],
       "additionalProperties": false
     },
     "PinnableKey": {
-      "description": "An option a profile's `limit` can narrow, and `pin` can protect.",
-      "enum": ["agents", "compare", "runs"]
+      "description": "An option a suite can narrow, and `pin` can protect.",
+      "enum": ["agents", "compare", "trials"]
     },
     "PluginMarketplace": {
       "description": "A Claude Code marketplace: the source that holds its `.claude-plugin/marketplace.json`.",
@@ -3020,165 +3167,33 @@
       ]
     },
     "Question": {
-      "description": "A question a language model answers after the attempts: its text, or the text and its options. With `across`, it picks between two attempts that differ only in that factor, in both orders; without it, it's asked of each attempt on its own. Without a model, the cascaded `question.model` answers, else `analysis.model`, else the judge's when it's a language model. It's shown only the inputs it turns on, at least one.",
-      "type": "object",
-      "properties": {
-        "across": {
-          "description": "The factor it varies when pairing, or both: `'environment'` holds the harness, `'harness'` holds the environment. Unset, it's asked of each attempt on its own.",
-          "anyOf": [
-            {
-              "type": "string",
-              "enum": ["environment", "agent"]
-            },
-            {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": ["environment", "agent"]
-              }
-            }
-          ]
-        },
-        "artifacts": {
-          "description": "Each attempt's own captures, by name; `true` sends all of them.",
-          "anyOf": [
-            {
-              "type": "boolean",
-              "const": true
-            },
-            {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "checks": {
-          "description": "`c.exec` results; a list shows only those commands, as passed to `c.exec`.",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "choices": {
-          "description": "The answers a question asked of each attempt picks from, with a short reason.",
-          "minItems": 2,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
-          }
-        },
-        "diff": {
-          "description": "The diff since the eval started. A list is gitignore-style patterns over workspace paths: the last matching pattern wins and `!` excludes.",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "files": {
-          "description": "`status path` lines for the changed files, under `diff`'s patterns.",
-          "type": "boolean"
-        },
-        "model": {
-          "description": "`'provider/model'` that answers it, over the cascaded `question.model`.",
-          "type": "string"
-        },
-        "observations": {
-          "description": "`c.observe()` values, by name; a list shows only those names.",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "output": {
-          "description": "The final message: the agent's own account of its work.",
-          "type": "boolean"
-        },
-        "question": {
+      "description": "An eval-level question answered once after all trials finish, using read-only tools over the eval's results. Never gates or changes pass/fail. Plain strings and `{ question, model? }` run on any eval; `{ question, pairwise: true, model? }` runs blinded order-swapped comparisons across matched pairs and requires `compare`.",
+      "anyOf": [
+        {
           "type": "string",
           "pattern": "\\S"
         },
-        "task": {
-          "description": "The prompts the attempt was sent, once for both sides when they match.",
-          "type": "boolean"
-        },
-        "trajectory": {
-          "description": "The trajectory as text lines: `true` is messages and tool calls with tool output clipped, `'tools'` tool calls only, `'full'` adds reasoning and whole tool output, each subagent's events under its spawn call; `{ detail, agent, subagents }` picks the detail and whose events (`TrajectoryView`). It names each harness's tools, so a pair of two harnesses isn't blind.",
-          "anyOf": [
-            {
-              "type": "boolean"
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "description": "`'provider/model'` that answers it, over `explain.model` and `judge.model`.",
+              "type": "string"
             },
-            {
+            "pairwise": {
+              "description": "Run blinded order-swapped A/B + B/A comparisons across matched pairs. Requires `compare`.",
+              "type": "boolean",
+              "const": true
+            },
+            "question": {
               "type": "string",
-              "enum": ["tools", "full"]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "agent": {
-                  "type": "boolean"
-                },
-                "detail": {
-                  "type": "string",
-                  "enum": ["tools", "full"]
-                },
-                "subagents": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false
+              "pattern": "\\S"
             }
-          ]
-        },
-        "turns": {
-          "description": "`'all'`: every turn under `turns`, each with its task, output and (with `trajectory`) trajectory; `'last'`: the last turn only. Default `'all'`.",
-          "type": "string",
-          "enum": ["last", "all"]
+          },
+          "required": ["question"],
+          "additionalProperties": false
         }
-      },
-      "required": ["question"],
-      "additionalProperties": false
-    },
-    "QuestionOptions": {
-      "description": "Defaults for every question below it. What a question is shown is its own, never a default.",
-      "type": "object",
-      "properties": {
-        "model": {
-          "description": "`'provider/model'` that answers every question below it without its own `model`.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
+      ]
     },
     "Secret": {
       "description": "A host environment variable, redacted everywhere reeval writes and recorded by name only. Made by the `secret` helper of `defineEnvironment` and `defineConfig` callbacks.",
@@ -3190,7 +3205,7 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
         },
         "hosts": {
-          "description": "Brokers the secret: the sandbox gets a per-attempt placeholder, and the Docker egress gateway swaps in the real value only on HTTPS requests to these hosts (`*.example.com` for subdomains).",
+          "description": "Brokers the secret: the sandbox gets a per-trial placeholder, and the Docker egress gateway swaps in the real value only on HTTPS requests to these hosts (`*.example.com` for subdomains).",
           "minItems": 1,
           "type": "array",
           "items": {
@@ -3214,9 +3229,9 @@
           "type": "boolean"
         },
         "to": {
-          "description": "`agent` (default): the container's environment. `checks`: only `c.exec` and `setup` steps.",
+          "description": "`agent` (default): the container's environment. `graders`: only `c.exec`, graders and `setup` steps.",
           "type": "string",
-          "enum": ["agent", "checks"]
+          "enum": ["agent", "graders"]
         }
       },
       "required": ["kind"],
@@ -3239,7 +3254,7 @@
       "additionalProperties": false
     },
     "SetupStep": {
-      "description": "Runs in every attempt before the agent starts, with secrets, outside the eval timeout: a shell command, or `{ run, timeout?, cwd? }`.",
+      "description": "Runs in every trial before the agent starts, with secrets, outside the eval timeout: a shell command, or `{ run, timeout?, cwd? }`.",
       "anyOf": [
         {
           "type": "string",
@@ -3530,7 +3545,7 @@
       ]
     },
     "TartSandboxDescriptor": {
-      "description": "A macOS VM on this Mac, cloned from `image` for each attempt by Tart, made by `tart()`.",
+      "description": "A macOS VM on this Mac, cloned from `image` for each trial by Tart, made by `tart()`.",
       "type": "object",
       "properties": {
         "cpus": {
@@ -3582,7 +3597,7 @@
           "pattern": "\\S"
         },
         "image": {
-          "description": "The VM each attempt clones: an OCI image such as `ghcr.io/cirruslabs/macos-sequoia-base:latest`, or a local VM's name. Tart must have it before the run: `reeval image build` (or `tart pull`) pulls it, and `reeval run` refuses one `tart list` doesn't show.",
+          "description": "The VM each trial clones: an OCI image such as `ghcr.io/cirruslabs/macos-sequoia-base:latest`, or a local VM's name. Tart must have it before the run: `reeval image build` (or `tart pull`) pulls it, and `reeval run` refuses one `tart list` doesn't show.",
           "type": "string",
           "pattern": "^\\S+$"
         },
@@ -3627,22 +3642,6 @@
       },
       "required": ["image", "kind"],
       "additionalProperties": false
-    },
-    "TrajectoryView": {
-      "description": "Which of the trajectory the judge sees, as an object: `detail` is `'tools'` or `'full'` (unset, what `true` shows), and `agent` and `subagents` whether the agent's own events and its subagents' show, each unless false. Both false is refused: that's `trajectory: false`.",
-      "type": "object",
-      "properties": {
-        "agent": {
-          "type": "boolean"
-        },
-        "detail": {
-          "enum": ["full", "tools"]
-        },
-        "subagents": {
-          "type": "boolean"
-        }
-      },
-      "required": []
     },
     "VercelGatewayDescriptor": {
       "description": "Vercel AI Gateway, with `AI_GATEWAY_API_KEY` (else `VERCEL_OIDC_TOKEN`): made by `vercel()` in `reeval/gateway`. It serves Claude Code, Codex, Goose, pi, OpenCode, fx and Grok Build.",

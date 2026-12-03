@@ -1,7 +1,10 @@
 import { setupOf } from '@reeval/agents'
 import {
+  BASE_IMAGE,
   type BakedHarness,
   bakedRecipe,
+  baseImageFor,
+  baseImageKey,
   dockerfileBases,
   dockerfileFinalBase,
   dockerfileKey,
@@ -23,7 +26,7 @@ import {
 import { parseDuration } from '../config.ts'
 import type { DockerSandboxDescriptor } from '../types.ts'
 
-/** The sandbox options that decide what's in an attempt's image. */
+/** The sandbox options that decide what's in a trial's image. */
 export type ImageRecipe = Pick<DockerSandboxDescriptor, 'image' | 'from' | 'dockerfile' | 'install'>
 
 /** The recipe options `sandbox` sets, or null when it sets none. */
@@ -99,12 +102,11 @@ export const pluginLayer = (
   return { ref, key: ref, local }
 }
 
-/** Whether a Dockerfile's image needs the harness baked on: its last stage isn't on its image. */
-export const dockerfileBakes = (path: string, harness: BakedHarness) => {
+/** Whether a Dockerfile's image needs the harness (or oracle toolchain) baked on. */
+export const dockerfileBakes = (path: string, harness: BakedHarness | 'oracle') => {
   const base = dockerfileFinalBase(path)
-  return (
-    !new RegExp(`^\\$\\{?${REEVAL_BASE_ARG}\\}?$`).test(base ?? '') && base !== imageFor(harness)
-  )
+  const expected = harness === 'oracle' ? BASE_IMAGE : imageFor(harness)
+  return !new RegExp(`^\\$\\{?${REEVAL_BASE_ARG}\\}?$`).test(base ?? '') && base !== expected
 }
 
 /** Resolves through the registry HTTP API from the host, anonymously or with `credential`'s login. */
@@ -132,7 +134,7 @@ const unresolved = (ref: string, now: { error: string; transient?: true }) => ({
 })
 
 /**
- * The content key of the image an attempt on `harness` starts from, from the recipe alone and
+ * The content key of the image a trial on `harness` starts from, from the recipe alone and
  * what its bases name in their registries now, with no container engine: the key `prepareImage`
  * gives the same recipe's last layer on the Docker engine when its bases resolve to the same
  * digests (Podman's fallback keys a `from` on its platform manifest instead). Whether a Dockerfile
@@ -142,7 +144,7 @@ const unresolved = (ref: string, now: { error: string; transient?: true }) => ({
  */
 export async function imageRecipeKey(
   recipe: ImageRecipe,
-  harness: BakedHarness,
+  harness: BakedHarness | 'oracle',
   options: {
     resolve?: ResolveDigest | undefined
     plugins?: readonly PluginBuildSpec[] | undefined
@@ -155,18 +157,24 @@ export async function imageRecipeKey(
   if (recipe.image) {
     return { unresolved: { ref: recipe.image, reason: 'used as is: keyed on its local image id' } }
   }
+  const isOracle = harness === 'oracle'
   if (recipe.from) {
     const now = await digest(recipe.from)
     if ('error' in now) return { unresolved: unresolved(recipe.from, now) }
-    layers.push({
-      ref: harnessImageFor(harness, recipe.from),
-      key: bakedKey(harness, recipe.from, now.digest),
-    })
+    const ref = isOracle ? baseImageFor(recipe.from) : harnessImageFor(harness, recipe.from)
+    const key = isOracle
+      ? fromImageKey(ref, now.digest)
+      : bakedKey(harness, recipe.from, now.digest)
+    layers.push({ ref, key })
   } else if (recipe.dockerfile) {
     const path = recipe.dockerfile
-    const baked = await harnessRecipe(harness)
+    const baked = isOracle ? '' : await harnessRecipe(harness)
     if (usesReevalBase(path)) {
-      layers.push({ ref: imageFor(harness), key: reevalImageKey(harness, baked) })
+      layers.push(
+        isOracle
+          ? { ref: BASE_IMAGE, key: baseImageKey() }
+          : { ref: imageFor(harness), key: reevalImageKey(harness, baked) },
+      )
     }
     const { bases, opaque } = dockerfileBases(path)
     if (opaque) {
@@ -180,17 +188,24 @@ export async function imageRecipeKey(
       if ('error' in now) return { unresolved: unresolved(ref, now) }
       named.push({ ref, digest: now.digest })
     }
-    const { tag } = dockerfileTag(path, harness, baked)
+    const { tag } = isOracle
+      ? dockerfileTag(path, 'cursor', '', baseImageKey())
+      : dockerfileTag(path, harness, baked)
     const key = dockerfileKey(tag, named)
     layers.push({ ref: tag, key })
     if (dockerfileBakes(path, harness)) {
-      layers.push({ ref: harnessImageFor(harness, tag), key: bakedKey(harness, tag, key) })
+      const ref = isOracle ? baseImageFor(tag) : harnessImageFor(harness, tag)
+      layers.push({
+        ref,
+        key: isOracle ? fromImageKey(ref, key) : bakedKey(harness, tag, key),
+      })
     }
   } else {
-    layers.push({
-      ref: imageFor(harness),
-      key: reevalImageKey(harness, await harnessRecipe(harness)),
-    })
+    layers.push(
+      isOracle
+        ? { ref: BASE_IMAGE, key: baseImageKey() }
+        : { ref: imageFor(harness), key: reevalImageKey(harness, await harnessRecipe(harness)) },
+    )
   }
   const steps = installSteps(recipe)
   if (steps.length) layers.push(installLayer(layers.at(-1) as Layer, steps, false))

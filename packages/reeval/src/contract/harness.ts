@@ -14,19 +14,19 @@ import {
 import { z } from 'zod'
 import { MAX_TIMER_MS, TIMER_LIMIT } from '../duration.ts'
 import type {
-  AgentHarnessDescriptor,
-  AntigravityHarnessDescriptor,
-  ClaudeCodeHarnessDescriptor,
-  CodexHarnessDescriptor,
-  CursorHarnessDescriptor,
-  FakeHarnessDescriptor,
+  Agent,
+  AntigravityAgent,
+  ClaudeCodeAgent,
+  CodexAgent,
+  CursorAgent,
+  FakeAgent,
   FakeScriptStep,
-  FxHarnessDescriptor,
-  GooseHarnessDescriptor,
-  GrokBuildHarnessDescriptor,
-  HarnessDescriptor,
-  OpenCodeHarnessDescriptor,
-  PiHarnessDescriptor,
+  FxAgent,
+  GooseAgent,
+  GrokBuildAgent,
+  OpenCodeAgent,
+  PiAgent,
+  RealAgent,
 } from '../types.ts'
 import { GATEWAY_NAMES, gatewayNameSchema } from './gateway.ts'
 import {
@@ -59,7 +59,7 @@ const OPTION_SHAPE = {
 const INSTRUCTIONS = { instructions: OPTION_SHAPE.instructions }
 
 export const cursorHarnessSchema = z.strictObject({
-  kind: z.literal('cursor'),
+  harness: z.literal('cursor'),
   gateway: gatewayNameSchema.optional(),
   ...INSTRUCTIONS,
   model: z.string().min(1),
@@ -75,7 +75,7 @@ export const CLAUDE_CODE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as 
 export const claudeCodeEffortSchema = z.enum(CLAUDE_CODE_EFFORTS)
 
 export const claudeCodeHarnessSchema = z.strictObject({
-  kind: z.literal('claude-code'),
+  harness: z.literal('claude-code'),
   gateway: gatewayNameSchema.optional(),
   ...OPTION_SHAPE,
   model: z.string().min(1),
@@ -86,7 +86,7 @@ export const claudeCodeHarnessSchema = z.strictObject({
 })
 
 export const antigravityHarnessSchema = z.strictObject({
-  kind: z.literal('antigravity'),
+  harness: z.literal('antigravity'),
   gateway: gatewayNameSchema.optional(),
   ...INSTRUCTIONS,
   model: z.string().min(1),
@@ -97,7 +97,7 @@ export const antigravityHarnessSchema = z.strictObject({
 })
 
 export const opencodeHarnessSchema = z.strictObject({
-  kind: z.literal('opencode'),
+  harness: z.literal('opencode'),
   gateway: gatewayNameSchema.optional(),
   ...OPTION_SHAPE,
   model: z.string().min(1),
@@ -108,7 +108,7 @@ export const opencodeHarnessSchema = z.strictObject({
 })
 
 export const gooseHarnessSchema = z.strictObject({
-  kind: z.literal('goose'),
+  harness: z.literal('goose'),
   gateway: gatewayNameSchema.optional(),
   ...INSTRUCTIONS,
   model: z.string().regex(PROVIDER_MODEL),
@@ -119,7 +119,7 @@ export const gooseHarnessSchema = z.strictObject({
 })
 
 export const fxHarnessSchema = z.strictObject({
-  kind: z.literal('fx'),
+  harness: z.literal('fx'),
   gateway: gatewayNameSchema.optional(),
   ...INSTRUCTIONS,
   model: z.string().min(1),
@@ -130,7 +130,7 @@ export const fxHarnessSchema = z.strictObject({
 })
 
 export const piHarnessSchema = z.strictObject({
-  kind: z.literal('pi'),
+  harness: z.literal('pi'),
   gateway: gatewayNameSchema.optional(),
   ...OPTION_SHAPE,
   tools: z.array(z.enum(OPTION_SUPPORT.pi.tools)).min(1).optional(),
@@ -142,7 +142,7 @@ export const piHarnessSchema = z.strictObject({
 })
 
 export const codexHarnessSchema = z.strictObject({
-  kind: z.literal('codex'),
+  harness: z.literal('codex'),
   gateway: gatewayNameSchema.optional(),
   ...INSTRUCTIONS,
   systemPrompt: OPTION_SHAPE.systemPrompt,
@@ -154,7 +154,7 @@ export const codexHarnessSchema = z.strictObject({
 })
 
 export const grokBuildHarnessSchema = z.strictObject({
-  kind: z.literal('grok-build'),
+  harness: z.literal('grok-build'),
   gateway: gatewayNameSchema.optional(),
   ...INSTRUCTIONS,
   model: z.string().regex(BARE_MODEL),
@@ -186,7 +186,7 @@ export const FAKE_LAYOUTS = [
 ] as const
 
 export const fakeHarnessSchema = z.strictObject({
-  kind: z.literal('fake'),
+  harness: z.literal('fake'),
   gateway: gatewayNameSchema.optional(),
   id: nonEmpty().optional(),
   files: z.record(z.string(), z.string()).optional(),
@@ -253,7 +253,7 @@ const SCHEMAS = {
   'grok-build': grokBuildHarnessSchema,
 } as const
 
-export const harnessDescriptorSchema = z.discriminatedUnion('kind', [
+export const harnessDescriptorSchema = z.discriminatedUnion('harness', [
   fakeHarnessSchema,
   cursorHarnessSchema,
   claudeCodeHarnessSchema,
@@ -267,33 +267,33 @@ export const harnessDescriptorSchema = z.discriminatedUnion('kind', [
 ])
 
 export type _SameAsSchema = [
-  Assert<Same<AgentHarnessDescriptor['kind'], AgentKind>>,
-  Assert<Same<z.infer<typeof cursorHarnessSchema>, CursorHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof cursorHarnessSchema>, keyof CursorHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof claudeCodeHarnessSchema>, ClaudeCodeHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof claudeCodeHarnessSchema>, keyof ClaudeCodeHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof antigravityHarnessSchema>, AntigravityHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof antigravityHarnessSchema>, keyof AntigravityHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof opencodeHarnessSchema>, OpenCodeHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof opencodeHarnessSchema>, keyof OpenCodeHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof gooseHarnessSchema>, GooseHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof gooseHarnessSchema>, keyof GooseHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof piHarnessSchema>, PiHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof piHarnessSchema>, keyof PiHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof codexHarnessSchema>, CodexHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof codexHarnessSchema>, keyof CodexHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof fxHarnessSchema>, FxHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof fxHarnessSchema>, keyof FxHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof grokBuildHarnessSchema>, GrokBuildHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof grokBuildHarnessSchema>, keyof GrokBuildHarnessDescriptor>>,
-  Assert<Same<z.infer<typeof fakeHarnessSchema>, FakeHarnessDescriptor>>,
-  Assert<Same<keyof z.infer<typeof fakeHarnessSchema>, keyof FakeHarnessDescriptor>>,
+  Assert<Same<RealAgent['harness'], AgentKind>>,
+  Assert<Same<z.infer<typeof cursorHarnessSchema>, CursorAgent>>,
+  Assert<Same<keyof z.infer<typeof cursorHarnessSchema>, keyof CursorAgent>>,
+  Assert<Same<z.infer<typeof claudeCodeHarnessSchema>, ClaudeCodeAgent>>,
+  Assert<Same<keyof z.infer<typeof claudeCodeHarnessSchema>, keyof ClaudeCodeAgent>>,
+  Assert<Same<z.infer<typeof antigravityHarnessSchema>, AntigravityAgent>>,
+  Assert<Same<keyof z.infer<typeof antigravityHarnessSchema>, keyof AntigravityAgent>>,
+  Assert<Same<z.infer<typeof opencodeHarnessSchema>, OpenCodeAgent>>,
+  Assert<Same<keyof z.infer<typeof opencodeHarnessSchema>, keyof OpenCodeAgent>>,
+  Assert<Same<z.infer<typeof gooseHarnessSchema>, GooseAgent>>,
+  Assert<Same<keyof z.infer<typeof gooseHarnessSchema>, keyof GooseAgent>>,
+  Assert<Same<z.infer<typeof piHarnessSchema>, PiAgent>>,
+  Assert<Same<keyof z.infer<typeof piHarnessSchema>, keyof PiAgent>>,
+  Assert<Same<z.infer<typeof codexHarnessSchema>, CodexAgent>>,
+  Assert<Same<keyof z.infer<typeof codexHarnessSchema>, keyof CodexAgent>>,
+  Assert<Same<z.infer<typeof fxHarnessSchema>, FxAgent>>,
+  Assert<Same<keyof z.infer<typeof fxHarnessSchema>, keyof FxAgent>>,
+  Assert<Same<z.infer<typeof grokBuildHarnessSchema>, GrokBuildAgent>>,
+  Assert<Same<keyof z.infer<typeof grokBuildHarnessSchema>, keyof GrokBuildAgent>>,
+  Assert<Same<z.infer<typeof fakeHarnessSchema>, FakeAgent>>,
+  Assert<Same<keyof z.infer<typeof fakeHarnessSchema>, keyof FakeAgent>>,
   Assert<Same<z.infer<typeof fakeScriptStepSchema>, FakeScriptStep>>,
-  Assert<Same<z.infer<typeof harnessDescriptorSchema>, HarnessDescriptor>>,
+  Assert<Same<z.infer<typeof harnessDescriptorSchema>, Agent>>,
 ]
 
-/** The factory in `reeval/agent` that makes each kind, as messages name it. */
-export const FACTORY: Record<HarnessDescriptor['kind'], string> = {
+/** The factory in `reeval/agent` that makes each harness, as messages name it. */
+export const FACTORY: Record<Agent['harness'], string> = {
   fake: 'fakeAgent',
   cursor: 'cursor',
   'claude-code': 'claudeCode',
@@ -306,7 +306,7 @@ export const FACTORY: Record<HarnessDescriptor['kind'], string> = {
   'grok-build': 'grokBuild',
 }
 
-const MODEL: Partial<Record<HarnessDescriptor['kind'], (v: unknown) => string>> = {
+const MODEL: Partial<Record<Agent['harness'], (v: unknown) => string>> = {
   cursor: () => "cursor() needs a model, e.g. cursor({ model: 'composer-2.5' })",
   'claude-code': () => "claudeCode() needs a model, e.g. claudeCode({ model: 'claude-sonnet-5' })",
   antigravity: () =>
@@ -328,7 +328,7 @@ const MODEL: Partial<Record<HarnessDescriptor['kind'], (v: unknown) => string>> 
 const SCRIPT_EXAMPLE = "script: [[{ exec: 'cat notes.txt' }, { reply: 'done' }]]"
 
 /** The order the factories have always checked in, so the first refusal stays the same. */
-const ORDER = ['kind', 'model', 'params', 'effort', ...HARNESS_OPTIONS, 'script', 'layout']
+const ORDER = ['harness', 'model', 'params', 'effort', ...HARNESS_OPTIONS, 'script', 'layout']
 
 /** The factories that take `option`, as messages list them. */
 const takers = (option: SharedOption) => {
@@ -338,8 +338,8 @@ const takers = (option: SharedOption) => {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
-function explain(kind: HarnessDescriptor['kind']) {
-  const factory = FACTORY[kind]
+function explain(harness: Agent['harness']) {
+  const factory = FACTORY[harness]
   return (issue: Issue, value: unknown): string => {
     const options = value as Record<string, unknown>
     if (issue.code === 'unrecognized_keys' && issue.path.length === 0) {
@@ -347,14 +347,14 @@ function explain(kind: HarnessDescriptor['kind']) {
       if ((HARNESS_OPTIONS as readonly string[]).includes(key)) {
         return `${factory}() doesn't take ${key}: that harness can't enforce it. ${key} works on ${takers(key as SharedOption)}`
       }
-      const near = closest(key, Object.keys(SCHEMAS[kind].shape))
+      const near = closest(key, Object.keys(SCHEMAS[harness].shape))
       return `Unknown ${factory}() option "${key}".${near ? ` Did you mean "${near}"?` : ''}`
     }
     const [key, turn, step] = issue.path as [string, number?, number?]
     const v = options[key]
-    if (key === 'model') return (MODEL[kind] as (v: unknown) => string)(v)
+    if (key === 'model') return (MODEL[harness] as (v: unknown) => string)(v)
     if (key === 'effort') {
-      if (kind === 'claude-code' && typeof v === 'string' && v.trim()) {
+      if (harness === 'claude-code' && typeof v === 'string' && v.trim()) {
         return `claudeCode({ effort }) must be low, medium, high, xhigh or max (got ${got(v)})`
       }
       return `${factory}({ effort }) is the value that CLI takes, e.g. ${factory}({ effort: 'high' }) (got ${got(v)})`
@@ -382,9 +382,9 @@ function explain(kind: HarnessDescriptor['kind']) {
     if (key === 'id' || key === 'instructions' || key === 'systemPrompt') {
       return `${factory}({ ${key} }) must be a non-empty string (got ${got(v)})`
     }
-    if (key === 'tools' && kind !== 'fake') {
+    if (key === 'tools' && harness !== 'fake') {
       const tools: readonly string[] =
-        (OPTION_SUPPORT[kind] as { tools?: readonly string[] }).tools ?? []
+        (OPTION_SUPPORT[harness] as { tools?: readonly string[] }).tools ?? []
       const names = tools.map((t) => `'${t}'`).join(', ')
       const missing =
         Array.isArray(v) &&
@@ -497,11 +497,11 @@ export const antigravityIdEffort = (model: string): string | undefined =>
   model.match(ANTIGRAVITY_EFFORT_ID)?.[1]
 
 /** Why `value` sets an effort its model can't take, in its factory's words, or undefined. */
-function effortProblem(value: HarnessDescriptor): string | undefined {
-  if (value.kind === 'claude-code' && value.effort && !claudeCodeTakesEffort(value.model)) {
+function effortProblem(value: Agent): string | undefined {
+  if (value.harness === 'claude-code' && value.effort && !claudeCodeTakesEffort(value.model)) {
     return `claudeCode({ effort }): Claude Code sends no effort to ${claudeCodeModelName(value.model)}, so drop effort or run a model that takes one, e.g. claude-sonnet-5-5`
   }
-  if (value.kind === 'antigravity' && value.effort) {
+  if (value.harness === 'antigravity' && value.effort) {
     const named = antigravityIdEffort(value.model)
     if (named) {
       return `antigravity({ effort }): the model id ${value.model} names its effort (${named}), which the CLI refuses beside --effort; drop effort, or name the model without its -${named}`
@@ -511,19 +511,19 @@ function effortProblem(value: HarnessDescriptor): string | undefined {
 }
 
 /**
- * What's wrong with a harness descriptor of a known kind, in the words its factory uses, or
+ * What's wrong with an agent descriptor of a known harness, in the words its factory uses, or
  * undefined. `maxConcurrent` and `startTimeout` are left to the check that names where they were
  * set.
  */
-export function harnessProblem(value: HarnessDescriptor): string | undefined {
+export function harnessProblem(value: Agent): string | undefined {
   return (
-    refusal(SCHEMAS[value.kind], value, explain(value.kind), {
+    refusal(SCHEMAS[value.harness], value, explain(value.harness), {
       order: ORDER,
       skip: ['maxConcurrent', 'startTimeout'],
     }) ??
     effortProblem(value) ??
-    (value.kind === 'fake'
+    (value.harness === 'fake'
       ? undefined
-      : optionProblem(value.kind, value, `${FACTORY[value.kind]}()`))
+      : optionProblem(value.harness, value, `${FACTORY[value.harness]}()`))
   )
 }

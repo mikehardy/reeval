@@ -2,11 +2,11 @@
   "children": [
     {
       "type": "eval",
-      "name": "control and two variants",
+      "name": "baseline and two variants",
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -79,7 +79,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -116,14 +116,18 @@
                 }
               ]
             }
-          ],
-          "minLift": 0.2
+          ]
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 1
-        },
-        "runs": 2
+        "gate": [
+          {
+            "kind": "all-pass"
+          },
+          {
+            "kind": "min-lift",
+            "min": 0.2
+          }
+        ],
+        "trials": 2
       },
       "body": "b2",
       "source": {

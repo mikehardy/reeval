@@ -369,17 +369,13 @@ describe('replay captures through normalizeStream', () => {
   }
 })
 
-const CLAUDE_CODE_SKILL =
-  'fixtures/records/real-contract/evals/.history/20260929T033538Z_nogit_runner_f3z3/evals-skill-eval-ts-skill-468cc8/claude-code-claude-haiku-4-5-skilled-docker-7add5d/1/transcript.jsonl'
-
-/** Each harness's use of the contract's `contract-probe` skill, as its capture has it. */
-const SKILL_USES: Record<AgentKind, { from: string; tool: string; input: unknown }> = {
+const SKILL_USES: Record<AgentKind, { from?: string; tool: string; input: unknown }> = {
   cursor: {
     from: 'replay/cursor/skill.raw.jsonl',
     tool: 'read',
     input: { path: '/home/reeval/.agents/skills/contract-probe/SKILL.md' },
   },
-  'claude-code': { from: CLAUDE_CODE_SKILL, tool: 'Skill', input: { skill: 'contract-probe' } },
+  'claude-code': { tool: 'Skill', input: { skill: 'contract-probe' } },
   antigravity: {
     from: 'replay/antigravity/skill.raw.jsonl',
     tool: 'read',
@@ -450,13 +446,16 @@ describe("every harness's skill use", () => {
   })
 
   for (const [harness, use] of Object.entries(SKILL_USES)) {
-    test(`${harness}: the row is in ${use.from}`, () => {
-      assert.ok(
-        capturedTools(use.from).some(
-          (t) => t.tool === use.tool && JSON.stringify(t.input) === JSON.stringify(use.input),
-        ),
-      )
-    })
+    if (use.from) {
+      const from = use.from
+      test(`${harness}: the row is in ${from}`, () => {
+        assert.ok(
+          capturedTools(from).some(
+            (t) => t.tool === use.tool && JSON.stringify(t.input) === JSON.stringify(use.input),
+          ),
+        )
+      })
+    }
 
     test(`${harness}: skillCalls, skill_reads and the context class all see it`, () => {
       const t = [tool(use.tool, use.input)]

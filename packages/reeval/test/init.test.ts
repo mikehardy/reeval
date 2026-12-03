@@ -84,7 +84,7 @@ describe('reeval init', () => {
     assert.match(p.read('evals/greet.eval.ts'), /export default defineEval/)
     assert.match(
       p.read('reeval.config.ts'),
-      /^ {2}analysis: \{ model: 'google\/gemini-3\.8-flash' \},$/m,
+      /^ {2}explain: \{ model: 'google\/gemini-3\.8-flash' \},$/m,
     )
     const dry = await runCli(p.dir, ['run', '--dry-run'])
     assert.equal(dry.code, 0, dry.stderr)
@@ -107,7 +107,7 @@ describe('reeval init', () => {
     assert.equal(run.code, 0, run.stdout + run.stderr)
     assert.match(
       run.stdout,
-      /^evals\/greet\.eval\.ts\n└─ · greet {2}mean 100% · 1\/1 run at 100% \(pass@1\) {2}capability\(1\)$/m,
+      /^evals\/greet\.eval\.ts\n└─ · greet {2}100% \(1\/1\) {2}report-only$/m,
     )
   })
 
@@ -125,11 +125,12 @@ describe('reeval init', () => {
   })
 
   test("the config names the key of the analysis model's provider", () => {
-    const keyLine = (src: string) => src.match(/reeval analyze explains a run, with (.+)\.$/m)?.[1]
+    const keyLine = (src: string) =>
+      src.match(/reeval explain describes a run with an LLM, using (.+)\.$/m)?.[1]
     assert.equal(keyLine(configSource(pkg, 'cursor')), 'GOOGLE_GENERATIVE_AI_API_KEY')
     const anthropic = configSource(pkg, 'cursor', 'anthropic/claude-sonnet-5')
     assert.equal(keyLine(anthropic), 'ANTHROPIC_API_KEY')
-    assert.match(anthropic, /^ {2}analysis: \{ model: 'anthropic\/claude-sonnet-5' \},$/m)
+    assert.match(anthropic, /^ {2}explain: \{ model: 'anthropic\/claude-sonnet-5' \},$/m)
     assert.equal(keyLine(configSource(pkg, 'codex', 'openai/gpt-5.5')), 'OPENAI_API_KEY')
   })
 
@@ -160,7 +161,7 @@ describe('reeval init', () => {
       const p = await empty(`init-${h.kind}`)
       const init = await runCli(p.dir, ['init', '--agent', h.kind])
       assert.equal(init.code, 0, init.stderr)
-      const key = agentFor({ kind: h.kind, model: h.model } as never).credential
+      const key = agentFor({ harness: h.kind, model: h.model } as never).credential
       assert.match(init.stdout, new RegExp(`with ${key} in \\.env\\.local`))
       const written = FILES.map(p.read).join('\n')
       assert.doesNotMatch(`${init.stdout}${init.stderr}${written}`, /fake/i)
@@ -168,11 +169,11 @@ describe('reeval init', () => {
         doc.evals[0]?.cells[0]?.harness
       const plan = await planOf(p.dir)
       assert.equal(cell(plan), `${h.kind}:${h.model.split('/').at(-1)}`)
-      const pr = await planOf(p.dir, ['--profile', 'pr'])
-      assert.equal(pr.profile?.name ?? pr.profile, 'pr')
+      const pr = await planOf(p.dir, ['--suite', 'pr'])
+      assert.equal(pr.suite?.name ?? pr.suite, 'pr')
       assert.equal(pr.images[0]?.harness, h.kind)
-      const fake = await runCli(p.dir, ['run', '--dry-run', '--profile', 'fake'])
-      assert.equal(fake.code, 2, 'no fake profile')
+      const fake = await runCli(p.dir, ['run', '--dry-run', '--suite', 'fake'])
+      assert.equal(fake.code, 2, 'no fake suite')
     })
   }
 

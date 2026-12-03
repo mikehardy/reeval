@@ -4,10 +4,20 @@ import { claudeCode, fakeAgent } from 'reeval/agent'
 import { vertex } from 'reeval/gateway'
 import { fakeJudge } from 'reeval/judge'
 import { docker, fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
+
+const preset =
+  process.env.REEVAL_AGENT === 'vertex'
+    ? {
+        agents: claudeCode({ model: 'claude-sonnet-5-5' }),
+        sandbox: docker(),
+        judge: { model: 'anthropic/claude-haiku-5-5' },
+        gateway: [vertex()],
+      }
+    : realAgent()
 
 export default defineConfig({
   include: ['*.eval.ts'],
@@ -21,23 +31,8 @@ export default defineConfig({
     text: 'I added multiply(a, b) to src/math.js and a test for it.',
   }),
   sandbox: fakeSandbox(),
-  // A fixed score and no model call; each profile sets its own judge model, which wins.
+  // A fixed score and no model call; REEVAL_AGENT sets a real judge model.
   judge: { model: fakeJudge({ score: 0.9 }) },
-  profiles: {
-    // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-    // profiles go beside them.
-    ...profiles,
-    // Claude Code and its judge on Vertex AI, billed to GOOGLE_CLOUD_PROJECT, with a token from
-    // the host's Application Default Credentials and no key at all. A harness or model Vertex
-    // can't serve falls back to direct() and its own key; direct({ enabled: false }) in the list
-    // stops the plan instead. Claude ids are the same on Vertex as on Anthropic's API.
-    vertex: {
-      defaults: {
-        agents: claudeCode({ model: 'claude-sonnet-5-5' }),
-        sandbox: docker(),
-      },
-      judge: { model: 'anthropic/claude-haiku-5-5' },
-      gateway: [vertex()],
-    },
-  },
+  // Real agents: `REEVAL_AGENT=vertex pnpm eval`, or any agent in ../agents.ts.
+  ...preset,
 })

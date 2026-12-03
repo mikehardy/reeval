@@ -1,7 +1,7 @@
-import { capability, defineEval } from 'reeval'
+import { anyPass, defineEval } from 'reeval'
 
 export default defineEval({
-  runs: 3,
-  target: capability(1, { blocking: true }),
+  trials: 3,
+  gate: anyPass(),
   task: async () => {},
 })

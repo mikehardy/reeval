@@ -504,13 +504,13 @@ describe('reeval run on the cloud platform', () => {
         },
       })
       assert.equal(r.code, 0, r.stdout + r.stderr)
-      assert.match(r.stdout, /Running in the cloud \(1 attempt\), --local to run here/)
+      assert.match(r.stdout, /Running in the cloud \(1 trial\), --local to run here/)
       assert.match(r.stdout, /REEVAL_CONCURRENCY applies to runs here: a cloud run runs as many/)
       assert.ok(
         r.stdout.includes(`Started cloud run ${id}; reeval attach ${id} follows it`),
         r.stdout,
       )
-      assert.match(r.stdout, / · 1 eval · 1 on target$/m)
+      assert.match(r.stdout, / · 1 eval · 1 passed$/m)
       assert.doesNotMatch(r.stdout, /Waiting for the cloud run/, 'no spinner off a terminal')
       assert.ok(!r.stdout.includes('\x1b['), 'nor a cursor move')
       const seen = p.seen.filter((s) => s.path !== '/ingest').map((s) => `${s.method} ${s.path}`)
@@ -701,27 +701,32 @@ describe('reeval run on the cloud platform', () => {
     }
   })
 
-  test('a cloud run takes defaultProfile.cloud, and a run here keeps defaultProfile.local', async () => {
+  test('a cloud run takes defaultSuite.cloud, and --suite overrides it', async () => {
     const p = await platform()
     try {
       const dir = await fixtureProject()
       const config = join(dir, 'reeval.config.ts')
       writeFileSync(
         config,
-        readFileSync(config, 'utf8').replace(
+        `import { defineSuite } from 'reeval'\n${readFileSync(config, 'utf8').replace(
           'defineConfig({',
           `defineConfig({
-  profiles: { here: {}, fan: {} },
-  defaultProfile: { local: 'here', cloud: 'fan' },`,
-        ),
+  suites: [defineSuite('here', {}), defineSuite('fan', {})],
+  defaultSuite: { local: 'here', cloud: 'fan' },`,
+        )}`,
       )
       const env = { REEVAL_CLOUD_URL: p.base, REEVAL_TOKEN: 'cloud-test-token', CI: '' }
       const cloud = await runCli(dir, ['run', '--cloud', '--dry-run'], { env })
       assert.equal(cloud.code, 0, cloud.stdout + cloud.stderr)
-      assert.match(cloud.stdout, /fan \(auto: cloud run\)/)
-      const here = await runCli(dir, ['run', '--dry-run'], { env })
-      assert.equal(here.code, 0, here.stdout + here.stderr)
-      assert.match(here.stdout, /here \(default\)/)
+      assert.match(cloud.stdout, /Suite:\s+fan \(auto: cloud run\)/)
+      const overridden = await runCli(dir, ['run', '--cloud', '--suite', 'here', '--dry-run'], {
+        env,
+      })
+      assert.equal(overridden.code, 0, overridden.stdout + overridden.stderr)
+      assert.match(overridden.stdout, /Suite:\s+here\b/)
+      const local = await runCli(dir, ['run', '--dry-run'], { env })
+      assert.equal(local.code, 0, local.stdout + local.stderr)
+      assert.match(local.stdout, /Suite:\s+here \(default\)/)
     } finally {
       await p.close()
     }
@@ -918,7 +923,7 @@ describe('reeval run on the cloud platform', () => {
       join(dir, 'evals/asks.eval.ts'),
       `import { defineEval } from 'reeval'
 export default defineEval({
-  questions: [{ question: 'Is it tidy?', output: true, model: 'google/gemini-3.8-flash' }],
+  questions: [{ question: 'Is it tidy?', model: 'google/gemini-3.8-flash' }],
   async task(c) {
   await c.send('hi')
   },
@@ -1022,7 +1027,7 @@ export default defineEval({ sandbox: podman(), async task() {} })
     }
   })
 
-  test("places a docker() run's attempts on VMs of their own: the uploaded plan has no images and the VM service's names", async () => {
+  test("places a docker() run's trials on VMs of their own: the uploaded plan has no images and the VM service's names", async () => {
     const vmNames = ['REEVAL_VM_TOKEN', 'REEVAL_VM_URL']
     const p = await platform({ secretNames: [], reserved: vmNames, fails: 'not started here' })
     try {
@@ -1484,7 +1489,7 @@ export default defineEval({
       const r = await runCli(dir, ['run', '--cloud'], {
         env,
         onOutput: (stdout) => {
-          if (!/ · 1 eval · 1 on target$/m.test(stdout)) return false
+          if (!/ · 1 eval · 1 passed$/m.test(stdout)) return false
           ended = Date.now()
           return true
         },
@@ -1496,7 +1501,7 @@ export default defineEval({
       const interrupted = await runCli(dir, ['attach', `${p.base}/api/runs/run_1/events`], {
         env,
         onOutput: (stdout, pid) => {
-          if (!/ · 1 eval · 1 on target$/m.test(stdout)) return false
+          if (!/ · 1 eval · 1 passed$/m.test(stdout)) return false
           setTimeout(() => {
             killed = Date.now()
             process.kill(pid, 'SIGINT')
@@ -1539,8 +1544,8 @@ export default defineEval({
       assert.match(followed.stdout + followed.stderr, /Cloud run run_1 was canceled\n/)
       const said = followed.stdout.split('\n').filter((l) => l.includes('is queued'))
       assert.deepEqual(said, [
-        "Cloud run run_1 is queued: waiting for the org's limit on attempts or runs at once, position 2 in the org's queue",
-        "Cloud run run_1 is queued: waiting for the org's limit on attempts or runs at once, position 1 in the org's queue",
+        "Cloud run run_1 is queued: waiting for the org's limit on trials or runs at once, position 2 in the org's queue",
+        "Cloud run run_1 is queued: waiting for the org's limit on trials or runs at once, position 1 in the org's queue",
         'Cloud run run_1 is queued',
       ])
       const reads = p.seen.filter((s) => s.path === '/api/orgs/org_a/projects/proj_a/capacity')
@@ -1891,7 +1896,7 @@ export default defineEval({ environment: mac, async task() {} })
       const r = await runCli(dir, ['run', '--cloud'], { env: { REEVAL_CLOUD_URL: p.base } })
       assert.equal(r.code, 0, r.stdout + r.stderr)
       assert.match(r.stdout, /Running here, not in the cloud: .*outside the bundle root/)
-      assert.match(r.stdout, / · 1 eval · 1 on target$/m)
+      assert.match(r.stdout, / · 1 eval · 1 passed$/m)
       assert.deepEqual(p.seen, [], 'a run that stays here never calls the platform')
     } finally {
       await p.close()
@@ -1929,7 +1934,7 @@ describe("a cloud run's files, downloaded with --download", () => {
       assert.ok(existsSync(join(dir, '.reeval/debug', runId)))
       const show = await runCli(dir, ['show', runId])
       assert.equal(show.code, 0, show.stdout + show.stderr)
-      assert.match(show.stdout, new RegExp(`run ${runId} {2}1 eval · 1 on target$`, 'm'))
+      assert.match(show.stdout, new RegExp(`run ${runId} {2}1 eval · 1 passed$`, 'm'))
       assert.match(show.stdout, /\n {2}Runner +cloud run run_1 · /)
       assert.doesNotMatch(show.stdout, /local ·/)
       const query = await runCli(dir, ['query', 'select run_id from runs'])
@@ -2075,13 +2080,15 @@ describe("a cloud run's files, downloaded with --download", () => {
       const config = join(dir, 'reeval.config.ts')
       writeFileSync(
         config,
-        readFileSync(config, 'utf8').replace(
-          'defineConfig({',
-          `defineConfig({
+        readFileSync(config, 'utf8')
+          .replace('defineConfig', 'defineConfig, defineSuite')
+          .replace(
+            'defineConfig({',
+            `defineConfig({
   record: 'always',
   history: { archive: true },
-  profiles: { elsewhere: { history: { store: { kind: 'local', dir: './other-history' } } } },`,
-        ),
+  suites: [defineSuite('elsewhere', { history: { store: { kind: 'local', dir: './other-history' } } })],`,
+          ),
       )
       let served: TarEntry[] = []
       p.serve((machine) => {
@@ -2125,8 +2132,8 @@ describe("a cloud run's files, downloaded with --download", () => {
       assert.equal(again.code, 0, again.stdout + again.stderr)
       assert.match(again.stdout, new RegExp(`Run ${runId} of cloud run run_1 is already in`))
       // A link in a snapshot in the recorded run's folder is kept as one; elsewhere it's refused.
-      const attempt = `${folder}/${runId}/evals-answer/fake-cell/1`
-      const link = `${attempt}/snapshots/after/AGENTS.md`
+      const trial = `${folder}/${runId}/evals-answer/fake-cell/1`
+      const link = `${trial}/snapshots/after/AGENTS.md`
       const linkTo = (path: string, target: string): TarEntry => ({
         type: 'symlink',
         path,
@@ -2141,7 +2148,7 @@ describe("a cloud run's files, downloaded with --download", () => {
       assert.doesNotMatch(linked.stdout, / into \.reeval\/runs/, 'nothing new in .reeval/runs')
       assert.equal(readlinkSync(join(dir, link)), 'CLAUDE.md')
       const outside = tempDir('cloud-outside')
-      for (const at of [`${folder}/${runId}/out`, `${attempt}/trajectory.jsonl.link`]) {
+      for (const at of [`${folder}/${runId}/out`, `${trial}/trajectory.jsonl.link`]) {
         p.serve((machine) => [...machine, linkTo(at, outside)])
         const refused = await runCli(dir, ['attach', '--download', events], { env: env(p) })
         assert.equal(refused.code, 3, refused.stdout + refused.stderr)
@@ -2166,7 +2173,7 @@ describe("a cloud run's files, downloaded with --download", () => {
       const { rmSync } = await import('node:fs')
       rmSync(join(dir, '.reeval'), { recursive: true })
       rmSync(join(dir, folder), { recursive: true })
-      const other = await runCli(dir, ['attach', '--download', '--profile', 'elsewhere', events], {
+      const other = await runCli(dir, ['attach', '--download', '--suite', 'elsewhere', events], {
         env: env(p),
       })
       assert.equal(other.code, 3, other.stdout + other.stderr)
@@ -2176,41 +2183,43 @@ describe("a cloud run's files, downloaded with --download", () => {
       )
       assert.ok(!existsSync(join(dir, '.reeval/runs')), 'nothing written')
       const fromEnv = await runCli(dir, ['attach', '--download', events], {
-        env: { ...env(p), REEVAL_PROFILE: 'elsewhere' },
+        env: { ...env(p), REEVAL_SUITE: 'elsewhere' },
       })
       assert.equal(fromEnv.code, 3, fromEnv.stdout + fromEnv.stderr)
       assert.match(fromEnv.stderr, /\.reeval\/debug and other-history, or a link/)
-      const unknown = await runCli(dir, ['attach', '--download', '--profile', 'nope', events], {
+      const unknown = await runCli(dir, ['attach', '--download', '--suite', 'nope', events], {
         env: env(p),
       })
       assert.equal(unknown.code, 2, unknown.stdout + unknown.stderr)
-      assert.match(unknown.stderr, /Unknown profile "nope"/)
-      const alone = await runCli(dir, ['attach', '--profile', 'elsewhere', events], { env: env(p) })
+      assert.match(unknown.stderr, /Unknown suite "nope"/)
+      const alone = await runCli(dir, ['attach', '--suite', 'elsewhere', events], { env: env(p) })
       assert.equal(alone.code, 2, alone.stdout + alone.stderr)
-      assert.match(alone.stderr, /--profile picks the history folder --download puts/)
+      assert.match(alone.stderr, /--suite picks the history folder --download puts/)
     } finally {
       await p.close()
     }
   })
 
-  test("a run recorded under a profile lands in that profile's history folder", async () => {
+  test("a run recorded under a suite lands in that suite's history folder", async () => {
     const p = await platform()
     try {
       const dir = await fixtureProject()
       const config = join(dir, 'reeval.config.ts')
       writeFileSync(
         config,
-        readFileSync(config, 'utf8').replace(
-          'defineConfig({',
-          `defineConfig({
+        readFileSync(config, 'utf8')
+          .replace('defineConfig', 'defineConfig, defineSuite')
+          .replace(
+            'defineConfig({',
+            `defineConfig({
   record: 'always',
-  profiles: {
-    elsewhere: { history: { store: { kind: 'local', dir: './other-history' } } },
-    away: { history: { store: { kind: 'local', dir: '../shared-history' } } },
-  },`,
-        ),
+  suites: [
+    defineSuite('elsewhere', { history: { store: { kind: 'local', dir: './other-history' } } }),
+    defineSuite('away', { history: { store: { kind: 'local', dir: '../shared-history' } } }),
+  ],`,
+          ),
       )
-      const r = await runCli(dir, ['run', '--cloud', '--download', '--profile', 'elsewhere'], {
+      const r = await runCli(dir, ['run', '--cloud', '--download', '--suite', 'elsewhere'], {
         env: env(p),
       })
       assert.equal(r.code, 0, r.stdout + r.stderr)
@@ -2221,13 +2230,13 @@ describe("a cloud run's files, downloaded with --download", () => {
       rmSync(join(dir, '.reeval'), { recursive: true })
       rmSync(join(dir, 'other-history'), { recursive: true })
       const events = `${p.base}/api/runs/run_1/events`
-      const attach = await runCli(dir, ['attach', '--download', '--profile', 'elsewhere', events], {
+      const attach = await runCli(dir, ['attach', '--download', '--suite', 'elsewhere', events], {
         env: env(p),
       })
       assert.equal(attach.code, 0, attach.stdout + attach.stderr)
       assert.match(attach.stdout, new RegExp(`recorded in other-history/${runId}\\.json`))
       rmSync(join(dir, '.reeval'), { recursive: true })
-      const away = await runCli(dir, ['attach', '--download', '--profile', 'away', events], {
+      const away = await runCli(dir, ['attach', '--download', '--suite', 'away', events], {
         env: env(p),
       })
       assert.equal(away.code, 3, away.stdout + away.stderr)
@@ -2241,23 +2250,25 @@ describe("a cloud run's files, downloaded with --download", () => {
     }
   })
 
-  test("a downloaded run lands in defaultProfile.cloud's history folder", async () => {
+  test("a downloaded run lands in defaultSuite.cloud's history folder", async () => {
     const p = await platform()
     try {
       const dir = await fixtureProject()
       const config = join(dir, 'reeval.config.ts')
       writeFileSync(
         config,
-        readFileSync(config, 'utf8').replace(
-          'defineConfig({',
-          `defineConfig({
+        readFileSync(config, 'utf8')
+          .replace('defineConfig', 'defineConfig, defineSuite')
+          .replace(
+            'defineConfig({',
+            `defineConfig({
   record: 'always',
-  profiles: {
-    here: {},
-    fan: { history: { store: { kind: 'local', dir: './fan-history' } } },
-  },
-  defaultProfile: { local: 'here', cloud: 'fan' },`,
-        ),
+  suites: [
+    defineSuite('here', {}),
+    defineSuite('fan', { history: { store: { kind: 'local', dir: './fan-history' } } }),
+  ],
+  defaultSuite: { local: 'here', cloud: 'fan' },`,
+          ),
       )
       const r = await runCli(dir, ['run', '--cloud', '--download'], { env: { ...env(p), CI: '' } })
       assert.equal(r.code, 0, r.stdout + r.stderr)
@@ -2444,11 +2455,11 @@ describe("a cloud run's files, downloaded with --download", () => {
       const r = await runCli(dir, ['run', '--cloud'], { env: env(p) })
       assert.equal(r.code, 0, r.stdout + r.stderr)
       const events = `${p.base}/api/runs/run_1/events`
-      const attempt = (machine: TarEntry[]) => {
+      const trial = (machine: TarEntry[]) => {
         const at = machine
           .map((e) => /^(\.reeval\/runs\/[^/]+\/[^/]+\/[^/]+\/\d+)\//.exec(e.path)?.[1])
           .find(Boolean)
-        assert.ok(at, 'an attempt directory')
+        assert.ok(at, 'a trial directory')
         return at
       }
       const file = (path: string, data = 'x'): TarEntry => ({
@@ -2460,8 +2471,8 @@ describe("a cloud run's files, downloaded with --download", () => {
       })
       p.serve((machine) => [
         ...machine,
-        file(`${attempt(machine)}/twice.txt`, 'a'),
-        file(`${attempt(machine)}/twice.txt`, 'b'),
+        file(`${trial(machine)}/twice.txt`, 'a'),
+        file(`${trial(machine)}/twice.txt`, 'b'),
       ])
       const twice = await runCli(dir, ['attach', '--download', events], { env: env(p) })
       assert.equal(twice.code, 3, twice.stdout + twice.stderr)
@@ -2473,12 +2484,12 @@ describe("a cloud run's files, downloaded with --download", () => {
         ...machine,
         {
           type: 'symlink',
-          path: `${attempt(machine)}/snapshots/after/x`,
+          path: `${trial(machine)}/snapshots/after/x`,
           mode: 0o777,
           mtime: 0,
           target: '/tmp',
         },
-        file(`${attempt(machine)}/snapshots/after/x/through.txt`),
+        file(`${trial(machine)}/snapshots/after/x/through.txt`),
       ])
       const through = await runCli(dir, ['attach', '--download', events], { env: env(p) })
       assert.equal(through.code, 3, through.stdout + through.stderr)
@@ -2486,7 +2497,7 @@ describe("a cloud run's files, downloaded with --download", () => {
       assert.ok(!existsSync(join(dir, '.reeval/runs')), 'nothing written')
       let link = ''
       p.serve((machine) => {
-        link = `${attempt(machine)}/snapshots/after/AGENTS.md`
+        link = `${trial(machine)}/snapshots/after/AGENTS.md`
         return [
           ...machine,
           { type: 'symlink', path: link, mode: 0o777, mtime: 0, target: 'CLAUDE.md' },
@@ -2500,12 +2511,12 @@ describe("a cloud run's files, downloaded with --download", () => {
         ...machine,
         {
           type: 'symlink',
-          path: `${attempt(machine)}/snapshots/after/Dir`,
+          path: `${trial(machine)}/snapshots/after/Dir`,
           mode: 0o777,
           mtime: 0,
           target: outside,
         },
-        file(`${attempt(machine)}/snapshots/after/dir/f.txt`),
+        file(`${trial(machine)}/snapshots/after/dir/f.txt`),
       ])
       const folded = await runCli(dir, ['attach', '--download', events], { env: env(p) })
       assert.ok(!existsSync(join(outside, 'f.txt')), 'nothing written through the link')
@@ -2795,8 +2806,8 @@ describe('reeval run --cloud --resume', () => {
       const refused: Array<[string[], RegExp]> = [
         [['answer'], /leave out filters$/m],
         [
-          ['--runs', '2'],
-          /resumes with the filters, runs, tags and traits it started with: leave out --runs/,
+          ['--trials', '2'],
+          /resumes with the filters, trials, tags and traits it started with: leave out --trials/,
         ],
         [['--tag', 't'], /leave out --tag/],
         [['--trait', 'k=v'], /leave out --trait/],
@@ -2820,22 +2831,22 @@ describe('reeval run --cloud --resume', () => {
         assert.equal(bare.code, 2, bare.stdout + bare.stderr)
         assert.match(bare.stderr, /pass the cloud run's id/, ref.join(' '))
       }
-      const unknown = await runCli(dir, ['run', '--cloud', '--resume', 'run_1', '--profile', 'p'], {
+      const unknown = await runCli(dir, ['run', '--cloud', '--resume', 'run_1', '--suite', 'p'], {
         env,
       })
       assert.equal(unknown.code, 2, unknown.stdout + unknown.stderr)
-      assert.match(unknown.stderr, /Unknown profile "p"/)
+      assert.match(unknown.stderr, /Unknown suite "p"/)
       const raw = await runCli(dir, ['run', '--cloud', '--resume', 'run_1\u001b[2J'], { env })
       assert.equal(raw.code, 2, raw.stdout + raw.stderr)
       assert.match(raw.stderr, /isn't a cloud run's id: it holds control characters/)
       assert.ok(!raw.stderr.includes('\u001b'), 'the id is printed escaped')
-      const profileHere = await runCli(
+      const suiteHere = await runCli(
         tempDir('no-project'),
-        ['run', '--cloud', '--resume', 'run_1', '--profile', 'p'],
+        ['run', '--cloud', '--resume', 'run_1', '--suite', 'p'],
         { env },
       )
-      assert.equal(profileHere.code, 2, profileHere.stdout + profileHere.stderr)
-      assert.match(profileHere.stderr, /--profile reads the project's config/)
+      assert.equal(suiteHere.code, 2, suiteHere.stdout + suiteHere.stderr)
+      assert.match(suiteHere.stderr, /--suite reads the project's config/)
       const both = await runCli(dir, ['run', '--local', '--cloud', '--resume'], { env })
       assert.equal(both.code, 2)
       assert.match(both.stderr, /--cloud and --local pick where the run goes/)
@@ -2879,10 +2890,10 @@ describe('reeval run --cloud --resume', () => {
     }
   })
 
-  test("a run of this machine's continues here, under its saved profile or with a note when that profile runs in the cloud", async () => {
+  test("a run of this machine's continues here, with a note when the config runs in the cloud", async () => {
     const p = await platform({ resume: [] })
     const env = { REEVAL_CLOUD_URL: p.base, REEVAL_TOKEN: 'cloud-test-token' }
-    /** The run's scratch record, rewritten as a budget stop that never ran its attempt. */
+    /** The run's scratch record, rewritten as a budget stop that never ran its trial. */
     const budgetStop = (dir: string) => {
       const runs = join(dir, '.reeval', 'runs')
       const names = readdirSync(runs).filter((f) => f.endsWith('.json'))
@@ -2893,27 +2904,18 @@ describe('reeval run --cloud --resume', () => {
       const run = JSON.parse(readFileSync(join(runs, name), 'utf8'))
       run.status = 'budget'
       for (const e of run.evals) {
-        e.attempts = e.attempts.map((a: object) => ({
+        e.trials = e.trials.map((a: object) => ({
           ...a,
           outcome: 'skipped',
           error: null,
-          files: {},
-          checks: [],
+          finalState: { changedFiles: [], files: {}, artifacts: [] },
+          graders: [],
         }))
       }
       writeFileSync(join(runs, name), JSON.stringify(run))
       return run.runId as string
     }
     try {
-      const dev = await fixtureProject()
-      cloudConfig(dev, `\n  profiles: { dev: { cloud: false } },`)
-      const first = await runCli(dev, ['run', '--profile', 'dev'], { env })
-      assert.equal(first.code, 0, first.stdout + first.stderr)
-      const devRun = budgetStop(dev)
-      const resumed = await runCli(dev, ['run', '--resume'], { env })
-      assert.equal(resumed.code, 0, resumed.stdout + resumed.stderr)
-      assert.match(resumed.stdout, / · 1 eval · 1 on target$/m)
-      assert.doesNotMatch(resumed.stdout, /continues here|cloud/i)
       const local = await fixtureProject()
       cloudConfig(local)
       const ran = await runCli(local, ['run', '--local'], { env })
@@ -2925,8 +2927,7 @@ describe('reeval run --cloud --resume', () => {
         again.stdout,
         new RegExp(`run ${localRun} ran on this machine, so it continues here`),
       )
-      assert.match(again.stdout, / · 1 eval · 1 on target$/m)
-      assert.notEqual(devRun, localRun)
+      assert.match(again.stdout, / · 1 eval · 1 passed$/m)
       assert.deepEqual(p.seen, [], 'nothing reaches the platform')
     } finally {
       await p.close()
@@ -2960,28 +2961,19 @@ describe('reeval run --cloud --resume', () => {
     }
   })
 
-  test('--profile picks a profile that runs in the cloud, and a run in neither place says so', async () => {
+  test('cloud: true resumes in the cloud, and a run in neither place says so', async () => {
     const p = await platform({ resume: [] })
     const env = { REEVAL_CLOUD_URL: p.base, REEVAL_TOKEN: 'cloud-test-token' }
     try {
       const dir = await fixtureProject()
-      const config = join(dir, 'reeval.config.ts')
-      writeFileSync(
-        config,
-        readFileSync(config, 'utf8').replace(
-          'defineConfig({',
-          'defineConfig({\n  profiles: { cloudy: { cloud: true } },',
-        ),
-      )
-      const r = await runCli(dir, ['run', '--profile', 'cloudy', '--resume', 'run_1'], { env })
+      cloudConfig(dir)
+      const r = await runCli(dir, ['run', '--resume', 'run_1'], { env })
       assert.equal(r.code, 0, r.stdout + r.stderr)
       assert.match(r.stdout, /Resumed cloud run run_1/)
-      const nowhere = await runCli(dir, ['run', '--profile', 'cloudy', '--resume', 'run_9'], {
-        env,
-      })
+      const nowhere = await runCli(dir, ['run', '--resume', 'run_9'], { env })
       assert.equal(nowhere.code, 2, nowhere.stdout + nowhere.stderr)
       assert.match(nowhere.stderr, /No run matches "run_9" here or in the cloud/)
-      const here = await runCli(dir, ['run', '--resume', 'run_1'], { env })
+      const here = await runCli(dir, ['run', '--local', '--resume', 'run_1'], { env })
       assert.equal(here.code, 2, here.stdout + here.stderr)
       assert.match(here.stderr, /No run matches "run_1"/)
       assert.doesNotMatch(here.stderr, /in the cloud/)
@@ -2995,12 +2987,12 @@ describe('reeval run --cloud --resume', () => {
     const ran = await platform()
     const dir = await fixtureProject()
     let runId: string
-    /** Rewrites a scratch record as a budget stop that never ran its attempt. */
+    /** Rewrites a scratch record as a budget stop that never ran its trial. */
     const budgetStop = (file: string) => {
       const record = JSON.parse(readFileSync(file, 'utf8'))
       record.status = 'budget'
       for (const e of record.evals) {
-        e.attempts = e.attempts.map((a: object) => ({
+        e.trials = e.trials.map((a: object) => ({
           ...a,
           outcome: 'skipped',
           error: null,
@@ -3082,7 +3074,7 @@ describe('reeval run --cloud --resume', () => {
       assert.equal(calls(p).filter((c) => c.endsWith('/resume')).length, resumes)
       const local = await runCli(dir, ['run', '--local', '--resume', runId], { env })
       assert.equal(local.code, 0, local.stdout + local.stderr)
-      assert.match(local.stdout, / · 1 eval · 1 on target$/m)
+      assert.match(local.stdout, / · 1 eval · 1 passed$/m)
       assert.equal(calls(p).filter((c) => c.endsWith('/resume')).length, resumes)
     } finally {
       await p.close()
@@ -3103,7 +3095,7 @@ describe('reeval run --cloud --resume', () => {
       const record = JSON.parse(readFileSync(file, 'utf8'))
       record.status = 'budget'
       for (const e of record.evals) {
-        e.attempts = e.attempts.map((a: object) => ({
+        e.trials = e.trials.map((a: object) => ({
           ...a,
           outcome: 'skipped',
           error: null,
@@ -3116,7 +3108,7 @@ describe('reeval run --cloud --resume', () => {
       assert.ok(existsSync(marker))
       const here = await runCli(dir, ['run', '--local', '--resume', runId], { env })
       assert.equal(here.code, 0, here.stdout + here.stderr)
-      assert.match(here.stdout, / · 1 eval · 1 on target$/m)
+      assert.match(here.stdout, / · 1 eval · 1 passed$/m)
       assert.ok(!existsSync(marker), 'the run is no longer a download')
       const continued = readFileSync(file, 'utf8')
       const events = `${p.base}/api/runs/run_1/events`
@@ -3154,7 +3146,7 @@ describe('reeval run --cloud --resume', () => {
       const record = JSON.parse(readFileSync(file, 'utf8'))
       record.status = 'budget'
       for (const e of record.evals) {
-        e.attempts = e.attempts.map((a: object) => ({
+        e.trials = e.trials.map((a: object) => ({
           ...a,
           outcome: 'skipped',
           error: null,
@@ -3204,7 +3196,7 @@ describe('reeval run --cloud --resume', () => {
       const record = JSON.parse(readFileSync(file, 'utf8'))
       for (const e of record.evals) {
         for (const c of e.cells) c.environmentDigest = `sha256:${'0'.repeat(64)}`
-        for (const a of e.attempts) {
+        for (const a of e.trials) {
           a.outcome = 'infra_error'
           a.error = { kind: 'infra', message: 'the sandbox went away' }
         }

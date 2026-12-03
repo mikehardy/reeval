@@ -148,7 +148,7 @@ const harness = fakeAgent()
 const use = (sandbox: SandboxDescriptor, where = 'evals/x.eval.ts'): PrepareUse => ({
   harness,
   sandbox,
-  setBy: { sandbox: where, harness: 'reeval.config.ts' },
+  setBy: { sandbox: where, agent: 'reeval.config.ts' },
 })
 
 for (const row of [scripted.row, dockerRow]) {
@@ -175,7 +175,7 @@ for (const row of [scripted.row, dockerRow]) {
       }
     }
 
-    test('one handle per distinct sandbox, however many attempts use it', async () => {
+    test('one handle per distinct sandbox, however many trials use it', async () => {
       const p = prepare([use(row.sandbox('ok')), use(row.sandbox('ok')), use(row.sandbox('ok', 1))])
       assert.equal(p.targets.length, 2)
       const outcomes = await p.run()
@@ -267,7 +267,7 @@ describe('sandbox prepare contract: the generic layer', () => {
       plugins: [{ source: 'local', path: 'plugins/review', build: 'npm ci' }],
       setBy: {
         sandbox: 'reeval.config.ts',
-        harness: 'reeval.config.ts',
+        agent: 'reeval.config.ts',
         pluginBuilds: 'environment reviewed in evals/review.eval.ts',
       },
     } as PrepareUse

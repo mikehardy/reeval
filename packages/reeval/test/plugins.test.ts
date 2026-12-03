@@ -318,7 +318,7 @@ test('a build is commands and where they run, the same for each way of writing i
       { run: ['pnpm i'], cwd: '.' },
     ],
   )
-  // Preflight and the attempt name a build by its declaration, so another build is another layer.
+  // Preflight and the trial name a build by its declaration, so another build is another layer.
   const ids = builds.map(pluginBuildId)
   assert.equal(new Set(ids).size, 3)
   assert.deepEqual(builtPlugins(applied(env).layers).map(pluginBuildId), ids)
@@ -347,12 +347,12 @@ test('every real harness loads some plugin parts, so a plugin it can’t read ye
     assert.ok(agent.pluginParts.length, kind)
   }
   assert.equal(
-    refusedPlugins({ kind: 'opencode' } as never, [], { skills: [], mcp: [] }, [
+    refusedPlugins({ harness: 'opencode' } as never, [], { skills: [], mcp: [] }, [
       "plugin.git('github:acme/x')",
     ]),
     undefined,
   )
-  assert.equal(refusedPlugins({ kind: 'fake' }, [p], { skills: [], mcp: [] }), undefined)
+  assert.equal(refusedPlugins({ harness: 'fake' }, [p], { skills: [], mcp: [] }), undefined)
 })
 
 test('Claude Code and Grok Build load every part but rules, and refuse a plugin server’s host secret', () => {
@@ -364,17 +364,20 @@ test('Claude Code and Grok Build load every part but rules, and refuse a plugin 
     ['grok-build', 'Grok Build'],
   ] as const) {
     assert.equal(
-      refusedPlugins({ kind } as never, [whole], { skills: [], mcp: [] }),
+      refusedPlugins({ harness: kind } as never, [whole], { skills: [], mcp: [] }),
       `${name} can't load the review plugin's rules (rules/): use only: ['skills', 'agents', 'commands', 'hooks', 'mcp'], or leave the plugin out of this cell`,
     )
-    assert.equal(refusedPlugins({ kind } as never, [kept], { skills: [], mcp: [] }), undefined)
     assert.equal(
-      refusedPlugins({ kind } as never, [withMcp], { skills: [], mcp: [] }),
+      refusedPlugins({ harness: kind } as never, [kept], { skills: [], mcp: [] }),
+      undefined,
+    )
+    assert.equal(
+      refusedPlugins({ harness: kind } as never, [withMcp], { skills: [], mcp: [] }),
       `${name} loads the review plugin's MCP server "docs" itself, so reeval can't give it DOCS_TOKEN from the host: use only: ['skills'] and declare the server in mcp, where reeval fills it in`,
     )
   }
   assert.equal(
-    refusedPlugins({ kind: 'fake', layout: 'claude-code' } as never, [whole], {
+    refusedPlugins({ harness: 'fake', layout: 'claude-code' } as never, [whole], {
       skills: [],
       mcp: [],
     }),
@@ -393,25 +396,25 @@ test('Cursor and Antigravity load every part, and refuse hook events they don’
     'x',
   )
   assert.equal(
-    refusedPlugins({ kind: 'cursor' } as never, [whole], { skills: [], mcp: [] }),
+    refusedPlugins({ harness: 'cursor' } as never, [whole], { skills: [], mcp: [] }),
     undefined,
   )
   assert.equal(
-    refusedPlugins({ kind: 'cursor' } as never, [notified], { skills: [], mcp: [] }),
+    refusedPlugins({ harness: 'cursor' } as never, [notified], { skills: [], mcp: [] }),
     "Cursor can't run the review plugin's Notification hooks (hooks/hooks.json): it runs SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PostToolUse, SubagentStop, PreCompact, Stop hooks; use only: ['skills', 'agents', 'commands', 'mcp', 'rules'], or leave the plugin out of this cell",
   )
   const kept = readPlugin(review(), 'x', ['skills', 'agents', 'commands', 'hooks', 'rules'])
   assert.equal(
-    refusedPlugins({ kind: 'antigravity' } as never, [kept], { skills: [], mcp: [] }),
+    refusedPlugins({ harness: 'antigravity' } as never, [kept], { skills: [], mcp: [] }),
     undefined,
   )
   assert.equal(
-    refusedPlugins({ kind: 'antigravity' } as never, [notified], { skills: [], mcp: [] }),
+    refusedPlugins({ harness: 'antigravity' } as never, [notified], { skills: [], mcp: [] }),
     "Antigravity can't run the review plugin's Notification hooks (hooks/hooks.json): it runs SessionStart, PreToolUse, PostToolUse, Stop hooks; use only: ['skills', 'agents', 'commands', 'mcp', 'rules'], or leave the plugin out of this cell",
   )
   // agy installs the plugin's servers itself, from its .mcp.json, as Claude Code does.
   assert.equal(
-    refusedPlugins({ kind: 'antigravity' } as never, [whole], { skills: [], mcp: [] }),
+    refusedPlugins({ harness: 'antigravity' } as never, [whole], { skills: [], mcp: [] }),
     `Antigravity loads the review plugin's MCP server "docs" itself, so reeval can't give it DOCS_TOKEN from the host: use only: ['skills', 'agents', 'commands', 'hooks', 'rules'] and declare the server in mcp, where reeval fills it in`,
   )
   // Cursor takes them in its own MCP config, where reeval fills the secret in.
@@ -427,14 +430,17 @@ test('OpenCode, pi and fx load the parts they have a place for, and refuse the r
     ['fx', 'fx', ['skills', 'mcp']],
   ] as const) {
     assert.match(
-      refusedPlugins({ kind } as never, [whole], { skills: [], mcp: [] }) ?? '',
+      refusedPlugins({ harness: kind } as never, [whole], { skills: [], mcp: [] }) ?? '',
       new RegExp(
         `^${name} can't load the review plugin's .*hooks \\(hooks/hooks\\.json\\) and rules \\(rules/\\): use only: \\[${parts.map((p) => `'${p}'`).join(', ')}\\], or leave the plugin out of this cell$`,
       ),
       kind,
     )
     const kept = readPlugin(review(), 'x', [...parts])
-    assert.equal(refusedPlugins({ kind } as never, [kept], { skills: [], mcp: [] }), undefined)
+    assert.equal(
+      refusedPlugins({ harness: kind } as never, [kept], { skills: [], mcp: [] }),
+      undefined,
+    )
     assert.equal(LAYOUTS[kind].pluginPlacement, 'flat')
   }
   assert.deepEqual(
@@ -499,11 +505,11 @@ test('pi names a plugin MCP server <plugin>_<server>, and refuses one named like
   )
   const p = readPlugin(review(), 'x', ['skills', 'mcp'])
   assert.equal(
-    refusedPlugins({ kind: 'pi' } as never, [p], { skills: [], mcp: ['review_docs'] }),
+    refusedPlugins({ harness: 'pi' } as never, [p], { skills: [], mcp: ['review_docs'] }),
     'pi names the review:docs MCP server review_docs, as it does the review_docs server, and keeps only one: rename one',
   )
   assert.equal(
-    refusedPlugins({ kind: 'opencode' } as never, [p], { skills: [], mcp: ['review_docs'] }),
+    refusedPlugins({ harness: 'opencode' } as never, [p], { skills: [], mcp: ['review_docs'] }),
     undefined,
   )
   assert.throws(
@@ -516,14 +522,15 @@ test('the frontmatter OpenCode takes survives a byte-order mark, an empty block 
   const unpacked = (
     files: Record<string, string>,
     parts: PluginPart[],
-    kind: 'opencode' | 'cursor',
+    harness: 'opencode' | 'cursor',
   ) => {
     const p = readPlugin(write(review(), files), 'x', parts)
     const placed = { name: p.name, dir: '/home/reeval/.reeval/plugins/review', parts: p.kept }
     return Object.fromEntries(
-      unpackPlugins([{ ...placed, files: pluginFiles(p) }], LAYOUTS[kind].pluginUnpack ?? {}).map(
-        (f) => [f.path, f.content],
-      ),
+      unpackPlugins(
+        [{ ...placed, files: pluginFiles(p) }],
+        LAYOUTS[harness].pluginUnpack ?? {},
+      ).map((f) => [f.path, f.content]),
     )
   }
   const long =
@@ -568,10 +575,10 @@ test('Antigravity refuses a plugin with a manifest agy reads in place of the Cla
     const p = readPlugin(write(review(), { [manifest]: '{"name":"native"}' }), 'x', ['skills'])
     assert.deepEqual(p.manifests, [manifest])
     assert.equal(
-      refusedPlugins({ kind: 'antigravity' } as never, [p], none),
+      refusedPlugins({ harness: 'antigravity' } as never, [p], none),
       `Antigravity reads the review plugin's ${manifest} in place of its .claude-plugin/plugin.json, so reeval can't hold it to the parts it places: remove ${manifest} from the plugin, or leave the plugin out of this cell`,
     )
-    assert.equal(refusedPlugins({ kind: 'cursor' } as never, [p], none), undefined)
+    assert.equal(refusedPlugins({ harness: 'cursor' } as never, [p], none), undefined)
   }
   // agy ignores Cursor's manifest, and Cursor's plugins are unpacked by reeval, never loaded.
   const cursorManifest = readPlugin(
@@ -579,8 +586,11 @@ test('Antigravity refuses a plugin with a manifest agy reads in place of the Cla
     'x',
     ['skills'],
   )
-  assert.equal(refusedPlugins({ kind: 'antigravity' } as never, [cursorManifest], none), undefined)
-  assert.equal(refusedPlugins({ kind: 'cursor' } as never, [cursorManifest], none), undefined)
+  assert.equal(
+    refusedPlugins({ harness: 'antigravity' } as never, [cursorManifest], none),
+    undefined,
+  )
+  assert.equal(refusedPlugins({ harness: 'cursor' } as never, [cursorManifest], none), undefined)
 })
 
 test('on Cursor, two plugins’ subagents or commands unpacked to one file clash', () => {
@@ -588,23 +598,31 @@ test('on Cursor, two plugins’ subagents or commands unpacked to one file clash
     readPlugin(write(tmp(), { '.claude-plugin/plugin.json': '{"name":"audit"}', ...parts }), 'y')
   const p = readPlugin(review(), 'x', ['agents', 'commands'])
   assert.equal(
-    refusedPlugins({ kind: 'cursor' } as never, [p, other({ 'agents/reviewer.md': 'Audit.\n' })], {
-      skills: [],
-      mcp: [],
-    }),
+    refusedPlugins(
+      { harness: 'cursor' } as never,
+      [p, other({ 'agents/reviewer.md': 'Audit.\n' })],
+      {
+        skills: [],
+        mcp: [],
+      },
+    ),
     `the audit plugin's subagent "reviewer" and the review plugin's would both be placed at .cursor/agents/reviewer.md: rename one, or narrow one with only`,
   )
   assert.equal(
-    refusedPlugins({ kind: 'cursor' } as never, [p, other({ 'commands/review.md': 'Audit.\n' })], {
-      skills: [],
-      mcp: [],
-    }),
+    refusedPlugins(
+      { harness: 'cursor' } as never,
+      [p, other({ 'commands/review.md': 'Audit.\n' })],
+      {
+        skills: [],
+        mcp: [],
+      },
+    ),
     `the audit plugin's command "review" and the review plugin's would both be placed at .cursor/commands/review.md: rename one, or narrow one with only`,
   )
   // Antigravity keeps each plugin in its own directory, so the same names don't meet.
   assert.equal(
     refusedPlugins(
-      { kind: 'antigravity' } as never,
+      { harness: 'antigravity' } as never,
       [p, other({ 'agents/reviewer.md': 'Audit.\n' })],
       { skills: [], mcp: [] },
     ),
@@ -616,7 +634,7 @@ test('on Cursor, two rules unpacked to one file clash, and a hook that isn’t a
   const none = { skills: [], mcp: [] }
   const p = readPlugin(write(review(), { 'rules/style.mdc': 'Typed.\n' }), 'x', ['rules'])
   assert.equal(
-    refusedPlugins({ kind: 'cursor' } as never, [p], none),
+    refusedPlugins({ harness: 'cursor' } as never, [p], none),
     `the review plugin's rule "style.mdc" and the review plugin's rule "style.md" would both be placed at .cursor/rules/review-style.mdc: rename one, or narrow one with only`,
   )
   const named = (name: string, rule: string) =>
@@ -628,11 +646,15 @@ test('on Cursor, two rules unpacked to one file clash, and a hook that isn’t a
       name,
     )
   assert.equal(
-    refusedPlugins({ kind: 'cursor' } as never, [named('a-b', 'c'), named('a', 'b-c')], none),
+    refusedPlugins({ harness: 'cursor' } as never, [named('a-b', 'c'), named('a', 'b-c')], none),
     `the a plugin's rule "b-c.md" and the a-b plugin's rule "c.md" would both be placed at .cursor/rules/a-b-c.mdc: rename one, or narrow one with only`,
   )
   assert.equal(
-    refusedPlugins({ kind: 'antigravity' } as never, [named('a-b', 'c'), named('a', 'b-c')], none),
+    refusedPlugins(
+      { harness: 'antigravity' } as never,
+      [named('a-b', 'c'), named('a', 'b-c')],
+      none,
+    ),
     undefined,
   )
   const prompted = readPlugin(
@@ -650,11 +672,11 @@ test('on Cursor, two rules unpacked to one file clash, and a hook that isn’t a
     ['antigravity', 'Antigravity'],
   ] as const) {
     assert.equal(
-      refusedPlugins({ kind } as never, [prompted], none),
+      refusedPlugins({ harness: kind } as never, [prompted], none),
       `${name} can't run the review plugin's prompt hooks (hooks/hooks.json): it runs only command hooks; use only: ['commands'], or leave the plugin out of this cell`,
     )
   }
-  assert.equal(refusedPlugins({ kind: 'claude-code' } as never, [prompted], none), undefined)
+  assert.equal(refusedPlugins({ harness: 'claude-code' } as never, [prompted], none), undefined)
 })
 
 test('unpackPlugins writes a flat agent’s rules, subagents, commands and hooks', () => {
@@ -741,27 +763,27 @@ test('Codex and Goose load skills and MCP; Codex refuses hooks, apps and a plugi
     ['goose', 'Goose'],
   ] as const) {
     assert.equal(
-      refusedPlugins({ kind } as never, [whole], own),
+      refusedPlugins({ harness: kind } as never, [whole], own),
       `${name} can't load the review plugin's agents (agents/) and commands (commands/) and hooks (hooks/hooks.json) and rules (rules/): use only: ['skills', 'mcp'], or leave the plugin out of this cell`,
     )
-    assert.equal(refusedPlugins({ kind } as never, [kept], own), undefined)
+    assert.equal(refusedPlugins({ harness: kind } as never, [kept], own), undefined)
   }
   const hooked = readPlugin(review(), 'x', ['skills', 'hooks'])
   assert.equal(
-    refusedPlugins({ kind: 'codex' } as never, [hooked], own),
+    refusedPlugins({ harness: 'codex' } as never, [hooked], own),
     "Codex can't load the review plugin's hooks (hooks/hooks.json): use only: ['skills'], or leave the plugin out of this cell",
   )
   assert.equal(
-    refusedPlugins({ kind: 'codex' } as never, [withMcp], own),
+    refusedPlugins({ harness: 'codex' } as never, [withMcp], own),
     `Codex loads the review plugin's MCP server "docs" itself, so reeval can't give it DOCS_TOKEN from the host: use only: ['skills'] and declare the server in mcp, where reeval fills it in`,
   )
   assert.equal(
-    refusedPlugins({ kind: 'goose' } as never, [withMcp], own),
+    refusedPlugins({ harness: 'goose' } as never, [withMcp], own),
     undefined,
     'Goose takes plugin servers in its own config, where reeval fills in secrets',
   )
   assert.equal(
-    refusedPlugins({ kind: 'goose' } as never, [withMcp], { skills: [], mcp: ['Review_Docs'] }),
+    refusedPlugins({ harness: 'goose' } as never, [withMcp], { skills: [], mcp: ['Review_Docs'] }),
     'Goose keys the Review_Docs and review:docs MCP servers both as review_docs, and keeps only one: rename one',
   )
   for (const files of [
@@ -778,14 +800,14 @@ test('Codex and Goose load skills and MCP; Codex refuses hooks, apps and a plugi
     )
     assert.equal(chat.apps, true)
     assert.equal(
-      refusedPlugins({ kind: 'codex' } as never, [chat], own),
+      refusedPlugins({ harness: 'codex' } as never, [chat], own),
       "Codex can't load the chat plugin's apps: they need a ChatGPT login",
     )
     assert.equal(
-      refusedPlugins({ kind: 'fake', layout: 'codex' } as never, [chat], own),
+      refusedPlugins({ harness: 'fake', layout: 'codex' } as never, [chat], own),
       "The fake agent with Codex's layout can't load the chat plugin's apps: they need a ChatGPT login",
     )
-    assert.equal(refusedPlugins({ kind: 'goose' } as never, [chat], own), undefined)
+    assert.equal(refusedPlugins({ harness: 'goose' } as never, [chat], own), undefined)
   }
 })
 
@@ -808,17 +830,17 @@ test('Codex refuses a plugin with a manifest it reads first; a root plugin.json 
     const dual = readPlugin(write(tmp(), { ...base, ...files }), 'x', ['skills'])
     assert.deepEqual(dual.manifests, [manifest])
     assert.equal(
-      refusedPlugins({ kind: 'codex' } as never, [dual], own),
+      refusedPlugins({ harness: 'codex' } as never, [dual], own),
       `Codex reads the dual plugin's ${manifest} in place of its .claude-plugin/plugin.json, so reeval can't hold it to the parts it places: remove ${manifest} from the plugin, or leave the plugin out of this cell`,
     )
-    assert.equal(refusedPlugins({ kind: 'goose' } as never, [dual], own), undefined)
+    assert.equal(refusedPlugins({ harness: 'goose' } as never, [dual], own), undefined)
   }
   for (const files of [
     { 'plugin.json': '{ "name": "dual", "version": "1.0.0" }' },
     { '.cursor-plugin/plugin.json': '{ "name": "dual" }' },
   ]) {
     const dual = readPlugin(write(tmp(), { ...base, ...files }), 'x')
-    assert.equal(refusedPlugins({ kind: 'codex' } as never, [dual], own), undefined)
+    assert.equal(refusedPlugins({ harness: 'codex' } as never, [dual], own), undefined)
   }
   const bare = readPlugin(
     write(tmp(), { ...base, 'plugin.json': '{ "name": "dual", "version": "1.0.0" }' }),
@@ -826,14 +848,14 @@ test('Codex refuses a plugin with a manifest it reads first; a root plugin.json 
     ['skills'],
   )
   assert.match(
-    refusedPlugins({ kind: 'antigravity' } as never, [bare], own) ?? '',
+    refusedPlugins({ harness: 'antigravity' } as never, [bare], own) ?? '',
     /^Antigravity reads the dual plugin's plugin\.json in place of/,
     'agy reads any root plugin.json',
   )
 })
 
 test("Codex's plugin sync hosts are expected blocks only in a session with plugins", () => {
-  const codex = { kind: 'codex', model: 'gpt-5.4-mini' } as const
+  const codex = { harness: 'codex', model: 'gpt-5.4-mini' } as const
   assert.equal(
     expectedBlockedFor(codex, false),
     undefined,
@@ -844,8 +866,11 @@ test("Codex's plugin sync hosts are expected blocks only in a session with plugi
     'api.github.com',
     'chatgpt.com',
   ])
-  assert.deepEqual(expectedBlockedFor({ kind: 'fake', layout: 'codex' } as never, false), undefined)
-  const goose = { kind: 'goose', model: 'google/gemini-3.8-flash' } as const
+  assert.deepEqual(
+    expectedBlockedFor({ harness: 'fake', layout: 'codex' } as never, false),
+    undefined,
+  )
+  const goose = { harness: 'goose', model: 'google/gemini-3.8-flash' } as const
   assert.deepEqual(expectedBlockedFor(goose, false)?.hosts, ['models.dev'])
   assert.deepEqual(expectedBlockedFor(goose, true)?.hosts, ['models.dev'])
 })
@@ -854,17 +879,17 @@ test('a part the harness can’t load is refused, naming what it can', () => {
   const p = readPlugin(review(), 'x')
   loading('cursor', ['skills', 'mcp'], () => {
     assert.equal(
-      refusedPlugins({ kind: 'cursor' } as never, [p], { skills: [], mcp: [] }),
+      refusedPlugins({ harness: 'cursor' } as never, [p], { skills: [], mcp: [] }),
       "Cursor can't load the review plugin's agents (agents/) and commands (commands/) and hooks (hooks/hooks.json) and rules (rules/): use only: ['skills', 'mcp'], or leave the plugin out of this cell",
     )
     const narrowed = readPlugin(review(), 'x', ['skills', 'mcp'])
     assert.equal(
-      refusedPlugins({ kind: 'cursor' } as never, [narrowed], { skills: [], mcp: [] }),
+      refusedPlugins({ harness: 'cursor' } as never, [narrowed], { skills: [], mcp: [] }),
       undefined,
     )
     const hooksOnly = readPlugin(review(), 'x', ['hooks'])
     assert.equal(
-      refusedPlugins({ kind: 'cursor' } as never, [hooksOnly], { skills: [], mcp: [] }),
+      refusedPlugins({ harness: 'cursor' } as never, [hooksOnly], { skills: [], mcp: [] }),
       "Cursor can't load the review plugin's hooks (hooks/hooks.json): leave the plugin out of this cell",
     )
   })
@@ -882,7 +907,7 @@ test('a plugin MCP server the harness refuses gets the harness’s own sentence,
   )
   loading('codex', ['mcp'], () => {
     assert.match(
-      refusedPlugins({ kind: 'codex' } as never, [sse], { skills: [], mcp: [] }) ?? '',
+      refusedPlugins({ harness: 'codex' } as never, [sse], { skills: [], mcp: [] }) ?? '',
       /Codex has no SSE MCP transport, so it can't use the review:events server/,
     )
   })
@@ -892,11 +917,11 @@ test('on a flat harness, a plugin skill or MCP server named like the environment
   const p = readPlugin(review(), 'x', ['skills', 'mcp'])
   loading('cursor', ['skills', 'mcp'], () => {
     assert.equal(
-      refusedPlugins({ kind: 'cursor' } as never, [p], { skills: [], mcp: ['docs'] }),
+      refusedPlugins({ harness: 'cursor' } as never, [p], { skills: [], mcp: ['docs'] }),
       `the review plugin's MCP server "docs" clashes with mcp.docs`,
     )
     assert.equal(
-      refusedPlugins({ kind: 'cursor' } as never, [p], {
+      refusedPlugins({ harness: 'cursor' } as never, [p], {
         skills: [{ name: 'review-lint', call: "skill.local('skills')" }],
         mcp: [],
       }),
@@ -913,7 +938,7 @@ test('on a flat harness, a plugin skill or MCP server named like the environment
   )
   loading('claude-code', ['skills', 'mcp'], () => {
     assert.equal(
-      refusedPlugins({ kind: 'claude-code' } as never, [keyless], {
+      refusedPlugins({ harness: 'claude-code' } as never, [keyless], {
         skills: [{ name: 'review-lint', call: "skill.local('skills')" }],
         mcp: ['docs'],
       }),
@@ -1027,7 +1052,7 @@ test('resolving for a real harness refuses the plugin, and an http server egress
   )
   await assert.rejects(
     resolveEnvironment(env, {}, root, 'e', 'AGENTS.md', 'allow-all', undefined, {
-      harness: { kind: 'goose' } as never,
+      harness: { harness: 'goose' } as never,
     }),
     /environment review \(e\): Goose can't load the review plugin's agents \(agents\/\) and commands \(commands\/\) and hooks \(hooks\/hooks\.json\) and rules \(rules\/\): use only: \['skills', 'mcp'\]/,
   )
@@ -1079,7 +1104,8 @@ test('a variable in a plugin server’s command or args, other than CLAUDE_PLUGI
 test('a plugin server whose <plugin>:<server> key mcp already has is refused on every placement', () => {
   const p = readPlugin(review(), 'x', ['mcp'])
   for (const kind of ['fake', 'claude-code'] as const) {
-    const run = () => refusedPlugins({ kind } as never, [p], { skills: [], mcp: ['review:docs'] })
+    const run = () =>
+      refusedPlugins({ harness: kind } as never, [p], { skills: [], mcp: ['review:docs'] })
     assert.equal(
       kind === 'fake' ? run() : loading(kind, ['mcp'], run),
       `the review plugin's MCP server "docs" would join mcp as review:docs, which mcp already names: rename mcp["review:docs"]`,
@@ -1589,26 +1615,29 @@ test('Grok Build refuses a plugin MCP server named like another, since it keeps 
     )
   const [review, tidy] = [plugin('review'), plugin('tidy')]
   assert.equal(
-    refusedPlugins({ kind: 'grok-build' } as never, [review], { skills: [], mcp: ['docs'] }),
+    refusedPlugins({ harness: 'grok-build' } as never, [review], { skills: [], mcp: ['docs'] }),
     `Grok Build names the review plugin's MCP server "docs" by its own name, as it does mcp.docs, and keeps only one: rename one, or leave mcp out of the plugin with only`,
   )
   assert.equal(
-    refusedPlugins({ kind: 'grok-build' } as never, [review, tidy], { skills: [], mcp: [] }),
+    refusedPlugins({ harness: 'grok-build' } as never, [review, tidy], { skills: [], mcp: [] }),
     `Grok Build names the tidy plugin's MCP server "docs" by its own name, as it does the review plugin's MCP server "docs", and keeps only one: rename one, or leave mcp out of the plugin with only`,
   )
   assert.equal(
-    refusedPlugins({ kind: 'fake', layout: 'grok-build' } as never, [review], {
+    refusedPlugins({ harness: 'fake', layout: 'grok-build' } as never, [review], {
       skills: [],
       mcp: ['docs'],
     }),
     `The fake agent with Grok Build's layout names the review plugin's MCP server "docs" by its own name, as it does mcp.docs, and keeps only one: rename one, or leave mcp out of the plugin with only`,
   )
   assert.equal(
-    refusedPlugins({ kind: 'grok-build' } as never, [review], { skills: [], mcp: ['other'] }),
+    refusedPlugins({ harness: 'grok-build' } as never, [review], { skills: [], mcp: ['other'] }),
     undefined,
   )
   assert.equal(
-    refusedPlugins({ kind: 'claude-code' } as never, [review, tidy], { skills: [], mcp: ['docs'] }),
+    refusedPlugins({ harness: 'claude-code' } as never, [review, tidy], {
+      skills: [],
+      mcp: ['docs'],
+    }),
     undefined,
   )
 })

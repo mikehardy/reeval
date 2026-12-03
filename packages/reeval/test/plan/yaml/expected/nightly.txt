@@ -1,11 +1,11 @@
-profile nightly (--profile) · 3 evals · 8 cells · 16 attempts
-hint: 1 compare runs 2 times per cell; below 4 runs a side its lift shows only a direction and its effort can't be tested (runs: 4)
-compared             a/plain/fake    control          ungated    ×2
-                     a/skilled/fake  variant skilled  gated any  ×2
-                     b/plain/fake    control          ungated    ×2
-                     b/skilled/fake  variant skilled  gated any  ×2
-inherits             a/nightly/fake  control          gated any  ×2
-                     b/nightly/fake  control          gated any  ×2
-slow [nightly-only]  a/nightly/fake  control          gated any  ×2
-                     b/nightly/fake  control          gated any  ×2
+suite nightly (--suite) · 3 evals · 8 cells · 16 trials
+hint: 1 compare runs 2 times per cell; below 4 trials a side its lift shows only a direction and its effort can't be tested (trials: 4)
+compared             a/plain/fake    baseline         ungated  ×2  agents set by suite nightly
+                     a/skilled/fake  variant skilled  ungated  ×2
+                     b/plain/fake    baseline         ungated  ×2
+                     b/skilled/fake  variant skilled  ungated  ×2
+inherits             a/base/fake     baseline         ungated  ×2  agents set by suite nightly · files README.md
+                     b/base/fake     baseline         ungated  ×2  files README.md
+slow [nightly-only]  a/base/fake     baseline         ungated  ×2  agents set by suite nightly · files README.md
+                     b/base/fake     baseline         ungated  ×2  files README.md
 excluded: —

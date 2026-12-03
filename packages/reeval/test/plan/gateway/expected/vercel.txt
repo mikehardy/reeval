@@ -1,13 +1,13 @@
-no profile · 2 evals · 8 cells · 8 attempts
+no suite · 2 evals · 8 cells · 8 trials
 hint: gateway: cursor:composer-2.5 falls back to direct (vercel can't serve it: Cursor's agent only calls Cursor's own API)
-greets  claude-code:claude-sonnet-5-5/-/docker  control  gated any  ×1  effort medium · gateway: claude-code:claude-sonnet-5-5 → vercel · gateway: codex:gpt-5.4-mini → vercel · gateway: cursor:composer-2.5 → direct (fallback) · gateway: goose:gemini-3.8-flash → vercel · gateway: pi:gemini-3.8-flash → vercel · gateway: pi:claude-haiku-4.5 → vercel · gateway: grok-build:grok-4.6 → vercel · effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: goose:gemini-3.8-flash none (reeval doesn't send Goose's effort to google/gemini-3.8-flash through Vercel AI Gateway yet) · effort: pi:claude-haiku-4.5 none (reeval doesn't send pi's effort to anthropic/claude-haiku-4.5 through Vercel AI Gateway yet) · efforts differ: medium on claude-code:claude-sonnet-5-5, codex:gpt-5.4-mini, pi:gemini-3.8-flash, grok-build:grok-4.6; not checked on cursor:composer-2.5; none on goose:gemini-3.8-flash, pi:claude-haiku-4.5
-        codex:gpt-5.4-mini/-/docker             control  gated any  ×1  effort medium
-        cursor:composer-2.5/-/docker            control  gated any  ×1
-        goose:gemini-3.8-flash/-/docker         control  gated any  ×1
-        pi:gemini-3.8-flash/-/docker            control  gated any  ×1  effort medium
-        pi:claude-haiku-4.5/-/docker            control  gated any  ×1
-        grok-build:grok-4.6/-/docker            control  gated any  ×1  effort medium
-pinned  b/-/docker                              control  gated any  ×1  gateway: b → direct
+greets  claude-code:claude-sonnet-5-5/-/docker  baseline  ungated  ×1  effort medium · gateway: claude-code:claude-sonnet-5-5 → vercel · gateway: codex:gpt-5.4-mini → vercel · gateway: cursor:composer-2.5 → direct (fallback) · gateway: goose:gemini-3.8-flash → vercel · gateway: pi:gemini-3.8-flash → vercel · gateway: pi:claude-haiku-4.5 → vercel · gateway: grok-build:grok-4.6 → vercel · effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: goose:gemini-3.8-flash none (reeval doesn't send Goose's effort to google/gemini-3.8-flash through Vercel AI Gateway yet) · effort: pi:claude-haiku-4.5 none (reeval doesn't send pi's effort to anthropic/claude-haiku-4.5 through Vercel AI Gateway yet) · efforts differ: medium on claude-code:claude-sonnet-5-5, codex:gpt-5.4-mini, pi:gemini-3.8-flash, grok-build:grok-4.6; not checked on cursor:composer-2.5; none on goose:gemini-3.8-flash, pi:claude-haiku-4.5
+        codex:gpt-5.4-mini/-/docker             baseline  ungated  ×1  effort medium
+        cursor:composer-2.5/-/docker            baseline  ungated  ×1
+        goose:gemini-3.8-flash/-/docker         baseline  ungated  ×1
+        pi:gemini-3.8-flash/-/docker            baseline  ungated  ×1  effort medium
+        pi:claude-haiku-4.5/-/docker            baseline  ungated  ×1
+        grok-build:grok-4.6/-/docker            baseline  ungated  ×1  effort medium
+pinned  b/-/docker                              baseline  ungated  ×1  gateway: b → direct
 excluded: —
 image docker · claude-code · 1 evals
   base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)

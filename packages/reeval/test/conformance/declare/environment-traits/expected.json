@@ -5,7 +5,7 @@
       "name": "traits",
       "mode": "run",
       "options": {
-        "environments": [
+        "environment": [
           {
             "kind": "environment",
             "name": "next-app",

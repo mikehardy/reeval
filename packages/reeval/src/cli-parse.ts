@@ -145,7 +145,7 @@ function valuesOf(command: Command, flags: FlagName[]): Flags {
     const value = option && opts[option.attributeName()]
     if (option?.negate) {
       if (value === false) values[flag] = true
-    } else if (value !== undefined) {
+    } else if (value !== undefined && value !== false) {
       const spec = FLAGS[flag]
       values[flag] =
         spec.type === 'string' && 'optional' in spec && spec.optional && value === true ? '' : value
@@ -168,6 +168,9 @@ function usageError(error: CommanderError, command: string, secretArgs?: true): 
     const long = arg.startsWith('--')
       ? flag
       : Object.entries(FLAGS).find(([, s]) => 'short' in s && s.short === flag)?.[0]
+    if (flag === 'profile') {
+      return new UsageError('--profile was removed in favor of --suite / -s (and --no-suite).')
+    }
     if (known && value !== undefined && known.type === 'boolean') {
       return new UsageError(`--${flag} doesn't take a value: pass --${flag} on its own.`)
     }
@@ -181,9 +184,8 @@ function usageError(error: CommanderError, command: string, secretArgs?: true): 
       return new UsageError(`${command} has no such option. Run reeval --help.`)
     }
     const shown = arg.replace(/\r/g, '\\r').replace(/\n/g, '\\n')
-    return new UsageError(
-      `Unknown option '${shown}'. ${suggestion ? `${suggestion} ` : ''}Run reeval --help.`,
-    )
+    const hint = suggestion ?? (flag === 'runs' ? 'Did you mean --trials?' : undefined)
+    return new UsageError(`Unknown option '${shown}'. ${hint ? `${hint} ` : ''}Run reeval --help.`)
   }
   if (error.code === 'commander.optionMissingArgument') {
     const usage = /'([^']+)'/.exec(first)?.[1] ?? ''

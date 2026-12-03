@@ -1,0 +1,1689 @@
+{
+  "reportVersion": 6,
+  "runId": "20261202T171228Z_aea9fcf_cursor-agent_jppe",
+  "single": false,
+  "header": {
+    "title": "Run 20261202T171228Z_aea9fcf_cursor-agent_jppe",
+    "status": "complete",
+    "startedAt": "2026-12-02T17:12:28.123Z",
+    "author": "cursor-agent",
+    "reeval": "0.31.0",
+    "suite": null,
+    "scope": {
+      "suite": null,
+      "subset": false,
+      "configKey": "5399543535520dc04db4d0005adc469fd687d9d90a27423e1c7172ff0d7f35ae"
+    },
+    "trialsPerCell": null,
+    "wall": {
+      "value": 2217,
+      "text": "2s"
+    },
+    "tally": {
+      "counted": 8,
+      "passed": 5,
+      "failed": 3,
+      "ungated": {
+        "passed": 0,
+        "failed": 0
+      },
+      "infraError": 0,
+      "reclassified": 0,
+      "skipped": 0
+    },
+    "tokens": null,
+    "cost": null,
+    "git": {
+      "sha": "aea9fcfcfe90d6a83959acaaa757721849a7a5da",
+      "branch": "main",
+      "dirty": false,
+      "repo": null
+    }
+  },
+  "integrity": [
+    {
+      "kind": "unreported-usage",
+      "severity": "warn",
+      "text": "1 counted trial reported no token usage; token medians omit them.",
+      "evalId": "billing",
+      "cites": [
+        {
+          "id": "A1",
+          "key": "billing # fake/with-doc/fake#1",
+          "href": "./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/diff.patch"
+        }
+      ]
+    },
+    {
+      "kind": "unreported-usage",
+      "severity": "warn",
+      "text": "3 counted trials reported no token usage; token medians omit them.",
+      "evalId": "buttons",
+      "cites": [
+        {
+          "id": "A2",
+          "key": "buttons#reset # fake/-/fake#1",
+          "href": "./buttons-reset-79947d/fake-fake-70e87d/1/diff.patch"
+        },
+        {
+          "id": "A3",
+          "key": "buttons#double # fake/-/fake#1",
+          "href": "./buttons-double-03e95a/fake-fake-70e87d/1/trajectory.jsonl"
+        },
+        {
+          "id": "A4",
+          "key": "buttons#clear # fake/-/fake#1",
+          "href": "./buttons-clear-52e7ab/fake-fake-70e87d/1/diff.patch"
+        }
+      ]
+    },
+    {
+      "kind": "unreported-usage",
+      "severity": "warn",
+      "text": "1 counted trial reported no token usage; token medians omit them.",
+      "evalId": "greets-in-french",
+      "cites": [
+        {
+          "id": "A5",
+          "key": "greets-in-french # fake/-/fake#1",
+          "href": "./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl"
+        }
+      ]
+    },
+    {
+      "kind": "unreported-usage",
+      "severity": "warn",
+      "text": "1 counted trial reported no token usage; token medians omit them.",
+      "evalId": "greets-in-the-house-style",
+      "cites": [
+        {
+          "id": "A6",
+          "key": "greets-in-the-house-style # fake/-/fake#1",
+          "href": "./greets-in-the-house-style-764206/fake-fake-70e87d/1/diff.patch"
+        }
+      ]
+    },
+    {
+      "kind": "unreported-usage",
+      "severity": "warn",
+      "text": "1 counted trial reported no token usage; token medians omit them.",
+      "evalId": "side-base",
+      "cites": [
+        {
+          "id": "A7",
+          "key": "side-base # fake/-/fake#1",
+          "href": "./side-base-b5dc66/fake-fake-70e87d/1/trajectory.jsonl"
+        }
+      ]
+    },
+    {
+      "kind": "unreported-usage",
+      "severity": "warn",
+      "text": "1 counted trial reported no token usage; token medians omit them.",
+      "evalId": "writes-greet-js",
+      "cites": [
+        {
+          "id": "A8",
+          "key": "writes-greet-js # fake/-/fake#1",
+          "href": "./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch"
+        }
+      ]
+    }
+  ],
+  "rollup": {
+    "lead": null,
+    "rows": [
+      {
+        "evalId": "billing",
+        "name": "billing",
+        "anchor": "billing",
+        "shapes": [
+          "task"
+        ],
+        "design": "1 coding harness, 1 trial",
+        "primary": "100% (1/1) (gate: allPass() passed)",
+        "medianTokens": {
+          "value": null,
+          "text": "not reported"
+        }
+      },
+      {
+        "evalId": "buttons",
+        "name": "buttons",
+        "anchor": "buttons",
+        "shapes": [
+          "task"
+        ],
+        "design": "3 prompts, 1 coding harness, 3 trials",
+        "primary": "67% (2/3) (gate: allPass() failed)",
+        "medianTokens": {
+          "value": null,
+          "text": "not reported"
+        }
+      },
+      {
+        "evalId": "greets-in-french",
+        "name": "greets-in-french",
+        "anchor": "greets-in-french",
+        "shapes": [
+          "task"
+        ],
+        "design": "1 coding harness, 1 trial",
+        "primary": "0% (0/1) (gate: allPass() failed)",
+        "medianTokens": {
+          "value": null,
+          "text": "not reported"
+        }
+      },
+      {
+        "evalId": "greets-in-the-house-style",
+        "name": "greets-in-the-house-style",
+        "anchor": "greets-in-the-house-style",
+        "shapes": [
+          "task"
+        ],
+        "design": "1 coding harness, 1 trial",
+        "primary": "100% (1/1) (gate: allPass() passed)",
+        "medianTokens": {
+          "value": null,
+          "text": "not reported"
+        }
+      },
+      {
+        "evalId": "side-base",
+        "name": "side-base",
+        "anchor": "side-base",
+        "shapes": [
+          "task"
+        ],
+        "design": "1 coding harness, 1 trial",
+        "primary": "0% (0/1) (gate: allPass() failed)",
+        "medianTokens": {
+          "value": null,
+          "text": "not reported"
+        }
+      },
+      {
+        "evalId": "writes-greet-js",
+        "name": "writes-greet-js",
+        "anchor": "writes-greet-js",
+        "shapes": [
+          "task"
+        ],
+        "design": "1 coding harness, 1 trial",
+        "primary": "100% (1/1) (gate: allPass() passed)",
+        "medianTokens": {
+          "value": null,
+          "text": "not reported"
+        }
+      }
+    ],
+    "findings": []
+  },
+  "roster": [],
+  "evals": [
+    {
+      "id": "billing",
+      "anchor": "billing",
+      "name": "billing",
+      "file": "evals/billing.eval.ts",
+      "shapes": [
+        "task"
+      ],
+      "design": "1 coding harness, 1 trial",
+      "headline": {
+        "task": "billing",
+        "kicker": null,
+        "fairness": "clear",
+        "primary": {
+          "kind": "gate",
+          "result": "100% (1/1)",
+          "gateStatus": "gate: allPass() passed",
+          "gates": [
+            {
+              "kind": "all-pass",
+              "label": "allPass()",
+              "threshold": null,
+              "source": "eval",
+              "outcome": "pass",
+              "actual": 1
+            }
+          ],
+          "gated": true,
+          "standing": "pass"
+        },
+        "foot": "All gates passed. 1 counted trial, 1 coding harness."
+      },
+      "insights": [],
+      "primary": null,
+      "choices": [],
+      "discovery": [],
+      "judgments": null,
+      "qualitative": [],
+      "captures": null,
+      "failures": null,
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "pass",
+          "actual": 1
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/with-doc/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "with-doc",
+          "sandbox": "fake",
+          "outcome": "pass",
+          "gated": true,
+          "trials": 1,
+          "passed": 1,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "passingToolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "durationMs": {
+              "value": 111,
+              "text": "111ms"
+            },
+            "passingDurationMs": {
+              "value": 111,
+              "text": "111ms"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "buttons",
+      "anchor": "buttons",
+      "name": "buttons",
+      "file": "evals/buttons.eval.ts",
+      "shapes": [
+        "task"
+      ],
+      "design": "3 prompts, 1 coding harness, 3 trials",
+      "headline": {
+        "task": "buttons",
+        "kicker": null,
+        "fairness": "clear",
+        "primary": {
+          "kind": "gate",
+          "result": "67% (2/3)",
+          "gateStatus": "gate: allPass() failed",
+          "gates": [
+            {
+              "kind": "all-pass",
+              "label": "allPass()",
+              "threshold": null,
+              "source": "eval",
+              "outcome": "fail",
+              "actual": 0.667
+            }
+          ],
+          "gated": true,
+          "standing": "fail"
+        },
+        "foot": "Failed gate. 3 counted trials over 3 cases, 1 coding harness."
+      },
+      "insights": [],
+      "primary": null,
+      "choices": [],
+      "discovery": [],
+      "judgments": null,
+      "qualitative": [],
+      "captures": null,
+      "failures": {
+        "clusters": [
+          {
+            "kind": "error",
+            "label": "score 0.00 below 1: succeeded:build scored 0.00; succeeded:types errored: the task ran no c.exec labeled or running \"types\" (it ran \"build\")",
+            "at": null,
+            "count": {
+              "k": 1,
+              "n": 3,
+              "text": "1 of 3"
+            },
+            "trials": [
+              {
+                "id": "A3",
+                "key": "buttons#double # fake/-/fake#1",
+                "href": "./buttons-double-03e95a/fake-fake-70e87d/1/trajectory.jsonl"
+              }
+            ]
+          }
+        ],
+        "remarks": []
+      },
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "fail",
+          "actual": 0.667
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/-/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "-",
+          "sandbox": "fake",
+          "outcome": "fail",
+          "gated": true,
+          "trials": 3,
+          "passed": 2,
+          "failed": 1,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 0.6666666666666666,
+              "text": "67%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 0.667,
+                "text": "67%"
+              },
+              "3": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 0,
+              "text": "0%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "passingToolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "durationMs": {
+              "value": 157,
+              "text": "157ms"
+            },
+            "passingDurationMs": {
+              "value": 159,
+              "text": "159ms"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "greets-in-french",
+      "anchor": "greets-in-french",
+      "name": "greets-in-french",
+      "file": "evals/greets-in-french.eval.ts",
+      "shapes": [
+        "task"
+      ],
+      "design": "1 coding harness, 1 trial",
+      "headline": {
+        "task": "greets-in-french",
+        "kicker": null,
+        "fairness": "clear",
+        "primary": {
+          "kind": "gate",
+          "result": "0% (0/1)",
+          "gateStatus": "gate: allPass() failed",
+          "gates": [
+            {
+              "kind": "all-pass",
+              "label": "allPass()",
+              "threshold": null,
+              "source": "eval",
+              "outcome": "fail",
+              "actual": 0
+            }
+          ],
+          "gated": true,
+          "standing": "fail"
+        },
+        "foot": "Failed gate. 1 counted trial, 1 coding harness."
+      },
+      "insights": [],
+      "primary": null,
+      "choices": [],
+      "discovery": [],
+      "judgments": null,
+      "qualitative": [],
+      "captures": null,
+      "failures": {
+        "clusters": [
+          {
+            "kind": "error",
+            "label": "score 0.00 below 1: succeeded:french greeting (required) scored 0.00; succeeded:informal greeting scored 0.00",
+            "at": null,
+            "count": {
+              "k": 1,
+              "n": 1,
+              "text": "1 of 1"
+            },
+            "trials": [
+              {
+                "id": "A5",
+                "key": "greets-in-french # fake/-/fake#1",
+                "href": "./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl"
+              }
+            ]
+          }
+        ],
+        "remarks": []
+      },
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "fail",
+          "actual": 0
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/-/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "-",
+          "sandbox": "fake",
+          "outcome": "fail",
+          "gated": true,
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 0,
+              "text": "0%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 0,
+                "text": "0%"
+              }
+            },
+            "passHatK": {
+              "value": 0,
+              "text": "0%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": 138,
+              "text": "138ms"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "greets-in-the-house-style",
+      "anchor": "greets-in-the-house-style",
+      "name": "greets-in-the-house-style",
+      "file": "evals/greets-in-the-house-style.eval.ts",
+      "shapes": [
+        "task"
+      ],
+      "design": "1 coding harness, 1 trial",
+      "headline": {
+        "task": "greets-in-the-house-style",
+        "kicker": null,
+        "fairness": "clear",
+        "primary": {
+          "kind": "gate",
+          "result": "100% (1/1)",
+          "gateStatus": "gate: allPass() passed",
+          "gates": [
+            {
+              "kind": "all-pass",
+              "label": "allPass()",
+              "threshold": null,
+              "source": "eval",
+              "outcome": "pass",
+              "actual": 1
+            }
+          ],
+          "gated": true,
+          "standing": "pass"
+        },
+        "foot": "All gates passed. 1 counted trial, 1 coding harness."
+      },
+      "insights": [],
+      "primary": null,
+      "choices": [],
+      "discovery": [],
+      "judgments": null,
+      "qualitative": [],
+      "captures": null,
+      "failures": null,
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "pass",
+          "actual": 1
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/-/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "-",
+          "sandbox": "fake",
+          "outcome": "pass",
+          "gated": true,
+          "trials": 1,
+          "passed": 1,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "passingToolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "durationMs": {
+              "value": 143,
+              "text": "143ms"
+            },
+            "passingDurationMs": {
+              "value": 143,
+              "text": "143ms"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "side-base",
+      "anchor": "side-base",
+      "name": "side-base",
+      "file": "evals/side-base.eval.ts",
+      "shapes": [
+        "task"
+      ],
+      "design": "1 coding harness, 1 trial",
+      "headline": {
+        "task": "side-base",
+        "kicker": null,
+        "fairness": "clear",
+        "primary": {
+          "kind": "gate",
+          "result": "0% (0/1)",
+          "gateStatus": "gate: allPass() failed",
+          "gates": [
+            {
+              "kind": "all-pass",
+              "label": "allPass()",
+              "threshold": null,
+              "source": "eval",
+              "outcome": "fail",
+              "actual": 0
+            }
+          ],
+          "gated": true,
+          "standing": "fail"
+        },
+        "foot": "Failed gate. 1 counted trial, 1 coding harness."
+      },
+      "insights": [],
+      "primary": null,
+      "choices": [],
+      "discovery": [],
+      "judgments": null,
+      "qualitative": [],
+      "captures": null,
+      "failures": {
+        "clusters": [
+          {
+            "kind": "error",
+            "label": "score 0.00 below 1: succeeded:german greeting scored 0.00",
+            "at": null,
+            "count": {
+              "k": 1,
+              "n": 1,
+              "text": "1 of 1"
+            },
+            "trials": [
+              {
+                "id": "A7",
+                "key": "side-base # fake/-/fake#1",
+                "href": "./side-base-b5dc66/fake-fake-70e87d/1/trajectory.jsonl"
+              }
+            ]
+          }
+        ],
+        "remarks": []
+      },
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "fail",
+          "actual": 0
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/-/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "-",
+          "sandbox": "fake",
+          "outcome": "fail",
+          "gated": true,
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 0,
+              "text": "0%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 0,
+                "text": "0%"
+              }
+            },
+            "passHatK": {
+              "value": 0,
+              "text": "0%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "passingToolCalls": {
+              "value": null,
+              "text": "not reported"
+            },
+            "durationMs": {
+              "value": 101,
+              "text": "101ms"
+            },
+            "passingDurationMs": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "writes-greet-js",
+      "anchor": "writes-greet-js",
+      "name": "writes-greet-js",
+      "file": "evals/writes-greet-js.eval.ts",
+      "shapes": [
+        "task"
+      ],
+      "design": "1 coding harness, 1 trial",
+      "headline": {
+        "task": "writes-greet-js",
+        "kicker": null,
+        "fairness": "clear",
+        "primary": {
+          "kind": "gate",
+          "result": "100% (1/1)",
+          "gateStatus": "gate: allPass() passed",
+          "gates": [
+            {
+              "kind": "all-pass",
+              "label": "allPass()",
+              "threshold": null,
+              "source": "eval",
+              "outcome": "pass",
+              "actual": 1
+            }
+          ],
+          "gated": true,
+          "standing": "pass"
+        },
+        "foot": "All gates passed. 1 counted trial, 1 coding harness."
+      },
+      "insights": [],
+      "primary": null,
+      "choices": [],
+      "discovery": [],
+      "judgments": null,
+      "qualitative": [],
+      "captures": null,
+      "failures": null,
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "label": "allPass()",
+          "threshold": null,
+          "source": "eval",
+          "outcome": "pass",
+          "actual": 1
+        }
+      ],
+      "cells": [
+        {
+          "key": "fake/-/fake",
+          "label": "fake",
+          "role": "baseline",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "environment": "-",
+          "sandbox": "fake",
+          "outcome": "pass",
+          "gated": true,
+          "trials": 1,
+          "passed": 1,
+          "failed": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "metrics": {
+            "passRate": {
+              "value": 1,
+              "text": "100%"
+            },
+            "passAtK": {
+              "1": {
+                "value": 1,
+                "text": "100%"
+              }
+            },
+            "passHatK": {
+              "value": 1,
+              "text": "100%"
+            },
+            "steps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "passingSteps": {
+              "value": null,
+              "text": "not reported"
+            },
+            "toolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "passingToolCalls": {
+              "value": 0,
+              "text": "0"
+            },
+            "durationMs": {
+              "value": 85,
+              "text": "85ms"
+            },
+            "passingDurationMs": {
+              "value": 85,
+              "text": "85ms"
+            },
+            "costUsd": {
+              "value": null,
+              "text": "not reported"
+            },
+            "costPerSuccess": {
+              "value": null,
+              "text": "not reported"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [],
+  "provenance": {
+    "rows": [
+      {
+        "field": "Executed at",
+        "value": "aea9fcfcfe90 on main, clean (the commit that adds this record is later)"
+      },
+      {
+        "field": "Lockfiles",
+        "value": "none found"
+      },
+      {
+        "field": "Images",
+        "value": "none (fake sandbox)"
+      },
+      {
+        "field": "Agents",
+        "value": "fake"
+      },
+      {
+        "field": "Environments",
+        "value": "with-doc 007345e67fac"
+      },
+      {
+        "field": "Judge",
+        "value": "none by default · threshold 0.8 · version 1f259248a52c"
+      },
+      {
+        "field": "Packages",
+        "value": "jiti 2.7.0 · @reeval/harness-antigravity 0.1.17 · @reeval/harness-opencode 0.2.16 · @reeval/harness-goose 0.1.17 · @reeval/harness-pi 0.2.10 · @reeval/harness-cursor-sdk 0.1.9 · @ai-sdk/harness-claude-code 1.0.176-patch.3b2ddb94 · @reeval/harness-codex 0.1.14 · @reeval/harness-fx 0.1.14 · @reeval/harness-grok-build 0.1.13 · ai 7.0.161 · @ai-sdk/harness 1.0.172 · @ai-sdk/anthropic 4.0.95 · @ai-sdk/google 4.0.110 · @ai-sdk/openai 4.0.107 · @ai-sdk/typesafe-ai 3.0.32"
+      },
+      {
+        "field": "reeval",
+        "value": "0.31.0 · node 26.13.0 · typescript evals · linux/x64"
+      },
+      {
+        "field": "Runner",
+        "value": "local · cursor-agent"
+      }
+    ],
+    "context": {
+      "count": 0,
+      "files": []
+    },
+    "artifacts": "evidence",
+    "record": "../20261202T171228Z_aea9fcf_cursor-agent_jppe.json",
+    "warnings": []
+  },
+  "trials": [
+    {
+      "id": "A1",
+      "key": "billing # fake/with-doc/fake#1",
+      "evalId": "billing",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "with-doc",
+      "case": null,
+      "outcome": "pass",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 1,
+        "text": "1ms"
+      },
+      "durationMs": {
+        "value": 111,
+        "text": "111ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 1,
+      "grades": [
+        {
+          "grader": "succeeded:amount in minor units",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "0",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/diff.patch",
+          "execs": "./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/execs.jsonl",
+          "workspace": "./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./billing-0c95c7/fake-with-doc-fake-ff0b8e/1/diff.patch"
+    },
+    {
+      "id": "A2",
+      "key": "buttons#reset # fake/-/fake#1",
+      "evalId": "buttons",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": "reset",
+      "outcome": "pass",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 5,
+        "text": "5ms"
+      },
+      "durationMs": {
+        "value": 161,
+        "text": "161ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 1,
+      "grades": [
+        {
+          "grader": "succeeded:build",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "0",
+          "error": null
+        },
+        {
+          "grader": "succeeded:types",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "0",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./buttons-reset-79947d/fake-fake-70e87d/1/diff.patch",
+          "execs": "./buttons-reset-79947d/fake-fake-70e87d/1/execs.jsonl",
+          "workspace": "./buttons-reset-79947d/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./buttons-reset-79947d/fake-fake-70e87d/1/diff.patch"
+    },
+    {
+      "id": "A3",
+      "key": "buttons#double # fake/-/fake#1",
+      "evalId": "buttons",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": "double",
+      "outcome": "fail",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "the task ran no c.exec labeled or running \"types\" (it ran \"build\")",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 4,
+        "text": "4ms"
+      },
+      "durationMs": {
+        "value": 153,
+        "text": "153ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 0,
+      "grades": [
+        {
+          "grader": "succeeded:build",
+          "kind": "builtin",
+          "score": 0,
+          "weight": 1,
+          "required": false,
+          "grade": "1",
+          "error": null
+        },
+        {
+          "grader": "succeeded:types",
+          "kind": "builtin",
+          "score": 0,
+          "weight": 1,
+          "required": false,
+          "grade": null,
+          "error": "the task ran no c.exec labeled or running \"types\" (it ran \"build\")"
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": "./buttons-double-03e95a/fake-fake-70e87d/1/trajectory.jsonl",
+          "diff": "./buttons-double-03e95a/fake-fake-70e87d/1/diff.patch",
+          "execs": "./buttons-double-03e95a/fake-fake-70e87d/1/execs.jsonl",
+          "workspace": "./buttons-double-03e95a/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./buttons-double-03e95a/fake-fake-70e87d/1/trajectory.jsonl"
+    },
+    {
+      "id": "A4",
+      "key": "buttons#clear # fake/-/fake#1",
+      "evalId": "buttons",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": "clear",
+      "outcome": "pass",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 4,
+        "text": "4ms"
+      },
+      "durationMs": {
+        "value": 157,
+        "text": "157ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 1,
+      "grades": [
+        {
+          "grader": "succeeded:build",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "0",
+          "error": null
+        },
+        {
+          "grader": "succeeded:types",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "0",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./buttons-clear-52e7ab/fake-fake-70e87d/1/diff.patch",
+          "execs": "./buttons-clear-52e7ab/fake-fake-70e87d/1/execs.jsonl",
+          "workspace": "./buttons-clear-52e7ab/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./buttons-clear-52e7ab/fake-fake-70e87d/1/diff.patch"
+    },
+    {
+      "id": "A5",
+      "key": "greets-in-french # fake/-/fake#1",
+      "evalId": "greets-in-french",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": null,
+      "outcome": "fail",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "succeeded:french greeting scored 0%",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 1,
+        "text": "1ms"
+      },
+      "durationMs": {
+        "value": 138,
+        "text": "138ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 0,
+      "grades": [
+        {
+          "grader": "succeeded:french greeting",
+          "kind": "builtin",
+          "score": 0,
+          "weight": 1,
+          "required": true,
+          "grade": "1",
+          "error": null
+        },
+        {
+          "grader": "succeeded:informal greeting",
+          "kind": "builtin",
+          "score": 0,
+          "weight": 1,
+          "required": false,
+          "grade": "1",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": "./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl",
+          "diff": "./greets-in-french-716bd9/fake-fake-70e87d/1/diff.patch",
+          "execs": "./greets-in-french-716bd9/fake-fake-70e87d/1/execs.jsonl",
+          "workspace": "./greets-in-french-716bd9/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./greets-in-french-716bd9/fake-fake-70e87d/1/trajectory.jsonl"
+    },
+    {
+      "id": "A6",
+      "key": "greets-in-the-house-style # fake/-/fake#1",
+      "evalId": "greets-in-the-house-style",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": null,
+      "outcome": "pass",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 10,
+        "text": "10ms"
+      },
+      "durationMs": {
+        "value": 143,
+        "text": "143ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 1,
+      "grades": [
+        {
+          "grader": "writes-greet-js",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "true",
+          "error": null
+        },
+        {
+          "grader": "succeeded:house greeting",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": true,
+          "grade": "0",
+          "error": null
+        },
+        {
+          "grader": "succeeded:sign-off",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "0",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./greets-in-the-house-style-764206/fake-fake-70e87d/1/diff.patch",
+          "execs": "./greets-in-the-house-style-764206/fake-fake-70e87d/1/execs.jsonl",
+          "workspace": "./greets-in-the-house-style-764206/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./greets-in-the-house-style-764206/fake-fake-70e87d/1/diff.patch"
+    },
+    {
+      "id": "A7",
+      "key": "side-base # fake/-/fake#1",
+      "evalId": "side-base",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": null,
+      "outcome": "fail",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "succeeded:german greeting scored 0%",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 1,
+        "text": "1ms"
+      },
+      "durationMs": {
+        "value": 101,
+        "text": "101ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 0,
+      "grades": [
+        {
+          "grader": "succeeded:german greeting",
+          "kind": "builtin",
+          "score": 0,
+          "weight": 1,
+          "required": false,
+          "grade": "1",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": "./side-base-b5dc66/fake-fake-70e87d/1/trajectory.jsonl",
+          "diff": "./side-base-b5dc66/fake-fake-70e87d/1/diff.patch",
+          "execs": "./side-base-b5dc66/fake-fake-70e87d/1/execs.jsonl",
+          "workspace": "./side-base-b5dc66/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./side-base-b5dc66/fake-fake-70e87d/1/trajectory.jsonl"
+    },
+    {
+      "id": "A8",
+      "key": "writes-greet-js # fake/-/fake#1",
+      "evalId": "writes-greet-js",
+      "agent": {
+        "id": "fake",
+        "harness": "fake",
+        "model": null
+      },
+      "harness": "fake",
+      "environment": "-",
+      "case": null,
+      "outcome": "pass",
+      "reclassified": false,
+      "turnError": null,
+      "whatHappened": "",
+      "tokens": {
+        "value": null,
+        "text": "not reported"
+      },
+      "agentMs": {
+        "value": 1,
+        "text": "1ms"
+      },
+      "durationMs": {
+        "value": 85,
+        "text": "85ms"
+      },
+      "toolCalls": {
+        "value": 0,
+        "text": "0"
+      },
+      "steps": {
+        "value": null,
+        "text": "not reported"
+      },
+      "costUsd": {
+        "value": null,
+        "text": "not reported"
+      },
+      "score": 1,
+      "grades": [
+        {
+          "grader": "writes-greet-js",
+          "kind": "builtin",
+          "score": 1,
+          "weight": 1,
+          "required": false,
+          "grade": "true",
+          "error": null
+        }
+      ],
+      "finalState": {
+        "diff": {
+          "files": 1,
+          "added": 1,
+          "removed": 0,
+          "text": "1 files, +1 / -0"
+        },
+        "files": {
+          "trajectory": null,
+          "diff": "./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch",
+          "execs": null,
+          "workspace": "./writes-greet-js-b165c7/fake-fake-70e87d/1/workspace.tar.gz",
+          "questions": []
+        },
+        "artifacts": []
+      },
+      "href": "./writes-greet-js-b165c7/fake-fake-70e87d/1/diff.patch"
+    }
+  ]
+}

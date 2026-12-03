@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Generated from Explanation's Zod schemas, held to its type in src/view/explain.ts by `pnpm schema:update`; don't edit. A reeval explain document: <run>/explain/*.json and .reeval/explain/<key>.json.",
+  "title": "Explanation",
+  "$ref": "#/$defs/Explanation",
+  "$defs": {
+    "ActionKind": {
+      "type": "string",
+      "enum": ["skill", "docs", "eval", "judge", "reeval", "harness"]
+    },
+    "AnomalyKind": {
+      "type": "string",
+      "enum": ["reeval-bug", "eval-design", "judge", "noise", "other"]
+    },
+    "Confidence": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    },
+    "ExplainAction": {
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string"
+        },
+        "cites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "effort": {
+          "$ref": "#/$defs/Level"
+        },
+        "evalId": {
+          "type": "string"
+        },
+        "expectedEffect": {
+          "type": "string"
+        },
+        "impact": {
+          "$ref": "#/$defs/Level"
+        },
+        "kind": {
+          "$ref": "#/$defs/ActionKind"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["finding", "caveat", "action"]
+        },
+        "target": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "trialId": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "trialId"]
+          }
+        },
+        "verify": {
+          "description": "An `reeval` command that shows the effect; null when the model's didn't parse as reeval's CLI.",
+          "type": ["string", "null"]
+        },
+        "verifyProblem": {
+          "description": "Why the model's verify command was rejected.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "change",
+        "cites",
+        "effort",
+        "expectedEffect",
+        "impact",
+        "kind",
+        "target",
+        "title",
+        "verify"
+      ]
+    },
+    "ExplainAnomaly": {
+      "type": "object",
+      "properties": {
+        "cites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evalId": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AnomalyKind"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["finding", "caveat", "action"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "trialId": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "trialId"]
+          }
+        },
+        "unverifiedNumbers": {
+          "description": "Numbers in the text that no cited fact or evidence contains.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["cites", "kind", "text"]
+    },
+    "ExplainBody": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplainAction"
+          }
+        },
+        "anomalies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplainAnomaly"
+          }
+        },
+        "confidence": {
+          "type": "object",
+          "properties": {
+            "overall": {
+              "$ref": "#/$defs/Confidence"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": ["overall", "why"]
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplainClaim"
+          }
+        },
+        "tldr": {
+          "type": "string"
+        },
+        "whatHappened": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplainClaim"
+          }
+        },
+        "why": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExplainClaim"
+          }
+        }
+      },
+      "required": ["actions", "anomalies", "confidence", "results", "tldr", "whatHappened", "why"]
+    },
+    "ExplainClaim": {
+      "type": "object",
+      "properties": {
+        "cites": {
+          "description": "Fact (`F3`), evidence (`E2`, `E2:L39`), trial (`r2/scaffold/reeval-good#1`) or check ids.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "evalId": {
+          "description": "Eval id this claim is about, when resolved from trial cites.",
+          "type": "string"
+        },
+        "quotes": {
+          "description": "Exact spans from the cited evidence; a claim whose quote isn't there is dropped.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "role": {
+          "description": "Section role.",
+          "type": "string",
+          "enum": ["finding", "caveat", "action"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "trials": {
+          "description": "Trial cites resolved to ids and paths.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "trialId": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "trialId"]
+          }
+        },
+        "unverifiedNumbers": {
+          "description": "Numbers in the text that no cited fact or evidence contains.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["cites", "confidence", "text"]
+    },
+    "ExplainScope": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "description": "Resolved once, so a nearer ancestor recorded later doesn't change what this explained.",
+          "type": ["string", "null"]
+        },
+        "evals": {
+          "description": "An eval filter (substring of the eval id), or null for every eval.",
+          "type": ["string", "null"]
+        },
+        "head": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "run"
+        }
+      },
+      "required": ["base", "evals", "head", "kind"]
+    },
+    "ExplainValidation": {
+      "type": "object",
+      "properties": {
+        "citations": {
+          "description": "Citations checked, and those that named nothing in the digest.",
+          "type": "number"
+        },
+        "commands": {
+          "type": "number"
+        },
+        "dropped": {
+          "description": "Claims, anomalies and actions dropped for a bad citation, invented quote, wrong judge score, or rejected verify.",
+          "type": "number"
+        },
+        "invalid": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "invalidCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unverifiedNumbers": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "citations",
+        "commands",
+        "dropped",
+        "invalid",
+        "invalidCommands",
+        "unverifiedNumbers"
+      ]
+    },
+    "Explanation": {
+      "type": "object",
+      "properties": {
+        "anchor": {
+          "description": "The run the explanation belongs to: the scope's head.",
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "cited": {
+          "description": "Each cited fact or evidence id, summarized in one line.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "error": {
+          "description": "Why the explanation failed; its `explain` is then empty. `reeval explain` treats a cached one as a miss and calls the model again.",
+          "type": "string"
+        },
+        "explain": {
+          "$ref": "#/$defs/ExplainBody"
+        },
+        "inputs": {
+          "type": "object",
+          "properties": {
+            "digestHash": {
+              "type": "string"
+            },
+            "digestVersion": {
+              "type": "number"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": ["runId", "sha256"]
+              }
+            }
+          },
+          "required": ["digestHash", "digestVersion", "records"]
+        },
+        "kind": {
+          "type": "string",
+          "const": "reeval-explain"
+        },
+        "latencyMs": {
+          "type": "number"
+        },
+        "model": {
+          "type": "string"
+        },
+        "promptVersion": {
+          "type": "string"
+        },
+        "resolvedModel": {
+          "type": ["string", "null"]
+        },
+        "route": {
+          "type": "string",
+          "enum": ["direct", "gateway", "openrouter", "vertex", "fake"]
+        },
+        "schemaVersion": {
+          "type": "number",
+          "const": 3
+        },
+        "scope": {
+          "$ref": "#/$defs/ExplainScope"
+        },
+        "trials": {
+          "description": "Short trial ids used in citations, and where each trial is.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "evalSlug": {
+                "type": "string"
+              },
+              "runId": {
+                "type": "string"
+              },
+              "trial": {
+                "type": "string"
+              }
+            },
+            "required": ["evalSlug", "runId", "trial"]
+          }
+        },
+        "usage": {
+          "type": "object",
+          "properties": {
+            "inputTokens": {
+              "type": ["number", "null"]
+            },
+            "outputTokens": {
+              "type": ["number", "null"]
+            }
+          },
+          "required": ["inputTokens", "outputTokens"]
+        },
+        "validation": {
+          "$ref": "#/$defs/ExplainValidation"
+        }
+      },
+      "required": [
+        "anchor",
+        "author",
+        "cited",
+        "createdAt",
+        "explain",
+        "inputs",
+        "kind",
+        "latencyMs",
+        "model",
+        "promptVersion",
+        "resolvedModel",
+        "route",
+        "schemaVersion",
+        "scope",
+        "trials",
+        "usage",
+        "validation"
+      ]
+    },
+    "Level": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    }
+  },
+  "x-schemaVersion": 3
+}

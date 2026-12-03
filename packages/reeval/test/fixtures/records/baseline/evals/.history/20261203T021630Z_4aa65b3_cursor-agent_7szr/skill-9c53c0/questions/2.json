@@ -1,0 +1,6 @@
+{
+  "question": "Which greeting handles a missing name?",
+  "mode": "pairwise",
+  "model": "fake",
+  "passes": []
+}

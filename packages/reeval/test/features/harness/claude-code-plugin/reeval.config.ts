@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 // REEVAL_FIXTURE_SANDBOX picks the tier: the fake sandbox (F) by default, or docker (D). The fake
@@ -6,7 +6,7 @@ import { fakeAgent } from 'reeval/agent'
 // settings and marketplace that enable the plugin, the plugin's skill where it was copied, and
 // the MCP config it starts the plugin's server from.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({
     layout: 'claude-code',
     script: [

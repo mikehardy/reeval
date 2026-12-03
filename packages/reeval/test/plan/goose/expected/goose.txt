@@ -1,13 +1,13 @@
-no profile · 4 evals · 9 cells · 9 attempts
-both-agents         cursor:composer-2.5/-/docker                           control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5; medium on goose:gemini-3.8-flash
-                    goose:gemini-3.8-flash/-/docker                        control  gated any  ×1  effort medium
-other-providers     goose:claude-haiku-4-5/-/docker                        control  gated any  ×1  effort medium · egress "deny-all" + api.anthropic.com
-                    goose:gpt-5.4-mini/-/docker                            control  gated any  ×1  effort medium · egress "deny-all" + api.openai.com
-                    goose:grok-4.6/-/docker                                control  gated any  ×1  effort medium · egress "deny-all" + api.x.ai
-                    goose:google/-/docker                                  control  gated any  ×1  effort medium · egress "deny-all" + generativelanguage.googleapis.com
-own-id              gs/-/docker                                            control  gated any  ×1  effort medium
-toolchain-deny-all  cursor:composer-2.5/python/docker:python:3.12-slim     control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5; medium on goose:gemini-3.8-flash · egress "deny-all" + api2.cursor.sh, *.cursor.sh
-                    goose:gemini-3.8-flash/python/docker:python:3.12-slim  control  gated any  ×1  effort medium · egress "deny-all" + generativelanguage.googleapis.com
+no suite · 4 evals · 9 cells · 9 trials
+both-agents         cursor:composer-2.5/-/docker                           baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5; medium on goose:gemini-3.8-flash
+                    goose:gemini-3.8-flash/-/docker                        baseline  ungated  ×1  effort medium
+other-providers     goose:claude-haiku-4-5/-/docker                        baseline  ungated  ×1  effort medium · egress "deny-all" + api.anthropic.com
+                    goose:gpt-5.4-mini/-/docker                            baseline  ungated  ×1  effort medium · egress "deny-all" + api.openai.com
+                    goose:grok-4.6/-/docker                                baseline  ungated  ×1  effort medium · egress "deny-all" + api.x.ai
+                    goose:google/-/docker                                  baseline  ungated  ×1  effort medium · egress "deny-all" + generativelanguage.googleapis.com
+own-id              gs/-/docker                                            baseline  ungated  ×1  effort medium
+toolchain-deny-all  cursor:composer-2.5/python/docker:python:3.12-slim     baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5; medium on goose:gemini-3.8-flash · egress "deny-all" + api2.cursor.sh, *.cursor.sh
+                    goose:gemini-3.8-flash/python/docker:python:3.12-slim  baseline  ungated  ×1  effort medium · egress "deny-all" + generativelanguage.googleapis.com
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

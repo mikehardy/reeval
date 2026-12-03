@@ -1,11 +1,11 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 const [host, port] = (process.env.REEVAL_EGRESS_TARGET ?? ':').split(':')
 
 // Docker only: the fake sandbox runs commands on the host, with its network.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   // As the agent: a raw TCP connection to the host's listener, as a database driver or SSH makes
   // one, which no proxy variable routes through the gateway.
   agents: fakeAgent({

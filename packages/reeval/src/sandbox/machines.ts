@@ -9,6 +9,7 @@ import type {
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
   TartSandboxDescriptor,
+  VercelSandboxDescriptor,
 } from '../types.ts'
 import { idPart, recipeId } from './id-part.ts'
 import type { MachineProvider } from './machine.ts'
@@ -17,7 +18,7 @@ import { tartTagWarning } from './tart-ref.ts'
 
 /**
  * A Tart VM keeps Tart's network, so nothing it sends around the gateway's proxy is refused or
- * recorded; what goes through the proxy is. Its one policy holds for the whole attempt.
+ * recorded; what goes through the proxy is. Its one policy holds for the whole trial.
  */
 const TART_EGRESS: EgressCapabilities = { enforce: 'none', record: true, switches: false }
 
@@ -52,7 +53,7 @@ export const TART_MACHINE: MachineProvider<TartSandboxDescriptor> = {
     const tag = tartTagWarning(s.image)
     return tag ? [tag] : []
   },
-  attemptCap: (s) =>
+  trialCap: (s) =>
     s.hosts
       ? async ({ harness, root, runId }) => {
           const { preparedFor } = await import('./preflight.ts')
@@ -64,14 +65,14 @@ export const TART_MACHINE: MachineProvider<TartSandboxDescriptor> = {
             const hosts = prepared ? preparedHosts(prepared) : null
             return hosts ? hosts.reduce((sum, h) => sum + h.vms, 0) : null
           } catch {
-            // A sandbox that failed to prepare fails in the attempt, which reads it again.
+            // A sandbox that failed to prepare fails in the trial, which reads it again.
             return null
           }
         }
       : null,
 }
 
-/** Each attempt is a container in the VM's Docker, as `docker()` runs one: the gateway can be its only way out. */
+/** Each trial is a container in the VM's Docker, as `docker()` runs one: the gateway can be its only way out. */
 const IN_CONTAINER = { egress: DOCKER_EGRESS, processTable: true, listeners: 'proc' as const }
 
 export const BOAT_MACHINE: MachineProvider<BoatSandboxDescriptor> = {
@@ -97,7 +98,7 @@ export const BOAT_MACHINE: MachineProvider<BoatSandboxDescriptor> = {
         s.prefix,
         s.type ?? 'small',
         s.reuse ?? false,
-        s.attemptsPerMachine ?? 1,
+        s.trialsPerMachine ?? 1,
         s.maxConcurrent ?? null,
         typeof image === 'string' ? image : null,
       ]),
@@ -117,7 +118,7 @@ export const BOAT_MACHINE: MachineProvider<BoatSandboxDescriptor> = {
   // A run's VMs are found only under a descriptor's account and prefix.
   cleanupScope: (s) => ({ key: JSON.stringify(s), atStart: true }),
   credentials: (s) => [{ names: [s.apiKey.from], line: `${s.apiKey.from} (for boat())` }],
-  slotsPerMachine: (s) => s.attemptsPerMachine ?? 1,
+  slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
   slotNetworks: () => true,
   async doctor(sandboxes, ctx) {
     const { boatDoctor } = await import('./boat.ts')
@@ -157,7 +158,7 @@ export const DAYTONA_MACHINE: MachineProvider<DaytonaSandboxDescriptor> = {
         s.prefix,
         s.size ?? 'medium',
         s.reuse ?? false,
-        s.attemptsPerMachine ?? 1,
+        s.trialsPerMachine ?? 1,
         s.maxConcurrent ?? null,
         (image as { name?: string } | undefined)?.name ?? null,
       ]),
@@ -175,7 +176,7 @@ export const DAYTONA_MACHINE: MachineProvider<DaytonaSandboxDescriptor> = {
   },
   cleanupScope: (s) => ({ key: JSON.stringify(s), atStart: true }),
   credentials: (s) => [{ names: [s.apiKey.from], line: `${s.apiKey.from} (for daytona())` }],
-  slotsPerMachine: (s) => s.attemptsPerMachine ?? 1,
+  slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
   async doctor(sandboxes, ctx) {
     const { daytonaDoctor } = await import('./daytona.ts')
     return daytonaDoctor(sandboxes, ctx)
@@ -203,7 +204,7 @@ export const CLOUD_MACHINE: MachineProvider<CloudSandboxDescriptor> = {
       JSON.stringify([
         s.size ?? 'small',
         s.reuse ?? false,
-        s.attemptsPerMachine ?? 1,
+        s.trialsPerMachine ?? 1,
         s.maxConcurrent ?? null,
         s.image ?? null,
         s.from ?? null,
@@ -226,7 +227,7 @@ export const CLOUD_MACHINE: MachineProvider<CloudSandboxDescriptor> = {
     { names: ['REEVAL_VM_URL'], line: 'REEVAL_VM_URL (for cloud())', cloudSets: true },
     { names: ['REEVAL_VM_TOKEN'], line: 'REEVAL_VM_TOKEN (for cloud())', cloudSets: true },
   ],
-  slotsPerMachine: (s) => s.attemptsPerMachine ?? 1,
+  slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
   slotNetworks: () => true,
   preparesImage: () => true,
   privileges: (s) => ({ root: !!s.root, capabilities: s.capabilities ?? [] }),
@@ -237,10 +238,81 @@ export const CLOUD_MACHINE: MachineProvider<CloudSandboxDescriptor> = {
   },
 }
 
+export const VERCEL_MACHINE: MachineProvider<VercelSandboxDescriptor> = {
+  kind: 'vercel',
+  helpers: ['vercel'],
+  internal: true,
+  os: 'linux',
+  capabilities: IN_CONTAINER,
+  id: (s) => {
+    const base = recipeId('vercel', s)
+    return s.vcpus ? `${base}:${s.vcpus}vcpu` : base
+  },
+  hostPaths: { dockerfile: 'file' },
+  async create(sandbox, options) {
+    const { createVercelSandbox } = await import('./vercel.ts')
+    return createVercelSandbox(sandbox, options)
+  },
+  async capacity(sandbox) {
+    const { vercelCapacity } = await import('./vercel.ts')
+    return vercelCapacity(sandbox)
+  },
+  pool: {
+    key: (s, image) =>
+      JSON.stringify([
+        s.token?.from ?? 'VERCEL_TOKEN',
+        s.teamId ?? null,
+        s.projectId ?? null,
+        s.prefix,
+        s.vcpus ?? null,
+        s.region ?? null,
+        s.failoverRegions ?? null,
+        s.reuse ?? false,
+        s.trialsPerMachine ?? 1,
+        s.maxConcurrent ?? null,
+        (image as { snapshotId?: string; imageRef?: string } | undefined)?.snapshotId ??
+          (image as { imageRef?: string } | undefined)?.imageRef ??
+          s.image ??
+          null,
+        s.from ?? null,
+        s.dockerfile ?? null,
+        s.install ?? null,
+      ]),
+    account: (s) => `${s.token?.from ?? 'VERCEL_TOKEN'}:${s.teamId ?? ''}`,
+    async open(sandbox, o) {
+      const { openVercelPool } = await import('./vercel.ts')
+      return openVercelPool(sandbox, o)
+    },
+  },
+  async cleanupRun(runId, sandboxes) {
+    if (!sandboxes?.length) return
+    const { removeRunSandboxes } = await import('./vercel.ts')
+    await removeRunSandboxes(runId, sandboxes)
+  },
+  cleanupScope: (s) => ({ key: JSON.stringify(s), atStart: true }),
+  credentials: (s) =>
+    s.token
+      ? [
+          { names: [s.token.from], line: `${s.token.from} (for vercel())` },
+          ...(s.teamId
+            ? []
+            : [{ names: ['VERCEL_TEAM_ID'], line: 'VERCEL_TEAM_ID (for vercel())' }]),
+        ]
+      : [],
+  slotsPerMachine: (s) => s.trialsPerMachine ?? 1,
+  slotNetworks: () => true,
+  preparesImage: (s) => (s.trialsPerMachine ?? 1) > 1,
+  async doctor(sandboxes, ctx) {
+    const { vercelDoctor } = await import('./vercel.ts')
+    return vercelDoctor(sandboxes, ctx)
+  },
+}
+
 /** Every machine provider. */
 export const MACHINE_PROVIDERS = [
   TART_MACHINE,
   BOAT_MACHINE,
   DAYTONA_MACHINE,
+  VERCEL_MACHINE,
   CLOUD_MACHINE,
 ] as const

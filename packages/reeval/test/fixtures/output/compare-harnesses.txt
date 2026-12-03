@@ -1,5 +1,9 @@
-✗ greets-in-the-house-style-on-each-agent  mean 50% · 1/2 runs at 100%, worst 0%  regression(1)
-    terse  0%  "house greeting" failed
-      expected command to succeed, exit code 1 · evals/greets-in-the-house-style-on-each-agent.eval.ts:28
+✗ greets-in-the-house-style-on-each-agent  gate: allPass() failed
+  agent            pass rate   steps  tools  time     cost / pass
+  skilled          100% (1/1)  –      0      193ms    –
+  terse            0% (0/1)    –      (0)    (202ms)  –
+  trials · terse
+  trial  result                          what happened                       steps  tools  time   cost
+  #1     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      0      202ms  –
 
-1 eval · 1 below
+1 eval · 0 passed · 1 failed gate (allPass)

@@ -15,7 +15,7 @@ import { judgeCredentials, modelKeyOptions, RECOMMENDED_ANALYSIS_MODEL } from '.
 import { harnessId } from './options.ts'
 import { PACKAGE_DIR } from './root.ts'
 import { withoutBom } from './text.ts'
-import type { AgentHarnessDescriptor } from './types.ts'
+import type { RealAgent } from './types.ts'
 
 /** The agents `reeval init` offers, in the order it lists them, with the model it pins. */
 export const INIT_HARNESSES: ReadonlyArray<{
@@ -43,7 +43,7 @@ export const INIT_HARNESSES: ReadonlyArray<{
 export type InitChoice = AgentKind
 
 const descriptorOf = (h: { kind: AgentKind; model: string }) =>
-  ({ kind: h.kind, model: h.model }) as AgentHarnessDescriptor
+  ({ harness: h.kind, model: h.model }) as RealAgent
 /** The key an offered agent's pinned model needs. */
 const keyOf = (h: { kind: AgentKind; model: string }) => agentFor(descriptorOf(h)).credential
 /** The cell id an offered agent runs as, e.g. `opencode:gemini-3.8-flash`. */
@@ -86,27 +86,27 @@ export function configSource(
   analysisModel = RECOMMENDED_ANALYSIS_MODEL,
 ): string {
   const h = harnessOf(choice)
-  return `import { defineConfig } from '${pkg}'
+  return `import { defineConfig, defineSuite } from '${pkg}'
 import { ${h.factory} } from '${pkg}/agent'
 
 export default defineConfig({
   include: ['evals/**/*.eval.ts'],
   agents: ${h.factory}({ model: '${h.model}' }), // needs ${keyOf(h)}
   timeout: '15m',
-  // For c.judge, add a judge, e.g. judge: { model: '${RECOMMENDED_ANALYSIS_MODEL}' }.
-  // reeval analyze explains a run, with ${analysisKeyOf(analysisModel)}.
-  analysis: { model: '${analysisModel}' },
-  defaultProfile: { ci: 'pr' },
-  profiles: {
-    // PR runs in CI: one attempt per cell, no variants.
-    pr: { limit: { runs: 1, compare: false }, budget: { attempts: 20 } },
-    // Thorough: four attempts per cell, the fewest a compare's lift needs, recorded every time.
-    nightly: {
-      defaults: { runs: 4 },
+  // For judge(), add a judge, e.g. judge: { model: '${RECOMMENDED_ANALYSIS_MODEL}' }.
+  // reeval explain describes a run with an LLM, using ${analysisKeyOf(analysisModel)}.
+  explain: { model: '${analysisModel}' },
+  defaultSuite: { ci: 'pr' },
+  suites: [
+    // PR runs in CI: one trial per cell, no variants.
+    defineSuite('pr', { maxTrials: 1, compare: false, budget: { trials: 20 } }),
+    // Thorough: four trials per cell, the fewest a compare's lift needs, recorded every time.
+    defineSuite('nightly', {
+      trials: 4,
       record: 'always',
-      budget: { attempts: 80, duration: '2h' },
-    },
-  },
+      budget: { trials: 80, duration: '2h' },
+    }),
+  ],
 })
 `
 }
@@ -114,7 +114,7 @@ export default defineConfig({
 export function environmentsSource(pkg: string): string {
   return `import { defineEnvironment } from '${pkg}'
 
-/** What every attempt of greet.eval.ts starts in, before the agent's first turn. */
+/** What every trial of greet.eval.ts starts in, before the agent's first turn. */
 export const greeter = defineEnvironment('greeter', {
   // Written into the workspace.
   files: { 'package.json': '{ "type": "module" }\\n' },
@@ -439,7 +439,7 @@ export function planInit(options: {
     config(
       dir,
       configSource(pkg, choice),
-      `agent ${cellOf(h)}; analysis ${RECOMMENDED_ANALYSIS_MODEL}; profiles pr, nightly`,
+      `agent ${cellOf(h)}; explain ${RECOMMENDED_ANALYSIS_MODEL}; suites pr, nightly`,
       force,
       conflicts,
     ),

@@ -18,7 +18,7 @@ import { type FakeBoat, fakeBoat, unreachableMachines } from './support/boat.ts'
 import { boatSandbox as boat } from './support/machines.ts'
 import { buildSshVmImage, sshVmContainer, startBoatDockerVm } from './support/ssh-vm.ts'
 
-const harness: HarnessDescriptor = { kind: 'fake' }
+const harness: HarnessDescriptor = { harness: 'fake' }
 const DIGEST = `sha256:${'a'.repeat(64)}`
 const resolve: ResolveDigest = async (ref) =>
   ref.startsWith('missing')
@@ -83,7 +83,7 @@ describe('the key a VM image is saved under', () => {
     assert.notEqual(more.key, a.key)
     assert.notEqual(
       (
-        await vmImageKey({ from: 'debian:12' }, { kind: 'claude-code' } as HarnessDescriptor, {
+        await vmImageKey({ from: 'debian:12' }, { harness: 'claude-code' } as HarnessDescriptor, {
           root,
           resolve,
         })

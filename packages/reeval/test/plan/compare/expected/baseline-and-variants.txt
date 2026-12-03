@@ -1,0 +1,15 @@
+no suite · 2 evals · 10 cells · 32 trials
+hint: 1 compare runs 2 times per cell; below 4 trials a side its lift shows only a direction and its effort can't be tested (trials: 4)
+variants/gated         a/base/docker     baseline         ungated  ×2  gate allPass() · minLift(0.2)
+                       a/skilled/docker  variant skilled  gated    ×2
+                       b/base/docker     baseline         ungated  ×2
+                       b/skilled/docker  variant skilled  gated    ×2
+variants/two-variants  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
+                       a/skilled/docker  variant skilled  ungated  ×4
+                       a/terse/docker    variant terse    ungated  ×4
+                       b/base/docker     baseline         ungated  ×4
+                       b/skilled/docker  variant skilled  ungated  ×4
+                       b/terse/docker    variant terse    ungated  ×4
+excluded: —
+image docker · cursor · 2 evals
+  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

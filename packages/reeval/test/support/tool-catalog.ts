@@ -40,8 +40,8 @@ export async function catalogOf(row: HarnessRow): Promise<Catalog> {
   if (harness === 'fake')
     return { harness, tools: FAKE_TOOLS, native: (n) => (FAKE_TOOLS.has(n) ? n : undefined) }
   const kind = harness as AgentKind
-  const agent = agentFor({ kind, model: row.model ?? '' } as never)
-  const adapter = await harnessAdapter({ kind, model: row.model ?? '' } as never, {
+  const agent = agentFor({ harness: kind, model: row.model ?? '' } as never)
+  const adapter = await harnessAdapter({ harness: kind, model: row.model ?? '' } as never, {
     auth: agentAuth(agent, { [agent.credential]: 'probe' }),
     model: row.model ?? '',
   })

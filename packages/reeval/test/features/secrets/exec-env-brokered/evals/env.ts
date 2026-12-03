@@ -10,7 +10,7 @@ export const keys = defineEnvironment('keys', ({ secret }) => ({
   sandbox,
   env: {
     CHECK_TOKEN: secret.fromEnv('REEVAL_FIXTURE_TOKEN', {
-      to: 'checks',
+      to: 'graders',
       hosts: ['api.example.com'],
     }),
   },

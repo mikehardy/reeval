@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { callUsage, type ModelCall, modelCallEvents } from '../src/model-calls.ts'
 import type { TrajectoryEvent } from '../src/types.ts'
@@ -42,25 +40,6 @@ const model = (atMs: number, durationMs: number, stream = false): TrajectoryEven
   model: null,
   ...(stream ? { stream: true as const } : {}),
 })
-
-/** A captured attempt's trajectory, from the older run's transcript.jsonl: its first turn's events. */
-function captured(harness: string): { events: TrajectoryEvent[]; turnMs: number } {
-  const run = join(
-    import.meta.dirname,
-    'fixtures/records/before-time-split/evals/.history/20261105T124838Z_nogit_cursor-agent_bxp9/probe-eval-ts-slow-install-d3cb47',
-  )
-  const dir = readdirSync(run).find((d) => d.startsWith(harness))
-  assert.ok(dir)
-  const lines = readFileSync(join(run, dir, '1', 'transcript.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Record<string, unknown>)
-  const end = lines.find((l) => l.type === 'turn-end')
-  const events = lines
-    .filter((l) => l.type !== 'prompt' && l.type !== 'turn-end')
-    .map(({ turn: _, ...e }) => e as TrajectoryEvent)
-  return { events, turnMs: Number(end?.durationMs) }
-}
 
 describe('callUsage', () => {
   test("Anthropic's input leaves the cache out", () => {
@@ -298,8 +277,15 @@ describe('waitSpans and timeSplit', () => {
     })
   })
 
-  test("Cursor's captured turn: the background install, its terminal-file polls", () => {
-    const { events, turnMs } = captured('cursor')
+  test('Cursor-style turn: background install and its terminal-file polls', () => {
+    const term = '/home/u/.cursor/projects/p/terminals/1.txt'
+    const events: TrajectoryEvent[] = [
+      tool(5723, 'Shell', { command: 'npm install', is_background: true }, 40, 'started'),
+      tool(40_000, 'Read', { path: term }, 25, 'still running'),
+      tool(80_000, 'Read', { path: term }, 20, 'still running'),
+      tool(113_086, 'Read', { path: term }, 37, 'done'),
+    ]
+    const turnMs = 120_000
     const [span] = waitSpans(events)
     assert.equal(waitSpans(events).length, 1)
     assert.equal(span?.startMs, 5723)
@@ -310,8 +296,12 @@ describe('waitSpans and timeSplit', () => {
     assert.equal(split.waitingMs + split.toolMs + split.otherMs, turnMs)
   })
 
-  test("Claude Code's captured turn ended on ScheduleWakeup, before any poll", () => {
-    const { events, turnMs } = captured('claude-code')
+  test('Claude-Code-style turn ended on ScheduleWakeup, before any poll', () => {
+    const events: TrajectoryEvent[] = [
+      tool(1000, 'Bash', { command: 'npm install', run_in_background: true }, 50, 'started'),
+      tool(2000, 'ScheduleWakeup', { delaySeconds: 60 }, 15, 'scheduled'),
+    ]
+    const turnMs = 5000
     assert.deepEqual(waitSpans(events), [])
     const split = timeSplit(events, turnMs)
     assert.equal(split.waitingMs, 0)
@@ -345,16 +335,16 @@ export default defineEval({
     const run = await runCli(p.dir)
     assert.equal(run.code, 0, run.stdout + run.stderr)
     const { evals, read } = readRun(p.dir)
-    const attempt = evals[0]?.trial
-    assert.ok(attempt?.timeSplit)
-    const turn = attempt.turns[0]
-    assert.deepEqual(attempt.timeSplit, turn?.timeSplit)
-    const { modelMs, toolMs, waitingMs, otherMs } = attempt.timeSplit
+    const trial = evals[0]?.trial
+    assert.ok(trial?.timeSplit)
+    const turn = trial.turns[0]
+    assert.deepEqual(trial.timeSplit, turn?.timeSplit)
+    const { modelMs, toolMs, waitingMs, otherMs } = trial.timeSplit
     assert.equal(modelMs, null, 'the fake sandbox has no gateway to see model calls')
     assert.ok(waitingMs >= 1000, `waited ${waitingMs}ms`)
     assert.equal(toolMs + waitingMs + otherMs, turn?.durationMs)
-    assert.ok(attempt.files.trajectory)
-    const trajectory = read(attempt.files.trajectory.path)
+    assert.ok(trial.finalState.files.trajectory)
+    const trajectory = read(trial.finalState.files.trajectory.path)
     const readCall = trajectory
       .split('\n')
       .filter(Boolean)
@@ -364,7 +354,7 @@ export default defineEval({
     assert.equal(typeof readCall.durationMs, 'number')
     assert.match(
       read('summary.md'),
-      /^\| <a id="attempt-[a-z0-9-]+"><\/a>A1 \| w \| fake \| fake \| pass \| not reported \| 1s \| 3 \|/m,
+      /^\| <a id="trial-[a-z0-9-]+"><\/a>A1 \| w \| fake \| fake \| pass \| n\/a \| n\/a \| 3 \| 1s \| n\/a \|/m,
     )
     const effort = await runCli(p.dir, [
       'query',

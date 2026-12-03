@@ -15,9 +15,9 @@ import {
   createCertificateAuthority,
   issueServerCertificate,
 } from '../../sandbox-docker/src/egress/cert.ts'
-import { hostModel } from '../src/analysis/model.ts'
 import { resolveEnvironment } from '../src/environment/resolve.ts'
 import { applied, defineEnvironment } from '../src/environment.ts'
+import { hostModel } from '../src/explain/model.ts'
 import { vercelLanguageModel } from '../src/gateway/vercel-models.ts'
 import { agentAuth, agentFor } from '../src/harness/agents.ts'
 import { cursorFetch } from '../src/harness/cursor-catalog.ts'
@@ -66,7 +66,7 @@ describe('REEVAL_SECRETS_FILE', () => {
     assert.doesNotMatch(r.stdout, /from-the-file-1234/)
   })
 
-  test('a brokered secret on a sandbox with no gateway fails its attempt as an infra error', async () => {
+  test('a brokered secret on a sandbox with no gateway fails its trial as an infra error', async () => {
     const r = await withFile("{ API_KEY: secret.fromEnv('API_KEY') }", {
       version: 1,
       secrets: { API_KEY: { mode: 'brokered', hosts: ['api.example.com'], value: 'v-123456789' } },
@@ -78,7 +78,7 @@ describe('REEVAL_SECRETS_FILE', () => {
     )
   })
 
-  test('a brokered secret sent to hosts it isn’t brokered to fails its attempt', async () => {
+  test('a brokered secret sent to hosts it isn’t brokered to fails its trial', async () => {
     const r = await withFile(
       "{ API_KEY: secret.fromEnv('API_KEY', { hosts: ['api.other.test'] }) }",
       {
@@ -252,7 +252,7 @@ describe('held secrets in this process', () => {
     assert.match(process.env.ANTHROPIC_API_KEY ?? '', /^reeval_secret_/)
     assert.equal(hostEnv().ANTHROPIC_API_KEY, 'sk-ant-held-123456')
     const claude = agentFor({
-      kind: 'claude-code',
+      harness: 'claude-code',
       model: 'claude-sonnet-5-5',
     } as AgentHarnessDescriptor)
     assert.deepEqual(agentAuth(claude), { ANTHROPIC_API_KEY: 'sk-ant-held-123456' })
@@ -436,7 +436,7 @@ describe('held secrets in this process', () => {
       OPENAI_API_KEY: { mode: 'brokered', value: 'sk-oa-hostless-12345' },
     })
     const claude = agentFor({
-      kind: 'claude-code',
+      harness: 'claude-code',
       model: 'claude-sonnet-5-5',
     } as AgentHarnessDescriptor)
     assert.deepEqual(agentAuth(claude), { ANTHROPIC_API_KEY: 'sk-ant-hostless-1234' })
@@ -471,8 +471,12 @@ describe('held secrets in this process', () => {
     const hostsOf = (agent: ReturnType<typeof agentFor>) => [
       ...new Set(agent.endpoints.map((e) => e.host)),
     ]
-    const claude = { kind: 'claude-code', model: 'm', gateway: 'vercel' } as AgentHarnessDescriptor
-    const bedrock = { kind: 'opencode', model: 'amazon-bedrock/m' } as AgentHarnessDescriptor
+    const claude = {
+      harness: 'claude-code',
+      model: 'm',
+      gateway: 'vercel',
+    } as AgentHarnessDescriptor
+    const bedrock = { harness: 'opencode', model: 'amazon-bedrock/m' } as AgentHarnessDescriptor
     process.env.AWS_REGION = 'eu-west-1'
     pinStartEnv()
     try {
@@ -697,7 +701,7 @@ await call.fetch(call.baseURL + '/redirect', { method: 'POST', headers: { 'x-api
     process.env.LOST_KEY = holder
     await assert.rejects(
       resolve(({ secret }) => ({ env: { K: secret.fromEnv('LOST_KEY') } })),
-      /LOST_KEY for .* is held from REEVAL_SECRETS_FILE, and this attempt couldn't get its value/,
+      /LOST_KEY for .* is held from REEVAL_SECRETS_FILE, and this trial couldn't get its value/,
     )
   })
 })

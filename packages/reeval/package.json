@@ -1,7 +1,7 @@
 {
   "name": "reeval",
-  "version": "0.31.0",
-  "description": "Evaluation runner for SDKs, CLIs, MCP servers, and docs.",
+  "version": "0.32.0",
+  "description": "Evaluation harness for SDKs, CLIs, MCP servers, and docs.",
   "license": "Apache-2.0",
   "author": "Invertase <oss@invertase.io>",
   "repository": {
@@ -41,6 +41,10 @@
     "./provider/daytona": {
       "types": "./dist/provider/daytona.d.ts",
       "default": "./dist/provider/daytona.js"
+    },
+    "./provider/vercel": {
+      "types": "./dist/provider/vercel.d.ts",
+      "default": "./dist/provider/vercel.js"
     },
     "./store/local": {
       "types": "./dist/store/local.d.ts",
@@ -189,8 +193,9 @@
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "@boatdev/sdk": "^1.13.0",
-    "@daytona/sdk": ">=0.231.0 <1"
+    "@boatdev/sdk": "^1.13.2",
+    "@daytona/sdk": ">=0.231.0 <1",
+    "@vercel/sandbox": "^5.1.0"
   },
   "peerDependenciesMeta": {
     "@boatdev/sdk": {
@@ -198,11 +203,14 @@
     },
     "@daytona/sdk": {
       "optional": true
+    },
+    "@vercel/sandbox": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@ai-sdk/harness-claude-code": "1.0.176",
-    "@boatdev/sdk": "1.13.0",
+    "@boatdev/sdk": "1.13.2",
     "@daytona/sdk": "0.231.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@reeval/agents": "workspace:*",
@@ -218,6 +226,8 @@
     "@reeval/vm-api": "workspace:*",
     "@types/picomatch": "4.0.3",
     "@types/react": "19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vercel/sandbox": "5.1.0",
     "ink-testing-library": "4.0.0",
     "tsdown": "0.23.7"
   }

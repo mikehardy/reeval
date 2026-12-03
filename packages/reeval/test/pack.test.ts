@@ -128,7 +128,7 @@ for (const installer of installers) {
     assert.equal(cli('--version').stdout.trim(), manifest.version)
     const run = cli('run')
     assert.equal(run.status, 0, run.stdout + run.stderr)
-    assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 run at 100% {2}regression\(1\)$/m)
+    assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
     await boatInApp(app, pkg, binCli(app), () => {
       const sdk = sh(
         installer.cmd,
@@ -145,6 +145,7 @@ for (const installer of installers) {
 
 const BOAT_SDK = '@boatdev/sdk'
 const DAYTONA_SDK = '@daytona/sdk'
+const VERCEL_SDK = '@vercel/sandbox'
 /** The lowest version the package's peer range takes. */
 const boatPeer = (manifest: { peerDependencies: Record<string, string> }) =>
   (manifest.peerDependencies[BOAT_SDK] ?? '').replace(/^\^/, '')
@@ -179,10 +180,15 @@ const binCli =
   (args, env, cwd = app) =>
     spawnAsync(join(app, 'node_modules/.bin/reeval'), args, cwd, env)
 
-const BOAT_CONFIG = (pkg: string) => `import { defineConfig, regression } from '${pkg}'
+const BOAT_CONFIG = (pkg: string) => `import { allPass, defineConfig } from '${pkg}'
 import { fakeAgent } from '${pkg}/agent'
 import { boat } from '${pkg}/provider/boat'
-export default defineConfig({ target: regression(), agents: fakeAgent(), provider: boat(), egress: 'allow-all' })
+export default defineConfig({
+  gate: allPass(),
+  agents: fakeAgent(),
+  provider: boat(),
+  egress: 'allow-all',
+})
 `
 
 /**
@@ -213,26 +219,23 @@ const STORE_CONFIG = (
   pkg: string,
   url: string,
   bucket: string,
-) => `import { defineConfig, regression } from '${pkg}'
+) => `import { allPass, defineConfig, defineEnvironment } from '${pkg}'
 import { fakeAgent } from '${pkg}/agent'
 import { fakeJudge } from '${pkg}/judge'
 import { fakeSandbox } from '${pkg}/sandbox'
-import { local } from '${pkg}/store/local'
 import { s3 } from '${pkg}/store/s3'
-export default defineConfig({ target: regression(),
+export default defineConfig({
+  gate: allPass(),
   agents: fakeAgent(),
-  sandbox: fakeSandbox(),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  history: { store: local({ dir: 'runs' }) },
-  profiles: {
-    ci: { history: { store: s3({ bucket: '${bucket}', endpoint: '${url}', prefix: 'packed' }) } },
-  },
+  history: { store: s3({ bucket: '${bucket}', endpoint: '${url}', prefix: 'packed' }) },
 })
 `
 
 /**
  * s3() in a packed install: the S3 client is one of reeval's own dependencies, so a run with
- * `--profile ci --record` uploads with whatever the installer laid out.
+ * `--record` uploads with whatever the installer laid out.
  */
 async function storeInApp(app: string, pkg: string, cli: Cli) {
   const s3 = await fakeS3()
@@ -244,7 +247,7 @@ async function storeInApp(app: string, pkg: string, cli: Cli) {
       CI: 'false',
     }
     const config = ['--config', 'reeval.store.config.ts']
-    const run = await cli(['run', ...config, '--profile', 'ci', '--record'], env)
+    const run = await cli(['run', ...config, '--record'], env)
     assert.equal(run.status, 0, run.out)
     assert.match(run.out, /^recorded \S+ in s3:\/\/reeval-runs\/packed /m)
     assert.ok(
@@ -327,7 +330,7 @@ test("the packed package runs beside the project's own, different vitest", {
   assert.equal(theirs.version, '3.2.4')
   const run = sh(join(app, 'node_modules/.bin/reeval'), app, ['run', '--ui', 'plain'], 60_000)
   assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 run at 100% {2}regression\(1\)$/m)
+  assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
   assert.doesNotMatch(run.stdout + run.stderr, /sum\.test|warning/)
   // The canary: the project's own vitest still runs its own tests.
   const unit = sh(join(app, 'node_modules/.bin/vitest'), app, ['run', 'src'], 120_000)
@@ -364,7 +367,7 @@ test("the packed package installs with Yarn Berry's Plug'n'Play and runs reeval"
   assert.equal(berry(app, ['reeval', '--version']).stdout.trim(), manifest.version)
   const run = berry(app, ['reeval', 'run', '--ui', 'plain'], 60_000)
   assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 run at 100% {2}regression\(1\)$/m)
+  assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
   const cli: Cli = (args, env) =>
     spawnAsync('corepack', ['yarn', 'reeval', ...args], app, {
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
@@ -407,6 +410,7 @@ test('the packed package installs into a clean project and runs reeval', {
     'sandbox',
     'provider/boat',
     'provider/daytona',
+    'provider/vercel',
     'store/local',
     'store/s3',
     'judge',
@@ -444,12 +448,13 @@ test('the packed package installs into a clean project and runs reeval', {
   assert.equal(manifest.license, 'Apache-2.0')
   assert.doesNotMatch(JSON.stringify(manifest), /workspace:/)
   assert.ok(!Object.keys(manifest.dependencies).some((d) => d.startsWith('@reeval/')))
-  // The Boat and Daytona SDKs are the optional peers: boat() and daytona() load them, and nothing
-  // else ever does.
-  assert.deepEqual(Object.keys(manifest.peerDependencies), [BOAT_SDK, DAYTONA_SDK])
+  // The Boat, Daytona, and Vercel SDKs are the optional peers: boat(), daytona(), and vercel()
+  // load them, and nothing else ever does.
+  assert.deepEqual(Object.keys(manifest.peerDependencies), [BOAT_SDK, DAYTONA_SDK, VERCEL_SDK])
   assert.deepEqual(manifest.peerDependenciesMeta, {
     [BOAT_SDK]: { optional: true },
     [DAYTONA_SDK]: { optional: true },
+    [VERCEL_SDK]: { optional: true },
   })
 
   // THIRD_PARTY_NOTICES.md: the third-party code inlined into the tarball, each package with
@@ -500,7 +505,7 @@ test('the packed package installs into a clean project and runs reeval', {
   assert.equal(cli('image', 'build', '--help').status, 0)
   const run = cli('run')
   assert.equal(run.status, 0, run.stdout + run.stderr)
-  assert.match(run.stdout, /^└─ ✓ hello {2}mean 100% · 1\/1 run at 100% {2}regression\(1\)$/m)
+  assert.match(run.stdout, /^└─ ✓ hello {2}100% \(1\/1\) {2}gate: allPass\(\) passed$/m)
   assert.equal(cli('show').status, 0)
   // Adapters the package bundles can't be resolved by name, but the run still records them.
   assert.equal(readRun(app).run.stack.packages['@reeval/harness-antigravity'], VERSION)
@@ -625,10 +630,14 @@ test('the packed package installs into a clean project and runs reeval', {
     // `reeval image build` builds Cursor's image from the docker/ directory in the installed package.
     await writeFile(
       join(app, 'reeval.cursor.config.ts'),
-      `import { defineConfig, regression } from '${pkg}'
+      `import { allPass, defineConfig, defineEnvironment } from '${pkg}'
 import { cursor } from '${pkg}/agent'
 import { docker } from '${pkg}/sandbox'
-export default defineConfig({ target: regression(), agents: cursor({ model: 'composer-2.5' }) })
+export default defineConfig({
+  gate: allPass(),
+  agents: cursor({ model: 'composer-2.5' }),
+  environment: defineEnvironment('docker', { sandbox: docker() }),
+})
 `,
     )
     const built = sh(

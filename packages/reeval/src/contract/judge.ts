@@ -67,10 +67,6 @@ export const inputOn = (value: unknown): boolean =>
 export const inputsOn = (value: Record<string, unknown>, keys: readonly string[]): string[] =>
   keys.filter((k) => inputOn(value[k]))
 
-/** `a`, `b` and `c` as prose: "a, b or c". */
-export const orList = (items: readonly string[]): string =>
-  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
-
 export const judgeFields = {
   providerOptions: z.record(z.string(), z.record(z.string(), jsonValueSchema)).optional(),
   maxConcurrent: z.number().int().min(1).optional(),
@@ -131,13 +127,6 @@ function distance(a: string, b: string): number {
 
 const nearest = (key: string, keys: readonly string[]) =>
   keys.find((k) => distance(key.toLowerCase(), k.toLowerCase()) <= 2)
-
-/** A trajectory view with both the agent's events and its subagents' turned off. */
-export const showsNoTrajectory = (value: unknown) =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as { agent?: unknown }).agent === false &&
-  (value as { subagents?: unknown }).subagents === false
 
 const shown = (value: unknown) => JSON.stringify(value) ?? String(value)
 

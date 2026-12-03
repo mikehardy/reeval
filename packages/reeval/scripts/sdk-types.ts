@@ -1,4 +1,4 @@
-// Generates each language SDK's wire types from the JSON Schemas in schema/: the attempt protocol
+// Generates each language SDK's wire types from the JSON Schemas in schema/: the trial protocol
 // (schema/protocol/) and the declaration tree (schema/plan/declaration.schema.json). The types
 // are the SDK's private view of the wire; its public API stays hand-written.
 //
@@ -82,7 +82,7 @@ const pascal = (s: string) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join('')
 
-const DISCRIMINATORS = ['op', 'type', 't', 'kind']
+const DISCRIMINATORS = ['op', 'type', 't', 'kind', 'harness']
 
 const isIdentifier = (key: string) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !PY_KEYWORDS.has(key)
 

@@ -1,10 +1,10 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeJudge } from 'reeval/judge'
 
 // REEVAL_FIXTURE_SANDBOX picks the tier: the fake sandbox (F) by default, or docker (D).
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   // The agent writes its source, runs a build and leaves a minified vendor bundle behind.
   agents: fakeAgent({
     files: {

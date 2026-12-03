@@ -79,13 +79,18 @@ for (const [name, record] of records) {
         t.text = clip(t.text, 1400)
         t.prompt = clip(t.prompt, 400)
       }
-      a.changedFiles = a.changedFiles.filter((f) => !OWN_STATE.test(f.path))
+      if (a.finalState) {
+        a.finalState.changedFiles = a.finalState.changedFiles.filter((f) => !OWN_STATE.test(f.path))
+      } else if (a.changedFiles) {
+        a.changedFiles = a.changedFiles.filter((f) => !OWN_STATE.test(f.path))
+      }
       a.context = a.context.filter((c) => !everywhere(a, c))
       const failed = a.outcome !== 'pass'
       const twin = e.attempts.some((x) => x.cell === a.cell && x.outcome !== 'pass')
       const src = (ref) => join(from, runId, ...ref.path.split('/'))
       const dst = (ref) => join(to, runId, ...ref.path.split('/'))
-      const trajectory = a.files.trajectory ?? a.files.transcript
+      const files = a.finalState?.files ?? a.files
+      const trajectory = files.trajectory ?? files.transcript
       if (trajectory) {
         const lines = readFileSync(src(trajectory), 'utf8').split('\n')
         const out = lines.map((line) => {

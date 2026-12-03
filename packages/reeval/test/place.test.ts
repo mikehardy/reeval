@@ -4,6 +4,7 @@ import { cloud } from '../src/internal-vm.ts'
 import { plannedSandboxIds } from '../src/options.ts'
 import { boat, createBoat } from '../src/provider-boat.ts'
 import { daytona } from '../src/provider-daytona.ts'
+import { createVercel, vercel } from '../src/provider-vercel.ts'
 import { CloudUnsupported, place } from '../src/sandbox/place.ts'
 import { slotLimits } from '../src/sandbox/vm-container.ts'
 import { docker, fakeSandbox, podman, tart } from '../src/sandbox.ts'
@@ -23,6 +24,56 @@ describe('place()', () => {
     assert.deepEqual(
       place(docker(), daytona({ size: 'large' }), 'here', where),
       daytona({ size: 'large' }),
+    )
+    assert.deepEqual(
+      place(docker(), vercel({ vcpus: 4, region: 'iad1' }), 'here', where),
+      vercel({ vcpus: 4, region: 'iad1' }),
+    )
+  })
+
+  test('vercel() carries image in 1:1 mode, refuses from/dockerfile/install at trialsPerMachine: 1, and allows them when pooled', () => {
+    assert.deepEqual(place(docker({ image: 'ghcr.io/acme/app:1' }), vercel(), 'here', where), {
+      ...vercel(),
+      image: 'ghcr.io/acme/app:1',
+    })
+    assert.throws(
+      () => place(docker({ from: 'node:24' }), vercel(), 'here', where),
+      /vercel\(\) with trialsPerMachine: 1.*trialsPerMachine: 2/,
+    )
+    assert.throws(
+      () => place({ kind: 'docker', dockerfile: 'Dockerfile' }, vercel(), 'here', where),
+      /vercel\(\) with trialsPerMachine: 1.*trialsPerMachine: 2/,
+    )
+    assert.throws(
+      () => place(docker({ install: ['apt-get install -y jq'] }), vercel(), 'here', where),
+      /vercel\(\) with trialsPerMachine: 1.*`install`.*trialsPerMachine: 2/,
+    )
+    assert.deepEqual(
+      place(
+        docker({
+          id: 'web',
+          from: 'node:24',
+          install: ['apt-get install -y jq'],
+          maxConcurrent: 2,
+        }),
+        createVercel({ prefix: 'team' })({ trialsPerMachine: 2, vcpus: 4 }),
+        'here',
+        where,
+      ),
+      {
+        kind: 'vercel',
+        prefix: 'team',
+        trialsPerMachine: 2,
+        vcpus: 4,
+        id: 'web',
+        from: 'node:24',
+        install: ['apt-get install -y jq'],
+        maxConcurrent: 2,
+      },
+    )
+    assert.throws(
+      () => place(docker({ memory: '4g' }), vercel(), 'here', where),
+      /vercel\(\{ vcpus \}\)/,
     )
   })
 

@@ -46,7 +46,7 @@ const deps = (over: Partial<DoctorDeps> = {}): DoctorDeps => ({
   // What planning finds when no eval picks a harness: the config's own, on its sandbox.
   plannedUses: async (config) =>
     configuredUses(config)
-      .filter((u) => !u.profile)
+      .filter((u) => !u.suite)
       .map((u) => ({ id: '', harness: u.harness, sandbox: u.sandbox })),
   imageTags: async () => [],
   podmanConfinement: async () => null,
@@ -56,15 +56,16 @@ const deps = (over: Partial<DoctorDeps> = {}): DoctorDeps => ({
   cloudHost: async () => null,
   vertexToken: async () => SECRET,
   missingSshTool: async () => null,
-  boatAccount: async () => {},
+  boatAccount: async () => [],
   daytonaAccount: async () => {},
+  vercelAccount: async () => {},
   ...over,
 })
 
 /** A resolved config from `reeval.config.ts` source that imports from `reeval`. */
 async function configOf(name: string, body: string) {
   const p = await project(`doctor-${name}`, {
-    'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
+    'reeval.config.ts': `import { defineConfig, defineEnvironment, defineSuite } from 'reeval'
 import { direct, vercel, vertex } from 'reeval/gateway'
 import { antigravity, claudeCode, codex, cursor, fakeAgent, goose, opencode, pi } from 'reeval/agent'
 import { fakeJudge } from 'reeval/judge'
@@ -84,17 +85,28 @@ describe('reeval doctor checks', () => {
     const p = await project('doctor-boat', {
       'reeval.config.ts': `import { defineConfig } from 'reeval'
 import { cursor } from 'reeval/agent'
-import { boat, createBoat } from 'reeval/provider/boat'
+import { boat } from 'reeval/provider/boat'
 export default defineConfig({
   agents: cursor({ model: 'composer-2.5' }),
   provider: boat(),
   egress: 'allow-all',
-  profiles: { team: { provider: createBoat({ apiKey: { kind: 'secret', from: 'TEAM_BOAT_KEY' } })() } },
+})
+`,
+    })
+    const pTeam = await project('doctor-boat-team', {
+      'reeval.config.ts': `import { defineConfig } from 'reeval'
+import { cursor } from 'reeval/agent'
+import { createBoat } from 'reeval/provider/boat'
+export default defineConfig({
+  agents: cursor({ model: 'composer-2.5' }),
+  provider: createBoat({ apiKey: { kind: 'secret', from: 'TEAM_BOAT_KEY' } })(),
+  egress: 'allow-all',
 })
 `,
     })
     const config = await loadConfig(join(p.dir, 'reeval.config.ts'))
-    const uses = configuredUses(config).map((u) => ({
+    const teamConfig = await loadConfig(join(pTeam.dir, 'reeval.config.ts'))
+    const uses = [...configuredUses(config), ...configuredUses(teamConfig)].map((u) => ({
       id: '',
       harness: u.harness,
       sandbox: u.sandbox,
@@ -107,6 +119,9 @@ export default defineConfig({
         env: { BOAT_API_KEY: SECRET, TEAM_BOAT_KEY: SECRET },
         boatAccount: async (sandbox, _root, online) => {
           asked.push([sandbox.apiKey.from, online])
+          return sandbox.apiKey.from === 'TEAM_BOAT_KEY'
+            ? [{ side: 'inbound', status: 'fail', summary: 'inbound boat-only', fix: 'list it' }]
+            : []
         },
       },
       true,
@@ -117,6 +132,7 @@ export default defineConfig({
         'ssh ok an OpenSSH client for boat()',
         'boat ok Boat takes the key in BOAT_API_KEY and starts small machines',
         'boat ok Boat takes the key in TEAM_BOAT_KEY and starts small machines',
+        'boat fail inbound boat-only',
       ],
     )
     assert.deepEqual(asked, [
@@ -285,7 +301,7 @@ export default defineConfig({
   test('docker: skipped without a Docker sandbox, fails when down, warns on little memory', async () => {
     const fake = await configOf(
       'fake',
-      `{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }) }`,
+      `{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }) }`,
     )
     const down = async () => 'down' as const
     assert.deepEqual(statuses((await checkDocker(fake, deps({ dockerState: down }))).checks), [
@@ -326,23 +342,14 @@ export default defineConfig({
       /is running Windows containers, but reeval's sandboxes are Linux containers/,
     )
     assert.match(winContainers.checks[0]?.fix ?? '', /Switch to Linux containers/)
-    // A profile's Docker sandbox counts too.
-    const profiled = await configOf(
-      'profile-docker',
-      `{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }), profiles: { real: { defaults: { environments: defineEnvironment('real', { sandbox: docker() }) } } } }`,
-    )
-    assert.equal(
-      (await checkDocker(profiled, deps({ dockerState: down }))).checks[0]?.status,
-      'fail',
-    )
     const defaulted = await configOf(
-      'profile-default-sandbox',
-      `{ agents: fakeAgent(), sandbox: fakeSandbox(), profiles: { real: { defaults: { sandbox: docker() } } } }`,
+      'default-sandbox',
+      `{ agents: fakeAgent(), sandbox: docker() }`,
     )
     assert.equal(
       (await checkDocker(defaulted, deps({ dockerState: down }))).checks[0]?.status,
       'fail',
-      "a profile's defaults.sandbox counts too",
+      'a top-level docker() sandbox counts',
     )
   })
 
@@ -369,7 +376,7 @@ export default defineConfig({
 
     const config = await configOf(
       'podman',
-      `{ agents: cursor({ model: 'composer-2.5' }), environments: defineEnvironment('p', { sandbox: podman() }) }`,
+      `{ agents: cursor({ model: 'composer-2.5' }), environment: defineEnvironment('p', { sandbox: podman() }) }`,
     )
     const ok = await checkDocker(config, deps())
     assert.deepEqual(
@@ -394,14 +401,6 @@ export default defineConfig({
       fix: 'delegate it',
     })
 
-    const both = await configOf(
-      'podman-and-docker',
-      `{ agents: cursor({ model: 'composer-2.5' }), environments: defineEnvironment('p', { sandbox: podman() }), profiles: { d: { defaults: { environments: defineEnvironment('d', { sandbox: docker() }) } } } }`,
-    )
-    assert.deepEqual(
-      (await checkDocker(both, deps())).checks.map((c) => c.id),
-      ['docker', 'podman'],
-    )
     const images = await checkImages(config, deps({ imageExists: async () => false }))
     assert.match(images.checks[0]?.summary ?? '', /in Podman/)
   })
@@ -438,7 +437,7 @@ export default defineConfig({
 
     const own = await configOf(
       'own-image',
-      "{ agents: cursor({ model: 'composer-2.5' }), environments: defineEnvironment('own', { sandbox: docker({ image: 'mine:1' }) }) }",
+      "{ agents: cursor({ model: 'composer-2.5' }), environment: defineEnvironment('own', { sandbox: docker({ image: 'mine:1' }) }) }",
     )
     const ownMissing = await checkImages(own, deps({ imageExists: async () => false }))
     assert.deepEqual(statuses(ownMissing.checks), ['fail'])
@@ -467,15 +466,13 @@ export default defineConfig({
     assert.deepEqual(result.missing, [], 'nothing to offer to build')
   })
 
-  test('images: the ones reeval image build plans, so a profile-only harness lists no default cursor', async () => {
-    // The config names only claudeCode, in its default profile: cursor is reeval's default harness,
-    // which no eval runs.
+  test('images: the ones reeval image build plans, so a suite-only harness lists no default cursor', async () => {
     const p = await project('doctor-planned-images', {
-      'reeval.config.ts': `import { defineConfig } from 'reeval'
+      'reeval.config.ts': `import { defineConfig, defineSuite } from 'reeval'
 import { claudeCode } from 'reeval/agent'
 export default defineConfig({
-  profiles: { dev: { defaults: { agents: claudeCode({ model: 'claude-sonnet-5' }) } } },
-  defaultProfile: { local: 'dev', ci: 'dev' },
+  suites: [defineSuite('dev', { agents: [claudeCode({ model: 'claude-sonnet-5' })] })],
+  defaultSuite: 'dev',
 })
 `,
       'evals/a.eval.ts': `import { defineEval } from 'reeval'
@@ -497,15 +494,15 @@ export default defineEval({ async task() {} })
     assert.ok(dry.stdout.includes(refs[0] as string), dry.stdout)
   })
 
-  test('keys: the harnesses the evals plan, so a profile-only harness asks for no CURSOR_API_KEY', async () => {
-    const config = `import { defineConfig } from 'reeval'
+  test('keys: the harnesses the evals plan, so a suite-only harness asks for no CURSOR_API_KEY', async () => {
+    const config = `import { defineConfig, defineSuite } from 'reeval'
 import { claudeCode, codex } from 'reeval/agent'
 export default defineConfig({
-  profiles: {
-    dev: { defaults: { agents: claudeCode({ model: 'claude-sonnet-5' }) } },
-    openai: { defaults: { agents: codex({ model: 'gpt-5.4-mini' }) } },
-  },
-  defaultProfile: { local: 'dev', ci: 'dev' },
+  suites: [
+    defineSuite('dev', { agents: [claudeCode({ model: 'claude-sonnet-5' })] }),
+    defineSuite('openai', { agents: [codex({ model: 'gpt-5.4-mini' })] }),
+  ],
+  defaultSuite: 'dev',
 })
 `
     const p = await project('doctor-planned-keys', {
@@ -525,7 +522,7 @@ export default defineEval({ async task() {} })
       keys.map((c) => `${c.status} ${c.summary}`),
       [
         'fail ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN for claude-code:claude-sonnet-5: not set',
-        'warn OPENAI_API_KEY for codex:gpt-5.4-mini in profile openai: not set',
+        'warn OPENAI_API_KEY for codex:gpt-5.4-mini in suite openai: not set',
       ],
     )
 
@@ -553,11 +550,11 @@ export default defineEval({ async task() {} })
     )
   })
 
-  test("keys: each harness's, required unless only a profile uses it, never printed", async () => {
+  test("keys: each harness's, required unless only a suite uses it, never printed", async () => {
     const config = await configOf(
       'keys',
       `{ agents: cursor({ model: 'composer-2.5' }),
-         profiles: { alt: { defaults: { agents: pi({ model: 'google/gemini-3.8-flash' }) } } } }`,
+         suites: [defineSuite('alt', { agents: [pi({ model: 'google/gemini-3.8-flash' })] })] }`,
     )
     const none = await checkKeys(config, deps(), false, '.env.local')
     assert.deepEqual(statuses(none), ['fail', 'warn'])
@@ -565,7 +562,7 @@ export default defineEval({ async task() {} })
     assert.equal(none[0]?.fix, 'add CURSOR_API_KEY=... to .env.local')
     assert.match(
       none[1]?.summary ?? '',
-      /GOOGLE_GENERATIVE_AI_API_KEY for pi:gemini-3\.8-flash in profile alt/,
+      /GOOGLE_GENERATIVE_AI_API_KEY for pi:gemini-3\.8-flash in suite alt/,
     )
 
     const env = { CURSOR_API_KEY: SECRET, GOOGLE_GENERATIVE_AI_API_KEY: SECRET }
@@ -599,7 +596,7 @@ export default defineEval({ async task() {} })
 
     const fake = await configOf(
       'keys-fake',
-      `{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }) }`,
+      `{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }) }`,
     )
     assert.deepEqual(statuses(await checkKeys(fake, deps(), false, '.env.local')), ['skip'])
   })
@@ -698,7 +695,7 @@ export default defineEval({ async task() {} })
   test("judge: none, a fake one, and a model's key", async () => {
     const none = await configOf(
       'judge-none',
-      `{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }) }`,
+      `{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }) }`,
     )
     // No eval calls judge(), so there's no line at all.
     assert.deepEqual(await checkJudge(none, deps(), false, '.env.local'), [])
@@ -721,12 +718,12 @@ export default defineEval({ async task() {} })
     assert.equal(unset[0]?.summary, 'no judge model, and evals/graded.eval.ts calls judge()')
     const fake = await configOf(
       'judge-fake',
-      `{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }), judge: { model: fakeJudge({ score: 1 }) } }`,
+      `{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), judge: { model: fakeJudge({ score: 1 }) } }`,
     )
     assert.deepEqual(statuses(await checkJudge(fake, deps(), false, '.env.local')), ['ok'])
     const google = await configOf(
       'judge-google',
-      "{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }), judge: { model: 'google/gemini-3.8-flash' } }",
+      "{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), judge: { model: 'google/gemini-3.8-flash' } }",
     )
     const missing = await checkJudge(google, deps(), false, '.env.local')
     assert.equal(missing[0]?.status, 'fail')
@@ -748,7 +745,7 @@ export default defineEval({ async task() {} })
     noSecret(gateway)
     const mistral = await configOf(
       'judge-mistral',
-      "{ agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }), judge: { model: 'mistral/large' } }",
+      "{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), judge: { model: 'mistral/large' } }",
     )
     const unserved = await checkJudge(mistral, deps(), false, '.env.local')
     assert.equal(unserved[0]?.status, 'fail')
@@ -758,18 +755,18 @@ export default defineEval({ async task() {} })
     )
   })
 
-  test("analysis: analysis.model's key, a warning only; nothing without a model", async () => {
+  test("explain: explain.model's key, a warning only; nothing without a model", async () => {
     const none = await configOf('analysis-none', '{ agents: fakeAgent() }')
     assert.deepEqual(await checkAnalysis(none, deps(), false, '.env.local'), [])
     const model = await configOf(
       'analysis-model',
-      "{ agents: fakeAgent(), analysis: { model: 'google/gemini-3.8-flash' } }",
+      "{ agents: fakeAgent(), explain: { model: 'google/gemini-3.8-flash' } }",
     )
     const unset = await checkAnalysis(model, deps(), false, '.env.local')
     assert.deepEqual(statuses(unset), ['warn'])
     assert.match(
       unset[0]?.summary ?? '',
-      /^GOOGLE_GENERATIVE_AI_API_KEY \(for direct\(\)\) for google\/gemini-3\.8-flash \(analysis\.model\): not set$/,
+      /^GOOGLE_GENERATIVE_AI_API_KEY \(for direct\(\)\) for google\/gemini-3\.8-flash \(explain\.model\): not set$/,
     )
     assert.equal(unset[0]?.fix, 'add GOOGLE_GENERATIVE_AI_API_KEY=... to .env.local')
     const set = await checkAnalysis(
@@ -782,14 +779,14 @@ export default defineEval({ async task() {} })
     noSecret(set)
   })
 
-  test("analysis: an anthropic/* or openai/* model takes its own key, never the Gateway's", async () => {
+  test("explain: an anthropic/* or openai/* model takes its own key, never the Gateway's", async () => {
     for (const [model, key] of [
       ['anthropic/claude-sonnet-5', 'ANTHROPIC_API_KEY'],
       ['openai/gpt-6-luna', 'OPENAI_API_KEY'],
     ] as const) {
       const config = await configOf(
         `analysis-${key.toLowerCase()}`,
-        `{ agents: fakeAgent(), analysis: { model: '${model}' } }`,
+        `{ agents: fakeAgent(), explain: { model: '${model}' } }`,
       )
       const direct = await checkAnalysis(
         config,
@@ -798,24 +795,21 @@ export default defineEval({ async task() {} })
         '.env.local',
       )
       assert.deepEqual(statuses(direct), ['ok'])
-      assert.equal(direct[0]?.summary, `${key} for ${model} (analysis.model): set`)
+      assert.equal(direct[0]?.summary, `${key} for ${model} (explain.model): set`)
       const both = await checkAnalysis(
         config,
         deps({ env: { [key]: SECRET, AI_GATEWAY_API_KEY: SECRET } }),
         false,
         '.env.local',
       )
-      assert.equal(both[0]?.summary, `${key} for ${model} (analysis.model): set`)
+      assert.equal(both[0]?.summary, `${key} for ${model} (explain.model): set`)
       const unset = await checkAnalysis(
         config,
         deps({ env: { AI_GATEWAY_API_KEY: SECRET } }),
         false,
         '.env.local',
       )
-      assert.equal(
-        unset[0]?.summary,
-        `${key} (for direct()) for ${model} (analysis.model): not set`,
-      )
+      assert.equal(unset[0]?.summary, `${key} (for direct()) for ${model} (explain.model): not set`)
       const bad = await checkAnalysis(
         config,
         deps({ env: { [key]: 'sk\nx' } }),
@@ -833,8 +827,7 @@ export default defineEval({ async task() {} })
       `{ agents: [claudeCode({ model: 'claude-sonnet-5-5' }), cursor({ model: 'composer-2.5' })],
          gateway: [vercel()],
          judge: { model: 'anthropic/claude-haiku-4-5' },
-         analysis: { model: 'google/gemini-3.8-flash' },
-         profiles: { local: { gateway: [direct()] } } }`,
+         explain: { model: 'google/gemini-3.8-flash' } }`,
     )
     const env = { AI_GATEWAY_API_KEY: SECRET, CURSOR_API_KEY: SECRET }
     const keys = await checkKeys(config, deps({ env }), false, '.env.local')
@@ -859,10 +852,6 @@ export default defineEval({ async task() {} })
         [
           'ok',
           'gateway vercel, direct: claude-code:claude-sonnet-5-5 → vercel, cursor:composer-2.5 → direct (fallback)',
-        ],
-        [
-          'ok',
-          'gateway direct in profile local: claude-code:claude-sonnet-5-5 → direct, cursor:composer-2.5 → direct',
         ],
       ],
     )
@@ -917,24 +906,18 @@ export default defineEval({ async task() {} })
     assert.equal(checkGateways(stuck, deps(), '.env.local')[0]?.status, 'fail')
   })
 
-  test('gateway: a judge or analysis model that falls back to direct is marked', async () => {
+  test('gateway: a judge or explain model that falls back to direct is marked', async () => {
     const config = await configOf(
       'gateway-model-fallback',
       `{ agents: claudeCode({ model: 'claude-sonnet-5-5' }),
          gateway: [vertex({ project: 'p' })],
          judge: { model: 'openai/gpt-5.4-mini' },
-         analysis: { model: 'openai/gpt-5.4-mini' },
-         profiles: {
-           pinned: { gateway: [vertex({ project: 'p' })], judge: { gateway: 'direct' } },
-           first: { gateway: [direct(), vertex({ project: 'p' })] },
-         } }`,
+         explain: { model: 'openai/gpt-5.4-mini' } }`,
     )
     assert.deepEqual(
       checkGateways(config, deps(), '.env.local').map((c) => c.summary),
       [
-        'gateway vertex, direct: claude-code:claude-sonnet-5-5 → vertex, judge openai/gpt-5.4-mini → direct (fallback), analysis openai/gpt-5.4-mini → direct (fallback)',
-        'gateway vertex, direct in profile pinned: claude-code:claude-sonnet-5-5 → vertex',
-        'gateway direct, vertex in profile first: claude-code:claude-sonnet-5-5 → direct',
+        'gateway vertex, direct: claude-code:claude-sonnet-5-5 → vertex, judge openai/gpt-5.4-mini → direct (fallback), explain openai/gpt-5.4-mini → direct (fallback)',
       ],
     )
   })
@@ -944,8 +927,12 @@ export default defineEval({ async task() {} })
       'gateway-vertex',
       `{ agents: claudeCode({ model: 'claude-haiku-4-5@20251001' }),
          gateway: [vertex({ project: 'reeval-test' })],
-         judge: { model: 'anthropic/claude-haiku-4-5' },
-         profiles: { env: { gateway: [vertex()] } } }`,
+         judge: { model: 'anthropic/claude-haiku-4-5' } }`,
+    )
+    const envOnly = await configOf(
+      'gateway-vertex-env',
+      `{ agents: claudeCode({ model: 'claude-haiku-4-5@20251001' }),
+         gateway: [vertex()] }`,
     )
     const judge = await checkJudge(config, deps({ env: {} }), false, '.env.local')
     assert.deepEqual(statuses(judge), ['ok'])
@@ -958,25 +945,26 @@ export default defineEval({ async task() {} })
       [
         ['ok', 'vertex(): project reeval-test, global'],
         [
-          'fail',
-          "vertex() has no project: set vertex({ project: '<id>' }) or GOOGLE_CLOUD_PROJECT in profile env",
-        ],
-        [
           'warn',
           'no Application Default Credentials found (fine on a Google Cloud VM, whose metadata server serves them)',
         ],
       ],
     )
+    const offlineEnv = await checkVertex(envOnly, deps({ env: { HOME: home } }), false)
+    assert.equal(offlineEnv[0]?.status, 'fail')
+    assert.match(
+      offlineEnv[0]?.summary ?? '',
+      /vertex\(\) has no project: set vertex\(\{ project: '<id>' \}\) or GOOGLE_CLOUD_PROJECT/,
+    )
     await mkdir(join(home, '.config', 'gcloud'), { recursive: true })
     const adc = join(home, '.config', 'gcloud', 'application_default_credentials.json')
     await writeFile(adc, '{}')
     const env = { HOME: home, GOOGLE_CLOUD_PROJECT: 'from-env' }
-    const found = await checkVertex(config, deps({ env }), false)
+    const found = await checkVertex(envOnly, deps({ env }), false)
     assert.deepEqual(
       found.map((c) => [c.status, c.summary]),
       [
-        ['ok', 'vertex(): project reeval-test, global'],
-        ['ok', 'vertex() in profile env: project from-env (from GOOGLE_CLOUD_PROJECT), global'],
+        ['ok', 'vertex(): project from-env (from GOOGLE_CLOUD_PROJECT), global'],
         ['ok', `access tokens from gcloud's ${adc}`],
       ],
     )
@@ -1015,22 +1003,19 @@ export default defineEval({ async task() {} })
                 )
               : Response.json({ input_tokens: 8 })
           }
-          return String(url).includes('/projects/reeval-test/')
-            ? Response.json({ state: 'ENABLED' })
-            : Response.json({ state: 'DISABLED' })
+          return Response.json({ state: 'ENABLED' })
         },
       }),
       true,
     )
     assert.deepEqual(
-      online.slice(2).map((c) => [c.status, c.summary]),
+      online.slice(1).map((c) => [c.status, c.summary]),
       [
         [
           'ok',
           `access token minted for ci@reeval-test.iam.gserviceaccount.com from gcloud's ${adc}`,
         ],
         ['ok', 'Vertex AI API enabled in reeval-test'],
-        ['fail', 'Vertex AI API not enabled in from-env'],
         ['ok', 'claude-haiku-4-5@20251001 for claude-code (reeval-test, global): served'],
         [
           'warn',
@@ -1039,14 +1024,10 @@ export default defineEval({ async task() {} })
       ],
     )
     assert.equal(
-      online.at(-3)?.fix,
-      'run gcloud services enable aiplatform.googleapis.com --project from-env',
-    )
-    assert.equal(
       online.at(-1)?.fix,
       "enable claude-haiku-4-5 for reeval-test in Model Garden (https://console.cloud.google.com/vertex-ai/model-garden), or set vertex({ regions: { anthropic: '<region>' } }) to a region that serves it",
     )
-    assert.deepEqual(asked.slice(3), [
+    assert.deepEqual(asked.slice(2), [
       'https://aiplatform.googleapis.com/v1/projects/reeval-test/locations/global/publishers/anthropic/models/count-tokens:rawPredict',
       'https://aiplatform.googleapis.com/v1/projects/reeval-test/locations/global/publishers/anthropic/models/count-tokens:rawPredict',
     ])
@@ -1076,7 +1057,7 @@ export default defineEval({ async task() {} })
       'gateway-vertex-gemini',
       `{ agents: cursor({ model: 'composer-2.5' }),
          judge: { model: 'google/gemini-3.8-flash' },
-         analysis: { model: 'google/gemini-3.8-flash' },
+         explain: { model: 'google/gemini-3.8-flash' },
          gateway: [vertex({ project: 'reeval-test', regions: { google: 'us-central1' } })] }`,
     )
     const asked: Array<[string, unknown]> = []
@@ -1102,7 +1083,7 @@ export default defineEval({ async task() {} })
     assert.deepEqual(checks.at(-1), {
       id: 'vertex',
       status: 'ok',
-      summary: 'gemini-3.8-flash for the judge, analysis.model (reeval-test, us-central1): served',
+      summary: 'gemini-3.8-flash for the judge, explain.model (reeval-test, us-central1): served',
     })
   })
 
@@ -1111,12 +1092,12 @@ export default defineEval({ async task() {} })
       'gateway-vertex-harnesses',
       `{ agents: cursor({ model: 'composer-2.5' }),
          gateway: [vertex({ project: 'reeval-test' })],
-         profiles: {
-           agy: { defaults: { agents: antigravity({ model: 'gemini-3.8-flash-low' }) } },
-           oc: { defaults: { agents: opencode({ model: 'google-vertex/gemini-3.8-flash' }) } },
-           goose: { defaults: { agents: goose({ model: 'google/gemini-3.8-flash' }) } },
-           pi: { defaults: { agents: pi({ model: 'google/gemini-3.8-pro' }) } },
-         } }`,
+         suites: [
+           defineSuite('agy', { agents: [antigravity({ model: 'gemini-3.8-flash-low' })] }),
+           defineSuite('oc', { agents: [opencode({ model: 'google-vertex/gemini-3.8-flash' })] }),
+           defineSuite('goose', { agents: [goose({ model: 'google/gemini-3.8-flash' })] }),
+           defineSuite('pi', { agents: [pi({ model: 'google/gemini-3.8-pro' })] }),
+         ] }`,
     )
     const asked: string[] = []
     const checks = await checkVertex(
@@ -1138,8 +1119,8 @@ export default defineEval({ async task() {} })
     assert.deepEqual(
       checks.slice(-2).map((c) => c.summary),
       [
-        'gemini-3.8-flash for antigravity in profile agy, opencode in profile oc, goose in profile goose (reeval-test, global): served',
-        'gemini-3.8-pro for pi in profile pi (reeval-test, global): served',
+        'gemini-3.8-flash for antigravity in suite agy, opencode in suite oc, goose in suite goose (reeval-test, global): served',
+        'gemini-3.8-pro for pi in suite pi (reeval-test, global): served',
       ],
     )
   })
@@ -1154,13 +1135,12 @@ export default defineEval({ async task() {} })
     assert.deepEqual(statuses(checkEgress(denied)), ['ok'])
     const fake = await configOf(
       'egress-fake',
-      `{ agents: cursor({ model: 'composer-2.5' }),
-         profiles: { fake: { defaults: { agents: fakeAgent(), environments: defineEnvironment('fake', { sandbox: fakeSandbox() }), egress: { allow: ['example.com'] } } } } }`,
+      `{ agents: fakeAgent(), environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), egress: { allow: ['example.com'] } }`,
     )
     const checks = checkEgress(fake)
-    assert.deepEqual(statuses(checks), ['ok', 'ok', 'fail'])
-    assert.match(checks[1]?.summary ?? '', /profile fake: allow example\.com/)
-    assert.match(checks[2]?.summary ?? '', /the fake sandbox enforces no egress policy/)
+    assert.deepEqual(statuses(checks), ['ok', 'fail'])
+    assert.match(checks[0]?.summary ?? '', /allow example\.com/)
+    assert.match(checks[1]?.summary ?? '', /the fake sandbox enforces no egress policy/)
   })
 
   test('egress: allow-all on a cloud VM or CI runner warns; proxy there, or allow-all elsewhere, does not', async () => {
@@ -1316,12 +1296,12 @@ export default defineConfig({ agents: fakeAgent() })
       'evals/a.eval.ts': `import { defineEnvironment, defineEval } from 'reeval'
 import { docker } from 'reeval/sandbox'
 const lib = defineEnvironment('lib', { sandbox: docker(), egress: { allow: ['registry.npmjs.org'] } })
-export default defineEval({ environment: lib, runs: 1, async task() {} })
+export default defineEval({ environment: lib, trials: 1, async task() {} })
 `,
       'evals/a2.eval.ts': `import { defineEnvironment, defineEval } from 'reeval'
 import { docker } from 'reeval/sandbox'
 const lib = defineEnvironment('lib', { sandbox: docker(), egress: { allow: ['registry.npmjs.org'] } })
-export default defineEval({ environment: lib, runs: 1, async task() {} })
+export default defineEval({ environment: lib, trials: 1, async task() {} })
 `,
     })
     const env = { DOCKER_HOST: 'unix:///nonexistent/reeval-doctor.sock' }
@@ -1332,23 +1312,23 @@ export default defineEval({ environment: lib, runs: 1, async task() {} })
     assert.deepEqual(
       (await egress()).map((c: Check) => c.summary),
       [
-        "allow registry.npmjs.org, plus each harness's own hosts: every planned attempt (environment lib)",
+        "allow registry.npmjs.org, plus each harness's own hosts: every planned trial (environment lib)",
       ],
     )
     await writeFile(
       join(p.dir, 'evals/b.eval.ts'),
       `import { defineEnvironment, defineEval } from 'reeval'
 import { docker } from 'reeval/sandbox'
-export default defineEval({ environment: defineEnvironment('open', { sandbox: docker() }), runs: 1, async task() {} })
+export default defineEval({ environment: defineEnvironment('open', { sandbox: docker() }), trials: 1, async task() {} })
 `,
     )
     const summaries = (await egress()).map((c: Check) => c.summary)
     assert.equal(summaries.length, 2, summaries.join('\n'))
     assert.match(
       summaries[0],
-      /^allow registry\.npmjs\.org, .*: 2 of 3 planned attempts \(environment lib\)$/,
+      /^allow registry\.npmjs\.org, .*: 2 of 3 planned trials \(environment lib\)$/,
     )
-    assert.match(summaries[1], /^proxy: .*: 1 of 3 planned attempts \(environment open\)$/)
+    assert.match(summaries[1], /^proxy: .*: 1 of 3 planned trials \(environment open\)$/)
     assert.doesNotMatch(summaries.join('\n'), /the default/)
   })
 
@@ -1443,8 +1423,8 @@ export default defineConfig({ agents: cursor({ model: 'composer-2.5' }) })
     const bad = await runCli(broken.dir, ['doctor'])
     assert.equal(bad.code, 1)
     assert.match(bad.stdout, /✗ config +Unknown option "harness" in reeval\.config\.ts/)
-    const flag = await runCli(empty.dir, ['doctor', '--runs', '2'])
+    const flag = await runCli(empty.dir, ['doctor', '--trials', '2'])
     assert.equal(flag.code, 2)
-    assert.match(flag.stderr, /--runs isn't an option of reeval doctor/)
+    assert.match(flag.stderr, /--trials isn't an option of reeval doctor/)
   })
 })

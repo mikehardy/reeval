@@ -1,107 +1,105 @@
 ---
-title: "Profiles reference"
-description: "A profile is a named set of defaults, limits, judge, and budget that --profile selects."
+title: "Suites reference"
+description: "A suite is a named preset of evaluation defaults, caps, gates, and budget that --suite selects."
 ---
 
-## `profiles`
+## `suites`
 
-`profiles` in the `reeval.config.ts` file maps a name to `defaults`, `limit`, `judge`, `budget`, `record`, `tags`, `gateway`, `history`, and `cloud`. reeval exits with code 2 for an unknown key or a value of the wrong shape.
+`suites` in the `reeval.config.ts` file is a list of `defineSuite(name, spec)` entries holding `files`, `evals`, `tags`, `agents`, `traits`, `trials`, `maxTrials`, `compare`, `maxVariants`, `gate`, `graders`, `minScore`, `timeout`, `budget`, `record`, and `oracle`. reeval exits with code 2 for an unknown key or a value of the wrong shape.
 
 ```ts title="reeval.config.ts"
-import { defineConfig } from '{{ pkg }}'
+import { defineConfig, defineSuite } from '{{ pkg }}'
 
 export default defineConfig({
-  profiles: {
-    nightly: {
-      defaults: { runs: 3 },
-      limit: { runs: 1, compare: false },
-      judge: { model: 'typesafe-ai/jev-1.14.0' },
-      budget: { attempts: 80, duration: '2h' },
+  suites: [
+    defineSuite('nightly', {
+      trials: 3,
+      maxTrials: 1,
+      compare: false,
+      budget: { trials: 80, duration: '2h' },
       record: 'always',
       tags: ['nightly'],
-    },
-  },
+    }),
+  ],
 })
 ```
 
-<Property name="profiles" type="Record<string, Profile>" optional>
-  Named profile objects.
+<Property name="suites" type="Suite[]" optional>
+  Named suite objects created with `defineSuite(name, spec)`.
 </Property>
 
-reeval applies the `reeval.config.ts` file, then `defaults`, then each eval, then `limit`. `defaults.judge` wins over the profile `judge` in that `defaults` step. `--runs` then replaces `runs`.
+reeval applies the `reeval.config.ts` file, then suite defaults, then each eval, then suite caps (`maxTrials`, `compare`, `maxVariants`, `agents`, `traits`). `--trials` then replaces `trials`.
 
 For more information about the per-key cascade, see [The cascade](/reference/options#the-cascade).
 
-For more information about sizing a run with a profile, see [Size runs with profiles](/evaluations/runs/profiles).
+For more information about sizing a run with a suite, see [Size runs with suites](/evaluations/runs/profiles).
 
-## `defaults`
+## `defineSuite`
 
-`defaults` applies before each eval. `defaults.agents` replaces the eval's own `agents` unless the eval sets `pin: ['agents']`; the plan notes `agents set by the eval` when the eval keeps its own list. A later `agents` on the eval can replace or edit `defaults.agents`.
+A suite sets defaults before each eval and caps after each eval. Suite `agents` can be descriptors (which override the eval's `agents` unless `pin: ['agents']` is set) or string id filters (which narrow the eval's resolved agents).
 
-<Property name="defaults" type="ProfileDefaults" optional>
-  `agents`, `sandbox`, `environments`, `runs`, `target`, `env`, `egress`, `judge`, `capture`, `question`, and `timeout`.
+<Property name="defaults" type="SuiteSpec" optional>
+  `files`, `evals`, `tags`, `agents`, `traits`, `trials`, `maxTrials`, `compare`, `maxVariants`, `gate`, `graders`, `minScore`, `timeout`, `budget`, `record`, and `oracle`.
 </Property>
 
 For more information about those keys, see [Options reference](/reference/options).
 
 ## `limit`
 
-`limit` narrows `runs`, `compare`, `agents`, and the cells by `traits` after the eval. `pin` on the eval names keys that stay as resolved.
+Suite caps (`maxTrials`, `compare`, `maxVariants`, `agents`, `traits`) narrow what evaluations ask for after resolution. `pin` on the eval names keys that stay as resolved.
 
-<Property name="limit" type="ProfileLimit" optional>
-  The plan notes a cut, as in `runs 3 → 1 (profile nightly)`. It notes protected keys that `limit` also sets, as in `pinned: compare, runs`.
+<Property name="maxTrials" type="number" optional>
+  The plan notes a cut, as in `trials 3 → 1 (suite nightly)`. It notes protected keys that the suite also caps, as in `pinned: compare, trials`.
 </Property>
 
 For more information about `pin`, see [Options reference](/reference/options#pin).
 
-### `runs`
+### `trials`
 
-<Property name="runs" type="number" optional>
-  A whole number of at least 1. reeval lowers `runs` only when the resolved value is higher, and turns a `{ bestOf: n }` with `n` above it into this fixed count. `--runs` replaces `runs` after the cap, including when `pin` lists `runs`.
+<Property name="trials" type="number" optional>
+  Default trial count for evaluations that omit `trials`. `maxTrials` is a whole number of at least 1 that lowers `trials` only when the resolved value is higher, and turns a `{ bestOf: n }` with `n` above it into this fixed count. `--trials` replaces `trials` after the cap, including when `pin` lists `trials`.
 </Property>
 
 ### `compare`
 
-<Property name="compare" type="false | { maxVariants: number }" optional>
-  `false` drops the variants and runs the baseline. `{ maxVariants: n }` keeps the first `n` variants. `n` is a whole number of at least 0.
+<Property name="compare" type="false" optional>
+  `false` drops the variants and runs the baseline. `maxVariants` keeps the first `n` variants, where `n` is a whole number of at least 0.
 </Property>
 
-`limit.compare` applies when the resolved task has `compare`, whether a suite, a profile's `defaults`, the config or the task set it. After `false` or `{ maxVariants: 0 }`, the control gates like an evaluation without `compare`. The plan notes `compare off (profile nightly)` or `variants 4 → 1 (profile nightly)`.
+`compare: false` and `maxVariants` apply when the resolved evaluation has `compare`. After `compare: false` or `maxVariants: 0`, the baseline gates like an evaluation without `compare`. The plan notes `compare off (suite nightly)` or `variants 4 → 1 (suite nightly)`.
 
-A comparative grader needs two trials that differ in a factor it varies. When the limit leaves none of its factors varying, the plan notes `1 pairwise question off (profile nightly)`, or `2 pairwise questions off (profile nightly)` for two. When it leaves some, the question keeps those and the plan notes `1 pairwise question narrowed (profile nightly)`, or `2 pairwise questions narrowed (profile nightly)` for two.
+A pairwise question needs two trials that differ in a factor it varies. When the suite leaves none of its factors varying, the plan notes `1 pairwise question off (suite nightly)`, or `2 pairwise questions off (suite nightly)` for two. When it leaves some, the question keeps those and the plan notes `1 pairwise question narrowed (suite nightly)`, or `2 pairwise questions narrowed (suite nightly)` for two.
 
 ### `agents`
 
-<Property name="agents" type="string[]" optional>
-  Agent agent harness ids to keep. A default id includes `[effort=<value>]` whenever `effort` is set, and a tag for each shared option set. reeval skips a task left with none.
+<Property name="agents" type="AgentDescriptor[] | string[]" optional>
+  Agent descriptors to run, or agent id strings to keep. A default id includes `[effort=<value>]` whenever `effort` is set, and a tag for each shared option set. reeval skips an evaluation left with none.
 </Property>
 
-The plan notes `agents 2 → 1 (profile nightly)`. A miss notes `skipped: no agent left: profile nightly allows none`, with the allowed ids in place of `none`.
-
-reeval exits with code 2 for anything but a list of id strings. Descriptors belong on `defaults.agents`.
+The plan notes `agents 2 → 1 (suite nightly)`. A miss notes `skipped: no agent left: suite nightly allows none`, with the allowed ids in place of `none`.
 
 ### `traits`
 
 ```ts
-profiles: {
-  next: { limit: { traits: { stack: ['next', 'remix'], auth: 'clerk' } } },
-}
+suites: [
+  defineSuite('next', { traits: { stack: ['next', 'remix'], auth: 'clerk' } }),
+]
 ```
 
 <Property name="traits" type="Record<string, string | string[]>" optional>
   The cells to keep, by their environment's traits. A cell matches a key when its trait is the value, or one of a list's, or a list trait contains it. Every key must match. With `compare`, a cell goes by its baseline's traits, so every variant runs with its baseline or not at all.
 </Property>
 
-`limit.traits` applies after `where`, together with [`--trait`](/reference/cli#filtering-cells-by-trait), and `pin` doesn't protect from it. The plan notes `profiles.next.limit.traits.stack leaves out vite-app`. A task, or a case, left with no cell is skipped: `no cell left: profiles.next.limit.traits.stack matches none of vite-app`.
+`traits` applies after `where`, together with [`--trait`](/reference/cli#filtering-cells-by-trait), and `pin` doesn't protect from it. The plan notes `suites.next.traits.stack leaves out vite-app`. An evaluation, or a case, left with no cell is skipped: `no cell left: suites.next.traits.stack matches none of vite-app`.
 
-reeval exits with code 2 for a value that isn't a string or a non-empty list of strings, and for a key that no baseline environment of the selected tasks defines, with the closest key it does define.
+reeval exits with code 2 for a value that isn't a string or a non-empty list of strings, and for a key that no baseline environment of the selected evaluations defines, with the closest key it does define.
 
 ## `judge`
 
-`defaults.judge` wins field by field over the profile `judge`, and that result wins over the config `judge`. The eval merges over that result.
+Infrastructure settings (`judge`, `gateway`, `provider`, `history`, `cloud`) live at the top level of `reeval.config.ts`, or can vary per suite inside a `defineConfig(({ suite }) => ...)` callback.
 
 <Property name="judge" type="ConfigJudgeOptions" optional>
-  The same fields as `defaults.judge`.
+  Set at the top level of `defineConfig(...)`.
 </Property>
 
 For more information about judge fields, see [Options reference](/reference/options#judge).
@@ -110,13 +108,13 @@ For more information about judge fields, see [Options reference](/reference/opti
 
 `budget` merges key by key over the config `budget`. A set key replaces the config value. An omitted key keeps it.
 
-<Property name="budget" type="{ attempts?: number, duration?: Duration }" optional>
+<Property name="budget" type="{ trials?: number, duration?: Duration }" optional>
   reeval exits with code 2 for `usd`, `tokens`, or any other key.
 </Property>
 
-### `attempts`
+### `trials`
 
-<Property name="attempts" type="number" optional>
+<Property name="trials" type="number" optional>
   A whole number of at least 1. reeval exits with code 2 before the run starts when the plan is over the cap, unless `--force` is set. The header's `Scope:` line shows the cap, as in `(budget: 5 ✗)`.
 </Property>
 
@@ -146,7 +144,7 @@ For more information about copying a run later, see [reeval record](/reference/c
 
 ## `cloud`
 
-`cloud` replaces the config [`cloud`](/reference/options#cloud). `--cloud` and `--local` take precedence.
+`cloud` is set at the top level of `reeval.config.ts` (or via `defineConfig(({ suite }) => ...)`). `--cloud` and `--local` take precedence.
 
 <Property name="cloud" type="boolean" optional>
   Same values as [`cloud`](/reference/options#cloud).
@@ -154,19 +152,19 @@ For more information about copying a run later, see [reeval record](/reference/c
 
 ## `tags`
 
-`tags` selects tasks. Every profile filter must hold, and every `--tag` flag must hold.
+`tags` selects evaluations. Every suite filter must hold, and every `--tag` flag must hold.
 
 <Property name="tags" type="string[]" optional>
-  Tag filters for this profile, same shape as [`tags`](/reference/options#tags) / `--tag`. reeval omits a task that fails a filter.
+  Tag filters for this suite, same shape as [`tags`](/reference/options#tags) / `--tag`. reeval omits an evaluation that fails a filter.
 </Property>
 
 reeval exits with code 2 when `tags` is not a list of strings.
 
-For more information about tags on a suite or task, see [Options reference](/reference/options#tags).
+For more information about tags on a group or evaluation, see [Options reference](/reference/options#tags).
 
 ## `gateway`
 
-`gateway` replaces the config's `gateway` list while the profile is selected.
+`gateway` is configured at the top level of `reeval.config.ts` (or per suite in a `defineConfig(({ suite }) => ...)` callback).
 
 <Property name="gateway" type="GatewayDescriptor[]" optional>
   The same helpers as the config's [`gateway`](/reference/options#gateway), in order of preference.
@@ -175,25 +173,25 @@ For more information about tags on a suite or task, see [Options reference](/ref
 ## `provider`
 
 <Property name="provider" type="BoatProviderDescriptor | DaytonaProviderDescriptor" optional>
-  Replaces the config [`provider`](/reference/options#provider).
+  Configured at the top level of `reeval.config.ts` (see [`provider`](/reference/options#provider)).
 </Property>
 
-## `defaultProfile`
+## `defaultSuite`
 
-`reeval run` and `reeval image build` read `--profile`, then `REEVAL_PROFILE`, then `defaultProfile`.
+`reeval run` and `reeval image build` read `--suite`, then `REEVAL_SUITE`, then `defaultSuite`. Pass `--no-suite` to run without any suite.
 
-<Property name="defaultProfile" type="{ ci?: string, local?: string, cloud?: string }" optional>
-  `cloud` applies when `--cloud` or the config's `cloud` sends the run to the cloud, and wins over `ci` and `local`; it can't name a profile whose `cloud` is `false`. `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no profile.
+<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
+  `cloud` applies when `--cloud` or the config's `cloud` sends the run to the cloud, and wins over `ci` and `local`. `ci` applies when `CI` is set to anything but `false`. `local` applies when `CI` is unset or `false`. An unset matching field selects no suite.
 </Property>
 
-A `defaultProfile` name that is not a profile exits with code 2 when the config loads.
+A `defaultSuite` name that is not in `suites` exits with code 2 when the config loads.
 
-An unknown `--profile` or `REEVAL_PROFILE` name exits with code 2. The message lists the names in `profiles`, or says that the `reeval.config.ts` file defines none.
+An unknown `--suite` or `REEVAL_SUITE` name exits with code 2. The message lists the names in `suites`, or says that the `reeval.config.ts` file defines none.
 
-The header's `Profile:` line names it, with the reason unless `--profile` chose it, as in `nightly (REEVAL_PROFILE)`, `pr (auto: CI is set)`, or `pr (default)`. With no profile, that line is absent.
+The header's `Suite:` line names it, with the reason unless `--suite` chose it, as in `nightly (REEVAL_SUITE)`, `pr (auto: CI is set)`, or `pr (default)`. With no suite, that line is absent.
 
-The `profile` field on the config callback is the `--profile` or `REEVAL_PROFILE` name. `defaultProfile` leaves that field unset.
+The `suite` field on the config callback is the `--suite` or `REEVAL_SUITE` name. `defaultSuite` and `--no-suite` leave that field unset.
 
-For more information about the `profile` field, see [Configuration reference](/reference/configuration#profile).
+For more information about the `suite` field, see [Configuration reference](/reference/configuration#suite).
 
-For more information about the `--profile` flag, see [reeval run](/reference/cli#reeval-run).
+For more information about the `--suite` flag, see [reeval run](/reference/cli#reeval-run).

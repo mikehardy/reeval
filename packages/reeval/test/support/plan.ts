@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type CostPart, costLine, type Range } from '../../src/cost.ts'
+import { gateLabel } from '../../src/gate.ts'
 import type { PlanDocument } from '../../src/plan.ts'
-import { targetLabel } from '../../src/target.ts'
 import { runCli } from '../helpers.ts'
 import { fixture, testDir } from './fixture.ts'
 
@@ -66,15 +66,15 @@ export function renderPlan(
 ): string {
   const { totals, budget } = plan
   const head = [
-    plan.profile ? `profile ${plan.profile.name} (${plan.profile.reason})` : 'no profile',
+    plan.suite ? `suite ${plan.suite.name} (${plan.suite.reason})` : 'no suite',
     `${totals.evals} evals${totals.skipped ? ` (${totals.skipped} skipped)` : ''}`,
     `${totals.cells} cells`,
-    totals.fewest === totals.attempts
-      ? `${totals.attempts} attempts`
-      : `${totals.fewest}–${totals.attempts} attempts`,
+    totals.fewest === totals.trials
+      ? `${totals.trials} trials`
+      : `${totals.fewest}–${totals.trials} trials`,
   ]
   const caps = [
-    budget.attempts === null ? '' : `attempts ${budget.attempts}`,
+    budget.trials === null ? '' : `trials ${budget.trials}`,
     budget.duration === null ? '' : `duration ${budget.duration}`,
   ].filter(Boolean)
   if (caps.length) head.push(`budget ${caps.join(', ')} ${budget.fits ? '✓' : '✗'}`)
@@ -91,24 +91,22 @@ export function renderPlan(
       rows.push([`${e.id}${tags}`, `skipped: ${e.skip}`])
       continue
     }
-    const target = targetLabel(e.target)
+    const gateDesc = e.gated
+      ? `gate ${e.gates.map((g) => `${gateLabel(g)}${g.source === 'suite' ? ' [suite]' : ''}`).join(' · ')}`
+      : ''
+    const hasCompare = e.cells.some((c) => c.role === 'variant')
     e.cells.forEach((c, i) => {
+      const cellGated = e.gated && (!hasCompare || c.role === 'variant')
       rows.push([
         i === 0 ? `${e.id}${tags}` : '',
         c.key,
-        c.role === 'variant' ? `variant ${c.variant}` : 'control',
-        c.gate === 'none'
-          ? 'ungated'
-          : c.gate === 'all'
-            ? 'gated'
-            : c.gate === 'any'
-              ? 'gated any'
-              : `gated passRate ${c.gate.passRate}`,
-        c.bestOf === undefined ? `×${c.runs}` : `best of ${c.bestOf}`,
+        c.role === 'variant' ? `variant ${c.variant}` : 'baseline',
+        cellGated ? 'gated' : 'ungated',
+        c.bestOf === undefined ? `×${c.trials}` : `best of ${c.bestOf}`,
         [
-          i === 0 && target !== 'capability(1)' ? `target ${target}` : '',
+          i === 0 && gateDesc ? gateDesc : '',
+          i === 0 && e.minScore !== 1 ? `minScore ${e.minScore}` : '',
           c.effort && !c.key.includes('[effort=') ? `effort ${c.effort}` : '',
-          c.minLift === undefined ? '' : `minLift ${c.minLift}`,
           i === 0 && e.cases
             ? `${e.cases.length === e.caseCount ? '' : `${e.cases.length} of `}${e.caseCount} ${e.caseCount === 1 ? 'case' : 'cases'}`
             : '',
@@ -137,7 +135,7 @@ export function renderPlan(
         `case ${k.key}`,
         k.skip
           ? `skipped: ${k.skip}`
-          : k.cells.map((c) => `${c.key} ×${c.runs}`).join(', ') || 'no cells',
+          : k.cells.map((c) => `${c.key} ×${c.trials}`).join(', ') || 'no cells',
         k.whereExcluded?.length
           ? `where excludes ${k.whereExcluded.map((x) => x.environment + (x.harness ? `/${x.harness}` : '')).join(', ')}`
           : '',
@@ -149,14 +147,13 @@ export function renderPlan(
       rows.push(['', `grader ${g.name} · ${g.kind} · ${weight}${g.required ? ' · required' : ''}`])
     }
     for (const q of e.questions ?? []) {
-      const n = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
-      const asks = q.across
-        ? `${q.across.join(', ')} · ${n(q.pairs ?? 0, 'pair')}`
-        : `each attempt · ${n(q.attempts ?? 0, 'attempt')}${q.choices ? ` · ${q.choices.join(' / ')}` : ''}`
-      rows.push([
-        '',
-        `question: ${q.question} · shows ${q.shows.join(', ')} · ${asks} · ${q.model ?? 'no language model'}`,
-      ])
+      const parts = [
+        q.question,
+        ...(q.pairwise ? ['pairwise'] : []),
+        ...(q.skipped ? [`skipped (${q.skipped})`] : []),
+        q.model ?? 'no language model',
+      ]
+      rows.push(['', `question: ${parts.join(' · ')}`])
     }
   }
   const excluded = plan.excluded.map((x) => `${x.id} (${x.mode})`)
@@ -218,7 +215,7 @@ function costLines(plan: PlanDocument): string[] {
   const unpriced = cost.unpriced.map((u) => `${u.model} ${range(u.tokens)}`).join(', ')
   return [
     costLine(cost) ?? 'cost  (no line)',
-    `${prices} · unpriced ${unpriced || '—'} · past ${cost.pastRuns} runs, ${cost.pastAttempts} attempts`,
+    `${prices} · unpriced ${unpriced || '—'} · past ${cost.pastRuns} runs, ${cost.pastTrials} trials`,
     ...table(
       cost.cells.map((c) => [
         `  ${c.eval}`,
@@ -226,7 +223,7 @@ function costLines(plan: PlanDocument): string[] {
         c.model ?? 'fake',
         `judge ${c.judgeModel ?? '—'}`,
         `${c.basis}${c.basis === 'history' ? ` ×${c.samples}` : ''}`,
-        `×${c.attempts}`,
+        `×${c.trials}`,
         `agent ${part(c.agent)}`,
         `judge ${part(c.judge)}`,
       ]),

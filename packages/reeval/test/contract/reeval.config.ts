@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { openrouter, vercel, vertex } from 'reeval/gateway'
 import { boat } from 'reeval/provider/boat'
 import { docker } from 'reeval/sandbox'
@@ -11,18 +11,23 @@ import { contractHarness } from './harness.ts'
 export default defineConfig({
   agents: contractHarness(),
   // Every check gates, so a broken behavior fails its eval and the run.
-  target: regression(),
+  gate: allPass(),
   ...(process.env.REEVAL_CONTRACT_SANDBOX === 'boat' ? { provider: boat() } : {}),
   ...(process.env.REEVAL_CONTRACT_SANDBOX === 'boat-image'
-    ? { provider: boat(), sandbox: docker({ from: 'debian:bookworm-slim', id: 'boat-image' }) }
+    ? {
+        provider: boat(),
+        environment: defineEnvironment('boat-image', {
+          sandbox: docker({ from: 'debian:bookworm-slim', id: 'boat-image' }),
+        }),
+      }
     : {}),
   // REEVAL_CONTRACT_GATEWAY: the row's gateway alone, so the plan refuses rather than falls back.
   ...(process.env.REEVAL_CONTRACT_GATEWAY === 'vercel' ? { gateway: [vercel()] } : {}),
   ...(process.env.REEVAL_CONTRACT_GATEWAY === 'openrouter' ? { gateway: [openrouter()] } : {}),
   ...(process.env.REEVAL_CONTRACT_GATEWAY === 'vertex' ? { gateway: [vertex()] } : {}),
-  // No retries, one attempt per cell: a failure is a failure (see README, flake policy).
-  runs: 1,
+  // No retries, one trial per cell: a failure is a failure (see README, flake policy).
+  trials: 1,
   timeout: '4m',
   // The hard cap: the 32 evals in evals/, and nothing a stray eval file could add.
-  budget: { attempts: 32 },
+  budget: { trials: 32 },
 })

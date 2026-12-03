@@ -1,12 +1,12 @@
-no profile · 4 evals · 8 cells · 8 attempts
-add-data       cursor:composer-2.5/-/docker          control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fast not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5, fast; medium on claude-code:claude-sonnet-5
-               claude-code:claude-sonnet-5/-/docker  control  gated any  ×1  effort medium
-               fast/-/docker                         control  gated any  ×1
-add-function   cursor:composer-2.5/-/docker          control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fast not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5, fast; medium on claude-code:claude-sonnet-5
-               claude-code:claude-sonnet-5/-/docker  control  gated any  ×1  effort medium
-               fast/-/docker                         control  gated any  ×1
-only-data      cursor:composer-2.5/-/docker          control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
-only-function  cursor:composer-2.5/-/docker          control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+no suite · 4 evals · 8 cells · 8 trials
+add-data       cursor:composer-2.5/-/docker          baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fast not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5, fast; medium on claude-code:claude-sonnet-5
+               claude-code:claude-sonnet-5/-/docker  baseline  ungated  ×1  effort medium
+               fast/-/docker                         baseline  ungated  ×1
+add-function   cursor:composer-2.5/-/docker          baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fast not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5, fast; medium on claude-code:claude-sonnet-5
+               claude-code:claude-sonnet-5/-/docker  baseline  ungated  ×1  effort medium
+               fast/-/docker                         baseline  ungated  ×1
+only-data      cursor:composer-2.5/-/docker          baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+only-function  cursor:composer-2.5/-/docker          baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
 excluded: —
 image docker · cursor · 4 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

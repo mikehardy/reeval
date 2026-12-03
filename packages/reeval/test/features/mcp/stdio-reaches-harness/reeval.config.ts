@@ -1,10 +1,10 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { cursor, fakeAgent } from 'reeval/agent'
 
 // REEVAL_FIXTURE_SANDBOX=docker is the Docker tier (D); REEVAL_FIXTURE_HARNESS=cursor adds real Cursor (C),
 // which needs CURSOR_API_KEY. The fake sandbox can't model the server's absolute path.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents:
     process.env.REEVAL_FIXTURE_HARNESS === 'cursor'
       ? cursor({ model: process.env.REEVAL_REAL_MODEL ?? 'composer-2.5' })

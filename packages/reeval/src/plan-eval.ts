@@ -1,8 +1,8 @@
 // An eval's plan from its declaration alone: the options cascade, the profile and tags, the
-// matrix, the egress, MCP and plugin refusals, and each attempt's gate. Pure but for reading local
+// matrix, the egress, MCP and plugin refusals, and each trial's gate. Pure but for reading local
 // plugins: whoever declared the eval (an eval file's `evaluate`, or a declaration tree) registers
 // what it returns.
-import { type AttemptSpec, setupAllowance } from './attempt/index.ts'
+
 import type { DeclaredFamily, DeclaredSource } from './declaration.ts'
 import { MAX_TIMER_MS, parseDuration } from './duration.ts'
 import { allowedHosts, unenforceable } from './egress.ts'
@@ -30,7 +30,7 @@ import { vercelBaseUrl, vercelBaseUrlProblem, vercelCredentialProblem } from './
 import { type VertexSettings, vertexSettings } from './gateway/vertex.ts'
 import { refusedMcp, refusedPlugins, refusedSharedMachine } from './harness/agents.ts'
 import { withDefaultEffort } from './harness/default-effort.ts'
-import { attemptId, attemptKey, evalId, relativeFile } from './ids.ts'
+import { evalId, relativeFile, trialId, trialKey } from './ids.ts'
 import {
   brokeredIn,
   type Cascading,
@@ -41,26 +41,28 @@ import {
   harnessId,
   type Level,
   matchesTags,
-  type PlannedAttempt,
+  type PlannedTrial,
   plainEnv,
   plainEnvError,
   plainHeaderError,
   plainHeaders,
   type ResolvedEval,
-  runsOf,
   sandboxProvider,
   sandboxSetBy,
   secretVarsIn,
+  trialsOf,
   unbrokered,
   unbrokeredError,
 } from './options.ts'
+import type { OracleCellMeta } from './oracle/types.ts'
 import { providerLimit, sandboxKind } from './sandbox/kinds.ts'
 import { place, type Target } from './sandbox/place.ts'
 import type { Limits } from './scheduler/core.ts'
 import { startEnv } from './startup.ts'
-import { controlTraitKeys, filtersLabel, pickTraits, traitFilters } from './traits.ts'
+import { suiteMatchesEvalName, suiteMatchesFile } from './suite.ts'
+import { baselineTraitKeys, filtersLabel, pickTraits, traitFilters } from './traits.ts'
+import { setupAllowance, type TrialSpec } from './trial/index.ts'
 import type {
-  AttemptMeta,
   EnvVars,
   EvalOptions,
   EvalSource,
@@ -70,10 +72,11 @@ import type {
   ResolvedGateway,
   RunContext,
   TraitFilter,
+  TrialMeta,
 } from './types.ts'
 import { type CaseWhere, type PickedPairs, pickPairs } from './where.ts'
 
-/** Lets the attempt's own eval timer fire before the engine's backstop, so the message and cleanup are its own. */
+/** Lets the trial's own eval timer fire before the engine's backstop, so the message and cleanup are its own. */
 const GRACE_MS = 5_000
 
 /** One eval as declared: its name, mode, enclosing groups (outermost first) and own options. */
@@ -92,49 +95,60 @@ export type EvalDeclaration = {
   label?: string
   /** Why the eval is skipped, as its `skip` says; with mode `skip`. */
   skipReason?: string
+  /** Oracles declared on the eval (`defineOracle`), used only when `ctx.oracle` is set. */
+  oracles?: ReadonlyArray<OracleCellMeta & { timeoutMs?: number }>
 }
 
 /** Where the eval is planned: the run, the eval file, and how many evals the file planned before it. */
 export type PlanContext = Pick<
   RunContext,
-  'config' | 'profile' | 'runs' | 'tags' | 'traits' | 'concurrency' | 'completed' | 'cursorEfforts'
+  | 'config'
+  | 'suite'
+  | 'trials'
+  | 'tags'
+  | 'traits'
+  | 'concurrency'
+  | 'completed'
+  | 'cursorEfforts'
+  | 'oracle'
 > & {
   /** The eval file's path, absolute. */
   file: string | undefined
   /** Its place among the file's planned evals, for the scheduler's tie-break. */
   order: number
-  /** Where the attempts' sandboxes run; this machine when unset. */
+  /** Where the trials' sandboxes run; this machine when unset. */
   target?: Target
 }
 
-/** One test to register: an attempt, or the one entry that stands for a skipped eval. */
+/** One test to register: a trial, or the one entry that stands for a skipped eval. */
 export type PlannedTest = {
   name: string
   mode: TestMode
-  attempt: AttemptMeta
+  trial: TrialMeta
   /** The engine's backstop timeout; none for a skipped eval. */
   timeout?: number
-  /** What the attempt needs before it starts; none for a skipped eval. */
+  /** What the trial needs before it starts; none for a skipped eval. */
   gate?: Gate
-  /** How the attempt runs; none for a skipped eval. */
-  spec?: AttemptSpec
+  /** How the trial runs; none for a skipped eval. */
+  spec?: TrialSpec
 }
 
 function configLevel(config: ResolvedConfig): Cascading {
-  const { runs, bestOf } = config.runs !== undefined ? runsOf(config.runs) : { runs: undefined }
+  const { trials, bestOf } =
+    config.trials !== undefined ? trialsOf(config.trials) : { trials: undefined }
   return {
-    harness: config.harness,
+    agents: config.agents,
     sandbox: config.sandbox,
-    environments: config.environments,
+    environment: config.environment,
     compare: undefined,
-    runs,
+    trials,
     bestOf,
-    target: config.target,
+    minScore: config.minScore,
+    gate: config.gate,
     env: config.env,
     egress: config.egress !== undefined ? { inherited: config.egress } : {},
     judge: config.judge,
     capture: config.capture,
-    question: config.question,
     questions: [],
     timeout: undefined,
     snapshot: config.snapshot,
@@ -145,12 +159,12 @@ function configLevel(config: ResolvedConfig): Cascading {
   }
 }
 
-/** An eval's plan: its tests, and the harness ids it runs on before a profile's limit. */
+/** An eval's plan: its tests, and the agent ids it runs on before a suite's filter. */
 export type PlannedEval = {
-  /** `null` when the run's tags leave the eval out (it isn't counted in `order`). */
+  /** `null` when the run's tags or suite selection leave the eval out (it isn't counted in `order`). */
   tests: PlannedTest[] | null
   harnesses: string[]
-  /** The trait keys its control environments define, for the run-wide `--trait` check. */
+  /** The trait keys its baseline environments define, for the run-wide `--trait` check. */
   traits: string[]
   /** What `where` kept and left out of this case; unset without `where`. */
   picked?: Omit<PickedPairs, 'kept'>
@@ -159,34 +173,87 @@ export type PlannedEval = {
 /** The tests an eval registers. Throws a UsageError for options the plan refuses. */
 export function planEval(declaration: EvalDeclaration, ctx: PlanContext): PlannedEval {
   const { name, groups: enclosing, options: own } = declaration
-  const where =
-    declaration.label ?? `evaluate("${[...enclosing.map((g) => g.name), name].join(' › ')}")`
+  const fullName = [...enclosing.map((g) => g.name), name].join(' › ')
+  const where = declaration.label ?? `evaluate("${fullName}")`
   checkOptions(own, where)
   const levels: Level[] = [
     ...enclosing.map((g) => ({ options: g.options, where: `group("${g.name}")` })),
     { options: own, where },
   ]
   const cascaded = cascade(configLevel(ctx.config), levels, where, {
-    profile: ctx.profile,
-    runs: ctx.runs,
+    suite: ctx.suite,
+    trials: ctx.trials,
     skipped: declaration.mode === 'skip' || declaration.mode === 'todo',
     pooled: (declaration.family?.cases ?? 0) >= 2,
   })
-  const resolvedEval =
+  const resolvedBase =
     declaration.skipReason && !cascaded.skip
       ? { ...cascaded, skip: declaration.skipReason }
       : cascaded
-  const { harnesses } = resolvedEval
-  if (!matchesTags(resolvedEval.resolved.tags, ctx.tags)) {
+  const { agents: harnesses } = resolvedBase
+  if (
+    ctx.suite?.files?.length &&
+    ctx.file &&
+    !suiteMatchesFile(relativeFile(ctx.config.root, ctx.file), ctx.suite.files)
+  ) {
     return { tests: null, harnesses, traits: [] }
+  }
+  if (
+    ctx.suite?.evals?.length &&
+    !suiteMatchesEvalName(name, ctx.suite.evals) &&
+    !suiteMatchesEvalName(fullName, ctx.suite.evals) &&
+    !(declaration.family && suiteMatchesEvalName(declaration.family.name, ctx.suite.evals))
+  ) {
+    return { tests: null, harnesses, traits: [] }
+  }
+  if (!matchesTags(resolvedBase.resolved.tags, ctx.tags)) {
+    return { tests: null, harnesses, traits: [] }
+  }
+  let resolvedEval = resolvedBase
+  let oracleByHarness: Map<string, OracleCellMeta & { timeoutMs?: number }> | undefined
+  if (ctx.oracle && !resolvedEval.skip) {
+    const allOracles = declaration.oracles ?? []
+    const selected =
+      ctx.oracle === true
+        ? allOracles
+        : allOracles.filter((o) => Array.isArray(ctx.oracle) && ctx.oracle.includes(o.name))
+    if (allOracles.length === 0) {
+      resolvedEval = { ...resolvedEval, skip: 'no oracle' }
+    } else if (selected.length === 0) {
+      const wanted = Array.isArray(ctx.oracle) ? ctx.oracle.join(', ') : ''
+      resolvedEval = { ...resolvedEval, skip: `no oracle "${wanted}"` }
+    } else {
+      oracleByHarness = new Map(selected.map((o) => [`oracle:${o.name}`, o]))
+      const base = resolvedEval.resolved
+      const envs = base.compare
+        ? [base.compare.baseline, ...base.compare.variants]
+        : base.environment
+      resolvedEval = {
+        ...resolvedEval,
+        resolved: {
+          ...base,
+          agents: selected.map((o) => ({ harness: 'fake' as const, id: `oracle:${o.name}` })),
+          trials:
+            ctx.trials ??
+            (typeof ctx.suite?.trials === 'number' ? ctx.suite.trials : undefined) ??
+            1,
+          bestOf: undefined,
+          gated: true,
+          gates: [{ kind: 'all-pass', source: 'eval' }],
+          compare: undefined,
+          environment: envs,
+          questions: [],
+        },
+      }
+    }
   }
   const { resolved } = resolvedEval
   const declared = expand({
     ...resolved,
-    harness: resolved.harness.map((h) => withDefaultEffort(h, ctx.cursorEfforts)),
+    agents: resolved.agents.map((h) => withDefaultEffort(h, ctx.cursorEfforts)),
   })
-  const traits = controlTraitKeys(declared)
-  const filters = traitFilters(ctx.traits, ctx.profile)
+  const traits = baselineTraitKeys(declared)
+  const filters = traitFilters(ctx.traits)
   const traitSkip =
     filters.length > 0 && !resolvedEval.skip && !pickTraits(declared, filters).kept.length
   const narrowed = traitSkip
@@ -196,10 +263,10 @@ export function planEval(declaration: EvalDeclaration, ctx: PlanContext): Planne
   // `where`'s refusals and the pairs it leaves out don't depend on the trait filters.
   if (traitSkip && declaration.where) picks.push(pickPairs(declaration.where, declared))
   let traitExcluded: string[] = []
-  const pick = (attempts: PlannedAttempt[]) => {
-    let kept = attempts
+  const pick = (trials: PlannedTrial[]) => {
+    let kept = trials
     if (declaration.where) {
-      const picked = pickPairs(declaration.where, attempts)
+      const picked = pickPairs(declaration.where, trials)
       picks.push(picked)
       kept = picked.kept
     }
@@ -210,17 +277,17 @@ export function planEval(declaration: EvalDeclaration, ctx: PlanContext): Planne
   }
   const leftOut = () =>
     `${filtersLabel(filters)} ${filters.length === 1 ? 'leaves' : 'leave'} out ${traitExcluded.join(', ')}`
-  let tests = planTests(declaration, ctx, where, narrowed, pick)
+  let tests = planTests(declaration, ctx, where, narrowed, pick, oracleByHarness)
   const allLeftOut = !tests.length && traitExcluded.length > 0
   // `where` kept this case only where the filters leave it out.
   if (allLeftOut) {
     const skip = `no cell left: ${leftOut()}`
-    tests = planTests(declaration, ctx, where, { ...narrowed, skip }, pick)
+    tests = planTests(declaration, ctx, where, { ...narrowed, skip }, pick, oracleByHarness)
   }
   if (traitExcluded.length) {
-    // A completed attempt's plan is a copy that shares its notes.
-    for (const t of tests) t.attempt.plan.traitExcluded = traitExcluded
-    const notes = new Set(tests.map((t) => t.attempt.plan.notes))
+    // A completed trial's plan is a copy that shares its notes.
+    for (const t of tests) t.trial.plan.traitExcluded = traitExcluded
+    const notes = new Set(tests.map((t) => t.trial.plan.notes))
     if (!allLeftOut) for (const list of notes) list.push(leftOut())
   }
   const [picked] = picks
@@ -229,10 +296,10 @@ export function planEval(declaration: EvalDeclaration, ctx: PlanContext): Planne
   return { tests, harnesses, traits, picked: { excluded, cells, keptCells } }
 }
 
-/** Why an eval none of whose control environments the trait filters match doesn't run. */
-function noCellLeft(attempts: readonly PlannedAttempt[], filters: readonly TraitFilter[]): string {
+/** Why an eval none of whose baseline environments the trait filters match doesn't run. */
+function noCellLeft(trials: readonly PlannedTrial[], filters: readonly TraitFilter[]): string {
   const envs = [
-    ...new Set(attempts.filter((a) => a.cell.role === 'control').map((a) => a.cell.environment)),
+    ...new Set(trials.filter((a) => a.cell.role === 'baseline').map((a) => a.cell.environment)),
   ]
   return `no cell left: ${filtersLabel(filters)} ${filters.length === 1 ? 'matches' : 'match'} none of ${envs.join(', ')}`
 }
@@ -242,27 +309,28 @@ function planTests(
   ctx: PlanContext,
   where: string,
   resolvedEval: ResolvedEval,
-  pick: (attempts: PlannedAttempt[]) => PlannedAttempt[],
+  pick: (trials: PlannedTrial[]) => PlannedTrial[],
+  oracleByHarness?: Map<string, OracleCellMeta & { timeoutMs?: number }>,
 ): PlannedTest[] {
   const { name, mode, groups: enclosing } = declaration
   const groups = enclosing.map((g) => g.name)
   const { resolved } = resolvedEval
   const timeoutMs =
     resolved.timeout === undefined ? ctx.config.timeoutMs : parseDuration(resolved.timeout)
-  const gateways = ctx.profile?.gateway ?? ctx.config.gateway
-  const gatewaySet = ctx.config.gatewaySet || ctx.profile?.gateway !== undefined
+  const gateways = ctx.config.gateway
+  const gatewaySet = ctx.config.gatewaySet
   const routes = new Map<string, ResolvedGateway>()
   const gatewayNotes: string[] = []
   let vertex: VertexSettings | undefined
-  // Each harness carries the gateway it resolved to and the effort it runs at, so the worker,
+  // Each agent carries the gateway it resolved to and the effort it runs at, so the worker,
   // egress and brokering read them from the descriptor; direct leaves the gateway unset.
   const routed = resolvedEval.skip
-    ? resolved.harness
-    : resolved.harness
-        .map((harness) => {
-          const route = resolveGateway(gateways, harness, where)
-          const hid = harnessId(harness)
-          if (gatewaySet || harness.gateway !== undefined) {
+    ? resolved.agents
+    : resolved.agents
+        .map((agent) => {
+          const route = resolveGateway(gateways, agent, where)
+          const hid = harnessId(agent)
+          if (gatewaySet || agent.gateway !== undefined) {
             routes.set(hid, route)
             const at =
               route.name === 'vercel' && !vercelBaseUrlProblem(startEnv())
@@ -272,8 +340,8 @@ function planTests(
               `gateway: ${hid} → ${route.name}${at ? ` at ${at}` : ''}${route.name === 'direct' && route.skipped.length ? ' (fallback)' : ''}`,
             )
           }
-          if (route.name === 'direct') return harness
-          if (harness.kind !== 'fake') {
+          if (route.name === 'direct') return agent
+          if (agent.harness !== 'fake') {
             try {
               if (route.name === 'vercel') {
                 const problem = vercelCredentialProblem() ?? vercelBaseUrlProblem(startEnv())
@@ -290,14 +358,14 @@ function planTests(
               throw error
             }
           }
-          return { ...harness, gateway: route.name }
+          return { ...agent, gateway: route.name }
         })
-        .map((harness) => withDefaultEffort(harness, ctx.cursorEfforts))
-  const plannedAttempts = resolvedEval.skip
+        .map((agent) => withDefaultEffort(agent, ctx.cursorEfforts))
+  const plannedTrials = resolvedEval.skip
     ? []
     : pick(
-        expand({ ...resolved, harness: routed }, vertex, (s) =>
-          place(s, ctx.profile?.provider ?? ctx.config.provider, ctx.target ?? 'here', where),
+        expand({ ...resolved, agents: routed }, vertex, (s) =>
+          place(s, ctx.config.provider, ctx.target ?? 'here', where),
         ),
       )
   const { caseJson, ...declared } = declaration.source
@@ -309,13 +377,13 @@ function planTests(
           case: caseHash(
             caseJson,
             process.env,
-            secretValues(resolved.env, resolvedEval.skip ? expand(resolved) : plannedAttempts),
+            secretValues(resolved.env, resolvedEval.skip ? expand(resolved) : plannedTrials),
           ),
         }),
     options: optionsHash([...enclosing.map((g) => g.options), declaration.options]),
   }
-  let judge: AttemptMeta['judge']
-  if (plannedAttempts.length) {
+  let judge: TrialMeta['judge']
+  if (plannedTrials.length) {
     try {
       const gateway = resolveModelGateway(
         resolved.judge.model,
@@ -343,26 +411,26 @@ function planTests(
     }
   }
   if (ctx.config.secrets.unbrokered === 'error') {
-    const [first] = unbrokered(resolved.env, plannedAttempts)
+    const [first] = unbrokered(resolved.env, plannedTrials)
     if (first) throw new UsageError(unbrokeredError(first, where, ctx.config.file))
-    const [plain] = plainHeaders(plannedAttempts)
+    const [plain] = plainHeaders(plannedTrials)
     if (plain) throw new UsageError(plainHeaderError(plain, where, ctx.config.file))
-    const [plainVar] = plainEnv(resolved.env, plannedAttempts)
+    const [plainVar] = plainEnv(resolved.env, plannedTrials)
     if (plainVar) throw new UsageError(plainEnvError(plainVar, where, ctx.config.file))
   }
   const pluginNotes: string[] = []
-  const pluginLabels = new Map<PlannedAttempt, string[]>()
-  for (const planned of plannedAttempts) {
+  const pluginLabels = new Map<PlannedTrial, string[]>()
+  for (const planned of plannedTrials) {
     const why = unenforceable(planned.egress, planned.sandbox, where)
     if (why) throw new UsageError(why)
-    const on = `${where} on ${harnessId(planned.harness)}`
-    const mcp = refusedMcp(planned.harness, planned.environment.layers)
+    const on = `${where} on ${harnessId(planned.agent)}`
+    const mcp = refusedMcp(planned.agent, planned.environment.layers)
     if (mcp) throw new UsageError(`${on}: ${mcp}`)
     const kind = sandboxKind(planned.sandbox)
     const slots = kind.slotNetworks?.(planned.sandbox)
       ? 1
       : (kind.slotsPerMachine?.(planned.sandbox) ?? 1)
-    const shared = refusedSharedMachine(planned.harness, slots)
+    const shared = refusedSharedMachine(planned.agent, slots)
     if (shared) throw new UsageError(`${on}: ${shared}`)
     const plugins = planPlugins(planned, ctx.config.root)
     if (plugins.refusal) throw new UsageError(`${on}: ${plugins.refusal}`)
@@ -375,19 +443,19 @@ function planTests(
     id: evalId(rankFile, [...groups, declaration.family.name]),
     ...declaration.family,
   }
-  const harnessBy = resolved.sources?.agents ?? ctx.config.file
-  const plan = evalPlan(resolvedEval, plannedAttempts, { configFile: ctx.config.file, file: path })
+  const agentBy = resolved.sources?.agents ?? ctx.config.file
+  const plan = evalPlan(resolvedEval, plannedTrials, { configFile: ctx.config.file, file: path })
   // OpenRouter's fallbacks reach only reeval's own calls; the plan says so where they're on.
   if (gatewayNotes.length && openRouterFallbacks(gateways)) {
     gatewayNotes.push(
-      "gateway: openrouter() fallbacks on: reeval's own calls may fail over to another upstream provider; the harnesses' calls take OpenRouter's own routing",
+      "gateway: openrouter() fallbacks on: reeval's own calls may fail over to another upstream provider; the agents' calls take OpenRouter's own routing",
     )
   }
-  const provider = ctx.profile?.provider ?? ctx.config.provider
+  const provider = ctx.config.provider
   const placedNotes = provider
     ? [
         ...new Set(
-          plannedAttempts.flatMap((a) =>
+          plannedTrials.flatMap((a) =>
             a.sandbox.kind === provider.kind
               ? [`sandbox: ${a.cell.sandbox} on ${providerLabel(provider)}`]
               : a.sandbox.kind === 'fake'
@@ -400,14 +468,14 @@ function planTests(
       ]
     : []
   plan.notes.push(...gatewayNotes, ...pluginNotes, ...placedNotes)
-  const setByOf = (planned: PlannedAttempt) => ({
+  const setByOf = (planned: PlannedTrial) => ({
     sandbox: sandboxSetBy(planned, resolved, ctx.config.file),
-    harness: harnessBy,
+    agent: agentBy,
   })
   if (resolvedEval.skip) {
     const [first] = expand(resolved)
     if (!first) return []
-    const attempt: AttemptMeta = {
+    const trial: TrialMeta = {
       name,
       groups,
       tags: resolved.tags,
@@ -416,21 +484,22 @@ function planTests(
       cell: first.cell,
       n: 1,
       label: '',
-      harness: first.harness,
+      agent: first.agent,
       sandbox: first.sandbox,
       setBy: setByOf(first),
-      gate: 'none',
-      target: first.target,
+      minScore: first.minScore,
+      gated: false,
+      gates: [],
       brokered: [],
       secretVars: [],
       egress: first.egress,
       plan,
       ...(family ? { family } : {}),
     }
-    return [{ name: `${name} [${attemptId(first.cell.key, 1)}]`, mode: 'skip', attempt }]
+    return [{ name: `${name} [${trialId(first.cell.key, 1)}]`, mode: 'skip', trial }]
   }
   const cells: string[] = []
-  return plannedAttempts.map((planned) => {
+  return plannedTrials.map((planned) => {
     if (!cells.includes(planned.cell.key)) cells.push(planned.cell.key)
     const workspace = workspaceOf(planned.environment.layers)
     const files = filesOf(planned.environment.layers)
@@ -442,10 +511,16 @@ function planTests(
         }
       : setByOf(planned)
     const id = evalId(rankFile, [...groups, name])
-    const key = attemptKey(id, planned.cell.key, planned.n)
+    const key = trialKey(id, planned.cell.key, planned.n)
     const done = ctx.completed?.includes(key)
     const skip = done ? 'already completed in this run' : undefined
-    const attempt: AttemptMeta = {
+    const foundOracle = oracleByHarness?.get(planned.cell.harness)
+    const oracle: OracleCellMeta | undefined = foundOracle
+      ? { name: foundOracle.name, digest: foundOracle.digest, expect: foundOracle.expect }
+      : undefined
+    const trialTimeoutMs =
+      foundOracle?.timeoutMs !== undefined ? Math.max(timeoutMs, foundOracle.timeoutMs) : timeoutMs
+    const trial: TrialMeta = {
       name,
       groups,
       tags: resolved.tags,
@@ -454,12 +529,12 @@ function planTests(
       cell: planned.cell,
       n: planned.n,
       label: planned.label,
-      harness: planned.harness,
+      agent: planned.agent,
       sandbox: planned.sandbox,
       setBy,
-      gate: planned.gate,
-      target: planned.target,
-      ...(planned.minLift !== undefined ? { minLift: planned.minLift } : {}),
+      minScore: planned.minScore,
+      gated: planned.gated,
+      gates: planned.gates,
       ...(planned.bestOf !== undefined ? { bestOf: planned.bestOf } : {}),
       brokered: brokeredIn(resolved.env, planned),
       secretVars: secretVarsIn(resolved.env, planned),
@@ -471,23 +546,24 @@ function planTests(
       plan: skip ? { ...plan, skip } : plan,
       ...(skip ? { skip } : {}),
       ...(family ? { family } : {}),
-      ...(routes.has(harnessId(planned.harness))
-        ? { gateway: routes.get(harnessId(planned.harness)) }
+      ...(routes.has(harnessId(planned.agent))
+        ? { gateway: routes.get(harnessId(planned.agent)) }
         : {}),
       ...(judge ? { judge } : {}),
+      ...(oracle ? { oracle } : {}),
     }
     return {
-      name: `${name} [${attemptId(planned.cell.key, planned.n)}]`,
+      name: `${name} [${trialId(planned.cell.key, planned.n)}]`,
       mode: skip ? 'skip' : mode,
-      attempt,
+      trial,
       timeout: skip
         ? undefined
         : // A longer backstop would fire at once.
-          Math.min(timeoutMs + setupAllowance(planned) + GRACE_MS, MAX_TIMER_MS),
+          Math.min(trialTimeoutMs + setupAllowance(planned) + GRACE_MS, MAX_TIMER_MS),
       gate: skip
         ? undefined
         : {
-            limits: attemptLimits(planned, ctx.concurrency),
+            limits: trialLimits(planned, ctx.concurrency),
             rank: {
               eval: id,
               file: rankFile,
@@ -502,35 +578,36 @@ function planTests(
             ...planned,
             name,
             groups,
-            timeoutMs,
+            timeoutMs: trialTimeoutMs,
             env: resolved.env,
             judge: resolved.judge,
             capture: resolved.capture,
             snapshot: resolved.snapshot,
             sources: { ...resolved.sources, sandbox: setBy.sandbox },
             notes: resolvedEval.notes,
+            ...(oracle ? { oracle } : {}),
           },
     }
   })
 }
 
 /**
- * The values of the `secret()` variables the attempts read. The record masks them once the run
+ * The values of the `secret()` variables the trials read. The record masks them once the run
  * has planned, and the case hash is taken here, before that, so it masks them itself.
  */
-function secretValues(env: EnvVars, attempts: readonly PlannedAttempt[]): string[] {
-  const names = new Set(attempts.flatMap((a) => secretVarsIn(env, a)))
+function secretValues(env: EnvVars, trials: readonly PlannedTrial[]): string[] {
+  const names = new Set(trials.flatMap((a) => secretVarsIn(env, a)))
   return [...names].flatMap((name) => process.env[name] ?? [])
 }
 
 /**
- * What the plan can tell of an attempt's plugins before any is fetched: a build outside Docker, a
+ * What the plan can tell of a trial's plugins before any is fetched: a build outside Docker, a
  * local plugin's content, and the harness's refusal, as a refusal; the commands that fetch a
  * package at start, as notes under `proxy` and `allow-all`; and a label for each plugin. Git and npm plugins
- * are read when the attempt resolves its environment, which refuses them the same way.
+ * are read when the trial resolves its environment, which refuses them the same way.
  */
 function planPlugins(
-  planned: PlannedAttempt,
+  planned: PlannedTrial,
   root: string,
 ): { refusal?: string; notes: string[]; labels: string[] } {
   const { layers } = planned.environment
@@ -555,18 +632,18 @@ function planPlugins(
     skills: localSkills(layers, root),
     mcp: [...new Set(layers.flatMap((l) => Object.keys(l.spec.mcp ?? {})))],
   }
-  const refusal = refusedPlugins(planned.harness, read, own, unread)
+  const refusal = refusedPlugins(planned.agent, read, own, unread)
   if (refusal) return { refusal, notes: [], labels }
   return { ...fetchesAtStart(read, allowedHosts(planned.egress)), labels }
 }
 
-/** The run-wide cap, plus the sandbox provider's and harness's own caps when they set one. */
-function attemptLimits(planned: PlannedAttempt, concurrency: number): Limits {
-  const limits: Limits = { attempts: concurrency }
-  const { sandbox, harness } = planned
+/** The run-wide cap, plus the sandbox provider's and agent's own caps when they set one. */
+function trialLimits(planned: PlannedTrial, concurrency: number): Limits {
+  const limits: Limits = { trials: concurrency }
+  const { sandbox, agent } = planned
   const cap = providerLimit(sandbox)
   if (cap) limits[`sandbox:${sandboxProvider(sandbox)}`] = cap
-  if (harness.maxConcurrent) limits[`harness:${harness.kind}`] = harness.maxConcurrent
+  if (agent.maxConcurrent) limits[`harness:${agent.harness}`] = agent.maxConcurrent
   return limits
 }
 

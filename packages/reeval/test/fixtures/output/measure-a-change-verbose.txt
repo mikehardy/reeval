@@ -1,45 +1,45 @@
-✗ greets-in-the-house-style  mean 50% · 4/8 runs at 100%, worst 0%  regression(1)
-    #1–4 · with-skill  100%
-    #1–4 · with-doc    0%    "house greeting" failed
-      expected command to succeed, exit code 1 · evals/greets-in-the-house-style.eval.ts:21
-  arm              pass            vs control
-  plain            0 of 4
-  with-skill       4 of 4  helped  "house greeting" +100 pts
+✗ greets-in-the-house-style  gate: allPass() failed
+  variant          pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+  plain            0% (0/4)    0%      0%      –      (1)    (187ms)  –
+    error  score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running "exclaims" (it ran… (4 trials)
+  with-skill       100% (4/4)  100%    100%    –      1      188ms    –            +100 pts · helped
     difference +100 points, 95% interval +31…+100
-  with-doc         0 of 4  same
+  with-doc         0% (0/4)    0%      0%      –      (1)    (174ms)  –            same
     difference +0 points, 95% interval −49…+49
-  check            plain    with-skill  with-doc
-  house greeting   0 of 4   4 of 4      0 of 4
-    expected command to succeed, exit code 1
-  exclaims         not run  4 of 4      not run
-  +1 more passed
-  effort           tools  time
-  plain            1      <0.1s
-  with-skill       1      <0.1s
-  with-doc         1      <0.1s
+  trials · with-skill
+  trial  result  what happened  steps  tools  time   cost
+  #1     Pass                   –      1      289ms  –
+  #2     Pass                   –      1      214ms  –
+  #3     Pass                   –      1      136ms  –
+  #4     Pass                   –      1      112ms  –
+  trials · with-doc
+  trial  result                          what happened                       steps  tools  time   cost
+  #1     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      1      285ms  –
+  #2     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      1      191ms  –
+  #3     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      1      124ms  –
+  #4     Fail: succeeded:house greeting  succeeded:house greeting scored 0%  –      1      96ms   –
 
-· greets-once                100%                                   metric()
-    #1–4  100%
-  arm              pass            vs control
-  plain            0 of 4
-  with-skill       4 of 4  helped  "house greeting" +100 pts
+· greets-once                report-only
+  variant          pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+  plain            0% (0/4)    0%      0%      –      (1)    (158ms)  –
+    error  score 0.00 below 1: succeeded:house greeting scored 0.00 (4 trials)
+  with-skill       100% (4/4)  100%    100%    –      1      161ms    –            +100 pts · helped
     difference +100 points, 95% interval +31…+100
-  check            plain   with-skill
-  house greeting   0 of 4  4 of 4
-    expected command to succeed, exit code 1
+  trial  result  what happened  steps  tools  time   cost
+  #1     Pass                   –      1      263ms  –
+  #2     Pass                   –      1      231ms  –
+  #3     Pass                   –      1      63ms   –
+  #4     Pass                   –      1      86ms   –
 
-✗ keeps-the-plain-greeting   mean 0% · 0/4 runs at 100%, worst 0%   regression(1)
-    #1–4  0%  "says hello" failed
-      expected command to succeed, exit code 1 · evals/keeps-the-plain-greeting.eval.ts:21
-  arm              pass                   vs control
-  plain            4 of 4
-  with-skill       0 of 4  made it worse  "says hello" −100 pts
+✗ keeps-the-plain-greeting   gate: allPass() failed
+  variant          pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+  plain            100% (4/4)  100%    100%    –      1      135ms    –
+  with-skill       0% (0/4)    0%      0%      –      (1)    (149ms)  –            −100 pts · made it worse
     difference −100 points, 95% interval −100…−31
-  check            plain   with-skill
-  says hello       4 of 4  0 of 4
-    expected command to succeed, exit code 1
-  effort           tools  time
-  plain            1      <0.1s
-  with-skill       1      <0.1s
+  trial  result                      what happened                   steps  tools  time   cost
+  #1     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      187ms  –
+  #2     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      180ms  –
+  #3     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      91ms   –
+  #4     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      136ms  –
 
-3 evals · 2 below · 1 report only
+3 evals · 0 passed · 2 failed gates (allPass) · 1 report-only

@@ -19,10 +19,6 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import type { AgentLog } from '@reeval/agents'
 import { shellQuote } from '@reeval/sandbox-docker/process'
-import { createChecks } from '../src/attempt/checks.ts'
-import { traceEnvironment } from '../src/attempt/debug.ts'
-import { startWithRetry, writeFiles } from '../src/attempt/session.ts'
-import type { Attempt, AttemptSpec } from '../src/attempt/state.ts'
 import { regressions } from '../src/commands.ts'
 import {
   CONFIG_FILES,
@@ -37,11 +33,11 @@ import {
   resolveConcurrency,
   resolveConfig,
   resolveConfigData,
-  selectProfile,
+  selectSuite,
   UsageError,
-  withProfileHistory,
+  withSuiteHistory,
 } from '../src/config.ts'
-import type { AttemptDebug } from '../src/debug/attempt.ts'
+import type { TrialDebug } from '../src/debug/trial.ts'
 import {
   acceptIntoSnapshot,
   changedBetween,
@@ -63,6 +59,7 @@ import {
 } from '../src/environment.ts'
 import { isTimeout, TimeoutError } from '../src/errors.ts'
 import { evalRoot } from '../src/eval-id.ts'
+import { allPass } from '../src/gate.ts'
 import { vercel } from '../src/gateway.ts'
 import {
   AGENTS,
@@ -95,9 +92,13 @@ import { redactSecrets, registerSecret } from '../src/redact.ts'
 import { createFakeSandbox, posixShell } from '../src/sandbox/fake.ts'
 import { InfraError, type Sandbox } from '../src/sandbox/types.ts'
 import { fakeSandbox } from '../src/sandbox.ts'
-import { capability, regression } from '../src/target.ts'
+import { defineSuite } from '../src/suite.ts'
 import { clip } from '../src/text.ts'
-import type { EvalOptions, ExecResult, Outcome, ResolvedProfile } from '../src/types.ts'
+import { createChecks } from '../src/trial/checks.ts'
+import { traceEnvironment } from '../src/trial/debug.ts'
+import { startWithRetry, writeFiles } from '../src/trial/session.ts'
+import type { Trial, TrialSpec } from '../src/trial/state.ts'
+import type { EvalOptions, ExecResult, Outcome, ResolvedSuite } from '../src/types.ts'
 import { gatePart } from '../src/view/gate.ts'
 import { runOutcome } from '../src/view/model.ts'
 import { splitPatch } from '../src/view/patch.ts'
@@ -119,8 +120,8 @@ test("the -v broker line names each brokered endpoint's path matcher", () => {
       secrets: [],
     }
     traceEnvironment(
-      debug as unknown as AttemptDebug,
-      { harness: { kind, model } } as unknown as AttemptSpec,
+      debug as unknown as TrialDebug,
+      { agent: { harness: kind, model } } as unknown as TrialSpec,
       {
         record,
         substitutions: [],
@@ -157,14 +158,14 @@ test("a harness's auth is only its own credential, and a missing one fails close
     () => agentAuth(AGENTS.cursor, { AI_GATEWAY_API_KEY: 'gw_k' }),
     /^InfraError: CURSOR_API_KEY isn't set, so the Cursor harness can't authenticate/,
   )
-  assert.deepEqual(brokeringFor({ kind: 'cursor', model: 'composer-2.5' }), {
+  assert.deepEqual(brokeringFor({ harness: 'cursor', model: 'composer-2.5' }), {
     credential: 'CURSOR_API_KEY',
     endpoints: AGENTS.cursor.endpoints,
     modelCalls: AGENTS.cursor.modelCalls,
     modelStream: true,
     tokens: { name: 'CURSOR_API_KEY', ...AGENTS.cursor.tokens },
   })
-  assert.equal(brokeringFor({ kind: 'fake' }), undefined)
+  assert.equal(brokeringFor({ harness: 'fake' }), undefined)
 })
 
 test('run ids sort by start time and differ for runs in the same second', () => {
@@ -432,7 +433,7 @@ test('c.writeFile refuses absolute paths and paths that leave the workspace', as
       sandbox: box,
       signal: new AbortController().signal,
       start: async () => [box, {}],
-    } as unknown as Attempt
+    } as unknown as Trial
     const { writeFile } = createChecks(a)
     for (const path of ['/etc/passwd', '../outside.txt', 'a/../../x', '~/../x', 'C:\\x', '.']) {
       await assert.rejects(writeFile(path, 'x'), {
@@ -622,7 +623,7 @@ test('a harness reports into the log it is given, not a global one', async () =>
   const box = await createFakeSandbox({ kind: 'fake' })
   try {
     const harness = createFakeHarness({
-      kind: 'fake',
+      harness: 'fake',
       script: [[{ exec: 'echo hi' }, { write: { 'out.txt': 'x' } }, { reply: 'done' }]],
     })
     const lines: string[] = []
@@ -674,7 +675,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   )
   const call = async (args: string[]) => {
     const harness = createFakeHarness({
-      kind: 'fake',
+      harness: 'fake',
       script: [[{ mcp: 'stamp/house_stamp' }, { reply: 'done' }]],
     })
     const session = await harness.start(
@@ -747,7 +748,7 @@ test('an auth failure names the credential; other errors get no hint', () => {
     ],
   ]
   for (const [kind, message] of refused) {
-    const agent = agentFor({ kind, model: 'google/m' } as never)
+    const agent = agentFor({ harness: kind, model: 'google/m' } as never)
     const { credential } = agent
     assert.equal(
       authHint(agent, message),
@@ -759,7 +760,7 @@ test('an auth failure names the credential; other errors get no hint', () => {
   // model's provider's variable.
   assert.equal(
     authHint(
-      agentFor({ kind: 'opencode', model: 'amazon-bedrock/m' }),
+      agentFor({ harness: 'opencode', model: 'amazon-bedrock/m' }),
       'ACP prompt update stream failed: Authentication required: provider authentication required',
     ),
     'The API rejected AWS_BEARER_TOKEN_BEDROCK: set a valid key in the environment or .env.local',
@@ -770,7 +771,7 @@ test('an auth failure names the credential; other errors get no hint', () => {
     ['google/m', 'AI_GATEWAY_API_KEY authentication failed · HTTP 401', 'AI_GATEWAY_API_KEY'],
   ] as const) {
     assert.equal(
-      authHint(agentFor({ kind: 'fx', model }), message),
+      authHint(agentFor({ harness: 'fx', model }), message),
       `The API rejected ${credential}: set a valid key in the environment or .env.local`,
       message,
     )
@@ -814,11 +815,11 @@ test('parseDuration', () => {
 test('resolveConfig defaults', () => {
   const c = resolveConfig({}, '/p')
   assert.deepEqual(c.include, ['evals/**/*.eval.ts', 'evals/**/*.eval.py'])
-  assert.deepEqual(c.harness, [{ kind: 'cursor', model: 'composer-2.5' }])
+  assert.deepEqual(c.agents, [{ harness: 'cursor', model: 'composer-2.5' }])
   assert.deepEqual(c.sandbox, { kind: 'docker' })
-  assert.equal(c.environment, undefined, 'no environment by default')
-  assert.deepEqual(c.profiles, {})
-  assert.equal(c.runs, undefined, 'unset, so each eval takes its own default')
+  assert.deepEqual(c.environment, [], 'no environment by default')
+  assert.deepEqual(c.suites, {})
+  assert.equal(c.trials, undefined, 'unset, so each eval takes its own default')
   assert.equal(c.judge.model, undefined, 'no default judge model')
   assert.equal(c.timeoutMs, 900_000)
 })
@@ -966,59 +967,26 @@ test('missingCredentials names the judge key for the configured provider', () =>
   )
 })
 
-test("the credential checks ask for the key of the judge the run uses, the profile's if it sets one", () => {
-  const config = resolveConfig(
-    {
-      judge: { model: 'google/gemini-2.5-flash' },
-      profiles: {
-        fake: { judge: { model: fakeJudge() } },
-        jev: { defaults: { judge: { model: 'typesafe-ai/jev-1.14.0' } } },
-        concurrent: { judge: { maxConcurrent: 2 } },
-      },
-    },
-    '/p',
+test('defineSuite refuses infra/judge options; credential checks use the config judge', () => {
+  assert.throws(
+    () => defineSuite('fake', { judge: { model: fakeJudge() } } as never),
+    /"judge" can't be set in defineSuite\("fake"\)/,
   )
+  const config = resolveConfig({ judge: { model: 'google/gemini-2.5-flash' } }, '/p')
   const env = { CURSOR_API_KEY: 'k' }
   const google =
     'GOOGLE_GENERATIVE_AI_API_KEY (for direct()) for the judge model, "google/gemini-2.5-flash"'
-  const typesafe =
-    'TYPESAFE_AI_API_KEY (for direct()) for the judge model, "typesafe-ai/jev-1.14.0"'
-  const profile = (name: string) => selectProfile(config, name, {})
   assert.deepEqual(missingCredentials(config, env), [google])
-  assert.deepEqual(
-    missingCredentials(config, env, { profile: profile('fake') }),
-    [],
-    "a fake judge needs no key, whatever the config's judge is",
-  )
-  assert.deepEqual(missingCredentials(config, env, { profile: profile('jev') }), [typesafe])
-  assert.deepEqual(
-    missingCredentials(
-      config,
-      { ...env, GOOGLE_GENERATIVE_AI_API_KEY: 'g' },
-      {
-        profile: profile('jev'),
-      },
-    ),
-    [typesafe],
-    "the config judge's key doesn't stand in for the profile's",
-  )
-  assert.deepEqual(
-    missingCredentials(config, env, { profile: profile('concurrent') }),
-    [google],
-    'a profile judge without a model keeps the config judge',
-  )
-
-  const bad = { ...env, GOOGLE_GENERATIVE_AI_API_KEY: 'g g', TYPESAFE_AI_API_KEY: 't\nt' }
+  const fake = resolveConfig({ judge: { model: fakeJudge() } }, '/p')
+  assert.deepEqual(missingCredentials(fake, env), [], 'a fake judge needs no key')
+  const bad = { ...env, GOOGLE_GENERATIVE_AI_API_KEY: 'g g' }
   assert.deepEqual(malformedCredentials(config, bad), [
     'GOOGLE_GENERATIVE_AI_API_KEY (character 2)',
   ])
-  assert.deepEqual(malformedCredentials(config, bad, { profile: profile('fake') }), [])
-  assert.deepEqual(malformedCredentials(config, bad, { profile: profile('jev') }), [
-    'TYPESAFE_AI_API_KEY (character 2)',
-  ])
+  assert.deepEqual(malformedCredentials(fake, bad), [])
 })
 
-test("the credential checks ask for the keys of the judges the plan's attempts resolve", () => {
+test("the credential checks ask for the keys of the judges the plan's trials resolve", () => {
   const config = resolveConfig({ judge: { model: 'google/gemini-2.5-flash' } }, '/p')
   const env = { CURSOR_API_KEY: 'k', GOOGLE_GENERATIVE_AI_API_KEY: 'g' }
   const judges = [
@@ -1274,7 +1242,7 @@ test("a reeval.yaml's relative host paths resolve against its directory", async 
     writeFileSync(
       join(dir, 'reeval.yaml'),
       `sandbox: { kind: docker, dockerfile: docker/Dockerfile }
-environments:
+environment:
   kind: environment
   name: base
   layers:
@@ -1290,19 +1258,11 @@ environments:
           - { kind: skill, source: local, path: ./skills, placement: harness }
           - { kind: skill, source: npm, spec: file:../pkg.tgz, path: skills, placement: harness }
           - { kind: skill, source: npm, spec: '@acme/skills@1.2.3', path: skills, placement: harness }
-profiles:
-  local:
-    defaults:
-      sandbox: { kind: fake, dir: ./tmp }
-      environments:
-        kind: environment
-        name: remote
-        layers: [{ name: remote, spec: { workspace: { kind: git, repo: github:acme/app, url: https://github.com/acme/app.git } } }]
 `,
     )
     const config = await loadConfig(join(dir, 'reeval.yaml'))
     assert.deepEqual(config.sandbox, { kind: 'docker', dockerfile: join(dir, 'docker/Dockerfile') })
-    const spec = config.environments[0]?.layers[0]?.spec
+    const spec = config.environment[0]?.layers[0]?.spec
     assert.equal(spec?.workspace?.url, join(root, 'app'))
     assert.equal(spec?.workspace?.repo, '../app', 'repo stays as written')
     assert.deepEqual(spec?.files, {
@@ -1315,10 +1275,6 @@ profiles:
       spec?.skills?.map((s) => (s.source === 'local' ? s.path : s.source === 'npm' ? s.spec : '')),
       [join(dir, 'skills'), join(root, 'pkg.tgz'), '@acme/skills@1.2.3'],
     )
-    const local = config.profiles.local?.defaults
-    assert.deepEqual(local?.sandbox, { kind: 'fake', dir: join(dir, 'tmp') })
-    const remote = local?.environments?.layers[0]?.spec.workspace
-    assert.equal(remote?.url, 'https://github.com/acme/app.git', 'a URL is not a path')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -1331,7 +1287,7 @@ test('a relative host path resolves the same in reeval.yaml, TypeScript data and
     'data/docker/Dockerfile': dockerfile,
     'helpers/docker/Dockerfile': dockerfile,
     'yaml/reeval.yaml': `sandbox: { kind: docker, dockerfile: docker/Dockerfile }
-environments:
+environment:
   kind: environment
   name: base
   layers:
@@ -1343,13 +1299,11 @@ environments:
         skills:
           - { kind: skill, source: local, path: ./skills, placement: harness }
           - { kind: skill, source: npm, spec: file:../pkg.tgz, path: skills, placement: harness }
-profiles:
-  local: { defaults: { sandbox: { kind: fake, dir: ./tmp } } }
 `,
     'data/reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
 export default defineConfig({
   sandbox: { kind: 'docker', dockerfile: 'docker/Dockerfile' },
-  environments: defineEnvironment('base', {
+  environment: defineEnvironment('base', {
     workspace: { kind: 'git', repo: '../app', url: '../app' },
     files: { 'a.md': { kind: 'file', path: 'notes/a.md' }, 'b.md': 'inline' },
     rules: { kind: 'file', path: './AGENTS.md' },
@@ -1358,20 +1312,18 @@ export default defineConfig({
       { kind: 'skill', source: 'npm', spec: 'file:../pkg.tgz', path: 'skills', placement: 'harness' },
     ],
   }),
-  profiles: { local: { defaults: { sandbox: { kind: 'fake', dir: './tmp' } } } },
 })
 `,
     'helpers/reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
-import { docker, fakeSandbox } from 'reeval/sandbox'
+import { docker } from 'reeval/sandbox'
 export default defineConfig({
   sandbox: docker({ dockerfile: 'docker/Dockerfile' }),
-  environments: defineEnvironment('base', ({ file, git, skill }) => ({
+  environment: defineEnvironment('base', ({ file, git, skill }) => ({
     workspace: git('../app'),
     files: { 'a.md': file('notes/a.md'), 'b.md': 'inline' },
     rules: file('./AGENTS.md'),
     skills: [skill.local('./skills'), skill.npm('file:../pkg.tgz')],
   })),
-  profiles: { local: { defaults: { sandbox: fakeSandbox({ dir: './tmp' }) } } },
 })
 `,
   })
@@ -1380,14 +1332,12 @@ export default defineConfig({
     const c = await loadConfig(join(dir, config))
     const paths = {
       sandbox: c.sandbox,
-      spec: c.environments[0]?.layers[0]?.spec,
-      local: c.profiles.local?.defaults.sandbox,
+      spec: c.environment[0]?.layers[0]?.spec,
     }
     return JSON.parse(JSON.stringify(paths).replaceAll(JSON.stringify(dir).slice(1, -1), '<dir>'))
   }
   const yaml = await resolved('yaml', 'reeval.yaml')
   assert.deepEqual(yaml.sandbox, { kind: 'docker', dockerfile: join('<dir>', 'docker/Dockerfile') })
-  assert.deepEqual(yaml.local, { kind: 'fake', dir: join('<dir>', 'tmp') })
   assert.equal(yaml.spec.workspace.url, join(p.dir, 'app'))
   assert.deepEqual(await resolved('data', 'reeval.config.ts'), yaml, 'TypeScript data')
   assert.deepEqual(await resolved('helpers', 'reeval.config.ts'), yaml, 'the helpers')
@@ -1429,24 +1379,27 @@ test('the history folder sits in the directory the evals live in', () => {
 test('history.archive is off by default and reads the same from reeval.config.ts and reeval.yaml', () => {
   assert.equal(resolveConfig({}, '/p').history.archive, false)
   const ts = resolveConfig(
-    { history: { archive: true }, profiles: { ci: { limit: { runs: 1 } } } },
+    { history: { archive: true }, suites: [defineSuite('ci', { maxTrials: 1 })] },
     '/p',
   )
   const yaml = resolveConfigData(
-    { history: { archive: true }, profiles: { ci: { limit: { runs: 1 } } } },
+    { history: { archive: true }, suites: [{ kind: 'suite', name: 'ci', maxTrials: 1 }] },
     '/p',
     'reeval.yaml',
   )
   assert.equal(ts.history.archive, true)
   assert.deepEqual(yaml.history, ts.history)
   const local = { history: { store: { kind: 'local' as const, dir: 'runs' } } }
-  const kept = resolveConfig({ history: { archive: true }, profiles: { mine: local } }, '/p')
-  assert.equal(selectProfile(kept, 'mine', {})?.history?.archive, true, "a profile's keeps it")
-  const off = resolveConfig(
-    { history: { archive: true }, profiles: { mine: { history: { archive: false } } } },
+  const kept = resolveConfig(
+    { history: { archive: true }, suites: [defineSuite('mine', local)] },
     '/p',
   )
-  assert.equal(selectProfile(off, 'mine', {})?.history?.archive, false, 'or turns it off')
+  assert.equal(selectSuite(kept, 'mine', {})?.history?.archive, true, "a suite's keeps it")
+  const off = resolveConfig(
+    { history: { archive: true }, suites: [defineSuite('mine', { history: { archive: false } })] },
+    '/p',
+  )
+  assert.equal(selectSuite(off, 'mine', {})?.history?.archive, false, 'or turns it off')
   const both = { history: { archive: true, debugArchive: true } }
   assert.equal(resolveConfig({}, '/p').history.debugArchive, false)
   assert.deepEqual(
@@ -1473,12 +1426,12 @@ test('history.archive is off by default and reads the same from reeval.config.ts
   }
 })
 
-test("a profile's history.store replaces the config's and keeps its artifacts", () => {
+test("a suite's history.store replaces the config's and keeps its artifacts", () => {
   const config = resolveConfig(
     {
       history: { artifacts: 'all' },
-      profiles: {
-        ci: {
+      suites: [
+        defineSuite('ci', {
           history: {
             store: {
               kind: 's3',
@@ -1487,14 +1440,14 @@ test("a profile's history.store replaces the config's and keeps its artifacts", 
               env: { bucket: 'R2_BUCKET', accessKeyId: 'R2_ACCESS_KEY_ID' },
             },
           },
-        },
-        pr: { limit: { runs: 1 } },
-      },
+        }),
+        defineSuite('pr', { maxTrials: 1 }),
+      ],
     },
     '/p',
   )
   assert.equal(config.history.store.kind, 'local')
-  const ci = selectProfile(config, 'ci', {})
+  const ci = selectSuite(config, 'ci', {})
   assert.ok(ci?.history)
   assert.equal(ci.history.artifacts, 'all')
   assert.equal(ci.history.store.name, 's3://$R2_BUCKET/ci')
@@ -1505,16 +1458,18 @@ test("a profile's history.store replaces the config's and keeps its artifacts", 
     env: { bucket: 'R2_BUCKET', accessKeyId: 'R2_ACCESS_KEY_ID' },
   })
   assert.match(ci.history.dir, /^\/p\/\.reeval\/store\/[0-9a-f]{12}\/history$/)
-  assert.equal(withProfileHistory(config, ci).history, ci.history)
-  const pr = selectProfile(config, 'pr', {})
+  assert.equal(withSuiteHistory(config, ci).history, ci.history)
+  const pr = selectSuite(config, 'pr', {})
   assert.equal(pr?.history, undefined)
-  assert.equal(withProfileHistory(config, pr), config)
+  assert.equal(withSuiteHistory(config, pr), config)
   const yaml = resolveConfigData(
-    { profiles: { ci: { history: { store: { kind: 's3', bucket: 'runs' } } } } },
+    {
+      suites: [{ kind: 'suite', name: 'ci', history: { store: { kind: 's3', bucket: 'runs' } } }],
+    },
     '/p',
     'reeval.yaml',
   )
-  assert.equal(selectProfile(yaml, 'ci', {})?.history?.store.name, 's3://runs')
+  assert.equal(selectSuite(yaml, 'ci', {})?.history?.store.name, 's3://runs')
 })
 
 test('an npm install in the sandbox collapses to one line for the judge', () => {
@@ -1739,7 +1694,7 @@ test('decideState keeps JSON-only state an object', () => {
   )
   assert.throws(
     () => resolveJudgeArtifacts(['missing'], new Map()),
-    /artifacts names a capture this attempt doesn't have: "missing"/,
+    /artifacts names a capture this trial doesn't have: "missing"/,
   )
 })
 
@@ -1806,7 +1761,7 @@ const entry = (
   git: null,
   runner: 'local',
   harnesses: ['cursor:composer-2.5'],
-  summary: { evals: 1, attempts: 1, pass: 0, fail: 0, notGated: 0, infraError: 0, skipped: 0 },
+  summary: { evals: 1, trials: 1, pass: 0, fail: 0, notGated: 0, infraError: 0, skipped: 0 },
   stack: {
     imageIds: ['sha256:aaa'],
     agentClis: ['1.0'],
@@ -1873,29 +1828,41 @@ test('compare classifies an eval on the cells both runs have, and lists the rest
   assert.equal(compare(base, disjoint)[0]?.status, 'drift', 'no shared cell: not comparable')
 })
 
-test("compare names a gate change and classifies base's attempts under head's gate", () => {
+test("compare names a gate change and classifies base's trials under head's gate", () => {
   type Gate = HistoryEntry['evals'][number]['cells'][number]['gate']
   const PARTS = { sources: 's', harness: 'h', judge: 'j', context: 'c' }
   const cell = (
-    gate: Gate,
+    gate: 'all' | { passRate: number },
     tally: { pass: number; fail: number },
     opts: { outcome?: Outcome; part?: boolean; harness?: string; canceled?: number } = {},
   ) => {
-    const required = gate === 'all' ? 1 : gate === 'none' ? 0 : gate.passRate
+    const resolved =
+      gate === 'all'
+        ? [{ kind: 'all-pass' as const, label: 'allPass()', source: 'eval' as const }]
+        : [
+            {
+              kind: 'pass-rate' as const,
+              rate: gate.passRate,
+              label: `passRate(${gate.passRate})`,
+              source: 'eval' as const,
+            },
+          ]
+    const required = gate === 'all' ? 1 : gate.passRate
     const parts = {
       ...PARTS,
       harness: opts.harness ?? 'h',
-      ...(opts.part === false ? {} : gatePart(gate)),
+      ...(opts.part === false ? {} : gatePart(resolved)),
     }
+    const counted = tally.pass + tally.fail
     return {
       key: 'k',
-      gate,
+      gates: resolved,
       ...tally,
+      passRate: counted ? tally.pass / counted : null,
       infraError: 0,
       skipped: 0,
       ...(opts.canceled ? { canceled: opts.canceled } : {}),
-      outcome:
-        opts.outcome ?? (tally.pass / (tally.pass + tally.fail) >= required ? 'pass' : 'fail'),
+      outcome: opts.outcome ?? (tally.pass / counted >= required ? 'pass' : 'fail'),
       fingerprint: JSON.stringify(parts),
       fingerprintParts: parts,
     }
@@ -1906,6 +1873,8 @@ test("compare names a gate change and classifies base's attempts under head's ga
       {
         id: 'e',
         outcome: c.outcome,
+        gates: c.gates,
+        gated: c.gates.length > 0,
         sources: [],
         fingerprint: c.fingerprint,
         cells: [c],
@@ -1941,8 +1910,8 @@ test("compare names a gate change and classifies base's attempts under head's ga
   )
   assert.deepEqual(
     row(cell('all', { pass: 2, fail: 0 }, { outcome: 'fail' }), cell(loose, half)),
-    ['fixed', 'fail', 'pass', 'fail', ['gate changed']],
-    "a base that failed its minLift still fails it under head's gate",
+    ['gate', 'fail', 'pass', 'pass', ['gate changed']],
+    "a base with 2/2 passing trials passes head's passRate(0.5) gate",
   )
   assert.deepEqual(
     row(cell(loose, half, { part: false }), cell(loose, half)),
@@ -1965,9 +1934,9 @@ test("compare names a gate change and classifies base's attempts under head's ga
     "a fail the interrupt canceled isn't one under head's gate",
   )
   assert.deepEqual(
-    row(cell({ passRate: 1 }, half), cell('all', half)),
+    row(cell('all', half), cell('all', half)),
     ['same', 'fail', 'fail', null, null],
-    '`{ passRate: 1 }` is `all`',
+    'same gate reports no gate change',
   )
   assert.deepEqual(
     row(cell(loose, half), cell('all', half, { harness: 'h2' })),
@@ -2017,7 +1986,7 @@ test('compare reads an eval with cases by its pooled gate, comparable when its c
             cells: [cell(caseOutcome, opts)],
           })),
           caseCount: cases.length,
-          lifts: lifts.map((l) => ({ vs: 'control', points: 0, lo: 0, hi: 0, ...l })),
+          lifts: lifts.map((l) => ({ vs: 'baseline', points: 0, lo: 0, hi: 0, ...l })),
         } as unknown as Eval,
       ],
     }
@@ -2090,20 +2059,6 @@ test('compare reads an eval with cases by its pooled gate, comparable when its c
   assert.deepEqual(
     regressions(compare(byRate('pass', 'pass'), byRate('fail', 'fail'))).map((r) => r.id),
     [EVAL],
-  )
-  const targeted = (target: HistoryEntry['evals'][number]['target']) => ({
-    evals: byRate('fail', 'fail').evals.map((e) => ({ ...e, target })),
-  })
-  const regressed = compare(byRate('pass', 'pass'), byRate('fail', 'fail'))
-  assert.deepEqual(
-    regressions(regressed, targeted(capability())),
-    [],
-    'a head whose target only reports never fails --fail-on-regression',
-  )
-  assert.deepEqual(
-    regressions(regressed, targeted(capability(1, { blocking: true }))).map((r) => r.id),
-    [EVAL],
-    'canary: one that blocks does',
   )
   assert.deepEqual(
     row(rated('pass'), rated('fail'))?.rates,
@@ -2346,14 +2301,14 @@ test('clip cuts on a word boundary with an ellipsis', () => {
 })
 
 const base: Resolved = {
-  harness: [
-    { kind: 'fake', id: 'a' },
-    { kind: 'fake', id: 'b' },
+  agents: [
+    { harness: 'fake', id: 'a' },
+    { harness: 'fake', id: 'b' },
   ],
   sandbox: { kind: 'fake' },
-  environments: [],
+  environment: [],
   compare: undefined,
-  runs: 3,
+  trials: 3,
   env: {},
   egress: {},
   judge: {},
@@ -2365,40 +2320,44 @@ const base: Resolved = {
   pin: [],
 }
 
-test('expand: per harness, the control then each variant; labels name the role', () => {
+test('expand: per harness, the baseline then each variant; labels name the role', () => {
   const plain = defineEnvironment('plain', { files: { 'from-baseline.txt': 'base' } })
   const skill = defineEnvironment('skill', { env: { A: '1' } })
   const extra = defineEnvironment('extra', { files: { 'from-eval.txt': 'no' } })
   const { resolved } = cascade(
     base,
     [
-      { options: { environments: extra }, where: 'profiles.parent.defaults' },
+      { options: { environment: extra }, where: 'reeval.config.ts' },
       {
-        options: { compare: { control: plain, variants: [skill] }, runs: 1, target: regression() },
+        options: {
+          compare: { baseline: plain, variants: [skill] },
+          trials: 1,
+          gate: allPass(),
+        },
         where: 'e',
       },
     ],
     'e',
   )
-  assert.equal(resolved.environments[0]?.name, 'extra', 'the parent environment is still resolved')
-  const attempts = expand(resolved)
+  assert.equal(resolved.environment[0]?.name, 'extra', 'the parent environment is still resolved')
+  const trials = expand(resolved)
   assert.deepEqual(
-    attempts.map((a) => [a.cell.key, a.cell.role, a.gate !== 'none', a.label]),
+    trials.map((a) => [a.cell.key, a.cell.role, a.gates.length > 0, a.label]),
     [
-      ['a/plain/fake', 'control', false, 'a · control'],
+      ['a/plain/fake', 'baseline', true, 'a · baseline'],
       ['a/skill/fake', 'variant', true, 'a · skill'],
-      ['b/plain/fake', 'control', false, 'b · control'],
+      ['b/plain/fake', 'baseline', true, 'b · baseline'],
       ['b/skill/fake', 'variant', true, 'b · skill'],
     ],
   )
-  const variant = attempts.find((a) => a.cell.role === 'variant')
+  const variant = trials.find((a) => a.cell.role === 'variant')
   assert.deepEqual(
     variant?.environment.layers.map((l) => l.name),
     ['skill'],
     'a variant is not layered on the baseline or the eval environment',
   )
-  assert.equal(attempts[0]?.environment.layers[0]?.name, 'plain')
-  assert.notEqual(attempts[0]?.environment.name, 'extra')
+  assert.equal(trials[0]?.environment.layers[0]?.name, 'plain')
+  assert.notEqual(trials[0]?.environment.name, 'extra')
 })
 
 test('named compare uses the cascaded sandbox option, not the config environment', () => {
@@ -2410,8 +2369,8 @@ test('named compare uses the cascaded sandbox option, not the config environment
   const parent = defineEnvironment('parent', { sandbox: { kind: 'fake', id: 'parent' } })
   const kept = parent.extend('kept', { files: { 'x.txt': 'y' } })
   const { resolved } = cascade(
-    { ...base, sandbox: { kind: 'fake', id: 'from-root' }, environment: configEnv },
-    [{ options: { compare: { control: plain, variants: [skill] }, runs: 1 }, where: 'e' }],
+    { ...base, sandbox: { kind: 'fake', id: 'from-root' }, environment: [configEnv] },
+    [{ options: { compare: { baseline: plain, variants: [skill] }, trials: 1 }, where: 'e' }],
     'e',
   )
   assert.deepEqual(
@@ -2425,7 +2384,7 @@ test('named compare uses the cascaded sandbox option, not the config environment
   )
   const child = cascade(
     { ...base, sandbox: { kind: 'fake', id: 'from-root' } },
-    [{ options: { environments: kept }, where: 'e' }],
+    [{ options: { environment: kept }, where: 'e' }],
     'e',
   )
   assert.equal(expand(child.resolved)[0]?.sandbox.id, 'parent')
@@ -2433,7 +2392,7 @@ test('named compare uses the cascaded sandbox option, not the config environment
     { ...base, sandbox: { kind: 'fake', id: 'from-root' } },
     [
       {
-        options: { sandbox: { kind: 'fake', id: 'from-eval' }, environments: plain },
+        options: { sandbox: { kind: 'fake', id: 'from-eval' }, environment: plain },
         where: 'e',
       },
     ],
@@ -2443,134 +2402,137 @@ test('named compare uses the cascaded sandbox option, not the config environment
   assert.equal(expand(evalSandbox.resolved)[0]?.sandbox.id, 'from-eval')
 })
 
-test('environments beside a compare is an error: compare.control names what the eval runs in', () => {
+test('environment beside a compare is an error: compare.baseline names what the eval runs in', () => {
   const plain = defineEnvironment('plain', {})
   const skill = defineEnvironment('skill', {})
   assert.throws(
     () =>
       checkOptions(
-        { environments: plain, compare: { control: plain, variants: [skill] } } as never,
+        { environment: plain, compare: { baseline: plain, variants: [skill] } } as never,
         'evals/e.eval.ts',
       ),
-    /evals\/e\.eval\.ts sets both environments and compare\. With compare, the control is compare\.control: move it there, as compare: \{ control: plain, variants: \[\.\.\.\] \}\./,
+    /evals\/e\.eval\.ts sets both environment and compare\. With compare, the baseline is compare\.baseline: move it there, as compare: \{ baseline: plain, variants: \[\.\.\.\] \}\./,
   )
   assert.throws(
     () => checkOptions({ compare: { variants: [skill] } } as never, 'evals/e.eval.ts'),
-    /compare in evals\/e\.eval\.ts has no control\. Name it: compare: \{ control: app, variants: \[\.\.\.\] \}\./,
+    /compare in evals\/e\.eval\.ts has no baseline\. Name it: compare: \{ baseline: app, variants: \[\.\.\.\] \}\./,
   )
   assert.throws(
-    () => checkOptions({ environments: plain, compare: false }, 'evals/e.eval.ts'),
+    () => checkOptions({ environment: plain, compare: false }, 'evals/e.eval.ts'),
     /compare: false can't be set in evals\/e\.eval\.ts/,
   )
-  checkOptions({ compare: { control: plain, variants: [skill] } }, 'evals/e.eval.ts')
-  checkOptions({ environments: plain }, 'evals/e.eval.ts')
+  checkOptions({ compare: { baseline: plain, variants: [skill] } }, 'evals/e.eval.ts')
+  checkOptions({ environment: plain }, 'evals/e.eval.ts')
 })
 
-test('cascade: profile defaults sit under evals, limits narrow unless pinned, --runs wins', () => {
+test('cascade: suite defaults sit under evals, limits narrow unless pinned, --trials wins', () => {
   const plain = defineEnvironment('plain', {})
   const skill = defineEnvironment('skill', {})
-  const profile = {
+  const suite: ResolvedSuite = {
     name: 'pr',
-    reason: '--profile',
-    defaults: { runs: 5 },
-    limit: { runs: 1, compare: false as const, agents: ['a'] },
-    judge: {},
+    reason: '--suite',
+    trials: 5,
+    maxTrials: 1,
+    compare: false,
+    agents: { kind: 'ids', ids: ['a'] },
     tags: [],
     budget: {},
   }
   const narrowed = cascade(
     base,
-    [{ options: { compare: { control: plain, variants: [skill] } }, where: 'e' }],
+    [{ options: { compare: { baseline: plain, variants: [skill] } }, where: 'e' }],
     'e',
-    { profile },
+    { suite },
   )
-  assert.equal(narrowed.resolved.runs, 1)
+  assert.equal(narrowed.resolved.trials, 1)
   assert.deepEqual(
-    narrowed.resolved.harness.map((h) => h.id),
+    narrowed.resolved.agents.map((h) => h.id),
     ['a'],
   )
   assert.deepEqual(narrowed.resolved.compare?.variants, [])
   assert.deepEqual(narrowed.notes, [
-    'agents 2 → 1 (profile pr)',
-    'compare off (profile pr)',
-    'runs 5 → 1 (profile pr)',
+    'agents 2 → 1 (suite pr)',
+    'compare off (suite pr)',
+    'trials 3 → 1 (suite pr)',
   ])
   const pinned = cascade(
     base,
     [
       {
-        options: { compare: { control: plain, variants: [skill] }, pin: ['runs', 'compare'] },
+        options: { compare: { baseline: plain, variants: [skill] }, pin: ['trials', 'compare'] },
         where: 'e',
       },
     ],
     'e',
-    { profile, runs: 2 },
+    { suite, trials: 2 },
   )
-  assert.equal(pinned.resolved.runs, 2, '--runs beats pins')
+  assert.equal(pinned.resolved.trials, 2, '--trials beats pins')
   assert.equal(pinned.resolved.compare?.variants.length, 1)
-  const overridden = cascade(base, [{ options: {}, where: 'e' }], 'e', { profile, runs: 3 })
-  assert.equal(overridden.resolved.runs, 3)
+  const overridden = cascade(base, [{ options: {}, where: 'e' }], 'e', { suite, trials: 3 })
+  assert.equal(overridden.resolved.trials, 3)
   assert.ok(
     !overridden.notes.some((n) => n.startsWith('runs ')),
-    `--runs replaces the profile's limit, so no runs note: ${overridden.notes.join('; ')}`,
+    `--trials replaces the suite's limit, so no runs note: ${overridden.notes.join('; ')}`,
   )
   const skipped = cascade(
     base,
-    [{ options: { agents: { kind: 'fake', id: 'c' } }, where: 'e' }],
+    [{ options: { agents: { harness: 'fake', id: 'c' } }, where: 'e' }],
     'e',
-    { profile },
+    { suite },
   )
-  assert.equal(skipped.skip, 'no agent left: profile pr allows a')
+  assert.equal(skipped.skip, 'no agent left: suite pr allows a')
 })
 
-test('cascade: unset runs default to 4 for a compare with variants, 1 otherwise', () => {
+test('cascade: unset trials default to 4 for a compare with variants, 1 otherwise', () => {
   const plain = defineEnvironment('plain', {})
   const skill = defineEnvironment('skill', {})
-  const compare = { control: plain, variants: [skill] }
-  const unset = { ...base, runs: undefined }
-  const runsOf = (options: EvalOptions, opts: Parameters<typeof cascade>[3] = {}) =>
+  const compare = { baseline: plain, variants: [skill] }
+  const unset = { ...base, trials: undefined }
+  const trialsOf = (options: EvalOptions, opts: Parameters<typeof cascade>[3] = {}) =>
     cascade(unset, [{ options, where: 'e' }], 'e', opts)
-  const compared = runsOf({ compare })
-  assert.equal(compared.resolved.runs, 4)
-  assert.deepEqual(compared.notes, ['runs 4 (compare default)'])
-  assert.equal(compared.resolved.sources?.runs, 'compare default: 4 a side')
-  assert.equal(runsOf({}).resolved.runs, 1, 'no compare runs once')
-  assert.equal(runsOf({ compare: { ...compare, variants: [] } }).resolved.runs, 1)
-  assert.equal(runsOf({ compare, runs: 1 }).resolved.runs, 1, 'an explicit 1 stands')
-  assert.equal(runsOf({ compare }, { runs: 2 }).resolved.runs, 2, '--runs replaces the default')
-  assert.equal(runsOf({ compare }, { pooled: true }).resolved.runs, 1, 'a pooled case runs once')
-  const profile = (p: Partial<ResolvedProfile>): ResolvedProfile => ({
+  const compared = trialsOf({ compare })
+  assert.equal(compared.resolved.trials, 4)
+  assert.deepEqual(compared.notes, ['trials 4 (compare default)'])
+  assert.equal(compared.resolved.sources?.trials, 'compare default: 4 a side')
+  assert.equal(trialsOf({}).resolved.trials, 1, 'no compare runs once')
+  assert.equal(trialsOf({ compare: { ...compare, variants: [] } }).resolved.trials, 1)
+  assert.equal(trialsOf({ compare, trials: 1 }).resolved.trials, 1, 'an explicit 1 stands')
+  assert.equal(
+    trialsOf({ compare }, { trials: 2 }).resolved.trials,
+    2,
+    '--trials replaces the default',
+  )
+  assert.equal(
+    trialsOf({ compare }, { pooled: true }).resolved.trials,
+    1,
+    'a pooled case runs once',
+  )
+  const suite = (p: Partial<ResolvedSuite>): ResolvedSuite => ({
     name: 'pr',
-    reason: '--profile',
-    defaults: {},
-    limit: {},
-    judge: {},
+    reason: '--suite',
     tags: [],
     budget: {},
     ...p,
   })
+  assert.equal(trialsOf({ compare }, { suite: suite({ trials: 2 }) }).resolved.trials, 2)
+  const capped = trialsOf({ compare }, { suite: suite({ maxTrials: 1 }) })
+  assert.equal(capped.resolved.trials, 1)
+  assert.deepEqual(capped.notes, ['trials 4 (compare default)', 'trials 4 → 1 (suite pr)'])
+  assert.equal(capped.resolved.sources?.trials, 'suites.pr.maxTrials', 'the trace names the cap')
+  const off = trialsOf({ compare }, { suite: suite({ compare: false }) })
+  assert.equal(off.resolved.trials, 1, 'a compare the limit turns off runs once')
   assert.equal(
-    runsOf({ compare }, { profile: profile({ defaults: { runs: 2 } }) }).resolved.runs,
-    2,
-  )
-  const capped = runsOf({ compare }, { profile: profile({ limit: { runs: 1 } }) })
-  assert.equal(capped.resolved.runs, 1)
-  assert.deepEqual(capped.notes, ['runs 4 (compare default)', 'runs 4 → 1 (profile pr)'])
-  assert.equal(capped.resolved.sources?.runs, 'profiles.pr.limit', 'the trace names the cap')
-  const off = runsOf({ compare }, { profile: profile({ limit: { compare: false } }) })
-  assert.equal(off.resolved.runs, 1, 'a compare the limit turns off runs once')
-  assert.equal(
-    cascade({ ...base, runs: 2 }, [{ options: { compare }, where: 'e' }], 'e').resolved.runs,
+    cascade({ ...base, trials: 2 }, [{ options: { compare }, where: 'e' }], 'e').resolved.trials,
     2,
   )
 })
 
-test('a check a side never ran has no verdict, and not-run attempts are not failures', async () => {
+test('a check a side never ran has no verdict, and not-run trials are not failures', async () => {
   const { checkVerdict } = await import('../src/view/contrasts.ts')
   const t = (pass: number, fail: number, notRun = 0, error = 0) => ({ pass, fail, error, notRun })
   assert.equal(checkVerdict(t(0, 2), t(0, 0, 2)), undefined, 'failed against never ran')
   assert.equal(checkVerdict(t(2, 0), t(0, 0, 2)), undefined, 'passed against never ran')
-  assert.equal(checkVerdict(t(2, 0, 1), t(2, 0)), 'both-pass', 'a not-run attempt is no fail')
+  assert.equal(checkVerdict(t(2, 0, 1), t(2, 0)), 'both-pass', 'a not-run trial is no fail')
   assert.equal(checkVerdict(t(0, 1, 1), t(2, 0)), 'discriminates')
   assert.equal(checkVerdict(t(1, 1), t(0, 0, 2)), undefined)
   assert.equal(checkVerdict(t(2, 0), t(0, 2)), 'discriminates')
@@ -2601,7 +2563,7 @@ test('extendEnvironment layers and overrides; a separate environment does not', 
     files: { 'a.txt': 'main' },
     setup: ['echo one'],
   }))
-  const branch = main.extendEnvironment('branch', {
+  const branch = main.extend('branch', {
     sandbox: { kind: 'fake', id: 'child' },
     env: { MODE: 'branch' },
     setup: ['echo two'],
@@ -2940,41 +2902,48 @@ test('git(): URLs, GitHub shorthands and local paths, resolved against the calli
   )
 })
 
-test('selectProfile: --profile, then REEVAL_PROFILE, then defaultProfile', () => {
+test('selectSuite: --suite, then REEVAL_SUITE, then defaultSuite', () => {
   const config = resolveConfig(
     {
-      budget: { attempts: 50 },
-      defaultProfile: { ci: 'pr', local: 'dev', cloud: 'fan' },
-      profiles: {
-        pr: { budget: { duration: '1h' } },
-        dev: {},
-        nightly: { record: 'always' },
-        fan: {},
-      },
+      budget: { trials: 50 },
+      defaultSuite: { ci: 'pr', local: 'dev', cloud: 'fan' },
+      suites: [
+        defineSuite('pr', { budget: { duration: '1h' } }),
+        defineSuite('dev', {}),
+        defineSuite('nightly', { record: 'always' }),
+        defineSuite('fan', {}),
+      ],
     },
     '/p',
   )
-  assert.equal(selectProfile(config, 'nightly', {})?.reason, '--profile')
-  assert.equal(selectProfile(config, undefined, { REEVAL_PROFILE: 'nightly' })?.name, 'nightly')
-  const ci = selectProfile(config, undefined, { CI: 'true' })
+  assert.equal(selectSuite(config, 'nightly', {})?.reason, '--suite')
+  assert.equal(selectSuite(config, undefined, { REEVAL_SUITE: 'nightly' })?.name, 'nightly')
+  const ci = selectSuite(config, undefined, { CI: 'true' })
   assert.deepEqual(
     [ci?.name, ci?.reason, ci?.budget],
-    ['pr', 'auto: CI is set', { attempts: 50, duration: '1h' }],
+    ['pr', 'auto: CI is set', { trials: 50, duration: '1h' }],
   )
-  assert.equal(selectProfile(config, undefined, {})?.reason, 'default')
-  const cloud = selectProfile(config, undefined, { CI: 'true' }, true)
+  assert.equal(selectSuite(config, undefined, {})?.reason, 'default')
+  const cloud = selectSuite(config, undefined, { CI: 'true' }, { cloud: true })
   assert.deepEqual([cloud?.name, cloud?.reason], ['fan', 'auto: cloud run'])
-  assert.equal(selectProfile(config, undefined, { REEVAL_PROFILE: 'dev' }, true)?.name, 'dev')
-  assert.equal(selectProfile(config, 'nightly', {}, true)?.name, 'nightly')
-  const noCloud = resolveConfig({ defaultProfile: { local: 'dev' }, profiles: { dev: {} } }, '/p')
-  assert.equal(selectProfile(noCloud, undefined, {}, true)?.name, 'dev')
+  assert.equal(
+    selectSuite(config, undefined, { REEVAL_SUITE: 'dev' }, { cloud: true })?.name,
+    'dev',
+  )
+  assert.equal(selectSuite(config, 'nightly', {}, { cloud: true })?.name, 'nightly')
+  const noCloud = resolveConfig(
+    { defaultSuite: { local: 'dev' }, suites: [defineSuite('dev', {})] },
+    '/p',
+  )
+  assert.equal(selectSuite(noCloud, undefined, {}, { cloud: true })?.name, 'dev')
   assert.throws(
-    () => resolveConfig({ defaultProfile: { cloud: 'gone' }, profiles: { dev: {} } }, '/p'),
-    /defaultProfile\.cloud in reeval\.config\.ts names "gone", which isn't a profile/,
+    () =>
+      resolveConfig({ defaultSuite: { cloud: 'gone' }, suites: [defineSuite('dev', {})] }, '/p'),
+    /defaultSuite\.cloud in reeval\.config\.ts names "gone", which isn't a suite/,
   )
   assert.throws(
-    () => selectProfile(config, 'nope', {}),
-    /Unknown profile "nope"\. Profiles in reeval\.config\.ts: pr, dev, nightly, fan\./,
+    () => selectSuite(config, 'nope', {}),
+    /Unknown suite "nope"\. Suites in reeval\.config\.ts: pr, dev, nightly, fan\./,
   )
 })
 

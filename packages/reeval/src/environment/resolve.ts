@@ -1,4 +1,4 @@
-// Worker side of environments: layers an attempt's environments, reads skills, plugins and files
+// Worker side of environments: layers a trial's environments, reads skills, plugins and files
 // on the host, resolves secrets, and computes the digest that goes into fingerprints. Nothing here
 // touches the sandbox.
 
@@ -38,11 +38,11 @@ import { heldSecret } from '../secrets-file.ts'
 import { SECRETS_FILE_VAR } from '../secrets-file-take.ts'
 import { withoutBom } from '../text.ts'
 import type {
+  Agent,
   EgressPolicy,
   EnvironmentRecord,
   EnvVars,
   GitWorkspace,
-  HarnessDescriptor,
   HostFile,
   McpServer,
   PluginPart,
@@ -127,7 +127,7 @@ export type ResolvedPlugin = {
   declared: PluginSource
   /** The commit a git plugin was read at. */
   commit: string | null
-  /** A built plugin: its directory in the attempt's image and the layer's tag, copied from there instead of `files`. */
+  /** A built plugin: its directory in the trial's image and the layer's tag, copied from there instead of `files`. */
   built?: { dir: string; tag: string }
 }
 
@@ -137,7 +137,7 @@ export type ResolvedPlugin = {
  * it isn't the agent's.
  */
 export type ResolveOptions = {
-  harness?: HarnessDescriptor
+  harness?: Agent
   allowed?: readonly string[] | null
   setupEgress?: EgressPolicy
   /** Whether the sandbox can broker a secret: `false` refuses one `REEVAL_SECRETS_FILE` brokers. */
@@ -191,7 +191,7 @@ function held(
   if (!secret) {
     if (!isPlaceholder(process.env[from])) return undefined
     throw new InfraError(
-      `${from} for ${where} is held from ${SECRETS_FILE_VAR}, and this attempt couldn't get its value from reeval's main process.`,
+      `${from} for ${where} is held from ${SECRETS_FILE_VAR}, and this trial couldn't get its value from reeval's main process.`,
     )
   }
   // The mode the file gives wins over the config's hosts: a sandbox secret is never brokered.
@@ -291,7 +291,7 @@ function hostValue(
     )
   }
   registerSecret(value)
-  if (secret.to === 'checks') secrets.checks.push(as)
+  if (secret.to === 'graders') secrets.checks.push(as)
   else secrets.names.push(as)
   if (!hosts) {
     secrets.real.push(as)
@@ -303,7 +303,7 @@ function hostValue(
     value,
     hosts,
     secret.in ?? file?.in,
-    secret.to === 'checks' ? 'checks' : 'agent',
+    secret.to === 'graders' ? 'checks' : 'agent',
     from,
     file?.fill,
   )
@@ -724,7 +724,7 @@ const readHostFile = (f: HostFile, where: string): Uint8Array => {
 
 /**
  * Layers the environment (root first; a later layer wins on shared keys, and each such key is
- * an override), over the options `env` merged down the cascade. `where` names the attempt, and
+ * an override), over the options `env` merged down the cascade. `where` names the trial, and
  * `rulesFile` is the workspace file the harness's agent reads `rules` from.
  */
 export async function resolveEnvironment(
@@ -844,7 +844,7 @@ export async function resolveEnvironment(
   }
 
   const pluginList = [...plugins.values()]
-  const harness = options.harness ?? { kind: 'fake' }
+  const harness = options.harness ?? { harness: 'fake' }
   const refused = refusedPlugins(
     harness,
     pluginList.map((p) => p.contents),
@@ -928,7 +928,7 @@ export async function resolveEnvironment(
     }
     const resolved = hostValue(name, value, envWhere, secrets, value.hosts)
     if (resolved === undefined) continue
-    if (value.to === 'checks') checkVars[name] = resolved
+    if (value.to === 'graders') checkVars[name] = resolved
     else vars[name] = resolved
   }
   const secretOf = (

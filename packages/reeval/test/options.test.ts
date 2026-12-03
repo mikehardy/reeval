@@ -17,15 +17,15 @@ import { fakeConfig, project, readRun, recordedRuns, runCli, tempDir } from './h
 import { fixture } from './support/fixture.ts'
 
 const config = (extra: string, harness = 'fakeAgent({})') => `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
 const sandbox = fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) })
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: ${harness},
-  environments: defineEnvironment('fake', { sandbox }),
+  environment: defineEnvironment('fake', { sandbox }),
   judge: { model: fakeJudge({ score: 0.9 }) },
   ${extra}
 })
@@ -44,11 +44,11 @@ progressive disclosure.
 Use when: someone asks for a skill review.`
 
 /** A fake agent that writes ok.txt only when it's given a skill. */
-// A fixed turn time keeps the arms' agent time equal, so no effort column joins the arm rows.
+// A fixed turn time keeps the environments' agent time equal, so no effort column joins the environment rows.
 const SKILLED = `fakeAgent({ turnMs: 1000, withSkill: { files: { 'ok.txt': 'yes' } } })`
 
 describe('harness matrix, cascade and runs', () => {
-  test('harness lists and runs expand into attempts with per-cell pass rates', async () => {
+  test('harness lists and runs expand into trials with per-cell pass rates', async () => {
     const p = await project('matrix', {
       'reeval.config.ts': config(
         '',
@@ -58,34 +58,34 @@ describe('harness matrix, cascade and runs', () => {
 import { defineEval } from 'reeval'
 import { hasFile } from 'reeval/graders'
 export default defineEval({
-  runs: 2,
+  trials: 2,
   graders: [hasFile('ok.txt')],
   async task(c) {
     await c.send('go')
-    assert.ok(c.attempt.n > 0)
+    assert.ok(c.trial.n > 0)
   },
 })
 `,
     })
     const r = await runCli(p.dir, ['run', '--output-logs', 'full'])
     assert.equal(r.code, 1, r.stdout + r.stderr)
-    assert.match(r.stdout, /^ {2}➜ {2}Scope: +1 eval file · 1 eval · 2 cells · 4 attempts$/m)
+    assert.match(r.stdout, /^ {2}➜ {2}Scope: +1 eval file · 1 eval · 2 cells · 4 trials$/m)
     assert.match(r.stdout, /^\[writes#1 good\] ▶ writes-ok$/m)
     assert.match(r.stdout, /^\[writes#2 bad\] ▶ writes-ok$/m)
     assert.match(
       r.stdout,
-      /evals\/writes-ok\.eval\.ts\n└─ ✗ writes-ok {2}mean \d+% · 2\/4 runs at 100%, worst 0% {2}regression\(1\)\n {5}#1–2 · bad {2}0% {2}has-file:ok\.txt 0%\n/,
+      /evals\/writes-ok\.eval\.ts\n└─ ✗ writes-ok {2}50% \(2\/4\) {2}gate: allPass\(\) failed\n {5}agent +pass rate +pass\^2 +pass@2 +steps +tools +time +cost \/ pass\n {5}good +100% \(2\/2\) +100% +100% +.*\n {5}bad +0% \(0\/2\) +0% +0% +.*\n {5}trials · bad\n {5}trial +result +what happened +.*\n {5}#1 +Fail: has-file:ok\.txt +has-file:ok\.txt scored 0%/,
     )
-    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 below$/m)
+    assert.match(r.stdout, /^Done in \S+ · 1 eval · 0 passed · 1 failed gate \(allPass\)$/m)
     const thirds = await project('matrix-thirds', {
       'reeval.config.ts': config('', `fakeAgent({ id: 'one' })`),
-      'evals/two-of-three.eval.ts': `import { capability, defineEval } from 'reeval'
+      'evals/two-of-three.eval.ts': `import { anyPass, defineEval } from 'reeval'
 export default defineEval({
-  runs: 3,
-  target: capability(),
+  trials: 3,
+  gate: anyPass(),
   async task(c) {
     await c.send('go')
-    if (c.attempt.n === 2) throw new Error('the second attempt fails')
+    if (c.trial.n === 2) throw new Error('the second trial fails')
   },
 })
 `,
@@ -94,11 +94,11 @@ export default defineEval({
     assert.equal(rounded.code, 0, rounded.stdout + rounded.stderr)
     assert.match(
       rounded.stdout,
-      /· two-of-three {2}mean 67% · 2\/3 runs at 100% \(pass@3\) {2}capability\(1\)$/m,
-      'the mean shows beside pass@k',
+      /✓ two-of-three {2}67% \(2\/3\) {2}gate: anyPass\(\) passed$/m,
+      'the pass rate shows beside the gate status',
     )
     const { run, evals } = readRun(p.dir)
-    assert.equal(run.summary.attempts, 4)
+    assert.equal(run.summary.trials, 4)
     assert.deepEqual(
       run.stack.harnesses.map((h) => h.id),
       ['bad', 'good'],
@@ -106,7 +106,7 @@ export default defineEval({
     assert.deepEqual(run.plan, {
       evals: 1,
       cells: 2,
-      attempts: 4,
+      trials: 4,
       estimateMs: run.plan.estimateMs,
       sandboxWarnings: [],
     })
@@ -114,23 +114,23 @@ export default defineEval({
     assert.equal(e?.outcome, 'fail')
     assert.equal(e?.passRate, 0.5)
     assert.deepEqual(
-      e?.cells.map((c) => [c.key, c.role, c.gate, c.runs, c.pass, c.passRate, c.outcome]),
+      e?.cells.map((c) => [c.key, c.role, c.trials, c.pass, c.passRate, c.outcome]),
       [
-        ['good/fake/fake', 'control', 'all', 2, 2, 1, 'pass'],
-        ['bad/fake/fake', 'control', 'all', 2, 0, 0, 'fail'],
+        ['good/fake/fake', 'baseline', 2, 2, 1, 'pass'],
+        ['bad/fake/fake', 'baseline', 2, 0, 0, 'fail'],
       ],
     )
     assert.deepEqual(
-      e?.attempts.map((a) => a.id),
+      e?.trials.map((a) => a.id),
       ['good/fake/fake#1', 'good/fake/fake#2', 'bad/fake/fake#1', 'bad/fake/fake#2'],
     )
 
-    const narrowed = await runCli(p.dir, ['run', '--cell', 'good/fake/fake', '--runs', '1'])
+    const narrowed = await runCli(p.dir, ['run', '--cell', 'good/fake/fake', '--trials', '1'])
     assert.equal(narrowed.code, 0, narrowed.stdout)
     assert.deepEqual(
-      readRun(p.dir).evals[0]?.attempts.map((a) => a.id),
+      readRun(p.dir).evals[0]?.trials.map((a) => a.id),
       ['good/fake/fake#1'],
-      'a filter matches cell keys, and --runs overrides the eval runs',
+      'a filter matches cell keys, and --trials overrides the eval runs',
     )
   })
 
@@ -244,7 +244,7 @@ describe('compare', () => {
 import { fakeSandbox } from 'reeval/sandbox'
 const sandbox = fakeSandbox({ dir: new URL('../sandboxes', import.meta.url) })
 export const base = defineEnvironment('base', { sandbox, env: { MODE: 'base' } })
-export const skilled = base.extendEnvironment('skilled', ({ skill }) => ({
+export const skilled = base.extend('skilled', ({ skill }) => ({
   env: { MODE: 'skilled' },
   skills: [skill.local('../skills')],
 }))
@@ -257,13 +257,14 @@ export const skilled = base.extendEnvironment('skilled', ({ skill }) => ({
     'reeval.config.ts': config('', SKILLED),
     'skills/house-greeting/SKILL.md': SKILL,
     'evals/envs.ts': envs,
-    'evals/writes-ok.eval.ts': `import { defineEval } from 'reeval'
+    'evals/writes-ok.eval.ts': `import { allPass, defineEval, minLift } from 'reeval'
 import { hasFile } from 'reeval/graders'
 import { base, skilled } from './envs.ts'
 export default defineEval({
   cases: ${cases},
-  compare: { control: base, variants: [skilled], minLift: MIN_LIFT },
-  runs: ${runs},
+  compare: { baseline: base, variants: [skilled] },
+  gate: [allPass(), minLift(MIN_LIFT)],
+  trials: ${runs},
   graders: [hasFile('ok.txt')],
   async task(c, { key: name }) {
     await c.send('write ok.txt for ' + name)
@@ -280,16 +281,12 @@ export default defineEval({
     })
     const r = await runCli(p.dir)
     assert.equal(r.code, 0, r.stdout + r.stderr)
-    // The family is one row, its arms pooled over the cases.
+    // The family is one row, its environments pooled over the cases.
     const pooled =
-      /✓ writes-ok {2}mean 100% · 6\/6 runs at 100% {2}regression\(1\)\n[│ ]+arm +pass\n[│ ]+base +0 of 6\n[│ ]+skilled +6 of 6 {2}helped\n/
+      /✓ writes-ok {2}100% \(6\/6\) {2}gate: allPass\(\) passed · minLift\(0\.2\) passed\n[│ ]+variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n[│ ]+base +0% \(0\/6\) +.*\n[│ ]+skilled +100% \(6\/6\) +.* +\+100 pts · helped\n/
     assert.match(r.stdout, pooled)
     assert.doesNotMatch(r.stdout, /Failed cases/, 'every case passed')
-    assert.match(
-      r.stdout,
-      /^Done in \S+ · 1 eval · 1 on target$/m,
-      'the eval with cases counts once',
-    )
+    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 passed$/m, 'the eval with cases counts once')
 
     const { evals, read } = readRun(p.dir)
     const [ev] = evals
@@ -320,12 +317,12 @@ export default defineEval({
         lift?.verdict,
         lift?.outcome,
       ],
-      ['fake/base/fake', 6, { variantOnly: 6, controlOnly: 0 }, 'newcombe-paired', 'lift', 'pass'],
+      ['fake/base/fake', 6, { variantOnly: 6, baselineOnly: 0 }, 'newcombe-paired', 'lift', 'pass'],
     )
     assert.equal(ev?.outcome, 'pass')
     const summary = read('summary.md')
     assert.match(summary, /^## Baseline vs\. variants$/m)
-    assert.match(summary, /^\| Arm \| Pass rate \| Lift \| Pass-rate verdict \|/m)
+    assert.match(summary, /^\| Environment \| Pass rate \| Lift \| Pass-rate verdict \|/m)
     assert.match(summary, /^\| base \| 0% \| n\/a \| Baseline \|/m)
     assert.match(summary, /^\| skilled \| 100% \| \+100 pts \| Helped \|/m)
 
@@ -335,7 +332,7 @@ export default defineEval({
 
     const q = await runCli(p.dir, [
       'query',
-      'select eval_key, variant, pairs, variant_pass_at_1, control_pass_at_1, verdict, outcome from case_lift',
+      'select eval_key, variant, pairs, variant_pass_rate, baseline_pass_rate, verdict, outcome from case_lift',
       '--json',
     ])
     assert.equal(q.code, 0, q.stdout + q.stderr)
@@ -343,8 +340,8 @@ export default defineEval({
       eval_key: 'writes-ok',
       variant: 'skilled',
       pairs: 6,
-      variant_pass_at_1: 1,
-      control_pass_at_1: 0,
+      variant_pass_rate: 1,
+      baseline_pass_rate: 0,
       verdict: 'lift',
       outcome: 'pass',
     })
@@ -360,13 +357,13 @@ export default defineEval({
     )
     const rates = await runCli(p.dir, [
       'query',
-      'select cell_key, sum(pass) as pass, sum(counted) as counted, avg(pass_at_1) as pass_at_1 from case_rates where run_id = (select max(run_id) from runs) group by cell_key order by cell_key',
+      'select cell_key, sum(pass) as pass, sum(counted) as counted, avg(pass_rate) as pass_rate from case_rates where run_id = (select max(run_id) from runs) group by cell_key order by cell_key',
       '--json',
     ])
     assert.equal(rates.code, 0, rates.stdout + rates.stderr)
     assert.deepEqual(JSON.parse(rates.stdout), [
-      { cell_key: 'fake/base/fake', pass: 0, counted: 6, pass_at_1: 0 },
-      { cell_key: 'fake/skilled/fake', pass: 6, counted: 6, pass_at_1: 1 },
+      { cell_key: 'fake/base/fake', pass: 0, counted: 6, pass_rate: 0 },
+      { cell_key: 'fake/skilled/fake', pass: 6, counted: 6, pass_rate: 1 },
     ])
   })
 
@@ -380,12 +377,12 @@ export default defineEval({
     assert.equal(r.code, 1, r.stdout + r.stderr)
     assert.match(
       r.stdout,
-      /✗ writes-ok {2}mean 100% · 6\/6 runs at 100% {2}regression\(1\)\n[│ ]+arm +pass\n[│ ]+base +0 of 6\n[│ ]+skilled +6 of 6 {2}helped, not by minLift 60\n/,
+      /✗ writes-ok {2}100% \(6\/6\) {2}gate: allPass\(\) passed · minLift\(0\.6\) failed\n[│ ]+variant +pass rate +steps +tools +time +cost \/ pass +vs baseline\n[│ ]+base +0% \(0\/6\) +.*\n[│ ]+skilled +100% \(6\/6\) +.* +\+100 pts · helped, not by minLift 60\n/,
     )
     assert.doesNotMatch(r.stdout, /Failed cases/, 'every case passed on its own')
     assert.match(
       r.stdout,
-      /^Done in \S+ · 1 eval · 1 below$/m,
+      /^Done in \S+ · 1 eval · 0 passed · 1 failed gate \(minLift\)$/m,
       'the pooled gate fails the eval, counted once',
     )
     const [ev] = readRun(p.dir).evals
@@ -416,10 +413,10 @@ export default defineEval({
     ])
     assert.deepEqual(JSON.parse(paired.stdout), [{ small_sample: 1 }], 'three cases are too few')
     // Three pairs are too few for the lift to hold, however one-sided they are: it shows the direction.
-    assert.match(r.stdout, /^[│ ]+skilled +6 of 6 {2}helped$/m)
+    assert.match(r.stdout, /^[│ ]+skilled +100% \(6\/6\) .*\+100 pts · helped$/m)
   })
 
-  test('variants run next to the control, lift is stored, and the control is not gated', async () => {
+  test('variants run next to the baseline, lift is stored, and the baseline is not gated', async () => {
     const p = await project('compare', {
       'reeval.config.ts': config('', SKILLED),
       'skills/house-greeting/SKILL.md': SKILL,
@@ -429,25 +426,25 @@ import { defineEval } from 'reeval'
 import { hasFile } from 'reeval/graders'
 import { base, skilled } from './envs.ts'
 export default defineEval({
-  compare: { control: base, variants: [skilled] },
-  runs: 2,
+  compare: { baseline: base, variants: [skilled] },
+  trials: 2,
   graders: [hasFile('ok.txt')],
   async task(c) {
     await c.send('go')
     const mode = (await c.exec('printf %s "$MODE"')).stdout
-    assert.equal(mode, c.attempt.cell.role === 'control' ? 'base' : 'skilled')
+    assert.equal(mode, c.trial.cell.role === 'baseline' ? 'base' : 'skilled')
   },
 })
 `,
     })
     const r = await runCli(p.dir)
     assert.equal(r.code, 0, r.stdout + r.stderr)
-    assert.match(r.stdout, /^ {2}➜ {2}Scope: +1 eval file · 1 eval · 2 cells · 4 attempts$/m)
-    // A successful compare reads as one: the control's expected misses aren't failures.
+    assert.match(r.stdout, /^ {2}➜ {2}Scope: +1 eval file · 1 eval · 2 cells · 4 trials$/m)
+    // A successful compare reads as one: the baseline's expected misses aren't failures.
     const block =
-      /✓ writes-ok {2}mean 100% · 2\/2 runs at 100% {2}regression\(1\)\n[│ ]+arm +pass\n[│ ]+base +0 of 2\n[│ ]+error {2}score 0\.00 below 1: has-file:ok\.txt scored 0\.00 \(2 runs\)\n[│ ]+skilled +2 of 2 {2}helped\n/
+      /✓ writes-ok {2}100% \(2\/2\) {2}gate: allPass\(\) passed\n[│ ]+variant +pass rate +pass\^2 +pass@2 +steps +tools +time +cost \/ pass +vs baseline\n[│ ]+base +0% \(0\/2\) +.*\n[│ ]+error {2}score 0\.00 below 1: has-file:ok\.txt scored 0\.00 \(2 trials\)\n[│ ]+skilled +100% \(2\/2\) +.* +\+100 pts · helped\n/
     assert.match(r.stdout, block)
-    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 on target$/m)
+    assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 passed$/m)
 
     const color = await runCli(p.dir, ['run'], { env: { FORCE_COLOR: '1' } })
     assert.equal(color.code, 0, color.stdout + color.stderr)
@@ -466,9 +463,9 @@ export default defineEval({
 
     const md = readRun(p.dir).read('summary.md')
     assert.match(md, /^## Baseline vs\. variants$/m)
-    assert.match(md, /^\| Arm \| Pass rate \| Lift \| Pass-rate verdict \|/m)
+    assert.match(md, /^\| Environment \| Pass rate \| Lift \| Pass-rate verdict \|/m)
     assert.match(md, /^\| base \| 0% \| n\/a \| Baseline \|/m)
-    assert.match(md, /^\| skilled \| 100% \| \+100 pts \| Too few runs \|/m)
+    assert.match(md, /^\| skilled \| 100% \| \+100 pts \| Too few trials \|/m)
     assert.match(md, /^## Failures and caveats$/m)
     assert.match(
       md,
@@ -476,18 +473,18 @@ export default defineEval({
     )
     const { run, evals } = readRun(p.dir)
     const [e] = evals
-    assert.equal(e?.outcome, 'pass', 'the ungated control fails without failing the eval')
+    assert.equal(e?.outcome, 'pass', 'the ungated baseline fails without failing the eval')
     assert.equal(e?.compare?.baseline, 'base')
     assert.equal(run.summary.notGated, 2)
-    const [control, variant] = e?.cells ?? []
+    const [baseline, variant] = e?.cells ?? []
     assert.deepEqual(
-      [control?.role, control?.gate, variant?.role, variant?.variant, variant?.gate],
-      ['control', 'none', 'variant', 'skilled', 'all'],
+      [baseline?.role, variant?.role, variant?.variant, e?.gated],
+      ['baseline', 'variant', 'skilled', true],
     )
     // 2/2 against 0/2: Newcombe's interval from the Wilson bounds [0.342, 1] and [0, 0.658].
     assert.deepEqual(variant?.lift, {
       vs: 'fake/base/fake',
-      control: { pass: 0, counted: 2 },
+      baseline: { pass: 0, counted: 2 },
       variant: { pass: 2, counted: 2 },
       points: 1,
       interval: { lo: 0.07, hi: 1, level: 0.95, method: 'newcombe-wilson' },
@@ -512,7 +509,7 @@ export default defineEval({
 import { hasFile } from 'reeval/graders'
 import { base, skilled } from './envs.ts'
 export default defineEval({
-  runs: 1, compare: { control: base, variants: [skilled] },
+  trials: 1, compare: { baseline: base, variants: [skilled] },
   graders: [hasFile('ok.txt')],
   async task(c) {
 
@@ -522,15 +519,16 @@ export default defineEval({
 })
 `,
       'evals/no-worse.eval.ts': `import assert from 'node:assert/strict'
-import { defineEval } from 'reeval'
+import { allPass, defineEval, minLift } from 'reeval'
 import { base, skilled } from './envs.ts'
 export default defineEval({
-  runs: 2,
-  compare: { control: base, variants: [skilled], minLift: 0.5 },
+  trials: 2,
+  compare: { baseline: base, variants: [skilled] },
+  gate: [allPass(), minLift(0.5)],
   async task(c) {
     await c.send('go')
-    if (c.attempt.cell.role === 'control') await c.exec('touch ok.txt')
-    if (c.attempt.cell.role === 'variant') throw new Error('variant fails')
+    if (c.trial.cell.role === 'baseline') await c.exec('touch ok.txt')
+    if (c.trial.cell.role === 'variant') throw new Error('variant fails')
     assert.notEqual(await c.readFile('ok.txt'), null)
   },
 })
@@ -539,15 +537,18 @@ export default defineEval({
     const r = await runCli(p.dir)
     assert.equal(r.code, 1, r.stdout + r.stderr)
     const [all, noWorse] = readRun(p.dir).evals
-    assert.equal(all?.outcome, 'pass', 'the control reports only, under any target')
-    assert.equal(all?.cells[0]?.gate, 'none')
+    assert.equal(all?.outcome, 'pass', 'the baseline reports only, under any gate')
+    assert.equal(all?.cells[0]?.role, 'baseline')
     assert.equal(noWorse?.cells[1]?.outcome, 'fail')
     assert.equal(noWorse?.outcome, 'fail', 'minLift fails the variant cell')
     assert.match(r.stdout, /✗ no-worse.*not by minLift/s)
-    assert.match(r.stdout, /^Done in \S+ · 2 evals · 1 on target · 1 below$/m)
+    assert.match(
+      r.stdout,
+      /^Done in \S+ · 2 evals · 1 passed · 1 failed gate \(allPass, minLift\)$/m,
+    )
   })
 
-  test('compare.harness scopes variants; other harnesses run the control only', async () => {
+  test('compare.harness scopes variants; other harnesses run the baseline only', async () => {
     const p = await project('compare-scope', {
       'reeval.config.ts': config('', `[fakeAgent({ id: 'a' }), fakeAgent({ id: 'b' })]`),
       'skills/house-greeting/SKILL.md': SKILL,
@@ -555,7 +556,7 @@ export default defineEval({
       'evals/scoped.eval.ts': `import { defineEval } from 'reeval'
 import { base, skilled } from './envs.ts'
 export default defineEval({
-  compare: { control: base, variants: [skilled], agents: ['b'] },
+  compare: { baseline: base, variants: [skilled], agents: ['b'] },
   async task(c) {
  await c.send('x') 
   },
@@ -571,33 +572,35 @@ export default defineEval({
   })
 })
 
-// Which evals, cells and attempts a profile plans is pinned by the plan snapshots in
+// Which evals, cells and trials a profile plans is pinned by the plan snapshots in
 // plan.test.ts (test/plan/profiles); these check what a run does with that plan.
-describe('targets', () => {
+describe('gates', () => {
   const flakyTask = `async task(c) {
-    if (c.attempt.n === 3) throw new Error('the third attempt fails')
+    if (c.trial.n === 3) throw new Error('the third trial fails')
   }`
-  const flakyFile = (target: string) => `import { capability, defineEval, regression } from 'reeval'
+  const flakyFile = (
+    gate: string,
+  ) => `import { allPass, anyPass, defineEval, passRate } from 'reeval'
 export default defineEval({
-  runs: 5${target},
+  trials: 5${gate},
   ${flakyTask},
 })
 `
 
-  test('each target gates pass^k or pass@k, and the mean shows under each', async () => {
-    const p = await project('targets', {
-      'reeval.config.ts': fakeConfig({ extra: 'target: undefined,' }),
+  test('each gate gates pass^k or pass@k, and the mean shows under each', async () => {
+    const p = await project('gates', {
+      'reeval.config.ts': fakeConfig({ extra: 'gate: undefined,' }),
       'evals/default.eval.ts': flakyFile(''),
-      'evals/any-one.eval.ts': flakyFile(', target: capability(1, { blocking: true })'),
-      'evals/every-one.eval.ts': flakyFile(', target: regression()'),
+      'evals/any-one.eval.ts': flakyFile(', gate: anyPass()'),
+      'evals/every-one.eval.ts': flakyFile(', gate: allPass()'),
     })
     const r = await runCli(p.dir)
     assert.equal(r.code, 1, r.stdout + r.stderr)
     const { evals } = readRun(p.dir)
     const cells = evals.map((e) => [
       e.name,
-      e.target,
-      e.cells[0]?.gate,
+      e.gates.map((g) => g.kind),
+      e.gated,
       e.cells[0]?.scores,
       e.cells[0]?.outcome,
       e.outcome,
@@ -607,51 +610,40 @@ export default defineEval({
     assert.deepEqual(
       cells.sort((a, b) => order(String(a[0]), String(b[0]))),
       [
-        [
-          'any-one',
-          { kind: 'capability', threshold: 1, blocking: true },
-          'any',
-          scores,
-          'pass',
-          'pass',
-        ],
-        [
-          'default',
-          { kind: 'capability', threshold: 1, blocking: false },
-          'any',
-          scores,
-          'pass',
-          'pass',
-        ],
-        ['every-one', { kind: 'regression', threshold: 1 }, 'all', scores, 'fail', 'fail'],
+        ['any-one', ['any-pass'], true, scores, 'pass', 'pass'],
+        ['default', [], false, scores, 'fail', 'fail'],
+        ['every-one', ['all-pass'], true, scores, 'fail', 'fail'],
       ],
     )
-    assert.deepEqual(evals[0]?.scores, scores, "the eval's scores are its target cells'")
+    assert.deepEqual(evals[0]?.scores, scores, "the eval's scores are its gated cells'")
+    assert.match(r.stdout, /✓ any-one +80% \(4\/5\) +gate: anyPass\(\) passed$/m)
+    assert.match(r.stdout, /· default +80% \(4\/5\) +report-only$/m)
+    assert.match(r.stdout, /✗ every-one +80% \(4\/5\) +gate: allPass\(\) failed$/m)
     assert.match(
       r.stdout,
-      /✓ any-one +mean 80% · 4\/5 runs at 100% \(pass@5\) +capability\(1, \{ blocking: true \}\)$/m,
+      /^Done in \S+ · 3 evals · 1 passed · 1 failed gate \(allPass\) · 1 report-only$/m,
     )
-    assert.match(r.stdout, /· default +mean 80% · 4\/5 runs at 100% \(pass@5\) +capability\(1\)$/m)
-    assert.match(r.stdout, /✗ every-one +mean 80% · 4\/5 runs at 100%, worst 0% +regression\(1\)$/m)
-    assert.match(r.stdout, /^Done in \S+ · 3 evals · 1 on target · 1 below · 1 report only$/m)
   })
 
-  test('a config-level target applies to every eval', async () => {
-    const p = await project('config-target', {
-      'reeval.config.ts': fakeConfig({ extra: 'target: capability(1, { blocking: true }),' }),
+  test('a config-level gate applies to every eval', async () => {
+    const p = await project('config-gate', {
+      'reeval.config.ts': fakeConfig({ extra: 'gate: anyPass(),' }),
       'evals/steady.eval.ts': flakyFile(''),
     })
     const r = await runCli(p.dir)
     assert.equal(r.code, 0, r.stdout + r.stderr)
-    assert.deepEqual(readRun(p.dir).evals[0]?.cells[0]?.gate, 'any')
+    assert.deepEqual(
+      readRun(p.dir).evals[0]?.gates.map((g) => g.kind),
+      ['any-pass'],
+    )
   })
 
-  test("a capability target that doesn't block reads fail without failing the run", async () => {
-    const p = await project('capability-target', {
-      'reeval.config.ts': fakeConfig({ extra: 'target: capability(),' }),
+  test('an eval with no gate reports without failing the run', async () => {
+    const p = await project('ungated', {
+      'reeval.config.ts': fakeConfig({ extra: 'gate: undefined,' }),
       'evals/never.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 2,
+  trials: 2,
   async task() {
     throw new Error('never lands')
   },
@@ -661,64 +653,55 @@ export default defineEval({
     const r = await runCli(p.dir)
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.equal(readRun(p.dir).evals[0]?.outcome, 'fail')
-    assert.match(
-      r.stdout,
-      /^└─ · never {2}mean 0% · 0\/2 runs at 100% \(pass@2\) {2}capability\(1\)$/m,
-    )
-    // Canary: the same target set to block fails the run.
-    writeFileSync(
-      join(p.dir, 'reeval.config.ts'),
-      fakeConfig({ extra: 'target: capability(1, { blocking: true }),' }),
-    )
+    assert.match(r.stdout, /^└─ · never {2}0% \(0\/2\) {2}report-only$/m)
+    // Canary: gating it fails the run.
+    writeFileSync(join(p.dir, 'reeval.config.ts'), fakeConfig({ extra: 'gate: anyPass(),' }))
     assert.equal((await runCli(p.dir)).code, 1)
   })
 
-  test("in CI, the plan names the evals whose target can't fail it", async () => {
-    const p = await project('ci-target', {
-      'reeval.config.ts': fakeConfig({ extra: 'target: capability(),' }),
+  test("in CI, the plan names the evals whose gate can't fail it", async () => {
+    const p = await project('ci-gate', {
+      'reeval.config.ts': fakeConfig({ extra: 'gate: undefined,' }),
       'evals/reports.eval.ts': flakyFile(''),
-      'evals/blocks.eval.ts': flakyFile(', target: regression(0.8)'),
+      'evals/blocks.eval.ts': flakyFile(', gate: passRate(0.8)'),
     })
     const hint =
-      /Hint: +1 eval can't fail CI \([^)]+\): its target only reports; set target: regression\(\) \(or capability\(1, \{ blocking: true \}\)\) in the eval or the config to fail on a miss$/m
+      /Hint: +1 eval can't fail CI \([^)]+\): report-only; set gate: allPass\(\) \(or passRate\(…\) \/ minLift\(…\)\) in the eval, suite, or config to fail on a miss$/m
     const ci = await runCli(p.dir, ['run', '--dry-run'], { env: { CI: 'true' } })
     assert.equal(ci.code, 0, ci.stdout + ci.stderr)
     assert.match(ci.stdout, hint)
-    assert.match(ci.stdout, /regression\(0\.8\)/, '--dry-run shows each target')
+    assert.match(ci.stdout, /passRate\(0\.8\)/, '--dry-run shows each gate')
     const local = await runCli(p.dir, ['run', '--dry-run'])
     assert.doesNotMatch(local.stdout, /can't fail CI/, 'no hint outside CI')
   })
 })
 
-describe('profiles', () => {
-  test('a plan over budget.attempts exits 2 unless --force; the text --dry-run shows it', async () => {
+describe('suites', () => {
+  test('a plan over budget.trials exits 2 unless --force; the text --dry-run shows it', async () => {
     const p = await fixture('plan/profiles')
     const r = await runCli(p.dir, ['run', '--dry-run'], { env: { CI: 'true' } })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(
       r.stdout,
-      /^ {2}➜ {2}Profile: +pr \(auto: CI is set\)\n(.*\n)* {2}➜ {2}Scope: +3 eval files · 3 evals \(1 skipped\) · 4 cells · 6 attempts \(budget: 5 ✗\)$/m,
+      /^ {2}➜ {2}Suite: +pr \(auto: CI is set\)\n(.*\n)* {2}➜ {2}Scope: +3 eval files · 3 evals \(1 skipped\) · 4 cells · 6 trials \(budget: 5 ✗\)$/m,
     )
-    assert.match(r.stdout, /^eval +agents +variants +runs +attempts +target +notes$/m)
+    assert.match(r.stdout, /^eval +agents +variants +trials +total +gate +notes$/m)
     assert.equal(existsSync(join(p.dir, '.reeval/runs')), false, 'a dry run writes no run')
 
     const over = await runCli(p.dir, ['run'], { env: { CI: 'true' } })
     assert.equal(over.code, 2, over.stdout + over.stderr)
     assert.match(
       over.stderr,
-      /this run plans 6 attempts, over budget\.attempts 5 \(profile pr\)\. Narrow it with --tag or --runs, or raise the budget\. \(--force runs it anyway\)/,
+      /this run plans 6 trials, over budget\.trials 5 \(suite pr\)\. Narrow it with --tag or --trials, or raise the budget\. \(--force runs it anyway\)/,
     )
     const forced = await runCli(p.dir, ['run', '--force'], { env: { CI: 'true' } })
     assert.equal(forced.code, 0, forced.stdout + forced.stderr)
     const { run, evals: ran } = readRun(p.dir)
-    assert.deepEqual(
-      [run.profile?.name, run.profile?.reason, run.profile?.limit.runs],
-      ['pr', 'auto: CI is set', 1],
-    )
+    assert.equal(run.suite, 'pr')
     const byName = (a: string, b: string) => a.localeCompare(b)
     assert.deepEqual(
       ran
-        .map((e) => [e.name, e.attempts.length, e.outcome])
+        .map((e) => [e.name, e.trials.length, e.outcome])
         .sort((a, b) => byName(String(a[0]), String(b[0]))),
       [
         ['compared', 1, 'pass'],
@@ -729,11 +712,13 @@ describe('profiles', () => {
     )
   })
 
-  test("a profile's judge needs its own key, and a malformed one exits 2", async () => {
-    const p = await project('profile-judge-key', {
-      'reeval.config.ts': fakeConfig({
-        extra: `profiles: { real: { judge: { model: 'google/gemini-3.8-flash' } } },`,
-      }),
+  test('a config judge needs its own key, and a malformed one exits 2', async () => {
+    const p = await project('config-judge-key', {
+      'reeval.config.ts': fakeConfig(),
+      'reeval.real.config.ts': fakeConfig().replace(
+        'judge: { model: fakeJudge({ score: 0.9 }) },',
+        `judge: { model: 'google/gemini-3.8-flash' },`,
+      ),
       'evals/judged.eval.ts': `import { defineEval } from 'reeval'
 import { judge } from 'reeval/graders'
 export default defineEval({
@@ -751,13 +736,15 @@ export default defineEval({
     }
     const canary = await runCli(p.dir, ['run'], { env: noKeys })
     assert.equal(canary.code, 0, "the config's fake judge needs no key")
-    const missing = await runCli(p.dir, ['run', '--profile', 'real'], { env: noKeys })
+    const missing = await runCli(p.dir, ['run', '--config', 'reeval.real.config.ts'], {
+      env: noKeys,
+    })
     assert.equal(missing.code, 2, missing.stdout + missing.stderr)
     assert.match(
       missing.stderr,
       /Missing credentials: GOOGLE_GENERATIVE_AI_API_KEY \(for direct\(\)\) for the judge model, "google\/gemini-3\.8-flash"\./,
     )
-    const malformed = await runCli(p.dir, ['run', '--profile', 'real'], {
+    const malformed = await runCli(p.dir, ['run', '--config', 'reeval.real.config.ts'], {
       env: { ...noKeys, GOOGLE_GENERATIVE_AI_API_KEY: 'AIza\nrest' },
     })
     assert.equal(malformed.code, 2, malformed.stdout + malformed.stderr)
@@ -767,7 +754,7 @@ export default defineEval({
     )
   })
 
-  test("a group's or eval's judge needs its key before any attempt, and a malformed one exits 2", async () => {
+  test("a group's or eval's judge needs its key before any trial, and a malformed one exits 2", async () => {
     const p = await project('eval-judge-key', {
       'reeval.config.ts': `import { direct, vercel } from 'reeval/gateway'${fakeConfig({
         extra: `gateway: [direct(), vercel()],`,
@@ -803,7 +790,7 @@ export default defineEval({
     assert.equal(missing.code, 2, missing.stdout + missing.stderr)
     assert.match(missing.stderr, /anthropic\/claude-sonnet-5/)
     assert.match(missing.stderr, /openai\/gpt-6-luna/)
-    assert.doesNotMatch(missing.stdout, /own judge|group judge/, 'no attempt started')
+    assert.doesNotMatch(missing.stdout, /own judge|group judge/, 'no trial started')
     const malformed = await runCli(p.dir, ['run'], {
       env: { ...noKeys, ANTHROPIC_API_KEY: 'sk-ant\nrest', AI_GATEWAY_API_KEY: 'vck test' },
     })
@@ -834,7 +821,7 @@ export default defineEval({
       /the judge model "mistral\/mistral-large": no gateway in the list can serve it \(direct: reeval calls only anthropic\/\*, google\/\*, openai\/\*, typesafe-ai\/\* models on their own keys\)\. Add vercel\(\) to gateway\./,
     ],
   ]
-  test('a judge model without its key exits 2 naming the keys that work, before any attempt', async () => {
+  test('a judge model without its key exits 2 naming the keys that work, before any trial', async () => {
     const noKeys = {
       ANTHROPIC_API_KEY: '',
       OPENAI_API_KEY: '',
@@ -843,9 +830,10 @@ export default defineEval({
     }
     for (const [model, key, message] of judgeKeyCases) {
       const p = await project('judge-key', {
-        'reeval.config.ts': fakeConfig({
-          extra: `profiles: { real: { judge: { model: '${model}' } } },`,
-        }),
+        'reeval.config.ts': fakeConfig().replace(
+          'judge: { model: fakeJudge({ score: 0.9 }) },',
+          `judge: { model: '${model}' },`,
+        ),
         'evals/judged.eval.ts': `import { defineEval } from 'reeval'
 import { judge } from 'reeval/graders'
 export default defineEval({
@@ -856,11 +844,11 @@ export default defineEval({
 })
 `,
       })
-      const missing = await runCli(p.dir, ['run', '--profile', 'real'], { env: noKeys })
+      const missing = await runCli(p.dir, ['run'], { env: noKeys })
       assert.equal(missing.code, 2, missing.stdout + missing.stderr)
       assert.match(missing.stderr, message)
       if (key === 'AI_GATEWAY_API_KEY') continue
-      const unused = await runCli(p.dir, ['run', '--profile', 'real'], {
+      const unused = await runCli(p.dir, ['run'], {
         env: { ...noKeys, AI_GATEWAY_API_KEY: 'vck_test' },
       })
       assert.equal(unused.code, 2, 'no gateway by default: the Gateway key never stands in')
@@ -868,7 +856,7 @@ export default defineEval({
         unused.stderr,
         /Set them in the environment or \.env\.local\. AI_GATEWAY_API_KEY is set, but no gateway in the config uses it: add vercel\(\) to gateway to call the model through Vercel AI Gateway\./,
       )
-      const malformed = await runCli(p.dir, ['run', '--profile', 'real'], {
+      const malformed = await runCli(p.dir, ['run'], {
         env: { ...noKeys, [key]: 'sk-test\nrest' },
       })
       assert.equal(malformed.code, 2, malformed.stdout + malformed.stderr)
@@ -879,28 +867,28 @@ export default defineEval({
     }
   })
 
-  test('a profile name typo exits 2 and lists the profiles', async () => {
+  test('a suite name typo exits 2 and lists the suites', async () => {
     const p = await fixture('plan/profiles')
-    const typo = await runCli(p.dir, ['run', '--profile', 'nigthly'])
+    const typo = await runCli(p.dir, ['run', '--suite', 'nigthly'])
     assert.equal(typo.code, 2)
     assert.match(
       typo.stderr,
-      /reeval: Unknown profile "nigthly"\. Profiles in reeval\.config\.ts: pr, nightly\./,
+      /reeval: Unknown suite "nigthly"\. Suites in reeval\.config\.ts: pr, nightly\./,
     )
   })
 
-  test('a profile limit.agent id no collected eval runs on exits 2, naming the ids they do', async () => {
+  test('a suite agents filter id no collected eval runs on exits 2, naming the ids they do', async () => {
     const p = await project('limit-harness-unknown', {
       'reeval.config.ts': config(
-        `profiles: {
-    typo: { limit: { agents: ['cursor'] } },
-    one: { limit: { agents: ['a:x', 'cursor'] } },
-    tagged: { limit: { agents: ['b:y'] } },
-    both: { limit: { agents: ['a:x', 'c:z'] } },
-    other: { limit: { agents: ['c:z'] } },
-  },`,
+        `suites: [
+    defineSuite('typo', { agents: ['cursor'] }),
+    defineSuite('one', { agents: ['a:x', 'cursor'] }),
+    defineSuite('tagged', { agents: ['b:y'] }),
+    defineSuite('both', { agents: ['a:x', 'c:z'] }),
+    defineSuite('other', { agents: ['c:z'] }),
+  ],`,
         "fakeAgent({ id: 'a:x' })",
-      ),
+      ).replace('defineConfig,', 'defineConfig, defineSuite,'),
       'evals/plain.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
   async task() {
@@ -935,38 +923,25 @@ export default defineEval({
     })
     const refused = (ids: string) =>
       new RegExp(
-        `reeval: profiles\\.\\w+\\.limit.agents in reeval\\.config\\.ts lists ${ids}, which no eval runs on\\. Agent ids the evals run on: a:x, b:y, c:z\\.`,
+        `reeval: suites\\.\\w+\\.agents in reeval\\.config\\.ts lists ${ids}, which no eval runs on\\. Agent ids the evals run on: a:x, b:y, c:z\\.`,
       )
     for (const args of [['--dry-run'], []]) {
-      const r = await runCli(p.dir, ['run', '--profile', 'typo', ...args])
+      const r = await runCli(p.dir, ['run', '--suite', 'typo', ...args])
       assert.equal(r.code, 2, r.stdout + r.stderr)
       assert.match(r.stderr, refused('"cursor"'))
     }
     assert.equal(existsSync(join(p.dir, '.reeval', 'runs')), false, 'nothing ran or recorded')
-    const one = await runCli(p.dir, ['run', '--dry-run', '--profile', 'one'])
+    const one = await runCli(p.dir, ['run', '--dry-run', '--suite', 'one'])
     assert.equal(one.code, 2, one.stdout + one.stderr)
     assert.match(one.stderr, refused('"cursor"'))
     // An eval the tags leave out still names its harnesses.
-    const tagged = await runCli(p.dir, [
-      'run',
-      '--dry-run',
-      '--profile',
-      'tagged',
-      '--tag',
-      '!slow',
-    ])
+    const tagged = await runCli(p.dir, ['run', '--dry-run', '--suite', 'tagged', '--tag', '!slow'])
     assert.equal(tagged.code, 0, tagged.stdout + tagged.stderr)
     // A path filter leaves the other file's harnesses unknown: an id that matches none of the
     // loaded files' is accepted while another matches, refused when none does.
-    const narrowed = await runCli(p.dir, [
-      'run',
-      '--dry-run',
-      '--profile',
-      'both',
-      'evals/a.eval.ts',
-    ])
+    const narrowed = await runCli(p.dir, ['run', '--dry-run', '--suite', 'both', 'evals/a.eval.ts'])
     assert.equal(narrowed.code, 0, narrowed.stdout + narrowed.stderr)
-    const none = await runCli(p.dir, ['run', '--dry-run', '--profile', 'other', 'evals/a.eval.ts'])
+    const none = await runCli(p.dir, ['run', '--dry-run', '--suite', 'other', 'evals/a.eval.ts'])
     assert.equal(none.code, 2, none.stdout + none.stderr)
     assert.match(
       none.stderr,
@@ -974,7 +949,7 @@ export default defineEval({
     )
   })
 
-  test('budget.duration stops new attempts; the run is marked budget and exits 1', async () => {
+  test('budget.duration stops new trials; the run is marked budget and exits 1', async () => {
     const p = await project('budget-duration', {
       'reeval.config.ts': config(
         `concurrency: 1, budget: { duration: '1s' },`,
@@ -982,7 +957,7 @@ export default defineEval({
       ),
       'evals/slow.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 4,
+  trials: 4,
   async task(c) {
  await c.send('x') 
   },
@@ -991,11 +966,11 @@ export default defineEval({
     })
     const r = await runCli(p.dir)
     assert.equal(r.code, 1, r.stdout + r.stderr)
-    assert.match(r.stdout, /Budget: 1s reached; running attempts finish, queued ones are skipped/)
+    assert.match(r.stdout, /Budget: 1s reached; running trials finish, queued ones are skipped/)
     const { run, evals } = readRun(p.dir)
     assert.equal(run.status, 'budget')
     assert.deepEqual(run.budget, { duration: '1s' })
-    const outcomes = evals[0]?.attempts.map((a) => a.outcome) ?? []
+    const outcomes = evals[0]?.trials.map((a) => a.outcome) ?? []
     assert.ok(outcomes.includes('pass') && outcomes.includes('skipped'), outcomes.join(','))
     assert.deepEqual(recordedRuns(p.dir), [], 'not recorded without --record or record: always')
 
@@ -1015,7 +990,7 @@ export default defineEval({
       ),
       'evals/slow.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 4,
+  trials: 4,
   async task(c) {
  await c.send('x') 
   },
@@ -1027,7 +1002,7 @@ export default defineEval({
     assert.equal(inCI.code, 1, inCI.stdout + inCI.stderr)
     assert.match(inCI.stdout, /^recorded evals\/\.history\/\S+\.json/m)
     assert.equal(readRun(ci.dir, { history: 'evals/.history' }).run.status, 'budget')
-    const compared = await runCli(ci.dir, ['compare', '--json'])
+    const compared = await runCli(ci.dir, ['diff', '--json'])
     assert.equal(JSON.parse(compared.stdout).base, null, 'a budget run is never the base')
 
     const always = await project('budget-record-always', files(` record: 'always',`))
@@ -1058,7 +1033,7 @@ describe('common mistakes', { concurrency: 4 }, () => {
     const fakeConfigInput = (environment = true) => ({
       agents: fakeAgent({}),
       sandbox: fakeSandbox({ dir: join(root, 'sandboxes') }),
-      ...(environment ? { environments: defineEnvironment('fake', {}) } : {}),
+      ...(environment ? { environment: defineEnvironment('fake', {}) } : {}),
       judge: { model: fakeJudge({ score: 0.9 }) },
     })
     let files = 0
@@ -1073,7 +1048,7 @@ describe('common mistakes', { concurrency: 4 }, () => {
         if (
           'task' in result ||
           'cases' in result ||
-          'runs' in result ||
+          'trials' in result ||
           'compare' in result ||
           'agents' in result
         )
@@ -1093,7 +1068,7 @@ describe('common mistakes', { concurrency: 4 }, () => {
         config: resolveConfig(config, root),
         tags: [],
         concurrency: 1,
-        profile: null,
+        suite: null,
       }
       useEngine({
         registerTest,
@@ -1117,18 +1092,18 @@ describe('common mistakes', { concurrency: 4 }, () => {
 
     const cases: Array<[string, () => unknown, RegExp]> = [
       [
-        'a question that shows the model nothing',
+        'singular question option instead of questions',
         () => ({
-          question: { model: 'google/gemini-3.8-flash' },
-          questions: [{ question: 'Q', diff: false, output: false, trajectory: false }],
+          question: { model: 'google/gemini-3.8-flash' } as never,
+          questions: ['Q'],
           task: async () => {},
         }),
-        /questions "Q" in evals\/m\d+\.eval\.ts shows the model nothing:/,
+        /Unknown option "question" in evals\/m\d+\.eval\.ts\. Did you mean "questions"\?/,
       ],
       [
         'a variant with its own checks',
         () => ({
-          compare: { control: a, variants: [{ environment: a, check: () => {} } as never] },
+          compare: { baseline: a, variants: [{ environment: a, check: () => {} } as never] },
           task: async () => {},
         }),
         /compare\.variants in evals\/m\d+\.eval\.ts must be environments from defineEnvironment/,
@@ -1136,55 +1111,55 @@ describe('common mistakes', { concurrency: 4 }, () => {
       [
         'compare scoped to a harness the eval does not run',
         () => ({
-          compare: { control: b, variants: [a], agents: ['sonnet'] },
+          compare: { baseline: b, variants: [a], agents: ['sonnet'] },
           task: async () => {},
         }),
         /compare\.agents lists sonnet, which evals\/m\d+\.eval\.ts doesn't run/,
       ],
       [
-        'compare arms whose refs come from unset variables',
+        'compare environments whose refs come from unset variables',
         () => {
           const base = defineEnvironment('base', ({ git }) => ({
             workspace: git('..', { ref: process.env.REEVAL_TEST_UNSET_BASE }),
           }))
-          const head = base.extendEnvironment('head', ({ git }) => ({
+          const head = base.extend('head', ({ git }) => ({
             workspace: git('..', { ref: process.env.REEVAL_TEST_UNSET_HEAD }),
           }))
-          return { compare: { control: base, variants: [head] }, task: async () => {} }
+          return { compare: { baseline: base, variants: [head] }, task: async () => {} }
         },
         /compare in evals\/m\d+\.eval\.ts runs head and base on the same tree/,
       ],
       [
-        'a variant that is the control',
+        'a variant that is the baseline',
         () => ({
           environment: a,
-          compare: { control: a, variants: [a, b] },
+          compare: { baseline: a, variants: [a, b] },
           task: async () => {},
         }),
-        /sets both environments and compare\. With compare, the control is compare\.control/,
+        /sets both environment and compare\. With compare, the baseline is compare\.baseline/,
       ],
       [
-        'a pairwise question across environments without a compare',
+        'a pairwise question without a compare',
         () => ({
           environment: a,
-          questions: [{ question: 'Which?', across: 'environment', diff: true }],
+          questions: [{ question: 'Which?', pairwise: true }],
           task: async () => {},
         }),
-        /questions "Which\?" in evals\/m\d+\.eval\.ts varies the environment \(across: 'environment'\)/,
+        /questions "Which\?" in evals\/m\d+\.eval\.ts sets pairwise: true, which requires compare/,
       ],
       [
-        'a pairwise question across harnesses on one harness',
+        'legacy across field on a question',
         () => ({
-          compare: { control: a, variants: [b] },
-          questions: [{ question: 'Which?', across: 'harness', diff: true }],
+          compare: { baseline: a, variants: [b] },
+          questions: [{ question: 'Which?', across: 'environment' } as never],
           task: async () => {},
         }),
-        /questions "Which\?" in evals\/m\d+\.eval\.ts: across is 'environment'.*Did you mean 'agent'\?/,
+        /questions in evals\/m\d+\.eval\.ts does not accept "across"\. Use pairwise: true on a compare eval/,
       ],
       [
         'pinning something that cannot be pinned',
         () => ({ pin: ['timeout'] as never, task: async () => {} }),
-        /pin in evals\/m\d+\.eval\.ts lists agents, runs and\/or compare \(got "timeout"\)/,
+        /pin in evals\/m\d+\.eval\.ts lists agents, trials and\/or compare \(got "timeout"\)/,
       ],
       [
         'a harness edit naming a harness the eval does not inherit',
@@ -1197,13 +1172,13 @@ describe('common mistakes', { concurrency: 4 }, () => {
         /agents in evals\/m\d+\.eval\.ts takes \{ add \} or \{ only \}, not both/,
       ],
       [
-        'repeat instead of runs',
+        'repeat instead of trials',
         () => ({ repeat: 3, task: async () => {} }) as never,
-        /Unknown option "repeat".*Did you mean "runs"\?/,
+        /Unknown option "repeat".*Did you mean "trials"\?/,
       ],
       [
         'an eval with no function',
-        () => ({ runs: 2 }),
+        () => ({ trials: 2 }),
         /its eval has no task\. Give defineEval the eval's body/,
       ],
       [
@@ -1235,14 +1210,14 @@ describe('common mistakes', { concurrency: 4 }, () => {
         /files\["~\/\.\.\/\.\.\/x"\] in defineEnvironment\("e"\): paths .* never use \.\./,
       ],
       [
-        'runs 0',
-        () => ({ runs: 0, task: async () => {} }),
-        /runs in evals\/m\d+\.eval\.ts must be a whole number of at least 1 \(got 0\)/,
+        'trials 0',
+        () => ({ trials: 0, task: async () => {} }),
+        /trials in evals\/m\d+\.eval\.ts must be a whole number of at least 1 \(got 0\)/,
       ],
       [
-        'threshold instead of target',
+        'threshold instead of minScore',
         () => ({ threshold: 0.8, task: async () => {} }) as never,
-        /Unknown option "threshold" in evals\/m\d+\.eval\.ts\. Did you mean "target"\?/,
+        /Unknown option "threshold" in evals\/m\d+\.eval\.ts\. Did you mean "minScore"\?/,
       ],
       [
         'no harness',
@@ -1391,15 +1366,15 @@ describe('common mistakes', { concurrency: 4 }, () => {
       })
     }
 
-    test('compare arms on one workspace that differ in something else plan', async () => {
+    test('compare environments on one workspace that differ in something else plan', async () => {
       const base = defineEnvironment('base', ({ git }) => ({ workspace: git('..') }))
-      const skilled = base.extendEnvironment('skilled', ({ git }) => ({
+      const skilled = base.extend('skilled', ({ git }) => ({
         workspace: git('..'),
         files: { 'SKILL.md': 'x' },
       }))
       assert.equal(
         await refusal(() => ({
-          compare: { control: base, variants: [skilled] },
+          compare: { baseline: base, variants: [skilled] },
           task: async () => {},
         })),
         null,
@@ -1413,14 +1388,19 @@ describe('common mistakes', { concurrency: 4 }, () => {
         /env\.GOOGLE_API_KEY in reeval\.config\.ts is a literal string\. Pass secrets with secret\.fromEnv\(\) so they're redacted and never recorded\./,
       ],
       [
-        'widening in a profile limit',
-        { profiles: { pr: { limit: { agents: [fakeAgent({ id: 'a' })] } } } },
-        /profiles\.pr\.limit\.agents in reeval\.config\.ts can only list agent ids to allow \(got fakeAgent\(\{ … \}\)\)\. To add agents, use profiles\.pr\.defaults\.agents\./,
+        'removed profiles in config',
+        { profiles: { pr: {} } },
+        /profiles was removed in favor of suites \(defineSuite\(name, spec\)\)/,
+      ],
+      [
+        'removed defaultProfile in config',
+        { defaultProfile: 'pr' },
+        /defaultProfile was removed in favor of defaultSuite/,
       ],
       [
         'a usd budget',
         { budget: { usd: 20 } },
-        /budget\.usd in reeval\.config\.ts isn't supported yet: reeval records the tokens and cost of each attempt, but enforces no cost or token budget\. Cap the run with attempts or duration\./,
+        /budget\.usd in reeval\.config\.ts isn't supported yet: reeval records the tokens and cost of each trial, but enforces no cost or token budget\. Cap the run with trials or duration\./,
       ],
       [
         'an unbrokered policy reeval does not know',
@@ -1463,19 +1443,9 @@ describe('common mistakes', { concurrency: 4 }, () => {
         /Unknown option "dir" in debug in reeval\.config\.ts\. Use keep, traceBufferMb\./,
       ],
       [
-        'control reuse',
-        { profiles: { pr: { reuse: 'control' } } },
-        /Unknown option "reuse" in profiles\.pr in reeval\.config\.ts\. Reusing control results from \.history isn’t built yet/,
-      ],
-      [
         'a sandbox that is not one of the sandbox helpers on defineConfig',
         { sandbox: { kind: 'vm' } },
         /sandbox in reeval\.config\.ts must come from docker\(\), podman\(\), fakeSandbox\(\) or tart\(\)/,
-      ],
-      [
-        'a sandbox that is not one of the sandbox helpers on profile defaults',
-        { profiles: { pr: { defaults: { sandbox: { kind: 'vm' } } } } },
-        /sandbox in profiles\.pr\.defaults in reeval\.config\.ts must come from docker\(\), podman\(\), fakeSandbox\(\) or tart\(\)/,
       ],
     ]
     for (const [what, extra, message] of configCases) {
@@ -1508,7 +1478,7 @@ defineEnvironment('py', { dockerfile: './Dockerfile' } as never)
 const a = defineEnvironment('a', {})
 const b = defineEnvironment('b', {})
 export default defineEval({
-  compare: { control: b, variants: [a], agents: ['sonnet'] },
+  compare: { baseline: b, variants: [a], agents: ['sonnet'] },
   async task() {},
 })
 `,
@@ -1579,49 +1549,24 @@ export default defineEval({ async task() {} })
     )
   })
 
-  test('--profile picks the history store a command reads, as REEVAL_PROFILE does', async () => {
-    const p = await project('profile-history', {
-      'reeval.yaml': [
-        'agents: { kind: fake }',
-        'sandbox: { kind: fake }',
-        'profiles:',
-        '  ci:',
-        '    history: { store: { kind: s3, bucket: runs } }',
-        '',
-      ].join('\n'),
+  test('--profile and REEVAL_PROFILE fail fast pointing to --suite and REEVAL_SUITE', async () => {
+    const p = await project('profile-removed', {
+      'reeval.config.ts': fakeConfig(),
       'evals/a.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({ async task() {} })
 `,
     })
-    const local = await runCli(p.dir, ['history'])
-    assert.equal(local.code, 0, local.stdout + local.stderr)
-    const remote =
-      /^reeval: reeval studio reads a local\(\) history only, and history\.store in reeval\.yaml keeps runs in s3:\/\/runs\./
-    for (const [args, env] of [
-      [['studio', '--no-open', '--profile', 'ci'], {}],
-      [['studio', '--no-open'], { REEVAL_PROFILE: 'ci' }],
-    ] as const) {
-      const r = await runCli(p.dir, [...args], { env })
-      assert.equal(r.code, 2, r.stdout + r.stderr)
-      assert.match(r.stderr, remote, args.join(' '))
-    }
-    const plan = await runCli(p.dir, ['run', '--profile', 'ci', '--dry-run'])
-    assert.equal(plan.code, 0, plan.stdout + plan.stderr)
-    const unknown = await runCli(p.dir, ['show', '--profile', 'nope'])
-    assert.equal(unknown.code, 2, unknown.stdout + unknown.stderr)
-    assert.match(unknown.stderr, /Unknown profile "nope"\. Profiles in reeval\.yaml: ci\./)
-    writeFileSync(join(p.dir, '.env'), 'REEVAL_PROFILE=ci\n')
-    const fromEnv = await runCli(p.dir, ['studio', '--no-open'])
-    assert.equal(fromEnv.code, 2, fromEnv.stdout + fromEnv.stderr)
-    assert.match(fromEnv.stderr, remote, 'REEVAL_PROFILE in .env')
+    const flag = await runCli(p.dir, ['run', '--profile', 'ci'])
+    assert.equal(flag.code, 2, flag.stdout + flag.stderr)
+    assert.match(flag.stderr, /--profile was removed in favor of --suite/)
+    const env = await runCli(p.dir, ['run', '--dry-run'], { env: { REEVAL_PROFILE: 'ci' } })
+    assert.equal(env.code, 2, env.stdout + env.stderr)
+    assert.match(env.stderr, /REEVAL_PROFILE was removed in favor of REEVAL_SUITE/)
   })
 
   test('config errors name the config file that was read, as typed from the current directory', async () => {
     const bad = (extra: string) =>
-      config(extra).replace(
-        "import { defineConfig } from 'reeval'",
-        "import { defineConfig, defineEnvironment } from 'reeval'",
-      )
+      config(extra).replace('defineConfig,', 'defineConfig, defineSuite,')
     const p = await project('config-path', {
       'reeval.config.ts': bad('agent: [],'),
       'reeval.compare.config.ts': bad(`compare: { variants: [defineEnvironment('x', {})] },`),
@@ -1631,14 +1576,14 @@ export default defineEval({ async task() {} })
         'export default defineConfig({',
         'defineConfig({',
       ),
-      'reeval.profile.config.ts': bad(`profiles: { pr: {} },`),
-      'reeval.budget.config.ts': bad('budget: { attempts: 1 },'),
+      'reeval.suite.config.ts': bad(`suites: [defineSuite('pr', {})],`),
+      'reeval.budget.config.ts': bad('budget: { trials: 1 },'),
       'reeval.include.config.ts': bad(`include: ['nothing/**/*.eval.ts'],`),
       'reeval.judge.config.ts': bad('').replace('judge: { model: fakeJudge({ score: 0.9 }) },', ''),
       'reeval.unbrokered.config.ts': bad(`secrets: { unbrokered: 'error' },`),
       'evals/e.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
-  runs: 2,
+  trials: 2,
   async task() {
 
   },
@@ -1690,13 +1635,13 @@ export default defineEval({
       ],
       [
         '.',
-        ['--config', 'reeval.profile.config.ts', '--profile', 'nope'],
-        /Profiles in reeval\.profile\.config\.ts: pr\./,
+        ['--config', 'reeval.suite.config.ts', '--suite', 'nope'],
+        /Suites in reeval\.suite\.config\.ts: pr\./,
       ],
       [
         '.',
         ['--config', 'reeval.budget.config.ts', 'e.eval'],
-        /over budget\.attempts 1 \(reeval\.budget\.config\.ts\)/,
+        /over budget\.trials 1 \(reeval\.budget\.config\.ts\)/,
       ],
       [
         '.',
@@ -1841,7 +1786,7 @@ export default defineEval({ environment: maybe, async task() {} })
     )
   })
 
-  test("secrets: { unbrokered: 'error' } refuses a to: 'checks' secret without hosts before setup runs", async () => {
+  test("secrets: { unbrokered: 'error' } refuses a to: 'graders' secret without hosts before setup runs", async () => {
     const serverEval = (secret: string) => `import { defineEnvironment, defineEval } from 'reeval'
 import { docker } from 'reeval/sandbox'
 const server = defineEnvironment('server', ({ secret }) => ({
@@ -1855,7 +1800,7 @@ export default defineEval({ environment: server, async task() {} })
     const env = { CHECK_TOKEN: 'set-on-this-host' }
     const p = await project('unbrokered-checks-strict', {
       'reeval.config.ts': config,
-      'evals/one.eval.ts': serverEval("secret({ to: 'checks' })"),
+      'evals/one.eval.ts': serverEval("secret({ to: 'graders' })"),
     })
     const r = await runCli(p.dir, ['run'], { env })
     assert.equal(r.code, 2, r.stdout + r.stderr)
@@ -1866,7 +1811,7 @@ export default defineEval({ environment: server, async task() {} })
     // Twin: brokered with hosts, the same eval plans.
     const brokered = await project('unbrokered-checks-brokered', {
       'reeval.config.ts': config,
-      'evals/one.eval.ts': serverEval("secret({ to: 'checks', hosts: ['api.example.com'] })"),
+      'evals/one.eval.ts': serverEval("secret({ to: 'graders', hosts: ['api.example.com'] })"),
     })
     const ok = await runCli(brokered.dir, ['run', '--dry-run'], { env })
     assert.equal(ok.code, 0, ok.stdout + ok.stderr)
@@ -1901,7 +1846,7 @@ import { fakeSandbox } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
 export default defineConfig(({ secret }) => ({
   agents: fakeAgent({}),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
   env: { APP_TOKEN: secret.fromEnv('REEVAL_TEST_HOST_TOKEN'), MODE: 'test' },
 }))
@@ -1922,7 +1867,7 @@ export const withSkill = defineEnvironment('with-skill', ({ file, mcp, secret, s
   env: {
     FLAVOR: 'mint',
     EXTRA_TOKEN: secret.fromEnv('REEVAL_TEST_HOST_TOKEN'),
-    CHECK_TOKEN: secret.fromEnv('REEVAL_TEST_HOST_TOKEN', { to: 'checks' }),
+    CHECK_TOKEN: secret.fromEnv('REEVAL_TEST_HOST_TOKEN', { to: 'graders' }),
     MAYBE_TOKEN: secret.fromEnv('REEVAL_TEST_NOT_SET', { optional: true }),
   },
   setup: [{ run: 'printf %s "$EXTRA_TOKEN$CHECK_TOKEN" | wc -c > secret-length.txt', timeout: '10s' }],
@@ -1932,7 +1877,7 @@ export const withSkill = defineEnvironment('with-skill', ({ file, mcp, secret, s
 import { defineEval } from 'reeval'
 import { plain, withSkill } from './envs.ts'
 export default defineEval({
-  runs: 1, compare: { control: plain, variants: [withSkill] },
+  trials: 1, compare: { baseline: plain, variants: [withSkill] },
   async task(c) {
 
   const turn = await c.send('greet')
@@ -1940,10 +1885,10 @@ export default defineEval({
   const token = (await c.exec('printf %s "$APP_TOKEN"')).stdout
   assert.equal(token, 's3cret-value-123')
   assert.equal((await c.exec('printf %s "$MODE"')).stdout, 'test')
-  if (c.attempt.cell.role === 'control') {
+  if (c.trial.cell.role === 'baseline') {
     assert.equal(loaded, false)
     assert.equal(await c.readFile('AGENTS.md'), null)
-    throw new Error('the control never knows the house style')
+    throw new Error('the baseline never knows the house style')
   }
   assert.equal(loaded, true)
   assert.equal(await c.readFile('AGENTS.md'), 'Always write tests.')
@@ -1963,7 +1908,7 @@ export default defineEval({
     })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(r.stdout, /^\[greets#1 with-skill\] ▶ greets/m)
-    assert.match(r.stdout, /^[│ ]+with-skill +1 of 1 {2}helped$/m)
+    assert.match(r.stdout, /^[│ ]+with-skill +100% \(1\/1\) .*\+100 pts · helped$/m)
     const { run, evals, dir } = readRun(p.dir)
     const envs = Object.fromEntries(run.environments.map((e) => [e.name, e]))
     assert.deepEqual(Object.keys(envs).sort(), ['plain', 'with-skill'])
@@ -1979,14 +1924,17 @@ export default defineEval({
     assert.equal('image' in (w ?? {}), false, 'environments record no image steps')
     assert.equal(w?.setup.length, 1)
     const [e] = evals
-    const variant = e?.attempts.find((a) => a.cell === 'fake/with-skill/fake')
+    const variant = e?.trials.find((a) => a.cell === 'fake/with-skill/fake')
     assert.deepEqual(variant?.env, {
       vars: ['FLAVOR', 'MODE'],
       secrets: ['APP_TOKEN', 'CHECK_TOKEN', 'EXTRA_TOKEN'],
       brokered: [],
     })
-    assert.ok(variant?.files.setupLog, 'setup steps write setup.log')
-    assert.match(readRun(p.dir).read(variant?.files.setupLog?.path ?? ''), /exit 0 after \d+m?s/)
+    assert.ok(variant?.finalState.files.setupLog, 'setup steps write setup.log')
+    assert.match(
+      readRun(p.dir).read(variant?.finalState.files.setupLog?.path ?? ''),
+      /exit 0 after \d+m?s/,
+    )
     assert.notEqual(e?.cells[0]?.fingerprint, e?.cells[1]?.fingerprint)
     let leaks = ''
     try {
@@ -2252,7 +2200,7 @@ const tools = defineEnvironment('tools', {
 })
 export default defineConfig({
   agents: fakeAgent({}),
-  environments: tools,
+  environment: tools,
   judge: { model: fakeJudge() },
 })
 `,
@@ -2310,20 +2258,20 @@ export default defineEval({ async task() {} })
     assert.equal(existsSync(runs) ? readdirSync(runs).length : 0, 0, 'a dry run writes no run')
   })
 
-  test('reeval image build --profile plans the images with the profile, as reeval run does', async () => {
-    const p = await project('image-profile', {
+  test('reeval image build --suite plans the images with the suite, as reeval run does', async () => {
+    const p = await project('image-suite', {
       'reeval.config.ts': `
-import { defineConfig } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { claudeCode, fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
 export default defineConfig({
   agents: fakeAgent({}),
   judge: { model: fakeJudge() },
-  profiles: {
-    claude: { defaults: { agents: claudeCode({ model: 'claude-sonnet-5' }) } },
-    tools: { tags: ['tools'] },
-  },
+  suites: [
+    defineSuite('claude', { agents: claudeCode({ model: 'claude-sonnet-5' }) }),
+    defineSuite('tools', { tags: ['tools'] }),
+  ],
 })
 `,
       'docker/tools/Dockerfile': `ARG REEVAL_BASE\nFROM \${REEVAL_BASE}\nRUN echo tools\n`,
@@ -2359,32 +2307,129 @@ export default defineEval({
     assert.match(none, cursor)
     assert.doesNotMatch(none, claude)
     assert.match(none, tools)
-    // The profile's harness picks its image.
-    const onClaude = await dry(['--profile', 'claude'])
+    // The suite's agent picks its image.
+    const onClaude = await dry(['--suite', 'claude'])
     assert.match(onClaude, claude)
     assert.doesNotMatch(onClaude, cursor)
     // Its tags narrow the evals, so the plain eval's image drops out.
-    const tagged = await dry(['--profile', 'tools'])
+    const tagged = await dry(['--suite', 'tools'])
     assert.match(tagged, /^images {2}1 sandbox image /m)
     assert.match(tagged, tools)
     assert.doesNotMatch(tagged, /^docker · /m)
-    // REEVAL_PROFILE works too, and the flag wins over it.
-    assert.match(await dry([], { REEVAL_PROFILE: 'claude' }), claude)
-    assert.match(await dry(['--profile', 'claude'], { REEVAL_PROFILE: 'tools' }), claude)
+    // REEVAL_SUITE works too, and the flag wins over it.
+    assert.match(await dry([], { REEVAL_SUITE: 'claude' }), claude)
+    assert.match(await dry(['--suite', 'claude'], { REEVAL_SUITE: 'tools' }), claude)
 
-    const unknown = await runCli(p.dir, ['image', 'build', '--dry-run', '--profile', 'nope'])
+    const unknown = await runCli(p.dir, ['image', 'build', '--dry-run', '--suite', 'nope'])
     assert.equal(unknown.code, 2, unknown.stdout + unknown.stderr)
     assert.match(
       unknown.stderr,
-      /^reeval: Unknown profile "nope"\. Profiles in reeval\.config\.ts: claude, tools\.\n$/,
+      /^reeval: Unknown suite "nope"\. Suites in reeval\.config\.ts: claude, tools\.\n$/,
     )
-    // A missing config is refused before a profile is named.
-    const bare = await project('image-profile-bare', {})
-    const noConfig = await runCli(bare.dir, ['image', 'build', '--dry-run', '--profile', 'x'])
+    // A missing config is refused before a suite is named.
+    const bare = await project('image-suite-bare', {})
+    const noConfig = await runCli(bare.dir, ['image', 'build', '--dry-run', '--suite', 'x'])
     assert.equal(noConfig.code, 2, noConfig.stdout + noConfig.stderr)
     assert.match(
       noConfig.stderr,
       /^reeval: No reeval\.config\.ts \(or reeval\.config\.mts, reeval\.config\.cts, reeval\.config\.js, reeval\.config\.mjs, reeval\.config\.cjs, reeval\.yaml, reeval\.yml\) here or above\. Run reeval init\.\n$/,
     )
+  })
+
+  test('suite.gate merges additively with provenance, suite.gate: false disables gating without bypassing minLift validation, and suite.files / suite.evals / --no-suite filter cleanly', async () => {
+    const p = await project('suite-gates-and-filters', {
+      'reeval.config.ts': `
+import { allPass, defineConfig, defineEnvironment, defineSuite, passRate } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+export default defineConfig({
+  agents: fakeAgent({ files: { 'out.txt': 'ok\\n' } }),
+  environment: defineEnvironment('fake', {}),
+  defaultSuite: { local: 'narrow' },
+  suites: [
+    defineSuite('strict', { gate: passRate(0.9) }),
+    defineSuite('ungated', { gate: false }),
+    defineSuite('narrow', { files: ['evals/a/*.eval.ts'], evals: ['a/alpha'] }),
+  ],
+})
+`,
+      'evals/a/alpha.eval.ts': `import { allPass, defineEval } from 'reeval'
+export default defineEval({
+  gate: allPass(),
+  async task(c) { await c.send('go') },
+})
+`,
+      'evals/a/beta.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({
+  async task(c) { await c.send('go') },
+})
+`,
+      'evals/b/gamma.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({
+  async task(c) { await c.send('go') },
+})
+`,
+    })
+
+    // Default local suite ('narrow') applies suite.files + suite.evals -> only a/alpha runs.
+    const narrowRun = await runCli(p.dir, ['run', '--dry-run', '--json'])
+    assert.equal(narrowRun.code, 0, narrowRun.stderr)
+    const narrowPlan = JSON.parse(narrowRun.stdout)
+    assert.deepEqual(
+      narrowPlan.evals.map((e: { name: string }) => e.name),
+      ['a/alpha'],
+    )
+
+    // --no-suite overrides defaultSuite.local -> all three evals run.
+    const noSuiteRun = await runCli(p.dir, ['run', '--no-suite', '--dry-run', '--json'])
+    assert.equal(noSuiteRun.code, 0, noSuiteRun.stderr)
+    const noSuitePlan = JSON.parse(noSuiteRun.stdout)
+    assert.deepEqual(
+      noSuitePlan.evals.map((e: { name: string }) => e.name),
+      ['a/alpha', 'a/beta', 'b/gamma'],
+    )
+
+    // suite.gate adds suite gates to eval gates with provenance ('eval' vs 'suite').
+    const strictRun = await runCli(p.dir, ['run', '--suite', 'strict', '--json'])
+    assert.equal(strictRun.code, 0, strictRun.stderr)
+    const strictRec = JSON.parse((await runCli(p.dir, ['show', '--json'])).stdout)
+    const alphaStrict = strictRec.evals.find((e: { name: string }) => e.name === 'a/alpha')
+    assert.equal(alphaStrict?.gated, true)
+    assert.deepEqual(
+      alphaStrict?.gates.map((g: { kind: string; source: string }) => [g.kind, g.source]),
+      [
+        ['all-pass', 'eval'],
+        ['pass-rate', 'suite'],
+      ],
+    )
+
+    // suite.gate: false disables gating on every eval in the suite.
+    const ungatedRun = await runCli(p.dir, ['run', '--suite', 'ungated', '--json'])
+    assert.equal(ungatedRun.code, 0, ungatedRun.stderr)
+    const ungatedRec = JSON.parse((await runCli(p.dir, ['show', '--json'])).stdout)
+    const alphaUngated = ungatedRec.evals.find((e: { name: string }) => e.name === 'a/alpha')
+    assert.equal(alphaUngated?.gated, false)
+    assert.deepEqual(alphaUngated?.gates, [])
+
+    // Authored minLift() without compare is still refused even under suite.gate: false.
+    const badLift = await project('suite-gate-false-invalid-minlift', {
+      'reeval.config.ts': `
+import { defineConfig, defineEnvironment, defineSuite } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+export default defineConfig({
+  agents: fakeAgent({}),
+  environment: defineEnvironment('fake', {}),
+  suites: [defineSuite('ungated', { gate: false })],
+})
+`,
+      'evals/bad.eval.ts': `import { defineEval, minLift } from 'reeval'
+export default defineEval({
+  gate: minLift(0.2) as never,
+  async task(c) { await c.send('go') },
+})
+`,
+    })
+    const refused = await runCli(badLift.dir, ['run', '--suite', 'ungated', '--dry-run'])
+    assert.equal(refused.code, 2, refused.stdout + refused.stderr)
+    assert.match(refused.stderr, /uses minLift\(\) in gate, which requires compare/)
   })
 })

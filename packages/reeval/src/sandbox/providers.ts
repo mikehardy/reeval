@@ -14,16 +14,17 @@ import type { ParsedTartHost } from '../contract/tart.ts'
 import { pluginBuildId } from '../environment/plugins.ts'
 import { UsageError } from '../errors.ts'
 import type {
-  AttemptImage,
+  Agent,
   BoatSandboxDescriptor,
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
-  HarnessDescriptor,
   PluginSource,
   SandboxBase,
   TartSandboxDescriptor,
+  TrialImage,
+  VercelSandboxDescriptor,
   VmImage,
 } from '../types.ts'
 import type { BoatImage, BoatImageTimings } from './boat-images.ts'
@@ -42,13 +43,21 @@ import { tartBakeKey } from './tart-bake.ts'
 import { LOCAL_TART, type TartTarget } from './tart-cli.ts'
 import type { HostProbe, PreparedHost } from './tart-hosts.ts'
 
+/** Resolves an agent descriptor to its target harness name (`'oracle'` for oracle trials). */
+const targetKind = (harness: Agent) =>
+  harness.harness === 'fake'
+    ? harness.id?.startsWith('oracle:')
+      ? 'oracle'
+      : (harness.layout ?? 'cursor')
+    : harness.harness
+
 /** The key of a Docker sandbox's image: what's in it, not the limits or user it runs with. */
 export const dockerKey = (
   sandbox: DockerSandboxDescriptor,
-  harness: HarnessDescriptor,
+  harness: Agent,
   plugins: readonly PluginSource[] = [],
 ) => {
-  const kind = harness.kind === 'fake' ? (harness.layout ?? 'cursor') : harness.kind
+  const kind = targetKind(harness)
   const { image, from, dockerfile, install } = sandbox
   return JSON.stringify({
     harness: kind,
@@ -212,7 +221,7 @@ export function dockerProvider(
     },
     key: dockerKey,
     async prepare(sandbox, harness, ctx, plugins = []) {
-      const { createBuilds, imageHarness, prepareImage } = await import('./prepare.ts')
+      const { createBuilds, prepareImage, targetHarness } = await import('./prepare.ts')
       builds ??= createBuilds({
         retry: ctx.retry,
         log: ctx.log,
@@ -223,7 +232,7 @@ export function dockerProvider(
       })
       return await prepareImage(
         sandbox,
-        imageHarness(harness),
+        targetHarness(harness),
         ctx.root,
         ctx.signal,
         builds,
@@ -241,7 +250,7 @@ export function dockerProvider(
 export const preparedImage = (handle: PreparedHandle): PreparedImage => handle as PreparedImage
 
 /** {@link preparedImage} as the record has it: the image, without the plugins built into it. */
-export const attemptImage = (handle: PreparedHandle): AttemptImage => {
+export const trialImage = (handle: PreparedHandle): TrialImage => {
   const { plugins: _, ...image } = preparedImage(handle)
   return image
 }
@@ -296,8 +305,12 @@ export const vmImage = (handle: PreparedHandle): VmImage | null => {
   return { ref: h.image, digest: typeof h.digest === 'string' ? h.digest : null }
 }
 
-/** The saved snapshot and image the Boat provider's `prepare` found or built, if there's one. */
+/** The saved snapshot and image Boat's or Vercel's `prepare` found or built, if there's one. */
 export const sandboxBase = (handle: PreparedHandle): SandboxBase | null => {
+  const nested = (handle as { base?: SandboxBase } | null)?.base
+  if (nested && typeof nested.snapshot === 'string' && typeof nested.image === 'string') {
+    return nested
+  }
   const h = handle as Partial<BoatImage> | null
   if (
     typeof h?.snapshot !== 'string' ||
@@ -332,7 +345,7 @@ const tartRefusal = (message: string): PrepareError =>
     message,
   })
 
-/** The hosts a Tart provider's `prepare` started each attempt's VM on, when it ran on others. */
+/** The hosts a Tart provider's `prepare` started each trial's VM on, when it ran on others. */
 export const preparedHosts = (handle: PreparedHandle): PreparedHost[] | null => {
   const hosts = (handle as { hosts?: unknown } | null)?.hosts
   return Array.isArray(hosts) ? (hosts as PreparedHost[]) : null
@@ -489,7 +502,7 @@ export const tartProvider = (
       const digests = new Set(each.map((h) => h.digest))
       if (digests.size > 1) {
         throw tartRefusal(
-          `tart(${sandbox.image}) is a different image on each host, so the record can't say which one an attempt ran:\n${each
+          `tart(${sandbox.image}) is a different image on each host, so the record can't say which one a trial ran:\n${each
             .map((h) => `  ${h.host}: ${h.digest ?? 'no digest'}`)
             .join(
               '\n',
@@ -559,7 +572,7 @@ export const tartProvider = (
   /** Pulls `sandbox`'s image on `on` (with `pull`), reads its digest, and bakes the harness there. */
   async function prepareOn(
     sandbox: TartSandboxDescriptor,
-    harness: HarnessDescriptor,
+    harness: Agent,
     ctx: PrepareContext,
     on: TartTarget,
   ): Promise<{ digest: string | null; baked?: string }> {
@@ -677,13 +690,13 @@ export const boatProvider = (
 const imageIdentity = (
   sandbox: BoatSandboxDescriptor,
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   plugins: readonly PluginSource[],
 ) =>
   JSON.stringify({
     apiKey: sandbox.apiKey.from,
     prefix: sandbox.prefix,
-    harness: harness.kind === 'fake' ? (harness.layout ?? 'cursor') : harness.kind,
+    harness: harness.harness === 'fake' ? (harness.layout ?? 'cursor') : harness.harness,
     recipe,
     ...(plugins.length ? { plugins: plugins.map(pluginBuildId) } : {}),
   })
@@ -703,7 +716,7 @@ export const daytonaProvider = (): SandboxProvider<DaytonaSandboxDescriptor> => 
       prefix: sandbox.prefix,
       size: sandbox.size ?? 'medium',
       recipe: { image, from, dockerfile, install },
-      harness: bake?.label ?? harness.kind,
+      harness: bake?.label ?? harness.harness,
     })
   },
   async prepare(sandbox, harness, ctx) {
@@ -817,6 +830,47 @@ export const createProviders = (
   ...machineProviders({ pull: !!options.pull, force: !!options.force }),
 })
 
+/**
+ * Vercel Sandbox: checks Node >= 22.19, SDK load and credentials; in pooled Docker mode
+ * (`trialsPerMachine > 1`), prepares the regional Docker VM snapshot.
+ */
+export const vercelProvider = (): SandboxProvider<VercelSandboxDescriptor> => ({
+  kind: 'vercel',
+  check: async () => {},
+  key: (sandbox, harness) => {
+    const { image, from, dockerfile, install } = sandbox
+    const bake = harnessBake(harness)
+    return JSON.stringify({
+      token: sandbox.token?.from ?? 'VERCEL_TOKEN',
+      teamId: sandbox.teamId ?? null,
+      projectId: sandbox.projectId ?? null,
+      prefix: sandbox.prefix,
+      vcpus: sandbox.vcpus ?? null,
+      region: sandbox.region ?? null,
+      failoverRegions: sandbox.failoverRegions ?? null,
+      trialsPerMachine: sandbox.trialsPerMachine ?? 1,
+      recipe: { image, from, dockerfile, install },
+      harness: bake?.label ?? targetKind(harness),
+    })
+  },
+  async prepare(sandbox, harness, ctx) {
+    const { prepareVercel } = await import('./vercel.ts')
+    return prepareVercel(sandbox, harness, ctx)
+  },
+  classify: (error) => {
+    const message = error instanceof Error ? error.message : String(error)
+    return {
+      class: isTransient(message) ? 'transient' : 'config',
+      stage: 'vercel',
+      ref: null,
+      cause: null,
+      log: null,
+      message,
+      ...(error instanceof UsageError && { usage: true }),
+    }
+  },
+})
+
 /** Each machine provider's prepare provider, by its kind. */
 const machineProviders = (options: {
   pull: boolean
@@ -825,5 +879,6 @@ const machineProviders = (options: {
   tart: tartProvider(options),
   boat: boatProvider(),
   daytona: daytonaProvider(),
+  vercel: vercelProvider(),
   cloud: cloudProvider(),
 })

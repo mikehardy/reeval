@@ -1,21 +1,21 @@
-// `reeval mcp`'s failures tool: why each failed attempt of a run failed, in one answer sized for an
+// `reeval mcp`'s failures tool: why each failed trial of a run failed, in one answer sized for an
 // agent's context, and whether its cell failed before.
 import { join } from 'node:path'
 import { allRuns } from '../commands.ts'
 import { readRecord, scratchDir } from '../history/files.ts'
 import { toolTarget } from '../history/tool-target.ts'
 import type {
-  AttemptRecord,
   CellRecord,
   EvalEntry,
   FingerprintParts,
   HistoryCell,
   HistoryEntry,
   RunRecord,
+  TrialRecord,
 } from '../history/types.ts'
 import { resolveRun } from '../history/views.ts'
 import type { ResolvedConfig } from '../types.ts'
-import { gateLabel } from '../view/gate.ts'
+import { cellIsGated } from '../view/gate.ts'
 import type { TrajectoryLine } from '../view/model.ts'
 import { fileTail, trajectoryLines } from './files.ts'
 
@@ -76,13 +76,12 @@ function trajectoryTail(lines: TrajectoryLine[], tail: number) {
 
 const failedHere = (c: Pick<HistoryCell, 'fail' | 'infraError'>) => c.fail > 0 || c.infraError > 0
 
-/** The parts that differ; the gate from the cells, since a record from before it was a part has none. */
-const changedParts = (a: Pick<HistoryCell, 'gate' | 'fingerprintParts'>, b: typeof a) => {
+/** The parts that differ. */
+const changedParts = (a: Pick<HistoryCell, 'fingerprintParts'>, b: typeof a) => {
   const { fingerprintParts: x } = a
   const { fingerprintParts: y } = b
   const keys = [...new Set([...Object.keys(x), ...Object.keys(y)])] as Array<keyof FingerprintParts>
-  const parts = keys.filter((k) => k !== 'gate' && x[k] !== y[k])
-  return gateLabel(a.gate) === gateLabel(b.gate) ? parts : [...parts, 'gate' as const]
+  return keys.filter((k) => x[k] !== y[k])
 }
 
 function changedSources(
@@ -145,11 +144,11 @@ function cellHistory(entries: HistoryEntry[], run: RunRecord, e: EvalEntry, cell
   }
 }
 
-async function describeAttempt(
+async function describeTrial(
   config: ResolvedConfig,
   run: RunRecord,
   e: EvalEntry,
-  a: AttemptRecord,
+  a: TrialRecord,
   tail: number,
 ) {
   const cell = e.cells.find((c) => c.key === a.cell)
@@ -179,12 +178,12 @@ async function describeAttempt(
     a.error?.kind === 'assertion' && a.assertions?.some((x) => x.message === a.error?.message)
   return {
     eval: e.id,
-    attempt: a.key,
+    trial: a.key,
     cell: a.cell,
     harness: cell?.harness ?? null,
     environment: cell?.environment ?? null,
     outcome: a.outcome,
-    gated: cell ? cell.gate !== 'none' : true,
+    gated: cell ? cellIsGated(e.cells, cell, e.gated) : e.gated,
     error: a.error
       ? { kind: a.error.kind, message: repeated ? null : clip(a.error.message, 1500) }
       : null,
@@ -206,21 +205,22 @@ async function describeAttempt(
     turnErrors: a.turns.flatMap((t, i) => (t.error ? [{ turn: i + 1, error: t.error }] : [])),
     setupLogTail:
       a.outcome === 'infra_error'
-        ? await fileTail(config, run, a.files.setupLog?.path, 1500)
+        ? await fileTail(config, run, a.finalState.files.setupLog?.path, 1500)
         : null,
-    changedFiles: a.changedFiles.slice(0, 30).map((f) => `${f.status} ${f.path}`),
+    changedFiles: a.finalState.changedFiles.slice(0, 30).map((f) => `${f.status} ${f.path}`),
     finalMessage: finalText ? clip(finalText, 800) : null,
     trajectory: lines ? trajectoryTail(lines, tail) : null,
     files: {
-      trajectory: a.files.trajectory?.path ?? null,
-      diff: a.files.diff?.path ?? null,
-      setupLog: a.files.setupLog?.path ?? null,
+      trajectory: a.finalState.files.trajectory?.path ?? null,
+      diff: a.finalState.files.diff?.path ?? null,
+      setupLog: a.finalState.files.setupLog?.path ?? null,
     },
   }
 }
 
-const rank = (e: EvalEntry, a: AttemptRecord) => {
-  const gated = e.cells.find((c) => c.key === a.cell)?.gate !== 'none'
+const rank = (e: EvalEntry, a: TrialRecord) => {
+  const cell = e.cells.find((c) => c.key === a.cell)
+  const gated = cell ? cellIsGated(e.cells, cell, e.gated) : e.gated
   return (a.outcome === 'fail' ? 0 : 1) + (gated ? 0 : 2)
 }
 
@@ -236,7 +236,7 @@ export async function failuresView(
   const failing = run.evals
     .filter((e) => !needle || e.id.toLowerCase().includes(needle))
     .flatMap((e) =>
-      e.attempts
+      e.trials
         .filter((a) => a.outcome === 'fail' || a.outcome === 'infra_error')
         .map((a) => ({ e, a })),
     )
@@ -251,8 +251,8 @@ export async function failuresView(
     histories.set(id, cellHistory(entries, run, e, cell))
     return [{ eval: e.id, cell: a.cell, ...histories.get(id) }]
   })
-  const attempts = await Promise.all(
-    shown.map(({ e, a }) => describeAttempt(config, run, e, a, options.tail ?? DEFAULT_TAIL)),
+  const trials = await Promise.all(
+    shown.map(({ e, a }) => describeTrial(config, run, e, a, options.tail ?? DEFAULT_TAIL)),
   )
   const header = {
     runId: run.runId,
@@ -267,7 +267,7 @@ export async function failuresView(
     return {
       ...header,
       failing: 0,
-      attempts: [],
+      trials: [],
       cells: [],
       note: `Nothing failed in ${run.runId}${needle ? ` matching "${options.filter}"` : ''}.${latest ? ` The latest run with a failure is ${latest.runId}: pass it as run.` : ''}`,
     }
@@ -276,8 +276,8 @@ export async function failuresView(
     ...header,
     failing: failing.length,
     shown: shown.length,
-    attempts,
+    trials,
     cells,
-    next: `For the whole story of one attempt, trajectory { run: "${run.runId}", attempt }. compare { head: "${run.runId}" } diffs this run against its baseline; query_flaky_cells says whether a cell fails intermittently across runs.`,
+    next: `For the whole story of one trial, trajectory { run: "${run.runId}", trial }. compare { head: "${run.runId}" } diffs this run against its baseline; query_flaky_cells says whether a cell fails intermittently across runs.`,
   }
 }

@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import {
   antigravity,
   claudeCode,
@@ -44,10 +44,10 @@ const harness = () => {
 
 export default defineConfig({
   agents: harness(),
-  target: regression(),
-  runs: 1,
+  gate: allPass(),
+  trials: 1,
   timeout: '4m',
-  budget: { attempts: 1 },
+  budget: { trials: 1 },
   // The eval passes, and the studio's run view reads its recorded trajectory.
   history: { artifacts: 'all' },
 })

@@ -1,3 +1,3 @@
-profile boat-pooled (--profile) · 1 evals · 1 cells · 1 attempts
-the-default-sandbox  fake/-/docker  control  gated any  ×1  sandbox: docker on boat({ reuse: true, attemptsPerMachine: 3 }) · egress "allow-all"
+no suite · 1 evals · 1 cells · 1 trials
+the-default-sandbox  fake/-/docker  baseline  ungated  ×1  sandbox: docker on boat({ reuse: true, trialsPerMachine: 3 }) · egress "allow-all"
 excluded: —

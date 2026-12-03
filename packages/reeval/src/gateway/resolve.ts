@@ -13,12 +13,7 @@ import { AGENTS, isAgentKind } from '../harness/agents.ts'
 import { harnessEffort } from '../harness/effort.ts'
 import { harnessId } from '../options.ts'
 import { startEnv } from '../startup.ts'
-import type {
-  GatewayDescriptor,
-  GatewayName,
-  HarnessDescriptor,
-  ResolvedGateway,
-} from '../types.ts'
+import type { Agent, GatewayDescriptor, GatewayName, ResolvedGateway } from '../types.ts'
 import { isRoutingGateway, ROUTING_GATEWAYS, type RoutingGatewayName } from './routes.ts'
 import { VERTEX_REFUSALS, VERTEX_ROUTES, vertexModelRefusalFor } from './vertex.ts'
 
@@ -27,7 +22,7 @@ export const DEFAULT_GATEWAYS: GatewayDescriptor[] = [{ kind: 'direct' }]
 
 /** What reeval knows of a gateway: why it can't serve a harness, or undefined when it can. */
 export type GatewayEntry = {
-  cantServe: (harness: HarnessDescriptor) => string | undefined
+  cantServe: (harness: Agent) => string | undefined
 }
 
 /** Every gateway reeval can route through, by name. */
@@ -36,11 +31,12 @@ export const GATEWAYS: Readonly<Record<GatewayName, GatewayEntry>> = {
     cantServe: (h) => {
       const fxEffort = fxEffortRefusal(h, 'direct()')
       if (fxEffort) return fxEffort
-      if (h.kind === 'fx' && h.model.includes('/')) {
+      if (h.harness === 'fx' && h.model.includes('/')) {
         return `fx runs a gateway id such as ${JSON.stringify(h.model)} only through Vercel AI Gateway or OpenRouter`
       }
-      if (h.kind === 'pi' || h.kind === 'goose') return directProviderRefusal(h.kind, h.model)
-      if (h.kind === 'opencode') {
+      if (h.harness === 'pi' || h.harness === 'goose')
+        return directProviderRefusal(h.harness, h.model)
+      if (h.harness === 'opencode') {
         const resolved = resolveOpenCodeProvider(h.model, startEnv())
         if ('error' in resolved) return resolved.error
         const effort = harnessEffort(h)
@@ -57,19 +53,19 @@ export const GATEWAYS: Readonly<Record<GatewayName, GatewayEntry>> = {
   openrouter: routingEntry('openrouter'),
   vertex: {
     cantServe: (h) => {
-      if (h.kind === 'fake') return undefined
-      if (!VERTEX_ROUTES[h.kind]) {
-        return VERTEX_REFUSALS[h.kind] ?? `reeval doesn't run ${agentName(h)} on Vertex AI yet`
+      if (h.harness === 'fake') return undefined
+      if (!VERTEX_ROUTES[h.harness]) {
+        return VERTEX_REFUSALS[h.harness] ?? `reeval doesn't run ${agentName(h)} on Vertex AI yet`
       }
       const effort = harnessEffort(h)
       const refused = vertexModelRefusalFor(h)
       if (refused) return refused
-      if (h.kind === 'claude-code' && effort !== undefined) {
+      if (h.harness === 'claude-code' && effort !== undefined) {
         return claudeCodeTakesEffort(h.model, 'vertex')
           ? undefined
           : `Claude Code sends no effort to ${claudeCodeModelName(h.model, 'vertex')} on Vertex AI, where it sends one only to the models its catalog lists: drop effort, or run one of them, e.g. claude-sonnet-5-5`
       }
-      return h.kind === 'opencode' ? openCodeEffortOn(h.model, 'vertex', effort) : undefined
+      return h.harness === 'opencode' ? openCodeEffortOn(h.model, 'vertex', effort) : undefined
     },
   },
 }
@@ -91,9 +87,9 @@ function openCodeEffortOn(
  * Why fx can't take `effort` on a gateway: fx sends none itself, and reeval adds it as
  * `reasoning_effort` only to its calls on Vertex AI's Chat Completions endpoint.
  */
-function fxEffortRefusal(h: HarnessDescriptor, gateway: string): string | undefined {
+function fxEffortRefusal(h: Agent, gateway: string): string | undefined {
   const effort = harnessEffort(h)
-  if (h.kind !== 'fx' || effort === undefined) return undefined
+  if (h.harness !== 'fx' || effort === undefined) return undefined
   return `fx sends no effort of its own, and reeval adds fx's effort (${JSON.stringify(effort)}) only to its calls on Vertex AI, not on ${gateway}: drop effort or run fx on vertex()`
 }
 
@@ -101,13 +97,13 @@ function fxEffortRefusal(h: HarnessDescriptor, gateway: string): string | undefi
  * Why `h` takes no effort on `gateway`, where an effort it set would be refused, or undefined
  * when it can take one there.
  */
-export function effortRefusedOn(h: HarnessDescriptor, gateway: string): string | undefined {
-  if (h.kind === 'fx' && gateway !== 'vertex') {
+export function effortRefusedOn(h: Agent, gateway: string): string | undefined {
+  if (h.harness === 'fx' && gateway !== 'vertex') {
     return `fx sends no effort of its own, and reeval adds one only on vertex()`
   }
-  if (h.kind === 'fake' || !isRoutingGateway(gateway)) return undefined
+  if (h.harness === 'fake' || !isRoutingGateway(gateway)) return undefined
   const { name, unprovenEffort } = ROUTING_GATEWAYS[gateway]
-  return unprovenEffort[h.kind]?.(h.model)
+  return unprovenEffort[h.harness]?.(h.model)
     ? `reeval doesn't send ${agentName(h)}'s effort to ${h.model} through ${name} yet`
     : undefined
 }
@@ -120,18 +116,22 @@ function routingEntry(name: RoutingGatewayName): GatewayEntry {
     cantServe: (h) => {
       const fxEffort = fxEffortRefusal(h, gateway.name)
       if (fxEffort) return fxEffort
-      if (h.kind !== 'fake' && !gateway.routes[h.kind]) {
+      if (h.harness !== 'fake' && !gateway.routes[h.harness]) {
         return (
-          gateway.refusals[h.kind] ?? `reeval doesn't run ${agentName(h)} on ${gateway.name} yet`
+          gateway.refusals[h.harness] ?? `reeval doesn't run ${agentName(h)} on ${gateway.name} yet`
         )
       }
-      const here = h.kind === 'fake' ? undefined : gateway.refusedAt?.[h.kind]?.(startEnv())
+      const here = h.harness === 'fake' ? undefined : gateway.refusedAt?.[h.harness]?.(startEnv())
       if (here) return here
       const effort = harnessEffort(h)
-      if (effort !== undefined && h.kind !== 'fake' && gateway.unprovenEffort[h.kind]?.(h.model)) {
+      if (
+        effort !== undefined &&
+        h.harness !== 'fake' &&
+        gateway.unprovenEffort[h.harness]?.(h.model)
+      ) {
         return `reeval doesn't send ${agentName(h)}'s effort (${JSON.stringify(effort)}) to ${h.model} through ${gateway.name} yet: nothing checks the model gets it as its own setting, so drop effort or run ${agentName(h)} on another gateway`
       }
-      return h.kind === 'opencode' ? openCodeEffortOn(h.model, name, effort) : undefined
+      return h.harness === 'opencode' ? openCodeEffortOn(h.model, name, effort) : undefined
     },
   }
 }
@@ -140,8 +140,8 @@ function routingEntry(name: RoutingGatewayName): GatewayEntry {
 export const gatewayHelper = (name: string) => `${name}()`
 
 /** The agent's name, for messages. */
-export const agentName = (h: HarnessDescriptor) =>
-  isAgentKind(h.kind) ? AGENTS[h.kind].name : 'the fake harness'
+export const agentName = (h: Agent) =>
+  isAgentKind(h.harness) ? (AGENTS[h.harness]?.name ?? h.harness) : 'the fake harness'
 
 /**
  * The gateway `harness` resolves to in `gateways`: its pin, or the first entry that can serve it,
@@ -149,7 +149,7 @@ export const agentName = (h: HarnessDescriptor) =>
  */
 export function resolveGateway(
   gateways: readonly { kind: string }[],
-  harness: HarnessDescriptor,
+  harness: Agent,
   where: string,
   catalog: Readonly<Record<string, GatewayEntry>> = GATEWAYS,
 ): ResolvedGateway {
@@ -186,7 +186,7 @@ export function resolveGateway(
  */
 function addHint(
   gateways: readonly { kind: string }[],
-  harness: HarnessDescriptor,
+  harness: Agent,
   catalog: Readonly<Record<string, GatewayEntry>>,
 ): string {
   const unlisted = Object.keys(catalog).filter((name) => !gateways.some((g) => g.kind === name))
@@ -202,10 +202,7 @@ function addHint(
  * `harness` carrying the gateway it resolves to in `gateways`, as the plan gives it to the
  * worker; as written on `direct`, or when nothing serves it (the plan says why).
  */
-export function routedHarness(
-  harness: HarnessDescriptor,
-  gateways: readonly { kind: string }[],
-): HarnessDescriptor {
+export function routedHarness(harness: Agent, gateways: readonly { kind: string }[]): Agent {
   try {
     const { name } = resolveGateway(gateways, harness, '')
     return name === 'direct' ? harness : { ...harness, gateway: name }

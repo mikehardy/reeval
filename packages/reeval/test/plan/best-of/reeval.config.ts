@@ -1,12 +1,12 @@
-import { defineConfig } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 export default defineConfig({
   agents: [fakeAgent({ id: 'a' }), fakeAgent({ id: 'b' })],
-  budget: { attempts: 20 },
-  profiles: {
-    // A limit below the best-of makes it a fixed count.
-    pr: { limit: { runs: 1 } },
-    nightly: { defaults: { runs: { bestOf: 7 } } },
-  },
+  budget: { trials: 20 },
+  suites: [
+    // A maxTrials below the best-of makes it a fixed count.
+    defineSuite('pr', { maxTrials: 1 }),
+    defineSuite('nightly', { trials: { bestOf: 7 } }),
+  ],
 })

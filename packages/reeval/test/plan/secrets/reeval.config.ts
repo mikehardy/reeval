@@ -7,5 +7,5 @@ const session = defineEnvironment('session', ({ mcp }) => ({
 
 export default defineConfig({
   agents: fakeAgent(),
-  profiles: { headers: { defaults: { environments: session } } },
+  ...(process.env.REEVAL_TEST_HEADERS === '1' ? { environment: session } : {}),
 })

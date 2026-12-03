@@ -17,6 +17,9 @@ export {
   bakedRecipe,
   bakeHarness,
   bakeKey,
+  baseImageFor,
+  baseImageKey,
+  buildBaseImage,
   buildDockerfile,
   buildImage,
   buildInstallLayer,
@@ -130,6 +133,19 @@ export {
   sshTransport,
 } from './egress/transport.ts'
 export { MODEL_FIELD, usageReader } from './egress/usage.ts'
+export {
+  connectWsExec,
+  connectWsMux,
+  toWsUrl,
+  WS_SECRET_ENV,
+  WS_SECRET_HEADER,
+  WS_TUNNEL_PORT,
+  type WsMuxChannel,
+  type WsReconnectOptions,
+  type WsTunnelOptions,
+  wsExecBridgeScript,
+  wsForwarderScript,
+} from './egress/ws-channel.ts'
 export {
   dockerSeccompFile,
   ENGINES,

@@ -90,46 +90,46 @@ const modelsDev = async (dir: string) => {
 
 export const cases: PlanCase[] = [
   { dir: 'matrix', name: 'default', args: [] },
-  { dir: 'matrix', name: 'runs-override', args: ['--runs', '1'] },
-  { dir: 'runs-default', name: 'default', args: [] },
-  { dir: 'runs-default', name: 'runs-flag', args: ['--runs', '2'] },
-  { dir: 'runs-default', name: 'config-runs', args: ['--config', 'reeval.once.config.ts'] },
-  { dir: 'runs-default', name: 'profile-defaults', args: ['--profile', 'two'] },
-  { dir: 'runs-default', name: 'profile-limit', args: ['--profile', 'pr'] },
+  { dir: 'matrix', name: 'trials-override', args: ['--trials', '1'] },
+  { dir: 'trials-default', name: 'default', args: [] },
+  { dir: 'trials-default', name: 'trials-flag', args: ['--trials', '2'] },
+  { dir: 'trials-default', name: 'config-trials', args: ['--config', 'reeval.once.config.ts'] },
+  { dir: 'trials-default', name: 'profile-defaults', args: ['--suite', 'two'] },
+  { dir: 'trials-default', name: 'profile-limit', args: ['--suite', 'pr'] },
   {
-    dir: 'runs-default',
+    dir: 'trials-default',
     name: 'profile-limit-capped',
-    args: ['--profile', 'pr', 'compare-runs-2'],
+    args: ['--suite', 'pr', 'compare-trials-2'],
   },
-  { dir: 'runs-default', name: 'compare-off', args: ['--profile', 'off'] },
+  { dir: 'trials-default', name: 'compare-off', args: ['--suite', 'off'] },
   { dir: 'best-of', name: 'default', args: [] },
-  { dir: 'best-of', name: 'runs-override', args: ['--runs', '2'] },
-  { dir: 'best-of', name: 'limited', args: ['--profile', 'pr'] },
-  { dir: 'best-of', name: 'profile-defaults', args: ['--profile', 'nightly'] },
+  { dir: 'best-of', name: 'trials-override', args: ['--trials', '2'] },
+  { dir: 'best-of', name: 'limited', args: ['--suite', 'pr'] },
+  { dir: 'best-of', name: 'profile-defaults', args: ['--suite', 'nightly'] },
   { dir: 'best-of', name: 'yaml', args: ['--config', 'reeval.best-of.yml'] },
   {
     dir: 'best-of',
     name: 'yaml-limited',
-    args: ['--config', 'reeval.best-of.yml', '--profile', 'pr'],
+    args: ['--config', 'reeval.best-of.yml', '--suite', 'pr'],
   },
-  { dir: 'compare', name: 'control-and-variants', args: ['evals/variants/'] },
+  { dir: 'compare', name: 'baseline-and-variants', args: ['evals/variants/'] },
   { dir: 'compare', name: 'independent', args: ['evals/independent.eval.ts'] },
-  { dir: 'compare', name: 'control', args: ['evals/control.eval.ts'] },
+  { dir: 'compare', name: 'baseline', args: ['evals/baseline.eval.ts'] },
   {
     dir: 'compare',
-    name: 'control-off',
-    args: ['--profile', 'off', 'evals/control.eval.ts'],
+    name: 'baseline-off',
+    args: ['--suite', 'off', 'evals/baseline.eval.ts'],
   },
   { dir: 'compare', name: 'harness-scoped', args: ['evals/scoped.eval.ts'] },
   {
     dir: 'compare',
     name: 'harness-scoped-dropped',
-    args: ['--profile', 'one', 'evals/scoped.eval.ts'],
+    args: ['--suite', 'one', 'evals/scoped.eval.ts'],
   },
   {
     dir: 'compare',
     name: 'harness-scoped-dropped-pinned',
-    args: ['--profile', 'one-lean', 'evals/scoped-pinned.eval.ts'],
+    args: ['--suite', 'one-off', 'evals/scoped-pinned.eval.ts'],
   },
   { dir: 'compare', name: 'cases', args: ['evals/cases/'] },
   { dir: 'compare', name: 'cases-filtered', args: ['evals/cases/', 'cases/keyed#grace'] },
@@ -144,14 +144,13 @@ export const cases: PlanCase[] = [
   {
     dir: 'targets',
     name: 'in-ci-config-target',
-    args: ['--profile', 'blocking'],
+    args: ['--suite', 'blocking'],
     env: { CI: 'true' },
   },
   { dir: 'where', name: 'where', args: [] },
   { dir: 'where', name: 'trait', args: ['--trait', 'stack=next'] },
   { dir: 'where', name: 'trait-list', args: ['--trait', 'auth=clerk', '--trait', 'stack=next'] },
   { dir: 'where', name: 'trait-none', args: ['--trait', 'auth=clerk', '--trait', 'stack=vite'] },
-  { dir: 'where', name: 'limit-traits', args: ['--profile', 'vite'] },
   { dir: 'compare', name: 'verdicts', args: ['evals/verdicts/'] },
   {
     dir: 'compare',
@@ -163,51 +162,38 @@ export const cases: PlanCase[] = [
     name: 'verdicts-some-cases',
     args: ['evals/verdicts/', 'verdicts/six-cases#a'],
   },
-  { dir: 'compare', name: 'max-variants', args: ['--profile', 'lean', 'evals/limited/'] },
-  { dir: 'compare', name: 'off-study', args: ['--profile', 'off', 'evals/study.eval.ts'] },
-  { dir: 'compare', name: 'zero-variants', args: ['--profile', 'none', 'evals/limited/'] },
+  { dir: 'compare', name: 'off-study', args: ['--suite', 'off', 'evals/study.eval.ts'] },
   { dir: 'compare', name: 'questions', args: ['evals/questions/'] },
   {
     dir: 'compare',
     name: 'questions-dropped',
-    args: ['--profile', 'off', 'evals/questions/'],
+    args: ['--suite', 'off', 'evals/questions/'],
   },
   { dir: 'compare', name: 'questions-group', args: ['evals/questions-group/'] },
-  { dir: 'compare', name: 'questions-across', args: ['evals/questions-across/'] },
-  { dir: 'compare', name: 'questions-state', args: ['evals/questions-state/'] },
   { dir: 'compare', name: 'questions-model', args: ['evals/questions-model/'] },
   {
     dir: 'compare',
     name: 'questions-profile-judge',
-    args: ['--profile', 'judged', 'evals/questions/'],
+    args: ['evals/questions/'],
+    env: { REEVAL_TEST_JUDGED: '1' },
   },
-  { dir: 'compare', name: 'questions-attempts', args: ['evals/questions-attempts/'] },
+  { dir: 'compare', name: 'questions-trials', args: ['evals/questions-trials/'] },
   {
     dir: 'compare',
     name: 'questions-one-harness',
-    args: ['--profile', 'one', 'evals/questions-attempts/'],
+    args: ['--suite', 'one', 'evals/questions-trials/'],
   },
   { dir: 'profiles', name: 'local-none', args: [] },
   { dir: 'profiles', name: 'pr-in-ci', args: [], env: { CI: 'true' } },
-  { dir: 'profiles', name: 'nightly', args: ['--profile', 'nightly'] },
-  { dir: 'oracle', name: 'oracle', args: ['--profile', 'oracle'] },
-  { dir: 'oracle', name: 'canary', args: ['--profile', 'canary'] },
+  { dir: 'profiles', name: 'nightly', args: ['--suite', 'nightly'] },
+  { dir: 'oracle', name: 'oracle', args: [], env: { REEVAL_ORACLE_MODE: 'oracle' } },
+  { dir: 'oracle', name: 'canary', args: [], env: { REEVAL_ORACLE_MODE: 'canary' } },
   { dir: 'yaml', name: 'default', args: [] },
   { dir: 'yaml', name: 'pr-in-ci', args: [], env: { CI: 'true' } },
-  { dir: 'yaml', name: 'nightly', args: ['--profile', 'nightly'] },
+  { dir: 'yaml', name: 'nightly', args: ['--suite', 'nightly'] },
   { dir: 'yaml', name: 'config-flag', args: ['--config', 'reeval.staging.yml'] },
   { dir: 'yaml-paths', name: 'from-above', args: ['--config', 'project/reeval.yaml'] },
-  {
-    dir: 'yaml-paths',
-    name: 'profile-from-above',
-    args: ['--config', 'project/reeval.yaml', '--profile', 'nightly'],
-  },
   { dir: 'ts-paths', name: 'from-above', args: ['--config', 'project/reeval.config.ts'] },
-  {
-    dir: 'ts-paths',
-    name: 'profile-from-above',
-    args: ['--config', 'project/reeval.config.ts', '--profile', 'nightly'],
-  },
   {
     dir: 'tree-paths',
     name: 'tree-from-above',
@@ -235,15 +221,17 @@ export const cases: PlanCase[] = [
   {
     dir: 'gateway',
     name: 'profile-list',
-    args: ['--config', 'reeval.default.config.ts', '--profile', 'listed'],
+    args: ['--config', 'reeval.default.config.ts'],
+    env: { REEVAL_TEST_GATEWAY: 'listed' },
   },
-  { dir: 'gateway', name: 'profile-pin', args: ['--profile', 'pinned'] },
+  { dir: 'gateway', name: 'profile-pin', args: ['--suite', 'pinned'] },
   { dir: 'gateway', name: 'yaml', args: ['--config', 'reeval.data.yaml'] },
   { dir: 'gateway', name: 'vercel', args: ['--config', 'reeval.vercel.config.ts'] },
   {
     dir: 'gateway',
     name: 'vercel-pin',
-    args: ['--config', 'reeval.vercel.config.ts', '--profile', 'codex-pin'],
+    args: ['--config', 'reeval.vercel.config.ts'],
+    env: { REEVAL_TEST_VERCEL_PIN: '1' },
   },
   { dir: 'gateway', name: 'vercel-yaml', args: ['--config', 'reeval.vercel.yaml'] },
   {
@@ -258,7 +246,8 @@ export const cases: PlanCase[] = [
   {
     dir: 'gateway',
     name: 'openrouter-fallbacks',
-    args: ['--config', 'reeval.openrouter.config.ts', '--profile', 'fallbacks'],
+    args: ['--config', 'reeval.openrouter.config.ts'],
+    env: { REEVAL_TEST_FALLBACKS: '1' },
   },
   { dir: 'gateway', name: 'openrouter-yaml', args: ['--config', 'reeval.openrouter.yaml'] },
   { dir: 'gateway', name: 'vertex-yaml', args: ['--config', 'reeval.vertex.yaml'] },
@@ -270,10 +259,10 @@ export const cases: PlanCase[] = [
   { dir: 'ids', name: 'case', args: ['with-case#x'] },
   { dir: 'ids', name: 'glob', args: ['nested/*'] },
   { dir: 'skip', name: 'reason', args: [] },
-  { dir: 'agents-profile', name: 'replaces', args: ['--profile', 'ci'] },
+  { dir: 'agents-profile', name: 'replaces', args: ['--suite', 'ci'] },
   { dir: 'builtin-graders', name: 'builtin-graders', args: [] },
   { dir: 'graders', name: 'defaults', args: [] },
-  { dir: 'graders', name: 'profile-defaults', args: ['--profile', 'ci'] },
+  { dir: 'graders', name: 'profile-defaults', args: ['--suite', 'ci'] },
   { dir: 'revision', name: 'cascade', args: [] },
   { dir: 'filters', name: 'dir-named-like-cell', args: ['right'] },
   { dir: 'filters', name: 'dir-path-only', args: ['evals/right'] },
@@ -317,12 +306,11 @@ export const cases: PlanCase[] = [
     dir: 'secrets',
     name: 'plain-headers',
     args: [
-      '--profile',
-      'headers',
       'plain-mcp-headers*',
       'a-header-from-the-profile*',
       'a-plain-header-from-a-declaration-tree',
     ],
+    env: { REEVAL_TEST_HEADERS: '1' },
   },
   { dir: 'secrets', name: 'plain-env', args: ['plain-env-strings*'] },
   { dir: 'secrets', name: 'ordinary-env', args: ['ordinary-env'] },
@@ -361,8 +349,6 @@ export const cases: PlanCase[] = [
     dir: 'egress',
     name: 'profile-defaults',
     args: [
-      '--profile',
-      'locked',
       'the-config-policy',
       'an-environment-replaces*',
       'an-extend-child-replaces*',
@@ -372,13 +358,12 @@ export const cases: PlanCase[] = [
       'a-group-replaces*',
       'an-unset-phase-keeps*',
     ],
+    env: { REEVAL_TEST_EGRESS: 'locked' },
   },
   {
     dir: 'egress',
     name: 'profile-setup',
     args: [
-      '--profile',
-      'setup-open',
       'the-config-policy',
       'an-environment-replaces*',
       'an-extend-child-replaces*',
@@ -388,6 +373,7 @@ export const cases: PlanCase[] = [
       'a-group-replaces*',
       'an-unset-phase-keeps*',
     ],
+    env: { REEVAL_TEST_EGRESS: 'setup-open' },
   },
   {
     dir: 'egress',
@@ -395,8 +381,6 @@ export const cases: PlanCase[] = [
     args: [
       '--config',
       'reeval.phased.config.ts',
-      '--profile',
-      'agent-locked',
       'the-config-policy',
       'an-environment-replaces*',
       'an-extend-child-replaces*',
@@ -406,6 +390,7 @@ export const cases: PlanCase[] = [
       'a-group-replaces*',
       'an-unset-phase-keeps*',
     ],
+    env: { REEVAL_TEST_EGRESS: 'agent-locked' },
   },
   {
     dir: 'egress',
@@ -425,14 +410,8 @@ export const cases: PlanCase[] = [
   { dir: 'cloud', name: 'local-flag', args: ['--local', 'evals/a.eval.ts'], prepare: linkCloud },
   {
     dir: 'cloud',
-    name: 'profile-off',
-    args: ['--profile', 'here', 'evals/a.eval.ts'],
-    prepare: linkCloud,
-  },
-  {
-    dir: 'cloud',
     name: 'profile-keeps',
-    args: ['--profile', 'there', 'evals/a.eval.ts'],
+    args: ['--suite', 'there', 'evals/a.eval.ts'],
     prepare: linkCloud,
   },
   { dir: 'cloud', name: 'docker-placed', args: ['evals/docker.eval.ts'], prepare: linkCloud },
@@ -456,13 +435,7 @@ export const cases: PlanCase[] = [
     prepare: linkCloud,
     env: { CI: 'true' },
   },
-  {
-    dir: 'cloud',
-    name: 'profile-on',
-    args: ['--config', 'reeval.local.config.ts', '--profile', 'there', 'evals/a.eval.ts'],
-    prepare: linkCloud,
-  },
-  { dir: 'privileges', name: 'profile', args: ['--profile', 'rooted'] },
+  { dir: 'privileges', name: 'profile', args: [], env: { REEVAL_ROOTED: '1' } },
   { dir: 'workspace', name: 'git', args: [] },
   { dir: 'files', name: 'directory', args: [] },
   { dir: 'inputs', name: 'inputs', args: [], env: NO_DOCKER, inputs: true, prepare: linkInputs },
@@ -506,23 +479,48 @@ export const cases: PlanCase[] = [
     name: 'none',
     args: ['the-default-sandbox', 'a-toolchain-image', 'a-prebuilt-image', 'real-harnesses'],
   },
-  { dir: 'providers', name: 'boat', args: ['--profile', 'boat', 'the-default-sandbox'] },
+  {
+    dir: 'providers',
+    name: 'boat',
+    args: ['the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'boat' },
+  },
   {
     dir: 'providers',
     name: 'boat-large',
-    args: ['--profile', 'boat-large', 'the-default-sandbox'],
+    args: ['the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'boat-large' },
   },
   {
     dir: 'providers',
     name: 'boat-pooled',
-    args: ['--profile', 'boat-pooled', 'the-default-sandbox'],
+    args: ['the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'boat-pooled' },
   },
   { dir: 'providers', name: 'boat-deny-all', args: ['--config', 'reeval.deny.config.ts', 'deny'] },
-  { dir: 'providers', name: 'daytona', args: ['--profile', 'daytona', 'the-default-sandbox'] },
+  {
+    dir: 'providers',
+    name: 'daytona',
+    args: ['the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'daytona' },
+  },
   {
     dir: 'providers',
     name: 'daytona-shared',
-    args: ['--profile', 'daytona-shared', 'evals/shared.eval.ts'],
+    args: ['evals/shared.eval.ts'],
+    env: { REEVAL_TEST_PROVIDER: 'daytona-shared' },
+  },
+  {
+    dir: 'providers',
+    name: 'vercel',
+    args: ['evals/the-default-sandbox.eval.ts', 'evals/a-prebuilt-image.eval.ts'],
+    env: { REEVAL_TEST_PROVIDER: 'vercel' },
+  },
+  {
+    dir: 'providers',
+    name: 'vercel-pooled',
+    args: ['the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'vercel-pooled' },
   },
   {
     dir: 'providers',
@@ -532,7 +530,8 @@ export const cases: PlanCase[] = [
   {
     dir: 'providers',
     name: 'profile-provider',
-    args: ['--config', 'reeval.boat.config.ts', '--profile', 'daytona', 'the-default-sandbox'],
+    args: ['--config', 'reeval.boat.config.ts', 'the-default-sandbox'],
+    env: { REEVAL_TEST_PROVIDER: 'daytona' },
   },
   {
     dir: 'providers',
@@ -545,7 +544,7 @@ export const cases: PlanCase[] = [
     name: 'extend-replace',
     args: ['parent-image', 'child-replaces-sandbox', 'child-keeps-parent-sandbox'],
   },
-  { dir: 'environments', name: 'control-over-config', args: ['compare'] },
+  { dir: 'environments', name: 'baseline-over-config', args: ['compare'] },
   { dir: 'environments', name: 'inherit-config', args: ['inherit'] },
   {
     dir: 'environments',
@@ -563,7 +562,7 @@ export const cases: PlanCase[] = [
   { dir: 'environments', name: 'traits', args: ['traits'] },
   {
     dir: 'environments',
-    name: 'empty-control',
+    name: 'empty-baseline',
     args: ['--config', 'reeval.empty.config.ts', 'empty'],
   },
   { dir: 'cost', name: 'no-history', args: [], cost: true, env: PRICES, prepare: modelsDev },
@@ -644,7 +643,7 @@ describe('the JSON plan', { concurrency: CLIS }, () => {
     const plan = await planJson({ dir: 'matrix', args: [] })
     assert.deepEqual(Object.keys(plan), [
       'runId',
-      'profile',
+      'suite',
       'totals',
       'budget',
       'concurrency',
@@ -664,15 +663,15 @@ describe('the JSON plan', { concurrency: CLIS }, () => {
     assert.ok(plan.concurrency >= 1)
     assert.equal(
       plan.estimateMs,
-      plan.totals.attempts * 30_000,
-      'the fake agent in a Docker sandbox is estimated at its 30s setup an attempt',
+      plan.totals.trials * 30_000,
+      'the fake agent in a Docker sandbox is estimated at its 30s setup a trial',
     )
   })
 
-  test('with no history, the fake agent in the fake sandbox is estimated at 1s an attempt', async () => {
+  test('with no history, the fake agent in the fake sandbox is estimated at 1s a trial', async () => {
     const plan = await planJson({ dir: 'profiles', args: [] })
-    assert.ok(plan.totals.attempts > 0)
-    assert.equal(plan.estimateMs, plan.totals.attempts * 1000)
+    assert.ok(plan.totals.trials > 0)
+    assert.equal(plan.estimateMs, plan.totals.trials * 1000)
   })
 
   test("where runs whatever --trait leaves: its refusals and excluded pairs don't depend on the flags", async () => {
@@ -735,9 +734,9 @@ const vite = defineEnvironment('vite-app', { traits: { stack: 'vite' } })
     )
   })
 
-  test('REEVAL_PROFILE picks a profile, as --profile does', async () => {
-    const plan = await planJson({ dir: 'profiles', args: [], env: { REEVAL_PROFILE: 'nightly' } })
-    assert.deepEqual(plan.profile, { name: 'nightly', reason: 'REEVAL_PROFILE' })
+  test('REEVAL_SUITE picks a suite, as --suite does', async () => {
+    const plan = await planJson({ dir: 'profiles', args: [], env: { REEVAL_SUITE: 'nightly' } })
+    assert.deepEqual(plan.suite, { name: 'nightly', reason: 'REEVAL_SUITE' })
   })
 
   test("each cell's gateway is in the JSON plan when the config lists one", async () => {
@@ -784,7 +783,7 @@ export default defineConfig({ agents: cursor({ model: 'composer-2.5' }), gateway
 `,
             }
           : {
-              'reeval.yaml': `agents: { kind: cursor, model: composer-2.5 }
+              'reeval.yaml': `agents: { harness: cursor, model: composer-2.5 }
 gateway: ${gateway}
 `,
             }),
@@ -935,13 +934,12 @@ export default defineEval({ task: async () => {} })
     )
   })
 
-  test("an unlinked project's cloud: true, from the config or a profile, exits 2 naming reeval link, a tart() plan too", async () => {
+  test("an unlinked project's cloud: true exits 2 naming reeval link, a tart() plan too", async () => {
     const p = await fixture('plan/cloud')
     for (const args of [
       ['run', '--dry-run', 'evals/mac.eval.ts'],
       ['run', 'evals/mac.eval.ts'],
       ['run', '--dry-run', 'evals/a.eval.ts'],
-      ['run', '--dry-run', '--config', 'reeval.local.config.ts', '--profile', 'there'],
     ]) {
       const r = await runCli(p.dir, args)
       assert.equal(r.code, 2, `${args.join(' ')}\n${r.stdout}${r.stderr}`)
@@ -952,7 +950,7 @@ export default defineEval({ task: async () => {} })
     }
     for (const args of [
       ['run', '--dry-run', '--local', 'evals/mac.eval.ts'],
-      ['run', '--dry-run', '--profile', 'here', 'evals/a.eval.ts'],
+      ['run', '--dry-run', '--local', 'evals/a.eval.ts'],
     ]) {
       const r = await runCli(p.dir, args)
       assert.equal(r.code, 0, `${args.join(' ')}\n${r.stdout}${r.stderr}`)
@@ -984,7 +982,7 @@ import { fakeAgent } from 'reeval/agent'
 import { podman } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent(),
-  environments: defineEnvironment('p', { sandbox: podman() }),
+  environment: defineEnvironment('p', { sandbox: podman() }),
 })
 `,
       'evals/phased.eval.ts': `import { defineEval, defineEnvironment } from 'reeval'
@@ -1010,7 +1008,7 @@ export default defineEval({ environment: p, egress: 'deny-all', task: async () =
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(
       r.stdout,
-      /Warning: phased egress on rootless Podman: at the switch to the agent's policy an attempt's container leaves Podman's bridge network, .* Under it: phased\. Run with --concurrency 1/,
+      /Warning: phased egress on rootless Podman: at the switch to the agent's policy a trial's container leaves Podman's bridge network, .* Under it: phased\. Run with --concurrency 1/,
     )
     // Twin: one at a time, nothing runs beside the switch.
     const alone = await runCli(p.dir, ['run', '--dry-run', '--concurrency', '1'], { env })
@@ -1616,7 +1614,7 @@ const lib = defineEnvironment('lib', {
   sandbox: docker(),
   egress: { allow: ['registry.npmjs.org', 'pypi.org'] },
 })
-export default defineEval({ environment: lib, runs: 1, task: async () => {} })
+export default defineEval({ environment: lib, trials: 1, task: async () => {} })
 `,
       'evals/two.eval.ts': `import { defineEval, defineEnvironment } from 'reeval'
 import { docker } from 'reeval/sandbox'
@@ -1624,7 +1622,7 @@ const lib = defineEnvironment('lib', {
   sandbox: docker(),
   egress: { allow: ['registry.npmjs.org', 'pypi.org'] },
 })
-export default defineEval({ environment: lib, runs: 1, task: async () => {} })
+export default defineEval({ environment: lib, trials: 1, task: async () => {} })
 `,
       'evals/three.eval.ts': `import { defineEval, defineEnvironment } from 'reeval'
 import { docker } from 'reeval/sandbox'
@@ -1632,7 +1630,7 @@ const lib = defineEnvironment('lib', {
   sandbox: docker(),
   egress: { allow: ['registry.npmjs.org', 'pypi.org'] },
 })
-export default defineEval({ environment: lib, runs: 1, task: async () => {} })
+export default defineEval({ environment: lib, trials: 1, task: async () => {} })
 `,
       'evals/kept.eval.ts': `import { defineEval, defineEnvironment } from 'reeval'
 import { docker } from 'reeval/sandbox'
@@ -1640,7 +1638,7 @@ const mixed = defineEnvironment('mixed', {
   sandbox: docker(),
   egress: { allow: ['example.com'] },
 })
-export default defineEval({ environment: mixed, runs: 1, task: async () => {} })
+export default defineEval({ environment: mixed, trials: 1, task: async () => {} })
 `,
       'evals/own.eval.ts': `import { defineEval, defineEnvironment } from 'reeval'
 import { docker } from 'reeval/sandbox'
@@ -1648,7 +1646,7 @@ const mixed = defineEnvironment('mixed', {
   sandbox: docker(),
   egress: { allow: ['example.com'] },
 })
-export default defineEval({ environment: mixed, runs: 1, egress: 'deny-all', task: async () => {} })
+export default defineEval({ environment: mixed, trials: 1, egress: 'deny-all', task: async () => {} })
 `,
     })
     const r = await runCli(p.dir, ['run', '--dry-run'], { env: NO_DOCKER })
@@ -1665,11 +1663,11 @@ export default defineEval({ environment: mixed, runs: 1, egress: 'deny-all', tas
     assert.match(r.stdout, /\bown\b.*egress: deny-all$/m)
   })
 
-  test("a cell filter narrows each row's counts in the text plan, a variant keeping its control", async () => {
+  test("a cell filter narrows each row's counts in the text plan, a variant keeping its baseline", async () => {
     const p = await fixture('plan/compare')
     const r = await runCli(p.dir, ['run', '--dry-run', 'variants/', '--cell', 'b/skilled/docker'])
     assert.equal(r.code, 0, r.stdout + r.stderr)
-    assert.match(r.stdout, /2 evals · 4 cells · 12 attempts/)
+    assert.match(r.stdout, /2 evals · 4 cells · 12 trials/)
     const rows = r.stdout
       .split('\n')
       .filter((l) => /^variants\//.test(l))

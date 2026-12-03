@@ -146,16 +146,16 @@ function project(dir, link) {
     recursive: true,
     filter: (src) => !/[/\\](node_modules|\.reeval)([/\\]|$)/.test(src.slice(dir.length)),
   })
-  // An example imports the shared ../profiles.ts; a copy takes its own, as the README says, here
+  // An example imports the shared ../agents.ts; a copy takes its own, as the README says, here
   // through an `imports` map and in a package scope of its own, which both runtimes have to record.
-  const profiles = join(dir, '../profiles.ts')
-  if (existsSync(profiles)) {
+  const agents = join(dir, '../agents.ts')
+  if (existsSync(agents)) {
     mkdirSync(join(copy, 'shared'))
-    cpSync(profiles, join(copy, 'shared/profiles.ts'))
+    cpSync(agents, join(copy, 'shared/agents.ts'))
     writeFileSync(join(copy, 'shared/package.json'), '{ "type": "module" }\n')
     const manifest = join(copy, 'package.json')
     const json = JSON.parse(readFileSync(manifest, 'utf8'))
-    json.imports = { '#profiles': './shared/profiles.ts', '#seed': './shared/seed.ts' }
+    json.imports = { '#agents': './shared/agents.ts', '#seed': './shared/seed.ts' }
     writeFileSync(join(copy, 'shared/seed.ts'), 'export const SEED: number = 1\n')
     // The loader checks the tsconfig.json an eval file is under, which neither runtime records.
     writeFileSync(join(copy, 'tsconfig.json'), '{ "extends": "./shared/tsconfig.base.json" }\n')
@@ -165,7 +165,7 @@ function project(dir, link) {
     )
     writeFileSync(manifest, JSON.stringify(json, null, 2))
     const config = join(copy, 'reeval.config.ts')
-    writeFileSync(config, readFileSync(config, 'utf8').replace("'../profiles.ts'", "'#profiles'"))
+    writeFileSync(config, readFileSync(config, 'utf8').replace("'../agents.ts'", "'#agents'"))
     // An eval file loads asynchronously, apart from the config, and a module importing nothing
     // is one Bun could load itself.
     for (const file of readdirSync(copy).filter((f) => f.endsWith('.eval.ts'))) {
@@ -184,7 +184,7 @@ const node = (cwd, args, env) =>
   sh(process.execPath, [cli, ...args], { cwd, env: { ...process.env, ...env } })
 const compiled = (cwd, args, env) =>
   sh(join(alone, exe), args, { cwd, env: { ...process.env, XDG_CACHE_HOME: cache, ...env } })
-/** The tally on the run's `Done in …` line, without the time, e.g. `2 evals · 1 on target · 1 below`. */
+/** The tally on the run's `Done in …` line, without the time, e.g. `2 evals · 1 passed · 1 failed gate (allPass)`. */
 const outcome = (r) =>
   stripVTControlCharacters(r.stdout + r.stderr)
     .split('\n')
@@ -295,16 +295,16 @@ check('reeval query (node:sqlite)', query.status === 0, why(query))
 
 const docker = sh('docker', ['image', 'inspect', 'reeval-sandbox-base:latest'])
 if (docker.status === 0) {
-  // The egress gateway and a Docker attempt: the lands eval passes and its canary fails.
+  // The egress gateway and a Docker trial: the lands eval passes and its canary fails.
   const fixture = project(join(pkg, 'test/features/egress/blocked-host-recorded'), false)
   const r = compiled(fixture, ['run'], { REEVAL_FIXTURE_SANDBOX: 'docker' })
   check(
-    'a Docker attempt behind the gateway',
-    r.status === 1 && outcome(r) === '2 evals · 1 on target · 1 below',
+    'a Docker trial behind the gateway',
+    r.status === 1 && outcome(r) === '2 evals · 1 passed · 1 failed gate (allPass)',
     outcome(r) ?? why(r),
   )
   rmSync(fixture, { recursive: true, force: true })
-} else console.log('skip a Docker attempt: no Docker, or no sandbox images (reeval image build)')
+} else console.log('skip a Docker trial: no Docker, or no sandbox images (reeval image build)')
 const copied = existsSync(cache) ? readdirSync(join(cache, 'reeval')).sort() : []
 check('what it copied out of itself', copied.length > 0, copied.join(', '))
 

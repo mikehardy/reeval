@@ -73,8 +73,8 @@ async function failingProject(name: string) {
   const p = await project(`${name}`, {
     'reeval.config.ts': fakeConfig({
       harness: `{ failWith: ['agent broke', process.env.MY_API_KEY, process.env.WEBHOOK, '${TOKEN}', '${FRAGMENT}', process.cwd(), process.env.HOME + '/elsewhere/cache'].join(' ') }`,
-      extra: 'profiles: { pr: { defaults: { runs: 1 } } },',
-    }),
+      extra: "suites: [defineSuite('pr', { trials: 1 })],",
+    }).replace('defineConfig,', 'defineConfig, defineSuite,'),
     'evals/agent.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({ async task(c) { await c.send('go') } })
 `,
@@ -86,17 +86,16 @@ export default defineEval({ async task(c) { await c.send('go') } })
 }
 
 describe('reeval report: redaction', () => {
-  test("the config's shape counts a profile's defaults.sandbox among its sandboxes", async () => {
-    const p = await project('report-profile-sandbox', {
-      'reeval.config.ts': fakeConfig({
-        extra: 'profiles: { real: { defaults: { sandbox: docker() } } },',
-      }).replace(
-        "import { fakeSandbox } from 'reeval/sandbox'",
-        "import { docker, fakeSandbox } from 'reeval/sandbox'",
-      ),
+  test("the config's shape lists the configured sandbox", async () => {
+    const p = await project('report-sandbox', {
+      'reeval.config.ts': `import { defineConfig } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+import { docker } from 'reeval/sandbox'
+export default defineConfig({ agents: fakeAgent(), sandbox: docker() })
+`,
     })
     const config = await loadConfig(join(p.dir, 'reeval.config.ts'))
-    assert.deepEqual(configShape(config).sandboxes, ['fake', 'docker'])
+    assert.deepEqual(configShape(config).sandboxes, ['docker'])
   })
 
   test("Windows' 8.3 short home, as TEMP spells it, is masked too", () => {
@@ -115,17 +114,17 @@ describe('reeval report: redaction', () => {
   })
 
   test('argv keeps commands and flag names, never values or arguments', () => {
-    assert.deepEqual(redactArgv(['run', '--profile', 'secret-profile', 'greet', '-vv', '--json']), [
+    assert.deepEqual(redactArgv(['run', '--suite', 'secret-suite', 'greet', '-vv', '--json']), [
       'run',
-      '--profile',
+      '--suite',
       '<value>',
       '<arg>',
       '-vv',
       '--json',
     ])
     assert.deepEqual(
-      redactArgv(['--config=reeval.x.ts', 'image', 'build', '--profile', 'secret-profile']),
-      ['--config=<value>', 'image', 'build', '--profile', '<value>'],
+      redactArgv(['--config=reeval.x.ts', 'image', 'build', '--suite', 'secret-suite']),
+      ['--config=<value>', 'image', 'build', '--suite', '<value>'],
     )
     assert.deepEqual(redactArgv(['query', 'select 1', '--api-key=abc', '--', 'x']), [
       'query',
@@ -211,7 +210,7 @@ describe('reeval report: redaction', () => {
 describe('reeval report: the bundle', () => {
   test('a failed run: bundle contents, --out as a directory, nothing leaks, no network', async () => {
     const p = await failingProject('report-bundle')
-    const run = await runCli(p.dir, ['run', '--profile', 'pr', 'agent'], { env: p.env })
+    const run = await runCli(p.dir, ['run', '--suite', 'pr', 'agent'], { env: p.env })
     assert.equal(run.code, 3, run.stdout + run.stderr)
     // The canary: reeval's own debug data holds the seeds reeval report must mask (an innocently named
     // .env value and the paths), so a report that copied it unscrubbed would fail below.
@@ -236,7 +235,7 @@ describe('reeval report: the bundle', () => {
     assert.equal(bundle.kind, 'reeval-report')
     assert.equal(bundle.node, process.versions.node)
     assert.equal(bundle.os.platform, process.platform)
-    assert.deepEqual(bundle.invocation?.argv, ['run', '--profile', '<value>', '<arg>'])
+    assert.deepEqual(bundle.invocation?.argv, ['run', '--suite', '<value>', '<arg>'])
     assert.equal(bundle.invocation?.exitCode, 3)
     assert.equal(bundle.run?.runId, bundle.invocation?.runId)
     assert.equal(bundle.run?.outcome, 'infra_error')
@@ -245,15 +244,15 @@ describe('reeval report: the bundle', () => {
     assert.ok(bundle.run?.failures[0]?.debugFiles.includes('debug.log'))
     assert.deepEqual(bundle.config?.optionKeys, [
       'agents',
-      'environments',
+      'environment',
+      'gate',
       'judge',
-      'profiles',
       'sandbox',
-      'target',
+      'suites',
     ])
     assert.deepEqual(bundle.config?.harnesses, ['fake'])
-    assert.deepEqual(bundle.config?.profiles, [
-      { name: 'pr', keys: ['defaults'], defaults: ['runs'] },
+    assert.deepEqual(bundle.config?.suites, [
+      { name: 'pr', keys: ['budget', 'name', 'tags', 'trials'] },
     ])
     assert.ok(Array.isArray((bundle.doctor as { checks: unknown[] }).checks))
     assert.ok(bundle.env.includes('MY_API_KEY'))
@@ -266,7 +265,7 @@ describe('reeval report: the bundle', () => {
 
     // The summary names the run, the failure and where it wrote.
     assert.match(r.stdout, /^reeval report\n/)
-    assert.match(r.stdout, /\ncommand +reeval run --profile <value> <arg> → exit 3/)
+    assert.match(r.stdout, /\ncommand +reeval run --suite <value> <arg> → exit 3/)
     assert.match(r.stdout, /\nfailing +agent # .*\(infra\)/)
     assert.match(r.stdout, /\nlogs +2 debug files attached/)
 
@@ -564,7 +563,7 @@ export default defineEval({ async task() { await new Promise((r) => setTimeout(r
     const logged = (JSON.parse(report.stdout) as ReportBundle).invocation?.unhandledErrors ?? []
     assert.match(logged.join('\n'), /stray rejection/)
     // Usage errors and passing runs are the user's to fix, not reeval's.
-    const usage = await runCli(p.dir, ['run', '--runs', 'x'], { env: p.env })
+    const usage = await runCli(p.dir, ['run', '--trials', 'x'], { env: p.env })
     assert.equal(usage.code, 2)
     assert.doesNotMatch(usage.stderr, hint)
     const ok = await project('report-hint-ok', {

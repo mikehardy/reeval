@@ -1,6 +1,6 @@
-no profile · 1 evals · 2 cells · 2 attempts
-g  claude-code:claude-sonnet-5-5/-/docker  control  gated any  ×1  effort medium · gateway: claude-code:claude-sonnet-5-5 → vercel · gateway: codex:gpt-5.4-mini → vercel
-   codex:gpt-5.4-mini/-/docker             control  gated any  ×1  effort medium
+no suite · 1 evals · 2 cells · 2 trials
+g  claude-code:claude-sonnet-5-5/-/docker  baseline  ungated  ×1  effort medium · gateway: claude-code:claude-sonnet-5-5 → vercel · gateway: codex:gpt-5.4-mini → vercel
+   codex:gpt-5.4-mini/-/docker             baseline  ungated  ×1  effort medium
 excluded: —
 image docker · claude-code · 1 evals
   base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)

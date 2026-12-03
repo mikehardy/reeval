@@ -6,5 +6,5 @@ import config from './reeval.config.ts'
 
 export default defineConfig({
   ...config,
-  analysis: { model: 'google/gemini-3.8-flash' },
+  explain: { model: 'google/gemini-3.8-flash' },
 })

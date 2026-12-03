@@ -46,7 +46,7 @@ export async function agentsProblems({ root, docsDir }) {
   )
 
   const schemas = harnessDescriptorSchema.options
-    .map((o) => ({ kind: o.shape.kind.value, keys: Object.keys(o.shape) }))
+    .map((o) => ({ kind: o.shape.harness.value, keys: Object.keys(o.shape) }))
     .filter((s) => AGENTS[s.kind])
   const read = (file) => readFileSync(file, 'utf8')
   const landing = join(docsDir, 'configuration/agents/index.mdx')
@@ -135,7 +135,7 @@ export async function agentsProblems({ root, docsDir }) {
   const common = schemas
     .map((s) => s.keys)
     .reduce((all, keys) => all.filter((k) => keys.includes(k)))
-    .filter((k) => !['kind', 'model'].includes(k))
+    .filter((k) => !['harness', 'model'].includes(k))
   for (const key of common) {
     if (!UNDOCUMENTED_COMMON.includes(key) && !commonSection.includes(`<Property name="${key}"`)) {
       problems.push(

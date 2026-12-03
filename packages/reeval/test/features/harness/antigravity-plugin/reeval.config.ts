@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 // REEVAL_FIXTURE_SANDBOX picks the tier: the fake sandbox (F) by default, or docker (D). The fake
@@ -10,7 +10,7 @@ const agy = '~/.ai-sdk-harness/.harness-bootstrap/antigravity/bin/agy'
 const docker = process.env.REEVAL_FIXTURE_SANDBOX === 'docker'
 
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({
     layout: 'antigravity',
     script: [

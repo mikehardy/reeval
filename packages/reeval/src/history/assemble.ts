@@ -1,15 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
-import type {
-  AskedAttemptAnswer,
-  AskedCall,
-  AskedQuestion,
-  AskedScreenshot,
-  SettledQuestions,
-} from '../compare/questions.ts'
-import { UNRECORDED_QUESTION_STATE } from '../compare/state.ts'
 import type { EngineEval, EngineRun } from '../engine/node.ts'
-import { NO_ENVIRONMENT, profileSandbox } from '../environment.ts'
+import { NO_ENVIRONMENT } from '../environment.ts'
 import { evalFile, sourcesPart } from '../eval-source.ts'
 import { EXPORTERS } from '../exporters.ts'
 import { AGENTS, isAgentKind } from '../harness/agents.ts'
@@ -19,36 +11,25 @@ import {
   resolvedEffortOf,
   servedEffortOf,
 } from '../harness/effort.ts'
-import { attemptId, attemptKey, evalSlug, recordFileName, sha256 } from '../ids.ts'
+import { evalSlug, recordFileName, sha256, trialId, trialKey } from '../ids.ts'
 import { DEFAULT_THRESHOLD, judgeModelName } from '../judge/index.ts'
 import { collapseDependencies, patchForJudge } from '../judge/patch.ts'
-import { mergeJudge } from '../judge/state-options.ts'
-import {
-  harnessId,
-  majorityOf,
-  plannedSandboxes,
-  profileJudge,
-  runsOf,
-  sandboxId,
-} from '../options.ts'
+import { majorityOf, plannedSandboxes, trialsOf } from '../options.ts'
 import type { RunPlan } from '../plan.ts'
 import type { SandboxVersions } from '../preflight.ts'
 import { redactJsonText, redactSecrets, redactSplitSecrets } from '../redact.ts'
 import {
-  isCompletedAttempt,
-  isKeptAttempt,
+  isCompletedTrial,
+  isKeptTrial,
   type LeftOut,
-  previousAttempt,
+  previousTrial,
   readRetries,
 } from '../resume.ts'
 import { containsZero, liftInterval, round3 } from '../stats.ts'
-import { targetOfGates, thresholdOf } from '../target.ts'
 import { formatDuration } from '../text.ts'
 import type {
-  AttemptAnswer,
-  AttemptQuestionInput,
+  Agent,
   Cell,
-  CellGate,
   DecisionRecord,
   DecisionUseSpend,
   EnvironmentRecord,
@@ -57,14 +38,10 @@ import type {
   ExecResult,
   FamilyMeta,
   FileChange,
-  HarnessDescriptor,
   KeptWorkspace,
   Observation,
   Outcome,
-  QuestionCall,
-  QuestionInput,
-  QuestionScreenshot,
-  RecordedTarget,
+  ResolvedGate,
   ResolvedGateway,
   RunContext,
   Snapshot,
@@ -74,13 +51,15 @@ import type {
 import { promptTokens, sumUsage } from '../usage.ts'
 import { formatBytes } from '../view/debug.ts'
 import {
+  cellMetrics,
   cellOutcome,
+  evaluateGates,
   gatePart,
+  liftPassesMin,
   meanScores,
   passRateOf,
   scoresOf,
   targetCells,
-  worstOutcome,
 } from '../view/gate.ts'
 import { checkTries } from '../view/judgments.ts'
 import { parseTrajectory } from '../view/model.ts'
@@ -89,13 +68,10 @@ import { SPANS_FILE } from '../view/spans.ts'
 import { turnErrorKind } from '../view/turn-error.ts'
 import { checkTallies, discrimination, foldCases, unfoldCases } from './cases.ts'
 import { withCosts } from './cost.ts'
-import { familiesOf, pooledPassRate } from './families.ts'
+import { familiesOf, pooledMinLift, pooledPassRate } from './families.ts'
 import { mergeOutcome } from './outcome.ts'
 import { FINGERPRINT_SCOPE, judgeVersion, packageVersions, WORKTREE_PATCH_LIMIT } from './state.ts'
 import {
-  type AttemptFiles,
-  type AttemptRecord,
-  type AttemptRetry,
   type CellRecord,
   type ContextFile,
   type Cost,
@@ -103,6 +79,7 @@ import {
   type ExecLine,
   type ExportFormat,
   type FileRef,
+  type FinalState,
   type FingerprintParts,
   type GitInfo,
   type JudgmentRecord,
@@ -115,6 +92,9 @@ import {
   SCHEMA_VERSION,
   type Stack,
   type SubagentRecord,
+  type TrialFiles,
+  type TrialRecord,
+  type TrialRetry,
   WORKSPACE_ARCHIVE,
   WORKSPACE_MANIFEST,
 } from './types.ts'
@@ -147,8 +127,8 @@ export function turnText(text: string): string {
 }
 
 /** Tokens across every turn that reported them. */
-function costOf(attempts: AttemptRecord[]): Cost {
-  const usage = sumUsage(attempts.map((a) => a.usage))
+function costOf(trials: TrialRecord[]): Cost {
+  const usage = sumUsage(trials.map((a) => a.usage))
   if (!usage) {
     return { inputTokens: null, outputTokens: null, usage: null, source: 'unreported' }
   }
@@ -171,16 +151,16 @@ export type AssembleInput = {
   startedAt: Date
   endedAt: Date
   interrupted: boolean
-  /** `budget.duration` stopped new attempts from starting. */
+  /** `budget.duration` stopped new trials from starting. */
   budgetReached: boolean
   plan: RunPlan
   author: string
-  /** A resumed interrupted/budget record, so completed attempts keep their evidence. */
+  /** A resumed interrupted/budget record, so completed trials keep their evidence. */
   previous?: RunRecord | null
   /** Artifact directory of `previous`, when it was moved aside into staging. */
   previousArtifacts?: string | null
   /**
-   * Attempts the run planned that a filtered resume left out: kept as they were, or as not run,
+   * Trials the run planned that a filtered resume left out: kept as they were, or as not run,
    * so a run with any not done stays incomplete.
    */
   leftOut?: readonly LeftOut[]
@@ -196,8 +176,6 @@ export type AssembleInput = {
   worktreePatch: Buffer | null
   lockfiles: RunRecord['dependencies']['lockfiles']
   runner: RunnerInfo
-  /** Each eval's pairwise answers by eval id, and each attempt's own answers by its key. */
-  answers?: SettledQuestions
   invocation?: RunInvocation
   /**
    * `--retry-errors`, or a `--resume` that finishes one (`resume`), and when this process started
@@ -245,15 +223,15 @@ const withoutCaps = <
   ...rest
 }: T) => rest
 
-const harnessModel = (h: HarnessDescriptor) => (h.kind === 'fake' ? null : (h.model ?? null))
+const harnessModel = (h: Agent) => (h.harness === 'fake' ? null : (h.model ?? null))
 
 /**
- * The harness's part of a fingerprint: its descriptor, less the operational limits, and less the
- * fake harness's `failWith`, its stand-in for an outage, which a retry of the attempt outlives.
+ * The agent's part of a fingerprint: its descriptor, less the operational limits, and less the
+ * fake agent's `failWith`, its stand-in for an outage, which a retry of the trial outlives.
  */
-export const harnessPart = (harness: HarnessDescriptor | undefined) => {
-  if (!harness) return sha256('null')
-  const { failWith: _, ...measured } = withoutCaps(harness) as typeof harness & {
+export const harnessPart = (agent: Agent | undefined) => {
+  if (!agent) return sha256('null')
+  const { failWith: _, ...measured } = withoutCaps(agent) as typeof agent & {
     failWith?: string
   }
   return sha256(JSON.stringify(measured))
@@ -263,17 +241,11 @@ export const harnessPart = (harness: HarnessDescriptor | undefined) => {
 export const fingerprintOf = (parts: FingerprintParts) => sha256(JSON.stringify(parts))
 
 /**
- * The score a `regression()` or `capability()` attempt passes at, as a fingerprint part: it decides
- * each attempt's outcome, which no gate re-scores. None at 1, so such a cell keeps its fingerprint;
- * an older record's `metric` threshold is its gate's.
+ * The per-trial minimum score (`minScore`), as a fingerprint part: it decides each trial's
+ * outcome, which no gate re-scores. Omitted at the default `1`.
  */
-export const thresholdPart = (
-  target: RecordedTarget | undefined,
-): Pick<FingerprintParts, 'threshold'> => {
-  if (!target || target.kind === 'metric') return {}
-  const threshold = thresholdOf(target)
-  return threshold === 1 ? {} : { threshold: String(threshold) }
-}
+export const thresholdPart = (minScore: number | undefined): Pick<FingerprintParts, 'threshold'> =>
+  minScore === undefined || minScore === 1 ? {} : { threshold: String(minScore) }
 
 /** The gateway's part of a fingerprint: none on `direct`, so a cell without a gateway keeps its fingerprint. */
 export const gatewayPart = (
@@ -325,55 +297,6 @@ export class Artifacts {
   json(path: string, value: unknown): FileRef {
     return this.add(path, `${JSON.stringify(value, null, 2)}\n`)
   }
-}
-
-/** A screenshot with its attempt's id resolved to the capture's path in the record. */
-function screenshotRef(s: AskedScreenshot, byId: Map<string, AttemptRecord>): QuestionScreenshot {
-  if ('missing' in s) return s
-  const { attempt, ...shot } = s
-  const ref = byId.get(attempt)?.files.artifacts?.find((a) => a.name === s.name)
-  return ref ? { ...shot, path: ref.path } : shot
-}
-
-/** The answer, with what its model was sent saved as `questions/<n>.json` beside the eval's attempts. */
-function withInput(e: EvalEntry, { n, answer, calls }: AskedQuestion, out: Artifacts) {
-  if (!calls.length) return answer
-  const byId = new Map(e.attempts.map((a) => [a.id, a]))
-  const call = ({ screenshots, ...rest }: AskedCall): QuestionCall => ({
-    ...rest,
-    ...(screenshots ? { screenshots: screenshots.map((s) => screenshotRef(s, byId)) } : {}),
-  })
-  const doc: QuestionInput = {
-    question: answer.question,
-    model: answer.model,
-    stateOptions: answer.stateOptions ?? UNRECORDED_QUESTION_STATE,
-    ...(answer.artifacts !== undefined ? { artifacts: answer.artifacts } : {}),
-    calls: calls.map(call),
-  }
-  return { ...answer, input: out.json(`${e.slug}/questions/${n}.json`, doc) }
-}
-
-/** An attempt's own answer, with what its model was sent saved as `questions/<n>.json` in its directory. */
-function withAttemptInput(
-  e: EvalEntry,
-  a: AttemptRecord,
-  { n, answer, call }: AskedAttemptAnswer,
-  out: Artifacts,
-): AttemptAnswer {
-  if (!call) return answer
-  const { screenshots, ...rest } = call
-  const byId = new Map([[a.id, a]])
-  const doc: AttemptQuestionInput = {
-    question: answer.question,
-    model: answer.model,
-    stateOptions: answer.stateOptions,
-    ...(answer.artifacts !== undefined ? { artifacts: answer.artifacts } : {}),
-    ...(answer.choices ? { choices: answer.choices } : {}),
-    ...rest,
-    ...(screenshots ? { screenshots: screenshots.map((s) => screenshotRef(s, byId)) } : {}),
-  }
-  const dir = `${e.slug}/${evalSlug(a.cell)}/${a.n}`
-  return { ...answer, input: out.json(`${dir}/questions/${n}.json`, doc) }
 }
 
 const endOf = (startedAt: string, durationMs: number) =>
@@ -455,7 +378,7 @@ export function trajectoryLines(record: EvalRecord): string {
   return `${lines.join('\n')}\n`
 }
 
-/** What the attempt's `c.decide()` calls used, apart from the agent's usage and cost. */
+/** What the trial's `c.decide()` calls used, apart from the agent's usage and cost. */
 function decisionUse(decisions: readonly DecisionRecord[]): DecisionUseSpend {
   const costs = decisions.flatMap((d) => (d.costUsd === undefined ? [] : [d.costUsd]))
   return {
@@ -482,7 +405,7 @@ function clipped(text: string): string {
 
 const TOOL_LIKE = new Set(['tool', 'file-edit', 'web-search', 'web-fetch'])
 
-/** The subagents each turn spawned, numbered across the attempt, with their events counted. */
+/** The subagents each turn spawned, numbered across the trial, with their events counted. */
 function subagentRecords(turns: EvalRecord['turns']): SubagentRecord[] {
   let n = 0
   return turns.flatMap((t, turn) =>
@@ -514,7 +437,7 @@ export function llmCalls(turns: EvalRecord['turns'], stepPerCall: boolean): numb
   return steps.some((n) => n > 0) ? steps.reduce((n, s) => n + s, 0) : null
 }
 
-function activity(record: EvalRecord, stepPerCall: boolean): AttemptRecord['activity'] {
+function activity(record: EvalRecord, stepPerCall: boolean): TrialRecord['activity'] {
   const events = record.turns.flatMap((t) => t.trajectory)
   const count = (type: string) => events.filter((e) => e.type === type).length
   const web = (type: WebEventType) => {
@@ -598,7 +521,7 @@ export function execLineOf(c: EvalRecord['checks'][number]): ExecLine {
 }
 
 /**
- * The attempt's kept workspace, its archive moved from its staging sidecar and its manifest added
+ * The trial's kept workspace, its archive moved from its staging sidecar and its manifest added
  * to `files`; none past the run's cap, or when the sidecar is gone.
  */
 export async function placeWorkspace(
@@ -606,7 +529,7 @@ export async function placeWorkspace(
   dir: string,
   out: Artifacts,
   stagingRecord: string | undefined,
-  files: AttemptFiles,
+  files: TrialFiles,
   runLimit = RUN_WORKSPACE_LIMIT,
 ): Promise<KeptWorkspace> {
   if (kept.skipped) return kept
@@ -639,7 +562,7 @@ export async function placeWorkspace(
 }
 
 /**
- * The attempt's observations as recorded: each value's sha256 of its JSON as finally masked, and
+ * The trial's observations as recorded: each value's sha256 of its JSON as finally masked, and
  * a large one's file moved from its staging sidecar to `observations/<n>.json`.
  */
 async function placeObservations(
@@ -681,7 +604,7 @@ export function historyPatch(patch: string): string {
 export function changedFiles(
   files: FileChange[],
   patch?: string | null,
-): AttemptRecord['changedFiles'] {
+): FinalState['changedFiles'] {
   const lines = new Map(
     (patch ? splitPatch(patch) : []).map((p) => [p.path, { added: p.added, removed: p.removed }]),
   )
@@ -708,10 +631,10 @@ function judgeInputs(record: EvalRecord, diff: string | null, diffPath: string) 
   })
 }
 
-/** What the run's attempts have in common, gathered while their records are read. */
+/** What the run's trials have in common, gathered while their records are read. */
 class Seen {
-  /** Each attempt's earlier infra errors, from staging's `retries.json`, by key. */
-  retries = new Map<string, AttemptRetry[]>()
+  /** Each trial's earlier infra errors, from staging's `retries.json`, by key. */
+  retries = new Map<string, TrialRetry[]>()
   readonly sources = new Map<string, EvalEntry['sources']>()
   readonly byEval = new Map<string, EvalEntry>()
   readonly contexts = new Map<string, ContextFile>()
@@ -725,7 +648,7 @@ class Seen {
   readonly resolvedHarnesses = new Map<string, Set<string>>()
   /** Every pair `where` left out of a pooled family, by family id, from its cases' plans. */
   readonly familyExcluded = new Map<string, ExcludedPair[]>()
-  /** Keys of the attempts kept from the previous record on resume. */
+  /** Keys of the trials kept from the previous record on resume. */
   readonly kept = new Set<string>()
   /** Registry digests found by the preflight, by image id. */
   readonly digests: Map<string, string[]>
@@ -747,11 +670,11 @@ class Seen {
       const key = `${record.environment.name}\0${record.environment.digest}`
       this.environments.set(key, record.environment)
     }
-    if (e.attempt) {
-      const h = e.attempt.harness
+    if (e.trial) {
+      const h = e.trial.agent
       this.harnesses.set(cell.harness, {
         id: cell.harness,
-        kind: h.kind,
+        kind: e.trial.oracle ? 'oracle' : h.harness,
         model: harnessModel(h),
         effort: harnessEffort(h) ?? null,
       })
@@ -762,12 +685,12 @@ class Seen {
   }
 
   /**
-   * A kept attempt has no worker record left, so what `add` reads from one comes from the
+   * A kept trial has no worker record left, so what `add` reads from one comes from the
    * previous record instead: its image, environment, context files and resolved models.
    */
   addKept(
     previous: RunRecord,
-    kept: AttemptRecord,
+    kept: TrialRecord,
     cell: Cell,
     environmentDigest: string | null,
     planned: boolean,
@@ -808,10 +731,10 @@ class Seen {
         file: e.file,
         group: e.group,
         name: e.name,
-        tags: e.attempt?.tags ?? [],
-        ...(e.attempt?.plan.compare ? { compare: e.attempt.plan.compare } : {}),
-        ...(e.attempt?.family ? { family: familyOf(e.attempt.family) } : {}),
-        ...(e.attempt?.plan.excluded ? { excluded: e.attempt.plan.excluded } : {}),
+        tags: e.trial?.tags ?? [],
+        ...(e.trial?.plan.compare ? { compare: e.trial.plan.compare } : {}),
+        ...(e.trial?.family ? { family: familyOf(e.trial.family) } : {}),
+        ...(e.trial?.plan.excluded ? { excluded: e.trial.plan.excluded } : {}),
         fingerprint: '',
         sources,
         ...(from.source ? { source: from.source } : {}),
@@ -819,14 +742,16 @@ class Seen {
         outcome: 'skipped',
         todo: e.todo === true,
         ...(e.skip ? { skip: true as const } : {}),
-        ...(e.attempt?.target ? { target: e.attempt.target } : {}),
+        minScore: e.trial?.minScore ?? 1,
+        gated: (e.trial?.gates.length ?? 0) > 0,
+        gates: (e.trial?.gates ?? []).map((g) => ({ ...g, outcome: 'skipped' as const })),
         passRate: null,
         cells: [],
-        attempts: [],
+        trials: [],
       }
       this.byEval.set(e.id, entry)
     }
-    const familyExcluded = e.attempt?.plan.familyExcluded
+    const familyExcluded = e.trial?.plan.familyExcluded
     if (entry.family && familyExcluded) this.familyExcluded.set(entry.family.id, familyExcluded)
     return entry
   }
@@ -844,7 +769,7 @@ const UNKNOWN_CELL: Cell = {
   harness: 'unknown',
   environment: 'unknown',
   sandbox: 'unknown',
-  role: 'control',
+  role: 'baseline',
 }
 
 /** A cell known only by its key, `<harness>/<environment>/<sandbox>`. */
@@ -856,10 +781,7 @@ const cellOfKey = (key: string): Cell => ({
   sandbox: key.split('/')[2]?.replace(/#\d+$/, '') ?? 'unknown',
 })
 
-/** minLift per cell, kept aside while attempts are added; see `rollUp`. */
-const minLifts = new WeakMap<CellRecord, number>()
-
-/** Cells whose fingerprint came from an attempt that ran, not one that was skipped. */
+/** Cells whose fingerprint came from a trial that ran, not one that was skipped. */
 const measured = new WeakSet<CellRecord>()
 
 const EMPTY_PARTS: FingerprintParts = {
@@ -872,13 +794,15 @@ const EMPTY_PARTS: FingerprintParts = {
   context: '',
 }
 
+const EMPTY_METRICS = cellMetrics([])
+
 function cellOf(
   entry: EvalEntry,
   cell: Cell,
-  gate: CellGate,
-  harness: HarnessDescriptor | undefined,
+  agent: Agent | undefined,
   gateway?: ResolvedGateway,
   bestOf?: number,
+  oracle?: import('../oracle/types.ts').OracleCellMeta,
 ): CellRecord {
   let found = entry.cells.find((c) => c.key === cell.key)
   if (!found) {
@@ -886,20 +810,24 @@ function cellOf(
       ...cell,
       ...(gateway ? { gateway: gateway.name } : {}),
       ...(bestOf !== undefined ? { bestOf } : {}),
+      ...(oracle ? { oracle } : {}),
       fingerprint: '',
       fingerprintParts: EMPTY_PARTS,
       environmentDigest: null,
-      harnessKind: harness?.kind ?? 'unknown',
-      model: harness ? harnessModel(harness) : null,
-      effort: harness ? (harnessEffort(harness) ?? null) : null,
-      gate,
+      agent: {
+        id: cell.harness,
+        harness: oracle ? 'oracle' : (agent?.harness ?? 'unknown'),
+        model: agent ? harnessModel(agent) : null,
+      },
+      effort: agent ? (harnessEffort(agent) ?? null) : null,
       overrides: [],
-      runs: 0,
+      trials: 0,
       pass: 0,
       fail: 0,
       infraError: 0,
       skipped: 0,
       passRate: null,
+      metrics: EMPTY_METRICS,
       outcome: 'skipped',
     }
     entry.cells.push(found)
@@ -930,10 +858,10 @@ async function copyRef(
   return out.add(ref.path, Buffer.from(bytes).toString('utf8'))
 }
 
-/** A completed attempt from a previous assemble of this runId, kept on resume. */
-async function addPreviousAttempt(
-  e: Pick<EngineEval, 'id' | 'key' | 'file' | 'group' | 'name' | 'attempt'>,
-  kept: AttemptRecord,
+/** A completed trial from a previous assemble of this runId, kept on resume. */
+async function addPreviousTrial(
+  e: Pick<EngineEval, 'id' | 'key' | 'file' | 'group' | 'name' | 'trial'>,
+  kept: TrialRecord,
   seen: Seen,
   out: Artifacts,
   judge: JudgeFingerprint,
@@ -943,7 +871,7 @@ async function addPreviousAttempt(
   const before = previous.evals.find((p) => p.id === e.id)
   const beforeCell = before?.cells.find((c) => c.key === kept.cell)
   const cell: Cell =
-    e.attempt?.cell ??
+    e.trial?.cell ??
     (beforeCell && {
       key: beforeCell.key,
       harness: beforeCell.harness,
@@ -954,14 +882,14 @@ async function addPreviousAttempt(
     }) ??
     cellOfKey(kept.cell)
   const sources = before?.sources ?? []
-  const { source, revision } = e.attempt ?? before ?? {}
+  const { source, revision } = e.trial ?? before ?? {}
   const stub: EngineEval = {
     id: e.id,
     key: e.key,
     file: e.file,
     group: e.group,
     name: e.name,
-    attempt: e.attempt,
+    trial: e.trial,
     state: 'skipped',
     durationMs: kept.durationMs,
     errors: [],
@@ -971,62 +899,51 @@ async function addPreviousAttempt(
     ...(before?.skip ? { skip: true as const } : {}),
   }
   seen.add(null, cell, stub)
-  seen.addKept(previous, kept, cell, beforeCell?.environmentDigest ?? null, e.attempt !== undefined)
+  seen.addKept(previous, kept, cell, beforeCell?.environmentDigest ?? null, e.trial !== undefined)
   const entry = seen.entry(stub, sources, { source, revision })
-  // Unplanned this time, the case keeps the pairs `where` left it out of.
-  if (!e.attempt && !entry.excluded && before?.excluded) entry.excluded = before.excluded
-  if (!entry.target && before?.target) entry.target = before.target
+  // Unplanned this time, the case keeps the pairs `where` left it out of and its prior gates.
+  if (!e.trial && before) {
+    if (!entry.excluded && before.excluded) entry.excluded = before.excluded
+    entry.minScore = before.minScore
+    entry.gated = before.gated
+    entry.gates = before.gates.map((g) => ({ ...g }))
+  }
   const created = !entry.cells.some((c) => c.key === cell.key)
   const cellRecord = cellOf(
     entry,
     cell,
-    e.attempt?.gate ?? beforeCell?.gate ?? 'all',
-    e.attempt?.harness,
-    e.attempt?.gateway,
-    e.attempt ? e.attempt.bestOf : beforeCell?.bestOf,
+    e.trial?.agent,
+    e.trial?.gateway,
+    e.trial ? e.trial.bestOf : beforeCell?.bestOf,
+    e.trial?.oracle ?? beforeCell?.oracle,
   )
-  if (created && beforeCell && !e.attempt) {
-    cellRecord.harnessKind = beforeCell.harnessKind
-    cellRecord.model = beforeCell.model
+  if (created && beforeCell && !e.trial) {
+    cellRecord.agent = { ...beforeCell.agent }
     cellRecord.effort = beforeCell.effort
     if (beforeCell.gateway !== undefined) cellRecord.gateway = beforeCell.gateway
   }
-  // Planned, the eval's own options decide; only an unplanned kept attempt reads the old gate.
-  const minLift = e.attempt
-    ? e.attempt.minLift
-    : (beforeCell?.lift?.minLift ??
-      previous.families
-        ?.find((f) => f.id === before?.family?.id)
-        ?.lifts.find((l) => l.variant === kept.cell)?.minLift)
-  if (minLift !== undefined) minLifts.set(cellRecord, minLift)
-  const files: AttemptFiles = {}
-  for (const [name, ref] of Object.entries(kept.files) as Array<
-    [keyof AttemptFiles, AttemptFiles[keyof AttemptFiles]]
+  const files: TrialFiles = {}
+  for (const [name, ref] of Object.entries(kept.finalState.files) as Array<
+    [keyof TrialFiles, TrialFiles[keyof TrialFiles]]
   >) {
     if (!ref) continue
-    if (Array.isArray(ref)) {
-      const copied = []
-      for (const art of ref) {
-        if (!previousArtifacts) {
-          copied.push(art)
-          continue
-        }
-        const bytes = await readFile(join(previousArtifacts, ...art.path.split('/'))).catch(
-          () => null,
-        )
-        const copy = { ...art, ...(bytes ? out.addBinary(art.path, bytes) : {}) }
-        if ('capture' in copy && copy.capture?.page) {
-          copy.capture = {
-            ...copy.capture,
-            page: await copyRef(copy.capture.page, previousArtifacts, out),
-          }
-        }
-        copied.push(copy)
-      }
-      if (copied.length) files[name] = copied as never
+    files[name] = (await copyRef(ref, previousArtifacts, out)) as never
+  }
+  const copiedArtifacts = []
+  for (const art of kept.finalState.artifacts ?? []) {
+    if (!previousArtifacts) {
+      copiedArtifacts.push(art)
       continue
     }
-    files[name] = (await copyRef(ref, previousArtifacts, out)) as never
+    const bytes = await readFile(join(previousArtifacts, ...art.path.split('/'))).catch(() => null)
+    const copy = { ...art, ...(bytes ? out.addBinary(art.path, bytes) : {}) }
+    if ('capture' in copy && copy.capture?.page) {
+      copy.capture = {
+        ...copy.capture,
+        page: await copyRef(copy.capture.page, previousArtifacts, out),
+      }
+    }
+    copiedArtifacts.push(copy)
   }
   const checks = []
   for (const c of kept.checks) {
@@ -1035,16 +952,12 @@ async function addPreviousAttempt(
       log: c.log ? await copyRef(c.log, previousArtifacts, out) : c.log,
     })
   }
-  const answers = []
-  for (const q of kept.answers ?? []) {
-    answers.push(q.input ? { ...q, input: await copyRef(q.input, previousArtifacts, out) } : q)
-  }
   const observations = []
   for (const o of kept.observations ?? []) {
     observations.push(o.file ? { ...o, file: await copyRef(o.file, previousArtifacts, out) } : o)
   }
   out.workspaceBytes += files.workspace?.bytes ?? 0
-  const { snapshots: keptSnapshots, ...rest } = kept
+  const { snapshots: keptSnapshots, finalState: keptFinalState, ...rest } = kept
   const snapshots = keptSnapshots
     ? await placeSnapshots(
         keptSnapshots,
@@ -1055,12 +968,15 @@ async function addPreviousAttempt(
         out,
       )
     : []
-  entry.attempts.push({
+  entry.trials.push({
     ...rest,
     seq: null,
-    files,
+    finalState: {
+      changedFiles: keptFinalState.changedFiles,
+      files,
+      artifacts: copiedArtifacts,
+    },
     checks,
-    ...(answers.length ? { answers } : {}),
     ...(observations.length ? { observations } : {}),
     ...(snapshots.length ? { snapshots } : {}),
   })
@@ -1072,28 +988,29 @@ async function addPreviousAttempt(
     cellRecord.environmentDigest = beforeCell.environmentDigest
     if (cellRecord.overrides.length === 0) cellRecord.overrides = [...beforeCell.overrides]
   } else {
+    const resolvedGates: ResolvedGate[] = entry.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
     const parts: FingerprintParts = {
       sources: sourcesPart(source, revision, sources),
-      harness: harnessPart(e.attempt?.harness),
+      harness: harnessPart(e.trial?.agent),
       environment: cellRecord.environmentDigest,
       image: kept.imageId,
       agentCli: null,
       judge,
       context: sha256(JSON.stringify(kept.context)),
-      ...gatewayPart(e.attempt?.gateway),
-      ...gatePart(cellRecord.gate),
-      ...thresholdPart(entry.target),
+      ...gatewayPart(e.trial?.gateway),
+      ...gatePart(resolvedGates),
+      ...thresholdPart(entry.minScore),
     }
     cellRecord.fingerprintParts = parts
     cellRecord.fingerprint = fingerprintOf(parts)
   }
 }
 
-/** The earlier infra errors of an attempt that ran again, less the try its record still is. */
+/** The earlier infra errors of a trial that ran again, less the try its record still is. */
 function retriesOf(
-  retries: AttemptRetry[] | undefined,
+  retries: TrialRetry[] | undefined,
   record: EvalRecord | null,
-): Pick<AttemptRecord, 'retries'> {
+): Pick<TrialRecord, 'retries'> {
   const earlier = (retries ?? []).filter(
     (r) =>
       !(
@@ -1105,8 +1022,8 @@ function retriesOf(
   return earlier.length ? { retries: earlier } : {}
 }
 
-/** Reads one attempt's worker record, files its artifacts and adds it to its eval and cell. */
-async function addAttempt(
+/** Reads one trial's worker record, files its artifacts and adds it to its eval and cell. */
+async function addTrial(
   e: EngineEval,
   ctx: RunContext,
   seen: Seen,
@@ -1116,22 +1033,22 @@ async function addAttempt(
   previousArtifacts?: string | null,
   unplanned?: { cell: Cell; n: number },
 ): Promise<void> {
-  const cell = e.attempt?.cell ?? unplanned?.cell ?? UNKNOWN_CELL
-  const n = e.attempt?.n ?? unplanned?.n ?? 1
-  const kept = previousAttempt(previous, e.key)
+  const cell = e.trial?.cell ?? unplanned?.cell ?? UNKNOWN_CELL
+  const n = e.trial?.n ?? unplanned?.n ?? 1
+  const kept = previousTrial(previous, e.key)
   const record = await readRecord(join(ctx.stagingDir, 'evals', recordFileName(e.key)))
   // A resume or retry that ran an infra error again, then died before it assembled, left the
   // newer outcome in staging.
   const rerun =
-    kept?.outcome === 'infra_error' && !!record && isKeptAttempt(record.outcome, record.error)
+    kept?.outcome === 'infra_error' && !!record && isKeptTrial(record.outcome, record.error)
   if (
     previous &&
     e.state === 'skipped' &&
     kept &&
     !rerun &&
-    isCompletedAttempt(kept.outcome, kept.error)
+    isCompletedTrial(kept.outcome, kept.error)
   ) {
-    await addPreviousAttempt(e, kept, seen, out, judge, previous, previousArtifacts)
+    await addPreviousTrial(e, kept, seen, out, judge, previous, previousArtifacts)
     return
   }
   const { outcome, error } = mergeOutcome(e, record)
@@ -1139,22 +1056,21 @@ async function addAttempt(
     seen.sources.set(e.file, await evalFile(ctx.config.root, e.file))
   }
   const sources = seen.sources.get(e.file) ?? []
-  const source = e.attempt?.source
-  const revision = e.attempt?.revision
+  const source = e.trial?.source
+  const revision = e.trial?.revision
   const context = record?.context ?? []
   seen.add(record, cell, e)
   const entry = seen.entry(e, sources, { source, revision })
-  // An attempt that ran now saw the files as they are; a kept one may have created the entry.
+  // A trial that ran now saw the files as they are; a kept one may have created the entry.
   if (record) entry.sources = sources
   const cellRecord = cellOf(
     entry,
     cell,
-    e.attempt?.gate ?? 'all',
-    e.attempt?.harness,
-    e.attempt?.gateway,
-    e.attempt?.bestOf,
+    e.trial?.agent,
+    e.trial?.gateway,
+    e.trial?.bestOf,
+    e.trial?.oracle,
   )
-  if (e.attempt?.minLift !== undefined) minLifts.set(cellRecord, e.attempt.minLift)
   if (record?.environment?.overrides.length && cellRecord.overrides.length === 0) {
     cellRecord.overrides = [...record.environment.overrides]
   }
@@ -1162,28 +1078,29 @@ async function addAttempt(
   if (environment && environment.name !== NO_ENVIRONMENT) {
     cellRecord.environmentDigest = environment.digest
   }
-  // Skipped attempts never ran, so they have no environment or image to fingerprint.
+  // Skipped trials never ran, so they have no environment or image to fingerprint.
   if (!cellRecord.fingerprint || record) {
     if (record) measured.add(cellRecord)
+    const resolvedGates: ResolvedGate[] = entry.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
     const parts: FingerprintParts = {
       sources: sourcesPart(source, revision, sources),
-      harness: harnessPart(e.attempt?.harness),
+      harness: harnessPart(e.trial?.agent),
       environment: environment?.digest ?? null,
       image: record?.image?.id ?? record?.vmImage?.digest ?? record?.sandboxBase?.key ?? null,
       agentCli: record?.image?.agentCli ?? null,
       judge,
       context: sha256(JSON.stringify(context)),
-      ...gatewayPart(e.attempt?.gateway),
-      ...gatePart(cellRecord.gate),
-      ...thresholdPart(e.attempt?.target),
+      ...gatewayPart(e.trial?.gateway),
+      ...gatePart(resolvedGates),
+      ...thresholdPart(e.trial?.minScore),
     }
     cellRecord.fingerprintParts = parts
     cellRecord.fingerprint = fingerprintOf(parts)
   }
-  const kind = e.attempt?.harness.kind
-  entry.attempts.push({
-    key: attemptKey(entry.key, cell.key, n),
-    id: attemptId(cell.key, n),
+  const kind = e.trial?.agent.harness
+  entry.trials.push({
+    key: trialKey(entry.key, cell.key, n),
+    id: trialId(cell.key, n),
     cell: cell.key,
     n,
     seq: null,
@@ -1200,7 +1117,7 @@ async function addAttempt(
     ...(record?.upstreams?.length ? { upstreams: record.upstreams } : {}),
     ...(record?.reportedCostUsd !== undefined ? { reportedCostUsd: record.reportedCostUsd } : {}),
     ...(record?.secretWarnings?.length ? { secretWarnings: record.secretWarnings } : {}),
-    effort: e.attempt ? (harnessEffort(e.attempt.harness) ?? null) : null,
+    effort: e.trial ? (harnessEffort(e.trial.agent) ?? null) : null,
     servedEffort:
       servedEffortOf([
         ...(record?.servedModels ?? []),
@@ -1211,12 +1128,12 @@ async function addAttempt(
     ...(record?.turnStatusRead !== undefined ? { turnStatusRead: record.turnStatusRead } : {}),
     durationMs: e.durationMs,
     ...retriesOf(seen.retries.get(e.key), record),
-    ...(await attemptEvidence(
+    ...(await trialEvidence(
       record,
       `${entry.slug}/${evalSlug(cell.key)}/${n}`,
       out,
       join(ctx.stagingDir, 'evals', recordFileName(e.key)),
-      isAgentKind(kind) && AGENTS[kind].stepPerCall === true,
+      isAgentKind(kind) && AGENTS[kind]?.stepPerCall === true,
     )),
   })
 }
@@ -1225,18 +1142,16 @@ async function addAttempt(
 const fileOf = (s: Snapshot) => (s.form === 'tar.gz' ? `${s.name}.tar.gz` : s.name)
 
 /**
- * The run's secret warnings: its attempts', each with its attempt's key; nothing when there's
+ * The run's secret warnings: its trials', each with its trial's key; nothing when there's
  * none.
  */
-function secretWarningsOf(attempts: readonly AttemptRecord[]): Pick<RunRecord, 'secretWarnings'> {
-  const all = attempts.flatMap((a) =>
-    (a.secretWarnings ?? []).map((w) => ({ ...w, attemptId: a.key })),
-  )
+function secretWarningsOf(trials: readonly TrialRecord[]): Pick<RunRecord, 'secretWarnings'> {
+  const all = trials.flatMap((a) => (a.secretWarnings ?? []).map((w) => ({ ...w, trialId: a.key })))
   return all.length ? { secretWarnings: all } : {}
 }
 
 /**
- * The attempt's snapshots with their paths in the run's directory, each moved there from where
+ * The trial's snapshots with their paths in the run's directory, each moved there from where
  * `place` says it waits; one whose files are gone (a resumed run's, from a run that kept none)
  * is dropped.
  */
@@ -1259,7 +1174,7 @@ async function placeSnapshots(
 }
 
 /** Turns, timings, activity, verdicts, checks and changed files, with their artifact files. */
-async function attemptEvidence(
+async function trialEvidence(
   record: EvalRecord | null,
   dir: string,
   out: Artifacts,
@@ -1267,7 +1182,7 @@ async function attemptEvidence(
   stepPerCall: boolean,
 ): Promise<
   Pick<
-    AttemptRecord,
+    TrialRecord,
     | 'turns'
     | 'usage'
     | 'timings'
@@ -1279,11 +1194,11 @@ async function attemptEvidence(
     | 'workspace'
     | 'serves'
     | 'checks'
-    | 'changedFiles'
-    | 'files'
+    | 'finalState'
   >
 > {
-  const files: AttemptFiles = {}
+  const files: TrialFiles = {}
+  const capturedArtifacts: NonNullable<FinalState['artifacts']> = []
   if (record?.setup?.length) {
     const log = record.setup
       .map(
@@ -1306,7 +1221,6 @@ async function attemptEvidence(
   }
   if (record?.artifacts?.length && stagingRecord) {
     const sidecar = stagingRecord.replace(/\.json$/, '.artifacts')
-    const artifacts = []
     for (const art of record.artifacts) {
       const png = await readFile(join(sidecar, `${art.name}.png`)).catch(() => null)
       if (!png) continue
@@ -1315,21 +1229,20 @@ async function attemptEvidence(
       )
       let capture = art.capture
       if (capture) {
-        // The staged `page` is relative to the attempt: placed again here, or dropped with its file.
+        // The staged `page` is relative to the trial: placed again here, or dropped with its file.
         const { page: _staged, ...meta } = capture
         capture =
           page === null
             ? meta
             : { ...meta, page: out.add(`${dir}/artifacts/${art.name}.capture.json`, page) }
       }
-      artifacts.push({
+      capturedArtifacts.push({
         ...out.addBinary(`${dir}/artifacts/${art.name}.png`, png),
         name: art.name,
         mediaType: art.mediaType,
         ...(capture ? { capture } : {}),
       })
     }
-    if (artifacts.length) files.artifacts = artifacts
   }
   const snapshots = record?.snapshots
     ? await placeSnapshots(
@@ -1431,6 +1344,7 @@ async function attemptEvidence(
     ...(record?.failure ? { failure: record.failure } : {}),
     ...(record?.grades?.length ? { grades: record.grades } : {}),
     ...(record?.score !== undefined ? { score: record.score } : {}),
+    ...(record?.oracleCheck ? { oracleCheck: record.oracleCheck } : {}),
     checks: (record?.checks ?? []).map((c, i) => ({
       command: c.command,
       ...(c.label !== undefined ? { label: c.label } : {}),
@@ -1445,26 +1359,31 @@ async function attemptEvidence(
           }
         : {}),
     })),
-    changedFiles: changedFiles(record?.diff?.files ?? [], rawPatch),
-    files,
+    finalState: {
+      changedFiles: changedFiles(record?.diff?.files ?? [], rawPatch),
+      files,
+      artifacts: capturedArtifacts,
+    },
   }
 }
 
-/** Lift of a variant cell over the control on the same harness and sandbox, with its interval. */
-function liftOf(control: CellRecord, variant: CellRecord, pooled: boolean): Lift | undefined {
-  if (control.passRate === null || variant.passRate === null) return undefined
-  // A pooled family's minLift gates its pooled lift (`familiesOf`), not each case's.
-  const minLift = pooled ? undefined : minLifts.get(variant)
-  const c = { pass: control.pass, counted: control.pass + control.fail }
+/** Lift of a variant cell over the baseline on the same harness and sandbox, with its interval. */
+function liftOf(
+  baseline: CellRecord,
+  variant: CellRecord,
+  minLift: number | undefined,
+): Lift | undefined {
+  if (baseline.passRate === null || variant.passRate === null) return undefined
+  const c = { pass: baseline.pass, counted: baseline.pass + baseline.fail }
   const v = { pass: variant.pass, counted: variant.pass + variant.fail }
   const scored = (cell: CellRecord, n: number) => (cell.scores?.meanScore ?? 0) * n
   const { points, low, high } = liftInterval(
     { pass: scored(variant, v.counted), n: v.counted },
-    { pass: scored(control, c.counted), n: c.counted },
+    { pass: scored(baseline, c.counted), n: c.counted },
   )
   return {
-    vs: control.key,
-    control: c,
+    vs: baseline.key,
+    baseline: c,
     variant: v,
     points: round3(points),
     interval: { lo: round3(low), hi: round3(high), level: 0.95, method: 'newcombe-wilson' },
@@ -1474,15 +1393,15 @@ function liftOf(control: CellRecord, variant: CellRecord, pooled: boolean): Lift
 }
 
 /**
- * Marks a best-of cell's attempts past its majority's first: `added` for one that ran, `skipped`
+ * Marks a best-of cell's trials past its majority's first: `added` for one that ran, `skipped`
  * for one the majority before it left unrun.
  */
-function markBestOf(cell: CellRecord, attempts: AttemptRecord[]): void {
+function markBestOf(cell: CellRecord, trials: TrialRecord[]): void {
   if (cell.bestOf === undefined) return
   const majority = majorityOf(cell.bestOf)
   let pass = 0
   let fail = 0
-  for (const a of attempts.filter((x) => x.cell === cell.key).sort((x, y) => x.n - y.n)) {
+  for (const a of trials.filter((x) => x.cell === cell.key).sort((x, y) => x.n - y.n)) {
     if (a.n > majority) {
       if (a.outcome !== 'skipped') a.bestOf = 'added'
       else if (pass >= majority || fail >= majority) a.bestOf = 'skipped'
@@ -1495,59 +1414,69 @@ function markBestOf(cell: CellRecord, attempts: AttemptRecord[]): void {
 /** A case of an eval with several cases, which pools its gates over them. */
 const pooled = (entry: EvalEntry) => (entry.family?.cases ?? 0) >= 2
 
-/** Per-cell and per-eval counts, pass rates, lift, outcomes and fingerprints, once every attempt is in. */
+/** Per-cell and per-eval counts, pass rates, lift, outcomes and fingerprints, once every trial is in. */
 function rollUp(evals: EvalEntry[]): void {
   for (const entry of evals) {
+    const resolvedGates: ResolvedGate[] = entry.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
+    const hasVariants = entry.cells.some((c) => c.role === 'variant')
+    const minLift = pooled(entry) ? undefined : pooledMinLift(resolvedGates)
     for (const c of entry.cells) {
-      markBestOf(c, entry.attempts)
-      const attempts = entry.attempts.filter((a) => a.cell === c.key)
-      const outcomes = attempts.map((a) => a.outcome)
-      c.runs = outcomes.length
+      markBestOf(c, entry.trials)
+      const trials = entry.trials.filter((a) => a.cell === c.key)
+      const outcomes = trials.map((a) => a.outcome)
+      c.trials = outcomes.length
       c.pass = outcomes.filter((o) => o === 'pass').length
       c.fail = outcomes.filter((o) => o === 'fail').length
       c.infraError = outcomes.filter((o) => o === 'infra_error').length
       c.skipped = outcomes.filter((o) => o === 'skipped').length
       c.passRate = passRateOf(outcomes)
-      c.scores = scoresOf(attempts)
-      c.outcome = cellOutcome(
-        outcomes,
-        c.gate,
-        c.bestOf === undefined ? c.scores.meanScore : undefined,
-      )
+      c.scores = scoresOf(trials)
+      c.metrics = cellMetrics(trials, c.cost)
+      c.outcome = cellOutcome(outcomes, resolvedGates, {
+        role: c.role,
+        hasVariants,
+        bestOf: c.bestOf,
+      })
     }
     checkTallies(entry)
     for (const c of entry.cells) {
       if (c.role !== 'variant') continue
-      const control = entry.cells.find(
-        (x) => x.role === 'control' && x.harness === c.harness && x.sandbox === c.sandbox,
+      const baseline = entry.cells.find(
+        (x) => x.role === 'baseline' && x.harness === c.harness && x.sandbox === c.sandbox,
       )
-      if (control) discrimination(control, c)
-      const lift = control && liftOf(control, c, pooled(entry))
+      if (baseline) discrimination(baseline, c)
+      const lift = baseline && liftOf(baseline, c, minLift)
       if (!lift) continue
       c.lift = lift
-      if (lift.minLift !== undefined && lift.interval.lo < lift.minLift && c.outcome === 'pass') {
+      if (
+        lift.minLift !== undefined &&
+        !liftPassesMin(lift.interval.lo, lift.minLift) &&
+        c.outcome === 'pass'
+      ) {
         c.outcome = 'fail'
       }
     }
-    entry.outcome = worstOutcome(
-      entry.cells.map((c) => (c.gate === 'none' && c.outcome === 'fail' ? 'pass' : c.outcome)),
-    )
-    // Its family's rate over the cases gates a case's `{ passRate }` cells (`familiesOf`).
-    if (pooled(entry) && entry.cells.some((c) => pooledPassRate(c) !== undefined)) {
+    const evaluated = evaluateGates(resolvedGates, entry.cells, undefined, {
+      pooled: pooled(entry),
+    })
+    entry.gated = evaluated.gated
+    entry.gates = evaluated.results
+    entry.outcome = evaluated.outcome
+    // Its family's rate over the cases gates a case's `passRate` cells (`familiesOf`).
+    if (pooled(entry) && pooledPassRate(resolvedGates) !== undefined) {
       entry.verdict = 'family'
     } else delete entry.verdict
-    const gated = new Set(entry.cells.filter((c) => c.gate !== 'none').map((c) => c.key))
+    const targetKeys = new Set(targetCells(entry.cells).map((c) => c.key))
     entry.passRate = passRateOf(
-      entry.attempts.filter((a) => gated.has(a.cell)).map((a) => a.outcome),
+      entry.trials.filter((a) => targetKeys.has(a.cell)).map((a) => a.outcome),
     )
     entry.scores = meanScores(targetCells(entry.cells).map((c) => c.scores))
-    entry.target ??= targetOfGates(entry.cells.map((c) => c.gate))
     entry.fingerprint = sha256(
       JSON.stringify(entry.cells.map((c) => [c.key, c.fingerprint]).sort()),
     )
     for (const c of entry.cells) {
       const seen = new Map<string, { sha256: string; at?: string }>()
-      for (const a of entry.attempts.filter((x) => x.cell === c.key)) {
+      for (const a of entry.trials.filter((x) => x.cell === c.key)) {
         const prompt = a.turns[0]?.prompt
         if (!prompt) continue
         const digest = sha256(prompt)
@@ -1558,20 +1487,23 @@ function rollUp(evals: EvalEntry[]): void {
   }
 }
 
-/** The run's tallies over its unfolded evals' attempts. */
+/** The run's tallies over its unfolded evals' trials. */
 function summaryOf(evals: EvalEntry[]): RunSummary {
-  const attempts = evals.flatMap((e) => e.attempts)
-  const count = (o: Outcome) => attempts.filter((a) => a.outcome === o).length
-  const ungatedOf = (a: AttemptRecord) => {
-    const e = evals.find((x) => x.attempts.includes(a))
-    return e?.cells.find((c) => c.key === a.cell)?.gate === 'none'
+  const trials = evals.flatMap((e) => e.trials)
+  const count = (o: Outcome) => trials.filter((a) => a.outcome === o).length
+  const ungatedOf = (a: TrialRecord) => {
+    const e = evals.find((x) => x.trials.includes(a))
+    if (!e) return false
+    if (!e.gated) return true
+    const hasVariants = e.cells.some((c) => c.role === 'variant')
+    return hasVariants && e.cells.find((c) => c.key === a.cell)?.role === 'baseline'
   }
-  const notGated = attempts.filter((a) => ungatedOf(a) && a.outcome === 'fail').length
-  const gatedPass = attempts.filter((a) => !ungatedOf(a) && a.outcome === 'pass').length
-  const gatedFail = attempts.filter((a) => !ungatedOf(a) && a.outcome === 'fail').length
-  const ungatedPass = attempts.filter((a) => ungatedOf(a) && a.outcome === 'pass').length
-  const ungatedFail = attempts.filter((a) => ungatedOf(a) && a.outcome === 'fail').length
-  const reclassified = attempts.filter(
+  const notGated = trials.filter((a) => ungatedOf(a) && a.outcome === 'fail').length
+  const gatedPass = trials.filter((a) => !ungatedOf(a) && a.outcome === 'pass').length
+  const gatedFail = trials.filter((a) => !ungatedOf(a) && a.outcome === 'fail').length
+  const ungatedPass = trials.filter((a) => ungatedOf(a) && a.outcome === 'pass').length
+  const ungatedFail = trials.filter((a) => ungatedOf(a) && a.outcome === 'fail').length
+  const reclassified = trials.filter(
     (a) =>
       a.outcome === 'infra_error' &&
       (a.turnStatusRead === false ||
@@ -1579,7 +1511,7 @@ function summaryOf(evals: EvalEntry[]): RunSummary {
   ).length
   return {
     evals: evals.length,
-    attempts: attempts.length,
+    trials: trials.length,
     pass: count('pass'),
     fail: count('fail'),
     notGated,
@@ -1593,25 +1525,14 @@ function summaryOf(evals: EvalEntry[]): RunSummary {
 }
 
 /**
- * A recorded run with its attempts' outcomes and scores changed, rolled up again: its cells,
- * lifts, evals, families and summary, as assembly would have from those attempts.
+ * A recorded run with its trials' outcomes and scores changed, rolled up again: its cells,
+ * lifts, evals, families and summary, as assembly would have from those trials.
  */
 export function rerollRecord(record: RunRecord): RunRecord {
   const unfolded = unfoldCases(record)
   const { evals } = unfolded
-  for (const e of evals) {
-    const family = unfolded.families?.find((f) => f.id === e.family?.id)
-    for (const c of e.cells) {
-      const minLift = c.lift?.minLift ?? family?.lifts.find((l) => l.variant === c.key)?.minLift
-      if (minLift !== undefined) minLifts.set(c, minLift)
-    }
-  }
   rollUp(evals)
-  const families = familiesOf(
-    evals,
-    (cell) => minLifts.get(cell),
-    (id) => unfolded.families?.find((f) => f.id === id)?.excluded,
-  )
+  const families = familiesOf(evals, (id) => unfolded.families?.find((f) => f.id === id)?.excluded)
   const { families: _families, ...rest } = unfolded
   return foldCases({
     ...rest,
@@ -1621,11 +1542,11 @@ export function rerollRecord(record: RunRecord): RunRecord {
   })
 }
 
-/** Start order across the run, by when each attempt's worker began it. */
+/** Start order across the run, by when each trial's worker began it. */
 function sequence(evals: EvalEntry[]): void {
   const started = evals
-    .flatMap((e) => e.attempts)
-    .filter((a): a is AttemptRecord & { startedAt: string } => a.startedAt !== null)
+    .flatMap((e) => e.trials)
+    .filter((a): a is TrialRecord & { startedAt: string } => a.startedAt !== null)
     .sort((a, b) =>
       a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : a.key < b.key ? -1 : 1,
     )
@@ -1732,12 +1653,10 @@ function stackOf(input: AssembleInput, seen: Seen, judgeModel: string | null): S
 /** The judge's part of every cell's fingerprint, and the judge model's name (null for none). */
 export function judgePart(
   config: RunContext['config'],
-  profile: RunContext['profile'],
   reeval: string,
   enginePackages: Record<string, string>,
 ): { part: string; model: string | null } {
-  const runJudge = profile ? mergeJudge(config.judge, profileJudge(profile)) : config.judge
-  const model = runJudge.model === undefined ? null : judgeModelName(runJudge.model)
+  const model = config.judge.model === undefined ? null : judgeModelName(config.judge.model)
   const part = sha256(
     JSON.stringify({
       model,
@@ -1750,18 +1669,17 @@ export function judgePart(
 
 export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   const { ctx, engine } = input
-  const { config, runId, profile } = ctx
+  const { config, runId, suite } = ctx
   const out = new Artifacts()
-  const runJudge = profile ? mergeJudge(config.judge, profileJudge(profile)) : config.judge
-  const judgeModel = runJudge.model === undefined ? null : judgeModelName(runJudge.model)
+  const judgeModel = config.judge.model === undefined ? null : judgeModelName(config.judge.model)
   const configHash = sha256(
     JSON.stringify({
       include: config.include,
-      harness: config.harness.map(withoutCaps),
+      agents: config.agents.map(withoutCaps),
       sandbox: withoutCaps(config.sandbox),
       environment:
-        config.environments.length > 1 ? config.environments : (config.environments[0] ?? null),
-      runs: config.runs,
+        config.environment.length > 1 ? config.environment : (config.environment[0] ?? null),
+      trials: config.trials,
       env: config.env,
       judge: withoutCaps(config.judge),
       timeoutMs: config.timeoutMs,
@@ -1769,34 +1687,34 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   )
   const seen = new Seen(input.sandbox)
   seen.retries = readRetries(ctx.stagingDir)
-  const { part: judge } = judgePart(config, profile, input.reeval, input.enginePackages)
+  const { part: judge } = judgePart(config, input.reeval, input.enginePackages)
   for (const e of engine.evals)
-    await addAttempt(e, ctx, seen, out, judge, input.previous, input.previousArtifacts)
+    await addTrial(e, ctx, seen, out, judge, input.previous, input.previousArtifacts)
   if (input.previous) {
     const have = new Set(
-      [...seen.byEval.values()].flatMap((entry) => entry.attempts.map((a) => a.key)),
+      [...seen.byEval.values()].flatMap((entry) => entry.trials.map((a) => a.key)),
     )
     for (const entry of input.previous.evals) {
-      for (const a of entry.attempts) {
-        if (have.has(a.key) || !isCompletedAttempt(a.outcome, a.error)) continue
+      for (const a of entry.trials) {
+        if (have.has(a.key) || !isCompletedTrial(a.outcome, a.error)) continue
         const stub: EngineEval = {
           id: entry.id,
           key: a.key,
           file: entry.file,
           group: entry.group,
           name: entry.name,
-          attempt: undefined,
+          trial: undefined,
           state: 'skipped',
           durationMs: a.durationMs,
           errors: [],
           formattedErrors: [],
           meta: undefined,
         }
-        await addPreviousAttempt(stub, a, seen, out, judge, input.previous, input.previousArtifacts)
+        await addPreviousTrial(stub, a, seen, out, judge, input.previous, input.previousArtifacts)
       }
     }
   }
-  const added = new Set([...seen.byEval.values()].flatMap((e) => e.attempts.map((a) => a.key)))
+  const added = new Set([...seen.byEval.values()].flatMap((e) => e.trials.map((a) => a.key)))
   for (const l of input.leftOut ?? []) {
     if (added.has(l.key)) continue
     const [, ...names] = l.evalId.split(' › ')
@@ -1806,18 +1724,18 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
       file: l.file,
       group: names.slice(0, -1),
       name: l.name,
-      attempt: undefined,
+      trial: undefined,
       state: 'skipped',
       durationMs: 0,
       errors: [],
       formattedErrors: [],
       meta: undefined,
     }
-    const was = previousAttempt(input.previous, l.key)
+    const was = previousTrial(input.previous, l.key)
     if (input.previous && was) {
-      await addPreviousAttempt(stub, was, seen, out, judge, input.previous, input.previousArtifacts)
+      await addPreviousTrial(stub, was, seen, out, judge, input.previous, input.previousArtifacts)
     } else {
-      await addAttempt(stub, ctx, seen, out, judge, null, null, { cell: cellOfKey(l.cell), n: l.n })
+      await addTrial(stub, ctx, seen, out, judge, null, null, { cell: cellOfKey(l.cell), n: l.n })
     }
   }
   const evals = [...seen.byEval.values()]
@@ -1828,41 +1746,20 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   rollUp(evals)
   const families = familiesOf(
     evals,
-    (cell) => minLifts.get(cell),
     (id) =>
       seen.familyExcluded.get(id) ?? input.previous?.families?.find((f) => f.id === id)?.excluded,
   )
   sequence(evals)
-  for (const e of evals) {
-    const asked = input.answers?.evals.get(e.id)
-    if (asked?.length) e.answers = asked.map((q) => withInput(e, q, out))
-    else if (e.attempts.length && e.attempts.every((a) => seen.kept.has(a.key))) {
-      // Every attempt is the previous record's, so its pairwise answers still describe them.
-      const before = input.previous?.evals.find((p) => p.id === e.id)?.answers ?? []
-      const answers = []
-      for (const q of before) {
-        answers.push(
-          q.input ? { ...q, input: await copyRef(q.input, input.previousArtifacts, out) } : q,
-        )
-      }
-      if (answers.length) e.answers = answers
-    }
-    for (const a of e.attempts) {
-      const own = input.answers?.attempts.get(a.key)
-      if (own?.length) a.answers = own.map((q) => withAttemptInput(e, a, q, out))
-    }
-  }
 
-  const attempts = evals.flatMap((e) => e.attempts)
+  const trials = evals.flatMap((e) => e.trials)
   const retried = input.retry && input.previous ? input.previous : null
   const stack = stackOf(input, seen, judgeModel)
-  const ids = (list: HarnessDescriptor | HarnessDescriptor[] | undefined) =>
-    list === undefined ? undefined : [list].flat().map(harnessId)
   const spans = await spansFile(ctx.stagingDir, input.previous, input.previousArtifacts, out)
   const record: RunRecord = {
     kind: 'reeval-run',
     schemaVersion: SCHEMA_VERSION,
     runId,
+    ...(ctx.oracle || input.invocation?.oracle ? { oracle: true as const } : {}),
     status: input.interrupted
       ? 'interrupted'
       : input.budgetReached
@@ -1896,7 +1793,7 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
     ...(spans && { spans }),
     runner: input.runner,
     dependencies: retried ? retried.dependencies : { lockfiles: input.lockfiles },
-    // The images, harnesses and context a retried attempt saw are its cell's, which the retry
+    // The images, harnesses and context a retried trial saw are its cell's, which the retry
     // refuses to change; what ran them is the run's.
     stack: retried?.stack
       ? {
@@ -1908,80 +1805,69 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
         }
       : stack,
     environments: [...seen.environments.values()].sort(byName((e) => e.name)),
-    profile: profile
-      ? {
-          name: profile.name,
-          reason: profile.reason,
-          defaults: JSON.parse(
-            JSON.stringify({
-              harness: ids(profile.defaults.agents),
-              environment:
-                profile.defaults.environments &&
-                [profile.defaults.environments]
-                  .flat()
-                  .map((e) => e.name)
-                  .join(', '),
-              sandbox:
-                (profile.defaults.environments || profile.defaults.sandbox) &&
-                sandboxId(profileSandbox(config, profile.defaults)),
-              ...(profile.defaults.runs !== undefined ? runsOf(profile.defaults.runs) : {}),
-              timeout: profile.defaults.timeout,
-              env: profile.defaults.env && Object.keys(profile.defaults.env).sort(),
-            }),
-          ),
-          limit: profile.limit,
-        }
-      : null,
+    suite: suite ? suite.name : null,
     ...(input.invocation ? { invocation: input.invocation } : {}),
     plan: retried
       ? retried.plan
       : {
           evals: input.plan.evals,
           cells: input.plan.cells,
-          attempts: input.plan.attempts,
+          trials: input.plan.trials,
           estimateMs: Math.round(input.plan.estimateMs),
           sandboxWarnings: input.plan.sandboxWarnings,
         },
     budget: Object.keys(input.plan.budget).length ? input.plan.budget : null,
     config: {
-      sandbox: plannedSandboxes(input.plan.sandboxes, profileSandbox(config, profile?.defaults)),
-      environment: config.environments.map((e) => e.name).join(', ') || null,
-      ...(config.runs !== undefined ? runsOf(config.runs) : { runs: 1 }),
+      sandbox: plannedSandboxes(input.plan.sandboxes, config.sandbox),
+      environment: config.environment.map((e) => e.name).join(', ') || null,
+      ...(config.trials !== undefined ? trialsOf(config.trials) : { trials: 1 }),
       judgeModel,
       threshold: DEFAULT_THRESHOLD,
       timeoutMs: config.timeoutMs,
       concurrency: input.ctx.concurrency,
       configHash,
     },
-    cost: costOf(attempts),
+    cost: costOf(trials),
     artifacts: 'all',
     redaction: { version: 1 },
     summary: summaryOf(evals),
     evals,
     ...(families.length ? { families } : {}),
-    ...secretWarningsOf(attempts),
+    ...secretWarningsOf(trials),
     ...(engine.unhandledErrors.length
       ? { errors: engine.unhandledErrors.map((e) => redactSecrets(e)) }
       : {}),
   }
   const final = await withCosts(foldCases(record))
+  for (const e of final.evals) {
+    if (!e.trials.length || !e.trials.every((a) => seen.kept.has(a.key))) continue
+    const before =
+      input.previous?.evals.find((p) => p.id === e.id || p.family?.id === e.id)?.answers ?? []
+    const answers = []
+    for (const q of before) {
+      answers.push(
+        q.trace ? { ...q, trace: await copyRef(q.trace, input.previousArtifacts, out) } : q,
+      )
+    }
+    if (answers.length) e.answers = answers
+  }
   writeExports(final, config.exports, out)
   return { record: final, artifacts: out.files, moves: out.moves, copies: out.copies }
 }
 
-/** Each attempt's trajectory in the config's `exports` formats, beside it. */
+/** Each trial's trajectory in the config's `exports` formats, beside it. */
 function writeExports(run: RunRecord, formats: ExportFormat[], out: Artifacts): void {
   if (!formats.length) return
-  for (const attempt of run.evals.flatMap((e) => e.attempts)) {
-    const path = attempt.files.trajectory?.path
+  for (const trial of run.evals.flatMap((e) => e.trials)) {
+    const path = trial.finalState.files.trajectory?.path
     const bytes = path && out.files.get(path)
     if (!bytes) continue
     const lines = parseTrajectory(Buffer.from(bytes).toString('utf8'))
     for (const format of formats) {
       const { file, render } = EXPORTERS[format]
-      attempt.files[format] = out.add(
+      trial.finalState.files[format] = out.add(
         posix.join(posix.dirname(path), file),
-        render(run, attempt, lines),
+        render(run, trial, lines),
       )
     }
   }

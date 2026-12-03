@@ -12,7 +12,7 @@ import {
   configPathFor,
   defaultConcurrency,
   loadConfig,
-  selectProfile,
+  selectSuite,
   UsageError,
 } from './config.ts'
 import {
@@ -22,13 +22,12 @@ import {
   directOnCloud,
   isDirect,
   isPhased,
-  layerEgress,
   phasePolicies,
   unenforceable,
 } from './egress.ts'
 import { DEFAULT_EXCLUDE, findEvalFiles } from './engine/files.ts'
 import { loadEnvFiles } from './env.ts'
-import { environmentSandbox, NO_ENVIRONMENT, placedSandbox, profileSandbox } from './environment.ts'
+import { environmentSandbox, NO_ENVIRONMENT, placedSandbox } from './environment.ts'
 import {
   fellBackToDirect,
   gatewayScope,
@@ -68,16 +67,17 @@ import type { ImageTarget, ImageUse } from './sandbox/images.ts'
 import { SANDBOX_KINDS, type SandboxKind } from './sandbox/kinds.ts'
 import { plural } from './text.ts'
 import type {
+  Agent,
   BoatSandboxDescriptor,
   DaytonaSandboxDescriptor,
   Egress,
   EgressPolicy,
   FakeJudgeModel,
   GatewayName,
-  HarnessDescriptor,
   PlannedEgress,
   ResolvedConfig,
   SandboxDescriptor,
+  VercelSandboxDescriptor,
 } from './types.ts'
 import { colors } from './ui/colors.ts'
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
@@ -120,15 +120,19 @@ export type DoctorDeps = {
   fetch: typeof fetch
   /** The cloud VM or CI runner this machine looks like, as a phrase (`a GitHub Actions runner …`), or null. */
   cloudHost: () => Promise<string | null>
-  /** An access token from Application Default Credentials, as attempts on Vertex AI mint one. */
+  /** An access token from Application Default Credentials, as trials on Vertex AI mint one. */
   vertexToken: () => Promise<string>
   /** The first OpenSSH tool `boat()` runs (`ssh`, `ssh-keygen`) that isn't on PATH, or null. */
   missingSshTool: () => Promise<string | null>
   /**
    * Loads the Boat SDK for `root` and, `online`, asks Boat whether the account takes the key and
-   * starts the machine size; throws with why not.
+   * starts the machine size, throwing with why not, and what its network policy stops.
    */
-  boatAccount: (sandbox: BoatSandboxDescriptor, root: string, online: boolean) => Promise<void>
+  boatAccount: (
+    sandbox: BoatSandboxDescriptor,
+    root: string,
+    online: boolean,
+  ) => Promise<Array<Pick<Check, 'status' | 'summary' | 'fix'>>>
   /**
    * Loads Daytona's SDK for `root` and, `online`, asks Daytona whether the organization takes the
    * key; throws with why not.
@@ -138,6 +142,11 @@ export type DoctorDeps = {
     root: string,
     online: boolean,
   ) => Promise<void>
+  /**
+   * Loads `@vercel/sandbox` for `root` and, `online`, checks that Vercel Sandbox accepts the
+   * configured credentials; throws with why not.
+   */
+  vercelAccount: (sandbox: VercelSandboxDescriptor, root: string, online: boolean) => Promise<void>
 }
 
 const run = (command: string, args: string[], cwd?: string) =>
@@ -165,15 +174,15 @@ export function defaultDeps(env: NodeJS.ProcessEnv = process.env): DoctorDeps {
     plannedUses: async (config) => {
       const { plannedImageUses } = await import('./sandbox/images.ts')
       const { stagingDir } = await import('./results.ts')
-      const profile = selectProfile(config, undefined, env)
+      const suite = selectSuite(config, undefined, env)
       const runId = newRunId(new Date(), null, 'doctor')
       return plannedImageUses({
         runId,
         stagingDir: stagingDir(config.root, runId),
         config,
-        tags: profile?.tags ?? [],
+        tags: [],
         concurrency: config.concurrency ?? availableParallelism(),
-        profile,
+        suite,
       })
     },
     imageTags: async (repository, engine) => (await sandbox()).imageTags(repository, engine),
@@ -211,13 +220,21 @@ export function defaultDeps(env: NodeJS.ProcessEnv = process.env): DoctorDeps {
     missingSshTool: async () => (await import('./sandbox/ssh-pool.ts')).missingSshTool(),
     boatAccount: async (sandbox, root, online) => {
       const boat = await import('./sandbox/boat.ts')
-      if (online) await boat.checkBoat(sandbox, root)
-      else await boat.loadBoatSdk(root)
+      if (!online) {
+        await boat.loadBoatSdk(root)
+        return []
+      }
+      await boat.checkBoat(sandbox, root)
+      return boat.boatNetworkFindings(sandbox, root)
     },
     daytonaAccount: async (sandbox, root, online) => {
       const daytona = await import('./sandbox/daytona.ts')
       if (online) await daytona.checkDaytona(sandbox, root)
       else await daytona.loadDaytonaSdk(root)
+    },
+    vercelAccount: async (sandbox, root, online) => {
+      const vercel = await import('./sandbox/vercel.ts')
+      await vercel.checkVercel(sandbox, root, online)
     },
   }
 }
@@ -277,31 +294,32 @@ export function checkRuntime(runtime: Runtime, nodeVersion: string): Check {
 
 // ---- Config --------------------------------------------------------------------------------
 
-/** Every harness and sandbox a run of the config can use: the config's, then each profile's. */
+/** Every agent and sandbox a run of the config can use: the config's, then each suite's. */
 export function configuredUses(config: ResolvedConfig) {
-  const uses: Array<{ harness: HarnessDescriptor; sandbox: SandboxDescriptor; profile?: string }> =
-    config.harness.flatMap((harness) =>
-      (config.environments.length ? config.environments : [undefined]).map((e) => ({
-        harness: routedHarness(harness, config.gateway),
+  const envs = config.environment.length ? config.environment : [undefined]
+  const uses: Array<{ harness: Agent; sandbox: SandboxDescriptor; suite?: string }> =
+    config.agents.flatMap((agent) =>
+      envs.map((e) => ({
+        harness: routedHarness(agent, config.gateway),
         sandbox: placedSandbox(environmentSandbox(e, config.sandbox), config),
       })),
     )
-  for (const [name, profile] of Object.entries(config.profiles)) {
-    const harnesses = profile.defaults?.agents
-      ? [profile.defaults.agents].flat()
-      : profile.defaults?.environments || profile.defaults?.sandbox || profile.provider
-        ? config.harness
-        : []
-    const sandbox = placedSandbox(profileSandbox(config, profile.defaults), config, profile)
-    const gateways = profile.gateway ?? config.gateway
-    for (const harness of harnesses) {
-      uses.push({ harness: routedHarness(harness, gateways), sandbox, profile: name })
+  for (const [name, suite] of Object.entries(config.suites)) {
+    if (suite.agents?.kind !== 'descriptors') continue
+    for (const agent of suite.agents.agents) {
+      for (const e of envs) {
+        uses.push({
+          harness: routedHarness(agent, config.gateway),
+          sandbox: placedSandbox(environmentSandbox(e, config.sandbox), config),
+          suite: name,
+        })
+      }
     }
   }
   return uses
 }
 
-/** What a run would use: the evals' planned attempts, or why they didn't load. */
+/** What a run would use: the evals' planned trials, or why they didn't load. */
 export type Planned = { uses: ImageUse[] } | { error: string }
 
 const planUses = (config: ResolvedConfig, deps: DoctorDeps): Promise<Planned> =>
@@ -310,12 +328,12 @@ const planUses = (config: ResolvedConfig, deps: DoctorDeps): Promise<Planned> =>
     (error: Error) => ({ error: redactSecrets(error.message.split('\n')[0] ?? '') }),
   )
 
-/** The planned uses, or the config's own harnesses on its sandbox when the evals didn't load. */
+/** The planned uses, or the config's own agents on its sandbox when the evals didn't load. */
 const usesOf = (config: ResolvedConfig, planned: Planned): ImageUse[] =>
   'uses' in planned
     ? planned.uses
     : configuredUses(config)
-        .filter((u) => !u.profile)
+        .filter((u) => !u.suite)
         .map((u) => ({ id: '', harness: u.harness, sandbox: u.sandbox }))
 
 /** Each sandbox kind's own checks of the sandboxes the planned evals use, in the kinds' order. */
@@ -337,11 +355,11 @@ export async function checkSandboxes(
 }
 
 export function describeConfig(config: ResolvedConfig): string {
-  const profiles = Object.keys(config.profiles)
+  const suites = Object.keys(config.suites)
   return [
-    `harness ${config.harness.map(harnessId).join(', ')}${config.optionKeys?.includes('agents') ? '' : " (reeval's default)"}`,
-    `sandbox ${[...new Set((config.environments.length ? config.environments : [undefined]).map((e) => sandboxId(environmentSandbox(e, config.sandbox))))].join(', ')}`,
-    profiles.length ? `profiles ${profiles.join(', ')}` : 'no profiles',
+    `agents ${config.agents.map(harnessId).join(', ')}${config.optionKeys?.includes('agents') ? '' : " (reeval's default)"}`,
+    `sandbox ${[...new Set((config.environment.length ? config.environment : [undefined]).map((e) => sandboxId(environmentSandbox(e, config.sandbox))))].join(', ')}`,
+    suites.length ? `suites ${suites.join(', ')}` : 'no suites',
   ].join(', ')
 }
 
@@ -398,7 +416,7 @@ async function checkPodman(deps: DoctorDeps): Promise<{ check: Check; running: b
         ? {
             id: 'podman',
             status: 'warn',
-            summary: `${summary}; an attempt may use up to 4 GB`,
+            summary: `${summary}; a trial may use up to 4 GB`,
             fix: 'give the Podman machine more memory (podman machine set --memory), or lower podman({ memory })',
           }
         : { id: 'podman', status: 'ok', summary },
@@ -482,14 +500,14 @@ async function checkDockerEngine(
   }
   const gb = capacity.memoryBytes / 1024 ** 3
   const summary = `running · ${capacity.cpus} CPUs, ${gb.toFixed(1)} GB memory (default concurrency ${defaultConcurrency(capacity)})`
-  // Each attempt's container may use up to 4 GB (docker({ limits }) sets another).
+  // Each trial's container may use up to 4 GB (docker({ limits }) sets another).
   return {
     checks: [
       gb < 4
         ? {
             id: 'docker',
             status: 'warn',
-            summary: `${summary}; an attempt may use up to 4 GB`,
+            summary: `${summary}; a trial may use up to 4 GB`,
             fix: 'give Docker more memory (Docker Desktop: Settings › Resources), or lower docker({ limits: { memory } })',
           }
         : { id: 'docker', status: 'ok', summary },
@@ -706,7 +724,7 @@ async function keyCheck(
 
 /**
  * Each agent harness's key, from the environment and `.env.local` / `.env`: required for the
- * harnesses the evals plan, a warning for a key only another profile's harness needs.
+ * agents the evals plan, a warning for a key only another suite's agent needs.
  */
 export async function checkKeys(
   config: ResolvedConfig,
@@ -719,22 +737,22 @@ export async function checkKeys(
   const uses = [
     ...usesOf(config, planned ?? (await planUses(config, deps))).map((u) => ({
       harness: u.harness,
-      profile: undefined,
+      suite: undefined,
     })),
-    ...configuredUses(config).filter((u) => u.profile),
+    ...configuredUses(config).filter((u) => u.suite),
   ]
   // A harness that takes any one of several keys has one line for them, keyed by all their names.
-  const keysOf = (h: HarnessDescriptor) => harnessCredentials(h).join(' ')
-  const needed = new Set(uses.flatMap((u) => (u.profile ? [] : [keysOf(u.harness)])))
+  const keysOf = (h: Agent) => harnessCredentials(h).join(' ')
+  const needed = new Set(uses.flatMap((u) => (u.suite ? [] : [keysOf(u.harness)])))
   for (const use of uses) {
     const key = keysOf(use.harness)
-    if (!key || (use.profile && needed.has(key))) continue
+    if (!key || (use.suite && needed.has(key))) continue
     const entry = byKey.get(key) ?? { who: [], required: false }
-    const who = use.profile
-      ? `${harnessId(use.harness)} in profile ${use.profile}`
+    const who = use.suite
+      ? `${harnessId(use.harness)} in suite ${use.suite}`
       : harnessId(use.harness)
     if (!entry.who.includes(who)) entry.who.push(who)
-    entry.required ||= !use.profile
+    entry.required ||= !use.suite
     byKey.set(key, entry)
   }
   if (!byKey.size)
@@ -773,21 +791,8 @@ export async function checkJudge(
   online: boolean,
   envFile: string,
 ): Promise<Check[]> {
-  const models = [
-    ...(config.judge.model !== undefined
-      ? [{ model: config.judge.model, profile: undefined }]
-      : []),
-    ...Object.entries(config.profiles).flatMap(([name, p]) => {
-      const model = p.defaults?.judge?.model ?? p.judge?.model
-      return model !== undefined ? [{ model, profile: name }] : []
-    }),
-  ]
-  const gatewayOf = (model: string | FakeJudgeModel, profile: string | undefined) => {
-    const p = profile === undefined ? undefined : config.profiles[profile]
-    const pin = p?.defaults?.judge?.gateway ?? p?.judge?.gateway ?? config.judge.gateway
-    return resolveModelGateway(model, pin, gatewayScope(config, p), 'the judge model')
-  }
-  if (!models.length) {
+  const model = config.judge.model
+  if (model === undefined) {
     const callers = await judgeCallers(config)
     if (!callers.length) return []
     const named = callers.length > 2 ? `${callers.slice(0, 2).join(', ')}, …` : callers.join(', ')
@@ -800,21 +805,23 @@ export async function checkJudge(
       },
     ]
   }
-  return Promise.all(
-    models.map(({ model, profile }) => {
-      const label = typeof model === 'string' ? model : 'fakeJudge()'
-      const who = profile ? `${label} in profile ${profile}` : label
-      let gateway: GatewayName | undefined
-      try {
-        gateway = gatewayOf(model, profile)
-      } catch (error) {
-        return unservedModel('judge', error, !profile)
-      }
-      const keys = judgeCredentials(model, gateway)
-      if (!keys.length) return { id: 'judge', status: 'ok', summary: noKey(who, gateway) } as Check
-      return keyCheck('judge', keys, who, !profile, deps, online, envFile, model as string, gateway)
-    }),
-  )
+  const label = typeof model === 'string' ? model : 'fakeJudge()'
+  let gateway: GatewayName | undefined
+  try {
+    gateway = resolveModelGateway(
+      model,
+      config.judge.gateway,
+      gatewayScope(config),
+      'the judge model',
+    )
+  } catch (error) {
+    return [unservedModel('judge', error, true)]
+  }
+  const keys = judgeCredentials(model, gateway)
+  if (!keys.length) return [{ id: 'judge', status: 'ok', summary: noKey(label, gateway) }]
+  return [
+    await keyCheck('judge', keys, label, true, deps, online, envFile, model as string, gateway),
+  ]
 }
 
 const JUDGE_CALL = /\bjudge\s*\(/
@@ -844,8 +851,8 @@ export async function judgeCallers(config: ResolvedConfig): Promise<string[]> {
 }
 
 /**
- * `analysis.model`'s key, when there's a model: a warning when it's missing, since `reeval
- * analyze` and compare questions then can't run. Nothing when no model is set.
+ * `explain.model`'s key, when there's a model: a warning when it's missing, since `reeval
+ * explain` and compare questions then can't run. Nothing when no model is set.
  */
 export async function checkAnalysis(
   config: ResolvedConfig,
@@ -853,39 +860,34 @@ export async function checkAnalysis(
   online: boolean,
   envFile: string,
 ): Promise<Check[]> {
-  const model = config.analysis.model
+  const model = config.explain.model
   if (model === undefined) return []
   if (typeof model !== 'string') {
-    return [{ id: 'analysis', status: 'ok', summary: 'fakeAnalysis() needs no key' }]
+    return [{ id: 'analysis', status: 'ok', summary: 'fakeExplain() needs no key' }]
   }
   let gateway: GatewayName | undefined
   try {
-    gateway = resolveModelGateway(model, undefined, gatewayScope(config), 'analysis.model')
+    gateway = resolveModelGateway(model, undefined, gatewayScope(config), 'explain.model')
   } catch (error) {
     return [unservedModel('analysis', error, false)]
   }
   const keys = judgeCredentials(model, gateway)
-  const who = `${model} (analysis.model)`
+  const who = `${model} (explain.model)`
   if (!keys.length) return [{ id: 'analysis', status: 'ok', summary: noKey(who, gateway) }]
   return [await keyCheck('analysis', keys, who, false, deps, online, envFile, model, gateway)]
 }
 
 /**
- * The gateway lists the config and its profiles set: where each harness they run resolves, the
- * judge or analysis model when it falls back to direct, and whether Vercel's project token has
- * expired. Nothing when no list is set. Each gateway's key is
- * the key check's, since a harness on a gateway needs that gateway's.
+ * The gateway list the config sets: where each agent it runs resolves, the judge or explain model
+ * when it falls back to direct, and whether Vercel's project token has expired. Nothing when no
+ * list is set. Each gateway's key is the key check's, since an agent on a gateway needs that
+ * gateway's.
  */
 export function checkGateways(config: ResolvedConfig, deps: DoctorDeps, envFile: string): Check[] {
-  const lists = [
-    ...(config.gatewaySet ? [{ gateways: config.gateway, profile: undefined }] : []),
-    ...Object.entries(config.profiles).flatMap(([name, p]) =>
-      p.gateway ? [{ gateways: p.gateway, profile: name }] : [],
-    ),
-  ]
-  if (!lists.length) return []
+  if (!config.gatewaySet) return []
+  const gateways = config.gateway
   const checks: Check[] = []
-  if (lists.some((l) => l.gateways.some((g) => g.kind === 'vercel'))) {
+  if (gateways.some((g) => g.kind === 'vercel')) {
     const expired = vercelCredentialProblem(deps.env)
     if (expired) {
       checks.push({
@@ -905,38 +907,26 @@ export function checkGateways(config: ResolvedConfig, deps: DoctorDeps, envFile:
       })
     }
   }
-  for (const { gateways, profile } of lists) {
-    const harnesses = [
-      (profile && config.profiles[profile]?.defaults?.agents) || config.harness,
-    ].flat()
-    const where = profile ? `profile ${profile}` : config.file
-    const list = `gateway ${gateways.map((g) => g.kind).join(', ')}${profile ? ` in profile ${profile}` : ''}`
-    try {
-      const routes = harnesses.map((h) => {
-        const { name, skipped } = resolveGateway(gateways, h, where)
-        return `${harnessId(h)} → ${name}${name === 'direct' && skipped.length ? ' (fallback)' : ''}`
-      })
-      const p = profile === undefined ? undefined : config.profiles[profile]
-      const models = [
-        {
-          who: 'judge',
-          model: p?.defaults?.judge?.model ?? p?.judge?.model ?? config.judge.model,
-          pin: p?.defaults?.judge?.gateway ?? p?.judge?.gateway ?? config.judge.gateway,
-        },
-        // analysis routes on the config's list only
-        ...(profile ? [] : [{ who: 'analysis', model: config.analysis.model, pin: undefined }]),
-      ]
-      for (const { who, model, pin } of models) {
-        const scope = { gateways }
-        if (typeof model !== 'string') continue
-        if (fellBackToDirect(modelGatewayOrNone(model, pin, scope), pin, scope)) {
-          routes.push(`${who} ${model} → direct (fallback)`)
-        }
+  const list = `gateway ${gateways.map((g) => g.kind).join(', ')}`
+  try {
+    const routes = config.agents.map((h) => {
+      const { name, skipped } = resolveGateway(gateways, h, config.file)
+      return `${harnessId(h)} → ${name}${name === 'direct' && skipped.length ? ' (fallback)' : ''}`
+    })
+    const models = [
+      { who: 'judge', model: config.judge.model, pin: config.judge.gateway },
+      { who: 'explain', model: config.explain.model, pin: undefined },
+    ]
+    for (const { who, model, pin } of models) {
+      const scope = { gateways }
+      if (typeof model !== 'string') continue
+      if (fellBackToDirect(modelGatewayOrNone(model, pin, scope), pin, scope)) {
+        routes.push(`${who} ${model} → direct (fallback)`)
       }
-      checks.push({ id: 'gateway', status: 'ok', summary: `${list}: ${routes.join(', ')}` })
-    } catch (error) {
-      checks.push({ id: 'gateway', status: 'fail', summary: (error as Error).message })
     }
+    checks.push({ id: 'gateway', status: 'ok', summary: `${list}: ${routes.join(', ')}` })
+  } catch (error) {
+    checks.push({ id: 'gateway', status: 'fail', summary: (error as Error).message })
   }
   return checks
 }
@@ -964,7 +954,7 @@ export function adcSource(deps: Pick<DoctorDeps, 'env' | 'platform'>): {
 
 /**
  * Each `vertex()` entry's project, and where its access tokens come from. Online, it mints one
- * and names whose it is (a token the host can't mint fails every attempt on Vertex AI), then asks
+ * and names whose it is (a token the host can't mint fails every trial on Vertex AI), then asks
  * Vertex whether it serves each model the config sends there to the project in that region.
  */
 export async function checkVertex(
@@ -972,30 +962,24 @@ export async function checkVertex(
   deps: DoctorDeps,
   online: boolean,
 ): Promise<Check[]> {
-  const entries = [
-    ...(config.gatewaySet ? config.gateway.map((g) => ({ g, profile: undefined })) : []),
-    ...Object.entries(config.profiles).flatMap(([name, p]) =>
-      (p.gateway ?? []).map((g) => ({ g, profile: name })),
-    ),
-  ].flatMap(({ g, profile }) => (g.kind === 'vertex' ? [{ entry: g, profile }] : []))
+  const entries = (config.gatewaySet ? config.gateway : []).filter((g) => g.kind === 'vertex')
   if (!entries.length) return []
   const checks: Check[] = []
   const projects = new Set<string>()
-  for (const { entry, profile } of entries) {
-    const where = profile ? ` in profile ${profile}` : ''
+  for (const entry of entries) {
     try {
       const { project, location } = vertexSettings(entry, deps.env)
       projects.add(project)
       checks.push({
         id: 'vertex',
         status: 'ok',
-        summary: `vertex()${where}: project ${project}${entry.project ? '' : ` (from ${VERTEX_PROJECT_ENV})`}, ${location}`,
+        summary: `vertex(): project ${project}${entry.project ? '' : ` (from ${VERTEX_PROJECT_ENV})`}, ${location}`,
       })
     } catch (error) {
       checks.push({
         id: 'vertex',
         status: 'fail',
-        summary: `${(error as Error).message}${where}`,
+        summary: (error as Error).message,
         fix: `add ${VERTEX_PROJECT_ENV}=<project id> to your environment, or vertex({ project: '<id>' }) to ${config.file}`,
       })
     }
@@ -1089,15 +1073,14 @@ type VertexModel = { model: string; settings: VertexSettings; who: string[] }
  */
 function vertexModels(config: ResolvedConfig, env: NodeJS.ProcessEnv): VertexModel[] {
   const found = new Map<string, VertexModel>()
-  const add = (model: string, profile: string | undefined, who: string) => {
-    const p = profile === undefined ? undefined : config.profiles[profile]
-    let settings: VertexSettings
-    try {
-      settings = vertexSettingsIn(gatewayScope(config, p).gateways, env)
-    } catch {
-      return
-    }
-    const named = profile ? `${who} in profile ${profile}` : who
+  let settings: VertexSettings
+  try {
+    settings = vertexSettingsIn(gatewayScope(config).gateways, env)
+  } catch {
+    return []
+  }
+  const add = (model: string, suite: string | undefined, who: string) => {
+    const named = suite ? `${who} in suite ${suite}` : who
     const { id, region } = vertexModelProbe(model, settings)
     const key = `${model.slice(0, model.indexOf('/'))}/${id} ${settings.project} ${region}`
     const entry = found.get(key)
@@ -1106,29 +1089,22 @@ function vertexModels(config: ResolvedConfig, env: NodeJS.ProcessEnv): VertexMod
   }
   for (const use of configuredUses(config)) {
     const h = use.harness
-    if (h.kind === 'fake' || h.gateway !== 'vertex' || !isAgentKind(h.kind)) continue
-    const model = vertexHarnessModel(h.kind, h.model)
-    if (model) add(model, use.profile, h.kind)
+    if (h.harness === 'fake' || h.gateway !== 'vertex' || !isAgentKind(h.harness)) continue
+    const model = vertexHarnessModel(h.harness, h.model)
+    if (model) add(model, use.suite, h.harness)
   }
   const reevals = [
-    { model: config.judge.model, pin: config.judge.gateway, profile: undefined, who: 'the judge' },
-    ...Object.entries(config.profiles).map(([name, p]) => ({
-      model: p.defaults?.judge?.model ?? p.judge?.model,
-      pin: p.defaults?.judge?.gateway ?? p.judge?.gateway ?? config.judge.gateway,
-      profile: name,
-      who: 'the judge',
-    })),
-    { model: config.analysis.model, pin: undefined, profile: undefined, who: 'analysis.model' },
+    { model: config.judge.model, pin: config.judge.gateway, who: 'the judge' },
+    { model: config.explain.model, pin: undefined, who: 'explain.model' },
   ]
-  for (const { model, pin, profile, who } of reevals) {
+  for (const { model, pin, who } of reevals) {
     if (typeof model !== 'string') continue
-    const p = profile === undefined ? undefined : config.profiles[profile]
     try {
-      if (resolveModelGateway(model, pin, gatewayScope(config, p), who) !== 'vertex') continue
+      if (resolveModelGateway(model, pin, gatewayScope(config), who) !== 'vertex') continue
     } catch {
       continue
     }
-    add(model, profile, who)
+    add(model, undefined, who)
   }
   return [...found.values()]
 }
@@ -1196,14 +1172,11 @@ const onePolicyText = (policy: EgressPolicy) =>
         : `allow ${policy.allow.join(', ') || 'none'}, plus each harness's own hosts`
 
 /**
- * Every policy the config and its profiles set, the config's own first (the default when it sets
- * none), then each phase's policy of the planned attempts.
+ * Every policy the config sets (the default when it sets none), then each phase's policy of the
+ * planned trials.
  */
 const egressPolicies = (config: ResolvedConfig, planned?: Planned): EgressPolicy[] => [
-  ...[
-    config.egress ?? DEFAULT_EGRESS,
-    ...Object.values(config.profiles).flatMap((p) => p.defaults?.egress ?? []),
-  ].flatMap((e) => Object.values(phasePolicies(e))),
+  ...Object.values(phasePolicies(config.egress ?? DEFAULT_EGRESS)),
   ...(planned && 'uses' in planned ? planned.uses : []).flatMap((u) =>
     u.egress ? [u.egress.policy, ...(u.egress.setup ? [u.egress.setup.policy] : [])] : [],
   ),
@@ -1215,25 +1188,25 @@ const plannedText = (p: PlannedEgress) =>
     : onePolicyText(p.policy)
 
 /**
- * What the planned attempts run under, a line per distinct policy with the environments that set
+ * What the planned trials run under, a line per distinct policy with the environments that set
  * it; empty when the evals didn't load.
  */
 function plannedEgress(planned: Planned | undefined): Check[] {
   const uses = planned && 'uses' in planned ? planned.uses : []
-  const byPolicy = new Map<string, { attempts: number; environments: Set<string> }>()
+  const byPolicy = new Map<string, { trials: number; environments: Set<string> }>()
   for (const use of uses) {
     if (!use.egress) continue
     const text = plannedText(use.egress)
-    const entry = byPolicy.get(text) ?? { attempts: 0, environments: new Set() }
+    const entry = byPolicy.get(text) ?? { trials: 0, environments: new Set() }
     byPolicy.set(text, entry)
-    entry.attempts++
+    entry.trials++
     if (use.environment && use.environment !== NO_ENVIRONMENT)
       entry.environments.add(use.environment)
   }
-  const total = [...byPolicy.values()].reduce((sum, e) => sum + e.attempts, 0)
-  return [...byPolicy].map(([text, { attempts, environments }]) => {
+  const total = [...byPolicy.values()].reduce((sum, e) => sum + e.trials, 0)
+  return [...byPolicy].map(([text, { trials, environments }]) => {
     const which =
-      byPolicy.size === 1 ? 'every planned attempt' : `${attempts} of ${total} planned attempts`
+      byPolicy.size === 1 ? 'every planned trial' : `${trials} of ${total} planned trials`
     const envs = environments.size
       ? ` (${environments.size === 1 ? 'environment' : 'environments'} ${[...environments].join(', ')})`
       : ''
@@ -1242,7 +1215,7 @@ function plannedEgress(planned: Planned | undefined): Check[] {
 }
 
 /**
- * The policies the planned attempts run under, or the config's when the evals didn't load, then
+ * The policies the planned trials run under, or the config's when the evals didn't load, then
  * each profile's. `cloud` is the cloud VM or CI runner this machine looks like, which `allow-all`
  * exposes.
  */
@@ -1260,17 +1233,8 @@ export function checkEgress(
       summary: `${policyText(inherited)}${config.egress === undefined ? ' (the default)' : ''}; evals and environments may set their own`,
     })
   }
-  for (const [name, p] of Object.entries(config.profiles)) {
-    const policy = p.defaults?.egress
-    if (policy !== undefined) {
-      checks.push({ id: 'egress', status: 'ok', summary: `profile ${name}: ${policyText(policy)}` })
-    }
-  }
   for (const use of configuredUses(config)) {
-    const own = use.profile ? config.profiles[use.profile]?.defaults?.egress : undefined
-    const policy = own === undefined ? inherited : layerEgress(inherited, own)
-    const where = use.profile ? `profile ${use.profile}` : 'the config'
-    const problem = unenforceable(bareEgress(policy), use.sandbox, where)
+    const problem = unenforceable(bareEgress(inherited), use.sandbox, 'the config')
     if (problem && !checks.some((c) => c.summary === problem)) {
       checks.push({ id: 'egress', status: 'fail', summary: problem })
     }

@@ -1,0 +1,4 @@
+$ grep -q Salut greet.js
+exit 1
+--- stdout
+--- stderr

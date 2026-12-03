@@ -1,8 +1,8 @@
-no profile · 3 evals · 4 cells · 4 attempts
-another-model      cursor:gpt-5.2/-/docker                             control  gated any  ×1  effort: cursor:gpt-5.2 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
-standard-and-fast  cursor:composer-2.5/-/docker                        control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: composer-fast not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
-                   composer-fast/-/docker                              control  gated any  ×1
-toolchain-base     cursor:composer-2.5/python/docker:python:3.12-slim  control  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+no suite · 3 evals · 4 cells · 4 trials
+another-model      cursor:gpt-5.2/-/docker                             baseline  ungated  ×1  effort: cursor:gpt-5.2 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+standard-and-fast  cursor:composer-2.5/-/docker                        baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: composer-fast not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+                   composer-fast/-/docker                              baseline  ungated  ×1
+toolchain-base     cursor:composer-2.5/python/docker:python:3.12-slim  baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
 excluded: —
 image docker · cursor · 2 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

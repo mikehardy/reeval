@@ -6,14 +6,14 @@
     "eval": "compare",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "pass": "2/2",
         "gated": false
       },
       {
         "cell": "es-weak",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true
@@ -21,13 +21,13 @@
       {
         "cell": "es-good",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 5.9× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-          "leans: 2× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 5.9× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+          "leans: 2× faster, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       }
     ]
@@ -39,14 +39,14 @@
     "eval": "fix-config",
     "cells": [
       {
-        "cell": "broken-project (control)",
+        "cell": "broken-project (baseline)",
         "pass": "2/2",
         "gated": false
       },
       {
         "cell": "es-weak",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true
@@ -54,12 +54,12 @@
       {
         "cell": "es-good",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 2.2× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 2.2× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       }
     ]
@@ -71,31 +71,31 @@
     "eval": "scaffold",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "pass": "2/2",
         "gated": false
       },
       {
         "cell": "es-weak",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 16% fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 16% fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       },
       {
         "cell": "es-good",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 12× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-          "leans: 2.3× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 12× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+          "leans: 2.3× faster, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       }
     ]
@@ -107,14 +107,14 @@
     "eval": "compare",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "pass": "2/2",
         "gated": false
       },
       {
         "cell": "es-weak",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true
@@ -122,13 +122,13 @@
       {
         "cell": "es-good",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 4.5× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-          "leans: 1.9× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 4.5× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+          "leans: 1.9× faster, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       }
     ]
@@ -140,31 +140,31 @@
     "eval": "fix-config",
     "cells": [
       {
-        "cell": "broken-project (control)",
+        "cell": "broken-project (baseline)",
         "pass": "1/2",
         "gated": false
       },
       {
         "cell": "es-weak",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+50 pts (95% −27…+91)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       },
       {
         "cell": "es-good",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+50 pts (95% −27…+91)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 1.7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-          "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 1.7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+          "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       }
     ]
@@ -176,14 +176,14 @@
     "eval": "scaffold",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "pass": "2/2",
         "gated": false
       },
       {
         "cell": "es-weak",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true
@@ -191,13 +191,13 @@
       {
         "cell": "es-good",
         "pass": "2/2",
-        "gated": true,
+        "gated": false,
         "lift": "+0 pts (95% −66…+66)",
         "verdict": "within noise",
         "smallSample": true,
         "measures": [
-          "leans: 7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-          "leans: 1.9× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+          "leans: 7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+          "leans: 1.9× faster, but 2 trials a side can't confirm it; 4 is the least that can"
         ]
       }
     ]
@@ -209,7 +209,7 @@
     "eval": "compare",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "n": 2,
         "medianToolCalls": 50.5,
         "medianAgentS": 56,
@@ -227,7 +227,7 @@
           "context": 2,
           "workspace": 47
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "49 vs 50.5 (×0.97)",
           "agentS": "51.1 vs 56 (×0.91)",
@@ -246,7 +246,7 @@
           "dependency": 2,
           "workspace": 5.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "8.5 vs 50.5 (×0.17)",
           "agentS": "27.7 vs 56 (×0.49)",
@@ -264,7 +264,7 @@
     "eval": "fix-config",
     "cells": [
       {
-        "cell": "broken-project (control)",
+        "cell": "broken-project (baseline)",
         "n": 2,
         "medianToolCalls": 31.5,
         "medianAgentS": 34,
@@ -283,7 +283,7 @@
           "dependency": 12,
           "workspace": 16.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "29.5 vs 31.5 (×0.94)",
           "agentS": "34 vs 34 (×1.00)",
@@ -301,7 +301,7 @@
           "context": 1,
           "workspace": 13.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "14.5 vs 31.5 (×0.46)",
           "agentS": "32.2 vs 34 (×0.95)",
@@ -319,7 +319,7 @@
     "eval": "scaffold",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "n": 2,
         "medianToolCalls": 53,
         "medianAgentS": 52.1,
@@ -338,7 +338,7 @@
           "dependency": 31.5,
           "workspace": 11.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "44.5 vs 53 (×0.84)",
           "agentS": "51.3 vs 52.1 (×0.98)",
@@ -356,7 +356,7 @@
           "context": 1,
           "workspace": 3.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "4.5 vs 53 (×0.08)",
           "agentS": "22.2 vs 52.1 (×0.43)",
@@ -374,7 +374,7 @@
     "eval": "compare",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "n": 2,
         "medianToolCalls": 51.5,
         "medianAgentS": 50.1,
@@ -393,7 +393,7 @@
           "dependency": 41,
           "workspace": 10.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "53.5 vs 51.5 (×1.04)",
           "agentS": "54.1 vs 50.1 (×1.08)",
@@ -412,7 +412,7 @@
           "dependency": 5.5,
           "workspace": 5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "11.5 vs 51.5 (×0.22)",
           "agentS": "26.8 vs 50.1 (×0.53)",
@@ -430,7 +430,7 @@
     "eval": "fix-config",
     "cells": [
       {
-        "cell": "broken-project (control)",
+        "cell": "broken-project (baseline)",
         "n": 2,
         "medianToolCalls": 24,
         "medianAgentS": 29,
@@ -449,7 +449,7 @@
           "dependency": 10.5,
           "workspace": 13.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "25 vs 24 (×1.04)",
           "agentS": "31.3 vs 29 (×1.08)",
@@ -467,7 +467,7 @@
           "context": 1,
           "workspace": 13.5
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "14.5 vs 24 (×0.60)",
           "agentS": "27.8 vs 29 (×0.96)",
@@ -485,7 +485,7 @@
     "eval": "scaffold",
     "cells": [
       {
-        "cell": "control",
+        "cell": "baseline",
         "n": 2,
         "medianToolCalls": 35,
         "medianAgentS": 40.4,
@@ -505,7 +505,7 @@
           "verify": 0.5,
           "workspace": 27
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "38.5 vs 35 (×1.10)",
           "agentS": "40.2 vs 40.4 (×0.99)",
@@ -523,7 +523,7 @@
           "context": 1,
           "workspace": 4
         },
-        "vsControl": {
+        "vsBaseline": {
           "n": "2 vs 2",
           "toolCalls": "5 vs 35 (×0.14)",
           "agentS": "21.1 vs 40.4 (×0.52)",
@@ -540,7 +540,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-good",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "all evals",
     "strata": 3,
@@ -561,7 +561,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-good",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "compare",
     "runs": 2,
@@ -580,7 +580,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-good",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "fix-config",
     "runs": 2,
@@ -599,7 +599,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-good",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "scaffold",
     "runs": 2,
@@ -618,7 +618,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-weak",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "all evals",
     "strata": 3,
@@ -639,7 +639,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-weak",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "compare",
     "runs": 2,
@@ -658,7 +658,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-weak",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "fix-config",
     "runs": 2,
@@ -677,7 +677,7 @@
     "tier": "pooled",
     "factor": "environment",
     "level": "es-weak",
-    "baseline": "control",
+    "baseline": "baseline",
     "context": "cursor:composer-2.5",
     "eval": "scaffold",
     "runs": 2,
@@ -717,7 +717,7 @@
   {
     "id": "F24",
     "kind": "skill-reads",
-    "note": "Attempts that read each skill they had (a load by name, or a tool call on skills/<name>/), and the trajectory lines of the first read. source: placed by the environment, found in a skill directory the agent reads (skill-dir: a setup step, the workspace or a package manager put it there), or a SKILL.md read elsewhere (such as a package cache).",
+    "note": "Trials that read each skill they had (a load by name, or a tool call on skills/<name>/), and the trajectory lines of the first read. source: placed by the environment, found in a skill directory the agent reads (skill-dir: a setup step, the workspace or a package manager put it there), or a SKILL.md read elsewhere (such as a package cache).",
     "cells": [
       {
         "cell": "es-good",
@@ -740,13 +740,13 @@
   {
     "id": "F25",
     "kind": "context-use",
-    "note": "Tool calls per counted attempt by class (context: a skill, placed or found, rules or MCP tool; dependency: node_modules, site-packages, vendor, --help; web; verify: a check command or test/build/lint; workspace: the rest), a heuristic. files: each placed file, opened in k/n attempts.",
+    "note": "Tool calls per counted trial by class (context: a skill, placed or found, rules or MCP tool; dependency: node_modules, site-packages, vendor, --help; web; verify: a check command or test/build/lint; workspace: the rest), a heuristic. files: each placed file, opened in k/n trials.",
     "cells": [
       {
         "run": "r1",
         "eval": "compare",
-        "cell": "control",
-        "perAttempt": {
+        "cell": "baseline",
+        "perTrial": {
           "dependency": "33 38",
           "workspace": "15 15"
         }
@@ -755,7 +755,7 @@
         "run": "r1",
         "eval": "compare",
         "cell": "es-good",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "dependency": "3 1",
           "workspace": "5 6"
@@ -768,7 +768,7 @@
         "run": "r1",
         "eval": "compare",
         "cell": "es-weak",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 3",
           "workspace": "46 48"
         },
@@ -779,8 +779,8 @@
       {
         "run": "r1",
         "eval": "fix-config",
-        "cell": "broken-project (control)",
-        "perAttempt": {
+        "cell": "broken-project (baseline)",
+        "perTrial": {
           "dependency": "13 15",
           "workspace": "17 18"
         }
@@ -789,7 +789,7 @@
         "run": "r1",
         "eval": "fix-config",
         "cell": "es-good",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "workspace": "14 13"
         },
@@ -801,7 +801,7 @@
         "run": "r1",
         "eval": "fix-config",
         "cell": "es-weak",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "dependency": "11 13",
           "workspace": "18 15"
@@ -813,8 +813,8 @@
       {
         "run": "r1",
         "eval": "scaffold",
-        "cell": "control",
-        "perAttempt": {
+        "cell": "baseline",
+        "perTrial": {
           "dependency": "1 40",
           "workspace": "55 10"
         }
@@ -823,7 +823,7 @@
         "run": "r1",
         "eval": "scaffold",
         "cell": "es-good",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "workspace": "3 4"
         },
@@ -835,7 +835,7 @@
         "run": "r1",
         "eval": "scaffold",
         "cell": "es-weak",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 2",
           "dependency": "36 27",
           "workspace": "12 11"
@@ -847,8 +847,8 @@
       {
         "run": "r2",
         "eval": "compare",
-        "cell": "control",
-        "perAttempt": {
+        "cell": "baseline",
+        "perTrial": {
           "dependency": "44 35",
           "workspace": "14 10"
         }
@@ -857,7 +857,7 @@
         "run": "r2",
         "eval": "compare",
         "cell": "es-good",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "dependency": "5 6",
           "workspace": "5 5"
@@ -870,7 +870,7 @@
         "run": "r2",
         "eval": "compare",
         "cell": "es-weak",
-        "perAttempt": {
+        "perTrial": {
           "context": "2 2",
           "dependency": "45 37",
           "workspace": "9 12"
@@ -882,8 +882,8 @@
       {
         "run": "r2",
         "eval": "fix-config",
-        "cell": "broken-project (control)",
-        "perAttempt": {
+        "cell": "broken-project (baseline)",
+        "perTrial": {
           "dependency": "8 15",
           "workspace": "13 12"
         }
@@ -892,7 +892,7 @@
         "run": "r2",
         "eval": "fix-config",
         "cell": "es-good",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "workspace": "14 13"
         },
@@ -904,7 +904,7 @@
         "run": "r2",
         "eval": "fix-config",
         "cell": "es-weak",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "dependency": "10 11",
           "workspace": "13 14"
@@ -916,8 +916,8 @@
       {
         "run": "r2",
         "eval": "scaffold",
-        "cell": "control",
-        "perAttempt": {
+        "cell": "baseline",
+        "perTrial": {
           "dependency": "1 25",
           "workspace": "34 10"
         }
@@ -926,7 +926,7 @@
         "run": "r2",
         "eval": "scaffold",
         "cell": "es-good",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "workspace": "5 3"
         },
@@ -938,7 +938,7 @@
         "run": "r2",
         "eval": "scaffold",
         "cell": "es-weak",
-        "perAttempt": {
+        "perTrial": {
           "context": "1 1",
           "verify": "1 0",
           "workspace": "46 8",
@@ -990,7 +990,7 @@
   {
     "id": "F28",
     "kind": "failure",
-    "attempt": "r2/fix-config/control#1",
+    "trial": "r2/fix-config/baseline#1",
     "outcome": "fail",
     "errorKind": "judge",
     "message": "judge score 0.10 is below 0.8 for \"Pass only if the final message names all three mistakes correctly: compare cannot be set in es.config.ts (it goes on the group or eval); environment takes one environment, not a list, and there is no baseline export (compare against the inherited environment…",
@@ -1009,7 +1009,7 @@
     "id": "F29",
     "kind": "flaky",
     "eval": "fix-config",
-    "cell": "broken-project (control)",
+    "cell": "broken-project (baseline)",
     "pass": "3/4",
     "runs": 2,
     "wilson95": "30…95%",
@@ -1064,7 +1064,7 @@
     "run": "r1",
     "eval": "compare",
     "a": "es-weak",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
@@ -1085,14 +1085,14 @@
     "run": "r1",
     "eval": "compare",
     "a": "es-good",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 5.9× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 2× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 5.9× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 2× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1116,8 +1116,8 @@
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 5.8× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 1.8× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 5.8× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 1.8× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1135,7 +1135,7 @@
     "run": "r1",
     "eval": "fix-config",
     "a": "es-weak",
-    "b": "broken-project (control)",
+    "b": "broken-project (baseline)",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
@@ -1156,13 +1156,13 @@
     "run": "r1",
     "eval": "fix-config",
     "a": "es-good",
-    "b": "broken-project (control)",
+    "b": "broken-project (baseline)",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 2.2× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 2.2× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1186,7 +1186,7 @@
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 2× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 2× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1204,13 +1204,13 @@
     "run": "r1",
     "eval": "scaffold",
     "a": "es-weak",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 16% fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 16% fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1228,14 +1228,14 @@
     "run": "r1",
     "eval": "scaffold",
     "a": "es-good",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 12× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 2.3× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 12× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 2.3× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1259,8 +1259,8 @@
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 9.9× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 2.3× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 9.9× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 2.3× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1278,7 +1278,7 @@
     "run": "r2",
     "eval": "compare",
     "a": "es-weak",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
@@ -1299,14 +1299,14 @@
     "run": "r2",
     "eval": "compare",
     "a": "es-good",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 4.5× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 1.9× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 4.5× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 1.9× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1330,8 +1330,8 @@
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 4.7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 2× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 4.7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 2× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1349,13 +1349,13 @@
     "run": "r2",
     "eval": "fix-config",
     "a": "es-weak",
-    "b": "broken-project (control)",
+    "b": "broken-project (baseline)",
     "passRate": "2/2 vs 1/2",
     "lift": "+50 pts (95% −27…+91)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1373,14 +1373,14 @@
     "run": "r2",
     "eval": "fix-config",
     "a": "es-good",
-    "b": "broken-project (control)",
+    "b": "broken-project (baseline)",
     "passRate": "2/2 vs 1/2",
     "lift": "+50 pts (95% −27…+91)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 1.7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 1.7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: judge \"Pass only if the final message names all three mistakes…\" +0.45, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1404,8 +1404,8 @@
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 1.7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 11% faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 1.7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 11% faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1423,7 +1423,7 @@
     "run": "r2",
     "eval": "scaffold",
     "a": "es-weak",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
@@ -1444,14 +1444,14 @@
     "run": "r2",
     "eval": "scaffold",
     "a": "es-good",
-    "b": "control",
+    "b": "baseline",
     "passRate": "2/2 vs 2/2",
     "lift": "+0 pts (95% −66…+66)",
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 1.9× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 1.9× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,
@@ -1475,8 +1475,8 @@
     "liftVerdict": "within noise",
     "smallSample": true,
     "measures": [
-      "leans: 7.7× fewer tool calls, but 2 runs a side can't confirm it; 4 is the least that can",
-      "leans: 1.9× faster, but 2 runs a side can't confirm it; 4 is the least that can"
+      "leans: 7.7× fewer tool calls, but 2 trials a side can't confirm it; 4 is the least that can",
+      "leans: 1.9× faster, but 2 trials a side can't confirm it; 4 is the least that can"
     ],
     "checks": [],
     "sameOnBoth": 0,

@@ -1,4 +1,4 @@
-import { regression } from 'reeval'
+import { allPass, minLift } from 'reeval'
 import { evaluate } from 'reeval/legacy'
 import { base, skilled } from '../../../plan/compare/evals/envs.ts'
 
@@ -6,8 +6,8 @@ evaluate(
   'pooled',
   {
     cases: [{ key: 'ada' }, { key: 'grace' }, { key: 'linus' }],
-    compare: { control: base, variants: [skilled], minLift: 0.2 },
-    target: regression(),
+    compare: { baseline: base, variants: [skilled] },
+    gate: [allPass(), minLift(0.2)],
   },
   async () => {},
 )
@@ -18,7 +18,7 @@ evaluate(
       { key: 'ada', who: 'Ada Lovelace' },
       { key: 'grace', who: 'Grace Hopper' },
     ],
-    compare: { control: base, variants: [skilled] },
+    compare: { baseline: base, variants: [skilled] },
   },
   async () => {},
 )

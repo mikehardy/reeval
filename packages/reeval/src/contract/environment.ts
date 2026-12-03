@@ -26,6 +26,7 @@ import {
 } from './plain.ts'
 import { type Assert, durationSchema, nonEmpty, type Same } from './shared.ts'
 import { tartSandboxSchema } from './tart.ts'
+import { vercelSandboxSchema } from './vercel.ts'
 
 /** An environment's or layer's name, which names its cells. */
 export const NAME = /^[A-Za-z0-9][A-Za-z0-9._@+-]*$/
@@ -44,6 +45,7 @@ export const sandboxDescriptorSchema = z.union([
   cloudSandboxSchema,
   boatSandboxSchema,
   daytonaSandboxSchema,
+  vercelSandboxSchema,
 ])
 
 export const setupStepSchema = z.union([

@@ -3,11 +3,11 @@
 # Gemini model; Codex, Claude Code's sonnet alias (Sonnet 4.5 on Vertex) and the OpenAI judge fall
 # back to direct.
 agents:
-  - { kind: claude-code, model: claude-sonnet-5-5 }
-  - { kind: claude-code, model: sonnet }
-  - { kind: claude-code, model: claude-haiku-5-5 }
-  - { kind: codex, model: gpt-5.4-mini }
-  - { kind: fx, model: google/gemini-3.8-flash, effort: low }
+  - { harness: claude-code, model: claude-sonnet-5-5 }
+  - { harness: claude-code, model: sonnet }
+  - { harness: claude-code, model: claude-haiku-5-5 }
+  - { harness: codex, model: gpt-5.4-mini }
+  - { harness: fx, model: google/gemini-3.8-flash, effort: low }
 judge: { model: openai/gpt-5.4-mini }
 gateway:
   - { vertex: { project: reeval-512515, location: global, regions: { anthropic: us-east5 } } }

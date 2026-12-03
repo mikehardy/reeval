@@ -1,7 +1,7 @@
-no profile · 1 evals · 2 cells · 2 attempts
+no suite · 1 evals · 2 cells · 2 trials
 WARNING: running as root in the sandbox: evals/docker.eval.ts (docker({ root: true })) [eval evals/docker.eval.ts]
-docker  fake/plain/docker             control  gated any  ×1
-        fake/rooted/docker:debian:12  control  gated any  ×1
+docker  fake/plain/docker             baseline  ungated  ×1
+        fake/rooted/docker:debian:12  baseline  ungated  ×1
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

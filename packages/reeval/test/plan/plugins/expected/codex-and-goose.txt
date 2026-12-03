@@ -1,6 +1,6 @@
-no profile · 1 evals · 2 cells · 2 attempts
-skills-and-mcp  codex:gpt-5.6-luna/review/docker      control  gated any  ×1  effort medium · plugins review (skills, mcp)
-                goose:gemini-3.8-flash/review/docker  control  gated any  ×1  effort medium · plugins review (skills, mcp)
+no suite · 1 evals · 2 cells · 2 trials
+skills-and-mcp  codex:gpt-5.6-luna/review/docker      baseline  ungated  ×1  effort medium · plugins review (skills, mcp)
+                goose:gemini-3.8-flash/review/docker  baseline  ungated  ×1  effort medium · plugins review (skills, mcp)
 excluded: —
 image docker · codex · 1 evals
   base  reeval-sandbox:codex-0.1.14  (reeval's image: pulled or built when missing or when its key changed)

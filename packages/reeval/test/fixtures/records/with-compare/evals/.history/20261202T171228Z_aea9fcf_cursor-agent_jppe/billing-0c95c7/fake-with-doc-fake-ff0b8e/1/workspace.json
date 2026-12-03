@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "docs/billing.md",
+      "sha256": "7e981626182ef3e737757d20ed5a97a20985e12a5665f9627d09739b37e211e8",
+      "bytes": 22
+    },
+    {
+      "path": "greet.js",
+      "sha256": "726e10691a0b1afceab889a2f0a3bdfcce38c19cc53558d841633529e7ecb58e",
+      "bytes": 47
+    }
+  ]
+}

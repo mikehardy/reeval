@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { readKeptFiles } from '../src/history/stored-attempt.ts'
+import { readKeptFiles } from '../src/history/stored-trial.ts'
 import type { RunRecord } from '../src/history/types.ts'
 import { sha256 } from '../src/ids.ts'
 import { resolveHistory } from '../src/store/resolve.ts'
@@ -119,13 +119,13 @@ describe('reeval on MinIO', { skip }, () => {
     writeFileSync(join(cwd, `${name}.txt`), name)
     git(cwd, 'add', '-A')
     git(cwd, 'commit', '-qm', name)
-    const r = await runCli(cwd, ['run', '--profile', 'ci', '--record'], { env: env() })
+    const r = await runCli(cwd, ['run', '--record'], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(r.stdout, /^recorded \S+ in s3:\/\/reeval-runs\/team \(\d+ files, .*debug file/m)
     ids[name] = /^recorded (\S+) in /m.exec(r.stdout)?.[1] as string
   }
   const listed = async (cwd: string, ...flags: string[]) => {
-    const r = await runCli(cwd, ['history', '--profile', 'ci', '--json', ...flags], { env: env() })
+    const r = await runCli(cwd, ['history', '--json', ...flags], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     return (JSON.parse(r.stdout) as { runs: Array<{ runId: string }> }).runs.map((x) => x.runId)
   }
@@ -136,13 +136,9 @@ describe('reeval on MinIO', { skip }, () => {
       '.gitignore': 'node_modules\n.reeval\nsandboxes\n',
       'reeval.config.ts': fakeConfig({
         extra: `record: 'manual',
-  profiles: {
-    ci: {
-      history: {
-        store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'team' },
-        debug: 'all',
-      },
-    },
+  history: {
+    store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'team' },
+    debug: 'all',
   },`,
       }),
       'evals/a.eval.ts':
@@ -184,7 +180,7 @@ describe('reeval on MinIO', { skip }, () => {
       'a pull never downloads debug data',
     )
     const target = join(b, '.reeval/checkouts/feature')
-    const co = await runCli(b, ['checkout', '--profile', 'ci', ids.feature as string, target], {
+    const co = await runCli(b, ['checkout', ids.feature as string, target], {
       env: env(),
     })
     assert.equal(co.code, 0, co.stdout + co.stderr)
@@ -193,7 +189,7 @@ describe('reeval on MinIO', { skip }, () => {
 
   test("reeval sync --debug brings one run's debug data to the other clone", async () => {
     const runId = ids.main as string
-    const r = await runCli(b, ['sync', '--profile', 'ci', '--debug', runId], { env: env() })
+    const r = await runCli(b, ['sync', '--debug', runId], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(
       r.stdout,
@@ -210,17 +206,17 @@ describe('reeval on MinIO', { skip }, () => {
         file.path,
       )
     }
-    const again = await runCli(b, ['sync', '--profile', 'ci', '--debug', runId], { env: env() })
+    const again = await runCli(b, ['sync', '--debug', runId], { env: env() })
     assert.match(again.stdout, /debug data is already in \.reeval\/debug\//)
   })
 
   test('recording a run again is a no-op, and sync has nothing to do', async () => {
-    const again = await runCli(a, ['record', '--profile', 'ci', ids.main as string], {
+    const again = await runCli(a, ['record', ids.main as string], {
       env: env(),
     })
     assert.equal(again.code, 0, again.stdout + again.stderr)
     assert.match(again.stdout, /is already recorded in s3:\/\/reeval-runs\/team/)
-    const sync = await runCli(a, ['sync', '--profile', 'ci'], { env: env() })
+    const sync = await runCli(a, ['sync'], { env: env() })
     assert.equal(sync.code, 0, sync.stdout + sync.stderr)
     assert.match(sync.stdout, /nothing to upload, pulled 0 run\(s\) from s3:\/\/reeval-runs\/team/)
   })
@@ -269,9 +265,9 @@ describe('a kept workspace on MinIO', { skip }, () => {
       'evals/.history',
     )
     const record = JSON.parse(readFileSync(join(history.dir, `${runId}.json`), 'utf8')) as RunRecord
-    const attempt = record.evals[0]?.attempts[0]
-    const ref = attempt?.files.workspace
-    assert.ok(attempt && ref, JSON.stringify(attempt?.workspace))
+    const trial = record.evals[0]?.trials[0]
+    const ref = trial?.finalState.files.workspace
+    assert.ok(trial && ref, JSON.stringify(trial?.finalState.workspace))
     assert.ok(ref.bytes > 8 * 2 ** 20, `${ref.bytes} bytes, over one part`)
     const month = `${runId.slice(0, 4)}-${runId.slice(4, 6)}`
     assert.deepEqual(await s3.keys(`ws/workspaces/${month}/${runId}/`), [
@@ -283,7 +279,7 @@ describe('a kept workspace on MinIO', { skip }, () => {
     const saved = { ...process.env }
     Object.assign(process.env, keyEnv(s3))
     try {
-      const files = await readKeptFiles(runDir, attempt, { fetch: fetchWorkspace(history, runId) })
+      const files = await readKeptFiles(runDir, trial, { fetch: fetchWorkspace(history, runId) })
       // Masking may shorten a secret-looking run of the random text, so its length is a floor.
       const blob = await files?.readFile('blob.txt')
       assert.ok((blob?.length ?? 0) > BLOB_BYTES, `blob.txt: ${blob?.length} bytes`)

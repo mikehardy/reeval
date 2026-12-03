@@ -1,121 +1,119 @@
 ---
-title: "Size runs with profiles"
+title: "Size runs with suites"
 description: "Size a run for pull requests, nightly runs, and local work."
 ---
 
-Size a [run](/reference/glossary#run) with a named preset in the `reeval.config.ts` file: what tasks get by default, caps over every task, a budget, and which tags run. For the definition, see [Profile](/reference/glossary#profile). One set of task files then serves a cheap pull-request run and a thorough nightly one. For more information about wiring a profile into a workflow, see [CI](/evaluations/runs/ci).
+Size a [run](/reference/glossary#run) with a named suite in the `reeval.config.ts` file: what evaluations get by default, caps over every evaluation, a budget, and which tags run. One set of evaluation files then serves a cheap pull-request run and a thorough nightly one. For more information about wiring a suite into a workflow, see [CI](/evaluations/runs/ci).
 
-## Define a profile
+## Define a suite
 
-In the `reeval.config.ts` file, add a `profiles` map with one entry per kind of run:
+In the `reeval.config.ts` file, add a `suites` list with `defineSuite(name, spec)` entries:
 
 ```ts title="reeval.config.ts"
-import { defineConfig } from '{{ pkg }}'
+import { defineConfig, defineSuite } from '{{ pkg }}'
 
 export default defineConfig({
-  defaultProfile: { ci: 'pr' },
-  profiles: {
-    pr: { limit: { runs: 1 }, budget: { attempts: 10 } },
-    nightly: {
-      defaults: { runs: 4 },
+  defaultSuite: { ci: 'pr' },
+  suites: [
+    defineSuite('pr', { maxTrials: 1, budget: { trials: 10 } }),
+    defineSuite('nightly', {
+      trials: 4,
       record: 'always',
       budget: { duration: '2h' },
-    },
-  },
+    }),
+  ],
 })
 ```
 
-For a runnable project, see [`with-profiles`](https://github.com/reeval-ai/reeval/tree/main/examples/with-profiles). For one profile per agent harness, each in Docker with its own model grader, see the examples' shared [`profiles.ts`](https://github.com/reeval-ai/reeval/blob/main/examples/profiles.ts).
+For a runnable project, see [`with-profiles`](https://github.com/reeval-ai/reeval/tree/main/examples/with-profiles). For one suite per agent, each in Docker with its own judge, see the examples' shared [`agents.ts`](https://github.com/reeval-ai/reeval/blob/main/examples/agents.ts).
 
-A task that sets its own `runs` keeps it over the profile's `defaults`. For more information about the order, see [The cascade](/reference/options#the-cascade).
+An evaluation that sets its own `trials` keeps it over the suite's `trials` default. For more information about the order, see [The cascade](/reference/options#the-cascade).
 
-To pick a profile, pass `--profile`:
+To pick a suite, pass `--suite`:
 
 ```bash
-npx reeval run --profile nightly
+npx reeval run --suite nightly
 ```
 
-The header names the profile:
+The header names the suite:
 
 ```text
 REEVAL v0.16.1
 
   ➜  Run:       …
-  ➜  Profile:   nightly
+  ➜  Suite:     nightly
   …
 ```
 
-The `REEVAL_PROFILE` environment variable names a profile the same way. `--profile` takes precedence when both are set.
+The `REEVAL_SUITE` environment variable names a suite the same way. `--suite` takes precedence when both are set, and `--no-suite` runs without any suite.
 
-## Pick a default profile
+## Pick a default suite
 
-The `defaultProfile` option chooses a profile when neither `--profile` nor `REEVAL_PROFILE` names one. In the `reeval.config.ts` file, make pull-request runs the default in CI:
+The `defaultSuite` option chooses a suite when neither `--suite`, `--no-suite`, nor `REEVAL_SUITE` names one. In the `reeval.config.ts` file, make pull-request runs the default in CI:
 
 ```ts title="reeval.config.ts"
-  defaultProfile: { ci: 'pr' },
+  defaultSuite: { ci: 'pr' },
 ```
 
-reeval picks `defaultProfile.cloud` for a run going to the cloud, then `defaultProfile.ci` when the `CI` variable is set and `defaultProfile.local` when it is not. Without a match, the run has no profile. The header's `Profile:` line reports the choice as `pr (auto: CI is set)`. reeval exits with code 2 and lists the profiles in the `reeval.config.ts` file when no profile defines the requested name.
+reeval picks `defaultSuite.cloud` for a run going to the cloud, then `defaultSuite.ci` when the `CI` variable is set and `defaultSuite.local` when it is not. Without a match, the run has no suite. The header's `Suite:` line reports the choice as `pr (auto: CI is set)`. reeval exits with code 2 and lists the suites in the `reeval.config.ts` file when no suite defines the requested name.
 
-## Limit a profile
+## Limit a suite
 
-A profile's `limit` narrows what tasks ask for. In the `reeval.config.ts` file, restrict the `pr` profile to one agent harness:
+A suite's caps (`maxTrials`, `compare: false`, `maxVariants`, `agents`, `traits`) narrow what evaluations ask for. In the `reeval.config.ts` file, restrict the `pr` suite to one agent:
 
 ```ts title="reeval.config.ts"
-    pr: {
-      limit: {
-        runs: 1,
-        compare: false,
-        agents: ['claude-code:claude-sonnet-5'],
-      },
-      budget: { attempts: 10 },
-    },
+    defineSuite('pr', {
+      maxTrials: 1,
+      compare: false,
+      agents: ['claude-code:claude-sonnet-5'],
+      budget: { trials: 10 },
+    }),
 ```
 
 The plan notes show each cut:
 
 ```text
-runs 4 → 1 (profile pr)
-compare off (profile pr)
-skipped: no agent left: profile pr allows claude-code:claude-sonnet-5
+trials 4 → 1 (suite pr)
+compare off (suite pr)
+skipped: no agent left: suite pr allows claude-code:claude-sonnet-5
 ```
 
-For more information about each `limit` key, see [`limit`](/reference/profiles#limit).
+For more information about each cap key, see [`limit`](/reference/profiles#limit).
 
-## Pin a task
+## Pin an evaluation
 
-A task or suite's `pin` option names the keys a profile's `limit` may not narrow: `'runs'`, `'compare'`, or `'harness'`. For a regression that must keep its variant on every run, pin `compare` and `runs` in the `evals/brand.eval.ts` file:
+An evaluation or group's `pin` option names the keys a suite's caps may not narrow: `'trials'`, `'compare'`, or `'agents'`. For a regression that must keep its variant on every run, pin `compare` and `trials` in the `evals/brand.eval.ts` file:
 
 ```ts title="evals/brand.eval.ts"
-pin: ['compare', 'runs'],
+pin: ['compare', 'trials'],
 ```
 
-Under the `pr` profile, the plan lists both cells and notes `pinned: compare, runs`. A suite's `pin` covers every task in it.
+Under the `pr` suite, the plan lists both cells and notes `pinned: compare, trials`. A group's `pin` covers every evaluation in it.
 
 ## Set a budget
 
-A profile's `budget` caps the plan and the run. Preview a run against its budget:
+A suite's `budget` caps the plan and the run. Preview a run against its budget:
 
 ```bash
-npx reeval run --profile pr --dry-run
+npx reeval run --suite pr --dry-run
 ```
 
 The header's `Scope` row shows whether the plan fits:
 
 ```text
-  ➜  Scope:     1 eval file · 1 eval · 1 cell · 6 attempts (budget: 5 ✗)
+  ➜  Scope:     1 eval file · 1 eval · 1 cell · 6 trials (budget: 5 ✗)
 ```
 
 A run over the cap stops before it starts:
 
 ```text
-reeval: this run plans 6 attempts, over budget.attempts 5 (profile pr).
-Narrow it with --tag or --runs, or raise the budget.
+reeval: this run plans 6 trials, over budget.trials 5 (suite pr).
+Narrow it with --tag or --trials, or raise the budget.
 (--force runs it anyway)
 ```
 
-For more information about `attempts` and `duration`, see [`budget`](/reference/profiles#budget).
+For more information about `trials` and `duration`, see [`budget`](/reference/profiles#budget).
 
 ## Reference
 
-For more information about every profile key and the keys `limit` narrows, see [Profiles reference](/reference/profiles). For more information about the `pin` option, see [Options](/reference/options#pin).
+For more information about every suite key and the keys a suite narrows, see [Suites reference](/reference/profiles). For more information about the `pin` option, see [Options](/reference/options#pin).

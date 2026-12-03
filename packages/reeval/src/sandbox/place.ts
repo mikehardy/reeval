@@ -1,6 +1,6 @@
-// Where an attempt's sandbox runs: `place()` puts the sandbox an eval resolved on the run's
+// Where a trial's sandbox runs: `place()` puts the sandbox an eval resolved on the run's
 // provider's machines, on a cloud run's own machines, or leaves it on the machine reeval runs on.
-// Every attempt still runs in a sandbox of its own; the provider or the cloud only picks the
+// Every trial still runs in a sandbox of its own; the provider or the cloud only picks the
 // machines.
 import { UsageError } from '../errors.ts'
 import type {
@@ -10,9 +10,10 @@ import type {
   DockerSandboxDescriptor,
   ProviderDescriptor,
   SandboxDescriptor,
+  VercelSandboxDescriptor,
 } from '../types.ts'
 
-/** Where the run's attempts start: this machine, or the run's own machines on a cloud run. */
+/** Where the run's trials start: this machine, or the run's own machines on a cloud run. */
 export type Target = 'here' | 'cloud'
 
 /** A sandbox a cloud run has no machines for, refused before anything is uploaded. */
@@ -27,8 +28,8 @@ const isDefault = (key: string, value: unknown) =>
   ((key === 'capabilities' || key === 'devices') && Array.isArray(value) && value.length === 0)
 
 /**
- * The sandbox `sandbox` runs as for an attempt that starts at `target`; `where` names the eval in
- * a refusal. With a provider, on its machines wherever the attempt starts: it takes `docker()`
+ * The sandbox `sandbox` runs as for a trial that starts at `target`; `where` names the eval in
+ * a refusal. With a provider, on its machines wherever the trial starts: it takes `docker()`
  * sandboxes only, each a container of the sandbox's image on a machine (reeval's sandbox image for
  * the harness with no recipe). Without one, on a cloud run's machines as the same container, or
  * here as written. The fake sandbox and the machine kinds are placed already.
@@ -52,9 +53,14 @@ export function place(
   })
   if (extra.length) {
     const them = extra.length === 1 ? 'it' : 'them'
+    const sizing =
+      provider.kind === 'boat'
+        ? 'boat({ type })'
+        : provider.kind === 'daytona'
+          ? 'daytona({ size })'
+          : 'vercel({ vcpus })'
     const why = [
-      extra.some((k) => !PRIVILEGE.has(k)) &&
-        `${provider.kind === 'boat' ? 'boat({ type })' : 'daytona({ size })'} sets the machine's size`,
+      extra.some((k) => !PRIVILEGE.has(k)) && `${sizing} sets the machine's size`,
       extra.includes('root') && 'the agent runs as the reeval user',
       extra.includes('capabilities') && `${provider.kind}() adds no capabilities`,
       extra.includes('devices') && `${provider.kind}() passes no host devices`,
@@ -63,7 +69,9 @@ export function place(
       `${where}: docker({ ${extra.join(', ')} }) applies to a container on your machine, not on ${provider.kind}(): ${why.join(', and ')}. Leave ${them} out.`,
     )
   }
-  return provider.kind === 'boat' ? onBoat(sandbox, provider) : onDaytona(sandbox, provider)
+  if (provider.kind === 'boat') return onBoat(sandbox, provider)
+  if (provider.kind === 'daytona') return onDaytona(sandbox, provider)
+  return onVercel(sandbox, provider, where)
 }
 
 /** The same container `docker()` runs here, on one of the cloud run's machines. */
@@ -76,7 +84,7 @@ function onCloud(sandbox: SandboxDescriptor, where: string): SandboxDescriptor {
   if (sandbox.kind !== 'docker') return sandbox
   if (sandbox.engine === 'podman') {
     throw new CloudUnsupported(
-      `${where}: podman() runs containers on this machine's Podman, and a cloud run runs each attempt's container on a machine of its own. Use docker(), or run it here with --local.`,
+      `${where}: podman() runs containers on this machine's Podman, and a cloud run runs each trial's container on a machine of its own. Use docker(), or run it here with --local.`,
     )
   }
   if (sandbox.devices?.length) {
@@ -84,7 +92,7 @@ function onCloud(sandbox: SandboxDescriptor, where: string): SandboxDescriptor {
       `${where}: docker({ devices }) passes this machine's devices into the container, and a cloud run's machines pass none. Run it here with --local.`,
     )
   }
-  // The scheduler sets the machine's size and how many attempts share it.
+  // The scheduler sets the machine's size and how many trials share it.
   const { kind: _, engine: __, id: ___, devices: ____, ...container } = sandbox
   return { kind: 'cloud', ...container } satisfies CloudSandboxDescriptor
 }
@@ -113,6 +121,30 @@ function onDaytona(
   s: DockerSandboxDescriptor,
   provider: Extract<ProviderDescriptor, { kind: 'daytona' }>,
 ): DaytonaSandboxDescriptor {
+  const maxConcurrent = provider.maxConcurrent ?? s.maxConcurrent
+  return {
+    ...provider,
+    ...(s.id !== undefined && { id: s.id }),
+    ...recipe(s),
+    ...(maxConcurrent !== undefined && { maxConcurrent }),
+  }
+}
+
+function onVercel(
+  s: DockerSandboxDescriptor,
+  provider: Extract<ProviderDescriptor, { kind: 'vercel' }>,
+  where: string,
+): VercelSandboxDescriptor {
+  if (
+    (provider.trialsPerMachine ?? 1) === 1 &&
+    (s.from !== undefined || s.dockerfile !== undefined || (s.install?.length ?? 0) > 0)
+  ) {
+    const field =
+      s.dockerfile !== undefined ? 'dockerfile' : s.from !== undefined ? 'from' : 'install'
+    throw new UsageError(
+      `${where}: vercel() with trialsPerMachine: 1 doesn't build custom \`${field}\` images yet: use a pre-built registry image with docker({ image }), or set vercel({ trialsPerMachine: 2 }) to run pooled Docker containers on Vercel Sandbox.`,
+    )
+  }
   const maxConcurrent = provider.maxConcurrent ?? s.maxConcurrent
   return {
     ...provider,

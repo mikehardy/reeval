@@ -9,7 +9,6 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { savedAnalysisFiles } from './analysis/push.ts'
 import { ArchiveError, openArchive, writeArchive } from './archive/index.ts'
 import { safeZipPath } from './archive/zip.ts'
 import type { Flags } from './cli-spec.ts'
@@ -18,6 +17,7 @@ import { CloudError, platformError, printable, redirected, request } from './clo
 import { type Target, target } from './cloud-secrets.ts'
 import { CommandError, parseLevel, pick, recordedRun } from './commands.ts'
 import { UsageError } from './errors.ts'
+import { savedAnalysisFiles } from './explain/push.ts'
 import {
   leveledArchiveFiles,
   readRecord,
@@ -123,7 +123,7 @@ async function archiveFiles(
   const { runId } = entry
   await refuseRunning(config, runId)
   const skip = flags['skip-secret-scan'] ? { skipSecretScan: true } : {}
-  // `.reeval/runs` keeps every attempt's files whatever the run was recorded at, so its copy
+  // `.reeval/runs` keeps every trial's files whatever the run was recorded at, so its copy
   // gives any level, but only while it's the run history has: a retry or resume can leave it
   // otherwise. The history folder's copy is limited to the recorded level.
   let built: Exclude<Awaited<ReturnType<typeof leveledArchiveFiles>>, { mismatch: string }> | null =

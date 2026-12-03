@@ -1,1 +1,0 @@
-{"command":"grep -q Hello greet.js","exitCode":1,"stdout":"","stderr":"","durationMs":4,"turn":1}

@@ -263,9 +263,10 @@ function fillDocs(
  */
 export const ZOD_ONLY: Record<string, string> = {
   DeclaredSandbox: 'a union alias, which the type generator inlines',
+  DefaultSuite: 'a union alias, which the type generator inlines',
   Duration: 'a union alias, which the type generator inlines',
   Egress: 'a union alias, which the type generator inlines',
-  Target: 'a union alias, which the type generator inlines',
+  GateOption: 'a union alias, which the type generator inlines',
 }
 
 /**

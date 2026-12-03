@@ -1,12 +1,12 @@
 // Tart images with a harness baked in: preflight boots the image `tart()` names once, installs the
 // pinned pnpm and the harness's CLI with the same bootstrap Docker's images bake, and keeps the
-// stopped VM as a local Tart image that each attempt clones (copy-on-write on APFS). The
-// bootstrap's marker is in that image, so an attempt's harness finds its CLI and skips the install.
+// stopped VM as a local Tart image that each trial clones (copy-on-write on APFS). The
+// bootstrap's marker is in that image, so a trial's harness finds its CLI and skips the install.
 import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
 import { bakeKey, PNPM_VERSION } from '@reeval/sandbox-docker'
 import { shellQuote as q } from '@reeval/sandbox-docker/process'
-import type { HarnessDescriptor, TartSandboxDescriptor } from '../types.ts'
+import type { Agent, TartSandboxDescriptor } from '../types.ts'
 import { type HarnessBake, harnessBake, installHarness } from './harness-install.ts'
 import type { TartTarget } from './tart-cli.ts'
 
@@ -26,7 +26,7 @@ const BAKE_VM = /^reeval-sandbox-.+-bake-([0-9a-z]{8,})-[0-9a-f]{4}$/
  * Which preflight target `sandbox` and `harness` are: one per image, user (the home a bake
  * installs into), harness bake and the hosts it bakes on.
  */
-export const tartBakeKey = (sandbox: TartSandboxDescriptor, harness: HarnessDescriptor) =>
+export const tartBakeKey = (sandbox: TartSandboxDescriptor, harness: Agent) =>
   JSON.stringify({
     image: sandbox.image,
     user: sandbox.ssh?.user ?? null,

@@ -5,7 +5,7 @@
       "name": "remote plugins",
       "mode": "run",
       "options": {
-        "environments": {
+        "environment": {
           "kind": "environment",
           "name": "fetched",
           "layers": [
@@ -35,7 +35,7 @@
       "children": [
         {
           "type": "eval",
-          "name": "git and npm read at the attempt",
+          "name": "git and npm read at the trial",
           "mode": "run",
           "options": {},
           "body": "b1",
@@ -48,7 +48,7 @@
           "name": "a child adds another",
           "mode": "run",
           "options": {
-            "environments": {
+            "environment": {
               "kind": "environment",
               "name": "pinned",
               "layers": [

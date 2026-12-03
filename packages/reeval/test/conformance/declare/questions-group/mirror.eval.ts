@@ -1,4 +1,4 @@
-import { regression } from 'reeval'
+import { allPass } from 'reeval'
 import { evaluate, group } from 'reeval/legacy'
 import { base, skilled, terse } from '../../../plan/compare/evals/envs.ts'
 
@@ -6,22 +6,20 @@ import { base, skilled, terse } from '../../../plan/compare/evals/envs.ts'
 group(
   'asked by the group',
   {
-    compare: { control: base, variants: [skilled] },
-    questions: [
-      { question: 'Which handles state more cleanly?', across: 'environment', diff: true },
-    ],
+    compare: { baseline: base, variants: [skilled] },
+    questions: [{ question: 'Which handles state more cleanly?', pairwise: true }],
   },
   () => {
     evaluate('inherits the question', async () => {})
-    evaluate('also inherits it', { runs: 2, target: regression(0.5) }, async () => {})
+    evaluate('also inherits it', { trials: 2, gate: allPass(), minScore: 0.5 }, async () => {})
     evaluate(
       'replaces the compare',
-      { compare: { control: base, variants: [terse] } },
+      { compare: { baseline: base, variants: [terse] } },
       async () => {},
     )
     evaluate(
       'replaces the questions',
-      { questions: [{ question: 'What did the agent change?', diff: true }] },
+      { questions: ['What did the agent change?'] },
       async () => {},
     )
     evaluate('asks none', { questions: [] }, async () => {})
@@ -30,9 +28,9 @@ group(
 // A skipped eval asks nothing, so the pairwise question it inherits needs nothing to vary.
 group(
   "pairs its evals' compares",
-  { questions: [{ question: 'Which is shorter?', across: 'environment', diff: true }] },
+  { questions: [{ question: 'Which is shorter?', pairwise: true }] },
   () => {
-    evaluate('compares', { compare: { control: base, variants: [skilled] } }, async () => {})
+    evaluate('compares', { compare: { baseline: base, variants: [skilled] } }, async () => {})
     evaluate.skip('skipped without a compare', async () => {})
   },
 )

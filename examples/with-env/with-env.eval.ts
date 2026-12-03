@@ -7,7 +7,7 @@ const shop = defineEnvironment('shop', ({ directory }) => ({
   files: directory('./project'),
   env: { NODE_ENV: 'test', CURRENCY: 'USD' },
 }))
-const shopInEuros = shop.extendEnvironment('shop-eur', { env: { CURRENCY: 'EUR' } })
+const shopInEuros = shop.extend('shop-eur', { env: { CURRENCY: 'EUR' } })
 
 const prompt = 'Make price() in src/price.js use the currency in the CURRENCY environment variable.'
 

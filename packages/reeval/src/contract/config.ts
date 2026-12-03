@@ -5,21 +5,20 @@
 // anything those checks don't name, and the source of the JSON Schema in schema/plan/.
 import { z } from 'zod'
 import type {
-  AnalysisConfigData,
   Budget,
   CaptureOptions,
   CaptureWindow,
   DecideConfig,
-  FakeAnalysisData,
+  DefaultSuite,
+  ExplainConfigData,
+  FakeExplainData,
   HistoryConfigData,
   LocalStoreDescriptor,
-  ProfileData,
-  ProfileDefaultsData,
-  ProfileLimit,
   ProviderDescriptor,
   ReevalConfigData,
   S3StoreDescriptor,
   S3StoreEnv,
+  SuiteData,
 } from '../types.ts'
 import { boatProviderSchema } from './boat.ts'
 import { daytonaProviderSchema } from './daytona.ts'
@@ -28,8 +27,7 @@ import { gatewayEntryDataSchema } from './gateway.ts'
 import { builtinGraderDataSchema } from './graders.ts'
 import { harnessDescriptorSchema } from './harness.ts'
 import { configJudgeDataSchema } from './judge.ts'
-import { egressSchema, envVarsSchema, snapshotOptionSchema, targetSchema } from './plain.ts'
-import { questionOptionsSchema } from './questions.ts'
+import { egressSchema, envVarsSchema, gateOptionSchema, snapshotOptionSchema } from './plain.ts'
 import {
   type Assert,
   closest,
@@ -38,15 +36,17 @@ import {
   genericProblem,
   got,
   type Issue,
+  ORACLE_NAME,
   oneOf,
   type Same,
   valueAt,
 } from './shared.ts'
+import { vercelProviderSchema } from './vercel.ts'
 
 const count = () => z.number().int().min(1)
 
-/** `runs`: a count, or `{ bestOf }` with an odd count of 3 or more. */
-const runs = () =>
+/** `trials`: a count, or `{ bestOf }` with an odd count of 3 or more. */
+const trials = () =>
   z.union([
     count(),
     z.strictObject({
@@ -74,7 +74,7 @@ const harnessList = z.union([harnessDescriptorSchema, z.array(harnessDescriptorS
 const environmentList = z.union([environmentDataSchema, z.array(environmentDataSchema).min(1)])
 
 export const budgetSchema = z.strictObject({
-  attempts: count().optional(),
+  trials: count().optional(),
   duration: durationSchema.optional(),
 })
 
@@ -114,68 +114,71 @@ export const historyConfigDataSchema = z.strictObject({
   debugArchive: z.boolean().optional(),
 })
 
-export const providerDescriptorSchema = z.union([boatProviderSchema, daytonaProviderSchema])
+export const providerDescriptorSchema = z.union([
+  boatProviderSchema,
+  daytonaProviderSchema,
+  vercelProviderSchema,
+])
 
 const recordMode = z.enum(['manual', 'ci', 'always'])
 
-export const profileDefaultsDataSchema = z.strictObject({
-  agents: harnessList.optional(),
-  sandbox: declaredSandboxSchema.optional(),
-  environments: environmentList.optional(),
-  runs: runs().optional(),
-  target: targetSchema.optional(),
-  env: envVarsSchema.optional(),
-  egress: egressSchema.optional(),
-  judge: configJudgeDataSchema.optional(),
-  timeout: durationSchema.optional(),
-  capture: captureOptionsSchema.optional(),
-  question: questionOptionsSchema.optional(),
-  snapshot: snapshotOptionSchema.optional(),
-  graders: z.array(builtinGraderDataSchema).optional(),
-})
-
-export const profileLimitSchema = z.strictObject({
-  runs: count().optional(),
-  compare: z
-    .union([z.literal(false), z.strictObject({ maxVariants: z.number().int().min(0) })])
-    .optional(),
-  agents: z.array(z.string()).optional(),
-  traits: z.record(z.string(), z.union([z.string(), z.array(z.string()).min(1)])).optional(),
-})
-
-export const profileDataSchema = z.strictObject({
-  defaults: profileDefaultsDataSchema.optional(),
-  limit: profileLimitSchema.optional(),
-  judge: configJudgeDataSchema.optional(),
+export const suiteDataSchema = z.strictObject({
+  kind: z.literal('suite'),
+  name: z.string().min(1),
+  files: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  evals: z.array(z.string()).optional(),
+  trials: trials().optional(),
+  maxTrials: count().optional(),
+  compare: z.literal(false).optional(),
+  agents: z.union([harnessList, z.array(z.string())]).optional(),
   budget: budgetSchema.optional(),
   record: recordMode.optional(),
-  tags: z.array(z.string()).optional(),
-  gateway: z.array(gatewayEntryDataSchema).min(1).optional(),
-  history: historyConfigDataSchema.optional(),
-  cloud: z.boolean().optional(),
-  provider: providerDescriptorSchema.optional(),
+  history: z.union([historyConfigDataSchema, z.literal(false)]).optional(),
+  graders: z.array(builtinGraderDataSchema).optional(),
+  gate: gateOptionSchema.optional(),
+  oracle: z.union([z.boolean(), z.array(z.string().regex(ORACLE_NAME)).min(1)]).optional(),
 })
+
+export const defaultSuiteSchema = z.union([
+  z.string(),
+  z.strictObject({
+    ci: z.string().optional(),
+    local: z.string().optional(),
+    cloud: z.string().optional(),
+  }),
+])
 
 const fakeVote = z.enum(['A', 'B', 'tie'])
 const failure = z.strictObject({ error: z.string() })
 
-export const fakeAnalysisDataSchema = z.strictObject({
-  kind: z.literal('fake-analysis'),
+const fakeCitation = z.strictObject({
+  trialId: z.string(),
+  step: z.number().int().min(1).optional(),
+  file: z.string().optional(),
+})
+
+export const fakeExplainDataSchema = z.strictObject({
+  kind: z.literal('fake-explain'),
   output: z.unknown().optional(),
   vote: z
-    .union([fakeVote, z.strictObject({ winner: fakeVote, reason: z.string().optional() }), failure])
+    .union([
+      fakeVote,
+      z.strictObject({ pick: fakeVote, reasoning: z.string().optional() }),
+      failure,
+    ])
     .optional(),
   answer: z
     .union([
       z.string(),
-      z.strictObject({ choice: z.string().optional(), text: z.string().optional() }),
+      z.strictObject({ answer: z.string(), citations: z.array(fakeCitation).optional() }),
       failure,
     ])
     .optional(),
 })
 
-export const analysisConfigDataSchema = z.strictObject({
-  model: z.union([z.string(), fakeAnalysisDataSchema]).optional(),
+export const explainConfigDataSchema = z.strictObject({
+  model: z.union([z.string(), fakeExplainDataSchema]).optional(),
   instructions: z.string().optional(),
   maxInputTokens: z.number().int().min(1000).optional(),
   maxOutputTokens: z.number().int().min(500).optional(),
@@ -190,15 +193,15 @@ export const reevalConfigDataSchema = z.strictObject({
   include: z.array(z.string()).optional(),
   agents: harnessList.optional(),
   sandbox: declaredSandboxSchema.optional(),
-  environments: environmentList.optional(),
-  runs: runs().optional(),
-  target: targetSchema.optional(),
+  environment: environmentList.optional(),
+  trials: trials().optional(),
+  minScore: z.number().min(0).max(1).optional(),
+  gate: gateOptionSchema.optional(),
   env: envVarsSchema.optional(),
   egress: egressSchema.optional(),
   judge: configJudgeDataSchema.optional(),
   timeout: durationSchema.optional(),
   capture: captureOptionsSchema.optional(),
-  question: questionOptionsSchema.optional(),
   decide: decideConfigSchema.optional(),
   snapshot: snapshotOptionSchema.optional(),
   graders: z.array(builtinGraderDataSchema).optional(),
@@ -207,14 +210,8 @@ export const reevalConfigDataSchema = z.strictObject({
   exports: z.array(z.enum(['atif'])).optional(),
   history: historyConfigDataSchema.optional(),
   budget: budgetSchema.optional(),
-  profiles: z.record(z.string(), profileDataSchema).optional(),
-  defaultProfile: z
-    .strictObject({
-      ci: z.string().optional(),
-      local: z.string().optional(),
-      cloud: z.string().optional(),
-    })
-    .optional(),
+  suites: z.array(suiteDataSchema).optional(),
+  defaultSuite: defaultSuiteSchema.optional(),
   secrets: z.strictObject({ unbrokered: z.enum(['warn', 'error']).optional() }).optional(),
   debug: z
     .strictObject({
@@ -222,7 +219,7 @@ export const reevalConfigDataSchema = z.strictObject({
       traceBufferMb: z.number().positive().optional(),
     })
     .optional(),
-  analysis: analysisConfigDataSchema.optional(),
+  explain: explainConfigDataSchema.optional(),
   gateway: z.array(gatewayEntryDataSchema).min(1).optional(),
   cloud: z.boolean().optional(),
   provider: providerDescriptorSchema.optional(),
@@ -237,13 +234,11 @@ export type _SameAsSchema = [
   Assert<Same<z.infer<typeof localStoreDescriptorSchema>, LocalStoreDescriptor>>,
   Assert<Same<z.infer<typeof s3StoreDescriptorSchema>, S3StoreDescriptor>>,
   Assert<Same<z.infer<typeof s3StoreEnvSchema>, S3StoreEnv>>,
-  Assert<Same<z.infer<typeof profileDefaultsDataSchema>, ProfileDefaultsData>>,
-  Assert<Same<keyof z.infer<typeof profileDefaultsDataSchema>, keyof ProfileDefaultsData>>,
-  Assert<Same<z.infer<typeof profileLimitSchema>, ProfileLimit>>,
-  Assert<Same<z.infer<typeof profileDataSchema>, ProfileData>>,
-  Assert<Same<keyof z.infer<typeof profileDataSchema>, keyof ProfileData>>,
-  Assert<Same<z.infer<typeof fakeAnalysisDataSchema>, FakeAnalysisData>>,
-  Assert<Same<z.infer<typeof analysisConfigDataSchema>, AnalysisConfigData>>,
+  Assert<Same<z.infer<typeof suiteDataSchema>, SuiteData>>,
+  Assert<Same<keyof z.infer<typeof suiteDataSchema>, keyof SuiteData>>,
+  Assert<Same<z.infer<typeof defaultSuiteSchema>, DefaultSuite>>,
+  Assert<Same<z.infer<typeof fakeExplainDataSchema>, FakeExplainData>>,
+  Assert<Same<z.infer<typeof explainConfigDataSchema>, ExplainConfigData>>,
   Assert<Same<z.infer<typeof decideConfigSchema>, DecideConfig>>,
   Assert<Same<z.infer<typeof reevalConfigDataSchema>, ReevalConfigData>>,
   Assert<Same<keyof z.infer<typeof reevalConfigDataSchema>, keyof ReevalConfigData>>,
@@ -307,13 +302,14 @@ export function configDataProblem(value: unknown, file: string): string | undefi
   const v = valueAt(value, issue.path)
   if (issue.code === 'unrecognized_keys') {
     const key = issue.keys[0] as string
-    const near = closest(key, keysAt(reevalConfigDataSchema, issue.path, value))
+    const near =
+      key === 'runs' ? 'trials' : closest(key, keysAt(reevalConfigDataSchema, issue.path, value))
     const hint = near ? ` Did you mean "${near}"?` : ''
     return `Unknown option "${key}" in ${at}.${hint}`
   }
   if (issue.code === 'invalid_union') {
     const values = 'options' in issue ? (issue.options as unknown[]) : undefined
-    if (!values && issue.path.at(-1) === 'environments') {
+    if (!values && issue.path.at(-1) === 'environment') {
       return `${at} must be an environment or a list of them (got ${got(v)})`
     }
     return values

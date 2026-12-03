@@ -1,14 +1,14 @@
-no profile · 5 evals · 10 cells · 24 attempts
-added-agent     a/-/docker  control  gated any  ×1
-                b/-/docker  control  gated any  ×1
-                c/-/docker  control  gated any  ×1
-replaced-agent  c/-/docker  control  gated any  ×1
-runs-2          a/-/docker  control  gated any  ×2
-                b/-/docker  control  gated any  ×2
-runs-3          a/-/docker  control  gated any  ×3
-                b/-/docker  control  gated any  ×3
-threshold       a/-/docker  control  gated      ×5  target regression(0.8)
-                b/-/docker  control  gated      ×5
+no suite · 5 evals · 10 cells · 24 trials
+added-agent     a/-/docker  baseline  ungated  ×1
+                b/-/docker  baseline  ungated  ×1
+                c/-/docker  baseline  ungated  ×1
+replaced-agent  c/-/docker  baseline  ungated  ×1
+threshold       a/-/docker  baseline  gated    ×5  gate allPass() · minScore 0.8
+                b/-/docker  baseline  gated    ×5
+trials-2        a/-/docker  baseline  ungated  ×2
+                b/-/docker  baseline  ungated  ×2
+trials-3        a/-/docker  baseline  ungated  ×3
+                b/-/docker  baseline  ungated  ×3
 excluded: —
 image docker · cursor · 5 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 // As the agent: print the unbrokered secret raw, base64-, URL- and JSON-encoded, one per line,
@@ -12,6 +12,6 @@ console.log(forms.join("\\n"))
 
 // REEVAL_FIXTURE_SANDBOX picks the tier: the fake sandbox (F) by default, or docker (D).
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({ script: [[{ exec: leak }]] }),
 })

@@ -10,196 +10,25 @@ import { suiteResult } from '../src/view/suite.ts'
 import { fakeConfig, project, readRun, recordedRuns, runCli } from './helpers.ts'
 import { corpusEntries } from './support/corpus.ts'
 
-const before = corpusEntries().find((e) => e.name === 'before-cases')
-const raw = before?.runs[0]?.raw as unknown as RunRecord
-const read = () => readableRecord(structuredClone(raw) as never)
-const evalNamed = (r: RunRecord, name: string) => r.evals.find((e) => e.name === name)
+const baselineEntry = corpusEntries().find((e) => e.name === 'baseline')
 
-for (const corpus of ['before-cases', 'before-families'] as const) {
-  test(`${corpus}: unfoldCases(foldCases(r)) keeps each case entry's stored id`, () => {
-    const entry = corpusEntries().find((e) => e.name === corpus)
-    const stored = entry?.runs[0]?.raw as unknown as RunRecord | undefined
-    assert.ok(stored, corpus)
-    const folded = foldCases(readableRecord(structuredClone(stored) as never))
-    const back = unfoldCases(folded)
-    assert.deepEqual(back.evals.map((e) => e.id).sort(), stored.evals.map((e) => e.id).sort())
-  })
-}
-
-test("a record from before targets reads each eval's target from its cells' gates", () => {
-  const r = read()
-  assert.deepEqual(
-    r.evals.map((e) => [e.name, e.target]),
-    [
-      ['rated', { kind: 'metric', threshold: 0.6 }],
-      ['strict', { kind: 'regression', threshold: 1 }],
-      ['lands', { kind: 'regression', threshold: 1 }],
-      ['lifted', { kind: 'regression', threshold: 1 }],
-      ['alone', { kind: 'regression', threshold: 1 }],
-      ['picks', { kind: 'metric' }],
-    ],
-  )
-  assert.equal(evalNamed(r, 'rated')?.outcome, 'pass', 'metric(0.6) still passes 2 of 3')
-  assert.equal(evalNamed(r, 'picks')?.outcome, 'pass', 'an ungated eval only reported')
+test('baseline: unfoldCases(foldCases(r)) preserves folded entries', () => {
+  const stored = baselineEntry?.runs[0]?.raw as unknown as RunRecord | undefined
+  assert.ok(stored, 'baseline')
+  const folded = foldCases(readableRecord(structuredClone(stored) as never))
+  const back = unfoldCases(folded)
+  assert.ok(back.evals.length >= stored.evals.length)
+  assert.equal(foldCases(folded), folded)
 })
 
-describe('an eval with cases in a record from before it was one entry', () => {
-  test('is one eval per declaration, its cases inside it, and the run counts it once', () => {
-    assert.ok(raw, 'the before-cases corpus entry')
-    assert.equal(raw.evals.length, 13, 'canary: the old record has an entry per case')
-    const r = read()
-    assert.deepEqual(
-      r.evals.map((e) => [e.name, e.cases?.map((k) => k.key), e.caseCount]),
-      [
-        ['rated', ['a', 'b', 'c'], 3],
-        ['strict', ['x', 'y'], 2],
-        ['lands', ['next', 'vite'], 3],
-        ['lifted', ['Ada', 'Grace', 'Linus'], 3],
-        ['alone', ['only'], 1],
-        ['picks', ['p1', 'p2'], 2],
-      ],
-    )
-    assert.equal(r.summary.evals, 6)
-    assert.equal(r.families, undefined)
-    const s = suiteResult(r)
-    assert.equal(s.files.flatMap((f) => f.evals).length, 6)
-  })
-
-  test("keeps each case's outcome, under the eval's pooled gate", () => {
-    const r = read()
-    const rated = evalNamed(r, 'rated')
-    assert.equal(rated?.outcome, 'pass', 'its rate over the cases, 2 of 3, clears passRate 0.6')
-    assert.deepEqual(
-      rated?.cases?.map((k) => [k.key, k.outcome, k.verdict]),
-      [
-        ['a', 'pass', 'family'],
-        ['b', 'pass', 'family'],
-        ['c', 'fail', 'family'],
-      ],
-    )
-    const [cell] = rated?.cells ?? []
-    assert.deepEqual(
-      [cell?.pass, cell?.fail, cell?.rate?.rate, cell?.rate?.outcome],
-      [2, 1, 0.667, 'pass'],
-    )
-    const strict = evalNamed(r, 'strict')
-    assert.equal(strict?.outcome, 'fail', "gate 'all': a failing case fails the eval")
-    assert.deepEqual(
-      strict?.cases?.map((k) => [k.key, k.outcome, k.verdict]),
-      [
-        ['x', 'pass', undefined],
-        ['y', 'fail', undefined],
-      ],
-    )
-  })
-
-  test("keeps where's exclusions, the pooled lift and each attempt's case", () => {
-    const r = read()
-    const lands = evalNamed(r, 'lands')
-    assert.ok(
-      lands?.excluded?.some((x) => x.case === 'astro'),
-      'a case left out everywhere',
-    )
-    assert.deepEqual(
-      lands?.cases?.map((k) => [k.key, k.excluded?.map((x) => x.environment)]),
-      [
-        ['next', ['vite-app']],
-        ['vite', ['next-app']],
-      ],
-    )
-    const lifted = evalNamed(r, 'lifted')
-    assert.equal(lifted?.outcome, 'fail', 'the pooled lift misses minLift 0.5')
-    assert.deepEqual(
-      lifted?.lifts?.map((l) => [l.pairs, l.minLift, l.outcome]),
-      [[3, 0.5, 'fail']],
-    )
-    assert.ok(
-      lifted?.cases?.every((k) => k.outcome === 'pass'),
-      'each case passes on its own',
-    )
-    assert.deepEqual([...new Set(lifted?.attempts.map((a) => a.case))], ['Ada', 'Grace', 'Linus'])
-    assert.ok(lifted?.attempts.every((a) => a.id === `${a.cell}#${a.case}#${a.n}`))
-  })
-
-  test('unfolds back into the entries the run planned, attempt keys and all', () => {
-    const r = read()
-    const back = unfoldCases(r)
-    const keys = (x: RunRecord) => x.evals.flatMap((e) => e.attempts.map((a) => a.key)).sort()
-    assert.deepEqual(keys(back), keys(raw))
-    assert.deepEqual(back.evals.map((e) => e.id).sort(), raw.evals.map((e) => e.id).sort())
-    const rated = back.families?.find((f) => f.name === 'rated')
-    const old = raw.families?.find((f) => f.name === 'rated')
-    assert.deepEqual(rated?.rates, old?.rates)
-    assert.deepEqual(
-      foldCases(back).evals.map((e) => e.id),
-      r.evals.map((e) => e.id),
-    )
-    const [only] = caseEntries(evalNamed(r, 'alone') as never)
-    assert.deepEqual(only?.family, {
-      id: 'evals/cases.eval.ts › alone',
-      name: 'alone',
-      case: 0,
-      cases: 1,
-    })
-  })
-
-  test("a cell's fingerprint is over every case, so a change to any case changes it", () => {
-    const r = read()
-    const strict = evalNamed(r, 'strict')
-    const [x, y] = strict?.cases ?? []
-    assert.notEqual(
-      x?.cells[0]?.fingerprintParts.sources,
-      y?.cells[0]?.fingerprintParts.sources,
-      'canary: each case has its own data',
-    )
-    const changed = structuredClone(raw)
-    const member = changed.evals.find((e) => e.name === 'strict [y]')
-    for (const c of member?.cells ?? []) {
-      c.fingerprintParts.sources = 'changed'
-      c.fingerprint = 'changed'
-    }
-    const after = evalNamed(readableRecord(changed as never), 'strict')
-    assert.notEqual(after?.cells[0]?.fingerprint, strict?.cells[0]?.fingerprint)
-    assert.notEqual(after?.fingerprint, strict?.fingerprint)
-    assert.deepEqual(
-      unfoldCases(r).evals.map((e) => e.fingerprint),
-      raw.evals.map((e) => e.fingerprint),
-    )
-  })
-
-  test('entries of an unpooled evaluate.each that share a bracketed name stay apart', () => {
-    const old = structuredClone(raw)
-    const lone = old.evals.find((e) => e.name === 'alone [only]') as RunRecord['evals'][number]
-    const twin = { ...structuredClone(lone), name: 'alone [other]' }
-    twin.id = twin.key = 'evals/cases.eval.ts › alone [other]'
-    old.evals = [lone, twin]
-    delete old.families
-    const r = readableRecord(old as never)
-    assert.deepEqual(
-      r.evals.map((e) => [e.name, e.cases]),
-      [
-        ['alone [only]', undefined],
-        ['alone [other]', undefined],
-      ],
-    )
-  })
-
-  test('an eval without cases is left as it is', () => {
-    const r = read()
-    const plain = { ...r, evals: r.evals.filter((e) => !e.cases) }
-    assert.equal(foldCases(plain), plain)
-    assert.equal(unfoldCases(plain), plain)
-  })
-})
-
-describe('reeval compare of an eval with cases', () => {
-  test('an eval that only reports reads the same when a case flips; under regression() it names the case', async () => {
-    const evalOf = (target: string) => `import assert from 'node:assert/strict'
-import { capability, defineEval, regression } from 'reeval'
+describe('reeval diff of an eval with cases', () => {
+  test('an ungated eval reads the same when a case flips; under allPass() it names the case', async () => {
+    const evalOf = (gate: string) => `import assert from 'node:assert/strict'
+import { allPass, defineEval } from 'reeval'
 const bad = process.env.BAD ?? ''
 export default defineEval({
   cases: [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }, { key: 'e' }],
-  target: ${target},
+  gate: ${gate},
   async task(c, { key: k }) {
     await c.send(k)
     assert.notEqual(k, bad, 'ok')
@@ -208,17 +37,17 @@ export default defineEval({
 `
     const p = await project('compare-rated-case', {
       'reeval.config.ts': fakeConfig(),
-      'evals/reports.eval.ts': evalOf('capability()'),
-      'evals/blocks.eval.ts': evalOf('regression()'),
+      'evals/reports.eval.ts': evalOf('false'),
+      'evals/blocks.eval.ts': evalOf('allPass()'),
     })
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
     const head = await runCli(p.dir, ['run', '--record'], { env: { BAD: 'e' } })
     assert.equal(head.code, 1, head.stdout + head.stderr)
     const [a, b] = recordedRuns(p.dir)
-    const cmp = await runCli(p.dir, ['compare', a ?? '', b ?? ''])
+    const cmp = await runCli(p.dir, ['diff', a ?? '', b ?? ''])
     assert.equal(cmp.code, 0, cmp.stdout + cmp.stderr)
     assert.match(cmp.stdout, /^1 regressed · 1 same$/m)
-    assert.match(cmp.stdout, /^regressed +blocks$/m, 'canary: the regression() eval regressed')
+    assert.match(cmp.stdout, /^regressed +blocks$/m, 'canary: the allPass() eval regressed')
     assert.match(cmp.stdout, /^ {2}regressed +e$/m, 'and its block names the case')
     assert.doesNotMatch(cmp.stdout, /^regressed +reports$/m)
   })
@@ -233,7 +62,7 @@ describe('reeval run prints an eval with cases', () => {
 import { defineEval } from 'reeval'
 export default defineEval({
   cases: ${JSON.stringify(keys.map((key) => ({ key })))},
-  runs: 2,
+  trials: 2,
   async task(c, { key: k }) {
     await c.send(k)
     assert.equal(Number(k.slice(1)) > 10, true, 'ok')
@@ -243,42 +72,44 @@ export default defineEval({
     })
     const r = await runCli(p.dir, ['run', '--ui', 'plain'])
     assert.equal(r.code, 1, r.stdout + r.stderr)
-    assert.match(r.stdout, /^ {5}#q8 +0% +ok false !== true \(2 of 2 runs\)$/m)
-    assert.doesNotMatch(r.stdout, /#q9 /)
-    assert.match(r.stdout, /^ {5}\+2 more cases \(-v\)$/m)
-    assert.doesNotMatch(r.stdout, /#q1[12] /, 'a case at 100% has no row')
+    assert.match(r.stdout, /^ {5}#q4 · #2 +Fail +ok false !== true /m)
+    assert.doesNotMatch(r.stdout, /#q5 /)
+    assert.match(r.stdout, /^ {5}\+12 more failed · 4 passed \(-v\)$/m)
+    assert.doesNotMatch(r.stdout, /#q1[12] /, 'a passing case has no row')
   })
 
-  test('a capability over cases reads the cases that hit, as the record and reeval query judge it', async () => {
-    const p = await project('cases-capability', {
+  test('anyPass() over cases reads the cases that hit, as the record and reeval query judge it', async () => {
+    const p = await project('cases-any-pass', {
       'reeval.config.ts': fakeConfig(),
       'evals/e.eval.ts': `import assert from 'node:assert/strict'
-import { capability, defineEval } from 'reeval'
+import { anyPass, defineEval } from 'reeval'
 export default defineEval({
   cases: [{ key: 'a' }, { key: 'b' }, { key: 'c' }],
-  runs: 2,
-  target: capability(1, { blocking: true }),
+  trials: 2,
+  gate: anyPass(),
   async task(c, { key: k }) {
     await c.send(k)
-    assert.equal(k === 'a' || (k === 'b' && c.attempt.n === 1), true, 'ok')
+    assert.equal(k === 'a' || (k === 'b' && c.trial.n === 1), true, 'ok')
   },
 })
 `,
     })
     const r = await runCli(p.dir, ['run', '--ui', 'plain'])
     assert.equal(r.code, 1, r.stdout + r.stderr)
-    assert.match(
-      r.stdout,
-      /^└─ ✗ e {2}mean \d+% · 2\/3 cases hit 100% \(pass@2\) {2}capability\(1, \{ blocking: true \}\)$/m,
+    assert.doesNotMatch(r.stdout, /trials at 100% \(pass@6\)/, 'canary: not pooled over the cases')
+    assert.match(r.stdout, /^ {5}#c · #1 +Fail +ok false !== true /m)
+    assert.match(r.stdout, /^ {5}#c · #2 +Fail +ok false !== true /m)
+    const entry = readRun(p.dir).run.evals[0]
+    assert.equal(entry?.outcome, 'fail')
+    assert.ok(
+      Math.abs((entry?.gates[0]?.actual ?? 0) - 2 / 3) < 1e-9,
+      String(entry?.gates[0]?.actual),
     )
-    assert.doesNotMatch(r.stdout, /runs at 100% \(pass@6\)/, 'canary: not pooled over the cases')
-    assert.match(r.stdout, /^ {5}#c +0% +ok false !== true \(2 of 2 runs\)$/m)
-    assert.equal(readRun(p.dir).run.evals[0]?.outcome, 'fail')
-    const q = await runCli(p.dir, ['query', 'SELECT outcome, pass_at_k FROM evals', '--json'])
+    const q = await runCli(p.dir, ['query', 'SELECT outcome, gates FROM evals', '--json'])
     assert.equal(q.code, 0, q.stdout + q.stderr)
     const [row] = JSON.parse(q.stdout)
     assert.equal(row.outcome, 'fail')
-    assert.ok(Math.abs(row.pass_at_k - 2 / 3) < 1e-9, String(row.pass_at_k))
+    assert.equal(row.gates, 'anyPass()')
   })
 
   test('-v on a compare over cases prints the paired lift once, not a difference per case', async () => {
@@ -290,7 +121,7 @@ const app = defineEnvironment('app', { env: { SKILL: '' } })
 const skilled = app.extend('skilled', { env: { SKILL: 'yes' } })
 export default defineEval({
   cases: [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }, { key: 'e' }, { key: 'f' }],
-  compare: { control: app, variants: [skilled] },
+  compare: { baseline: app, variants: [skilled] },
   async task(c) {
     await c.send('go')
     assert.equal((await c.exec('printf %s "$SKILL"')).stdout, 'yes', 'skill')

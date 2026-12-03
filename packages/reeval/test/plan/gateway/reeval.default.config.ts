@@ -6,5 +6,5 @@ import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent({ id: 'a' }),
   sandbox: fakeSandbox(),
-  profiles: { listed: { gateway: [direct()] } },
+  ...(process.env.REEVAL_TEST_GATEWAY === 'listed' ? { gateway: [direct()] } : {}),
 })

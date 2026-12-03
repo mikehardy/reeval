@@ -2,7 +2,7 @@ import { defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { docker } from 'reeval/sandbox'
 
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withErrors = math.extendEnvironment('errors', ({ skill }) => ({
+const withErrors = math.extend('errors', ({ skill }) => ({
   skills: [skill.local('./skills/errors')],
 }))
 
@@ -19,12 +19,11 @@ const throwsForZero = defineGrader('throws-for-0', ({ file }) => ({
 }))
 
 export default defineEval({
-  compare: { control: math, variants: [withErrors] },
+  compare: { baseline: math, variants: [withErrors] },
   questions: [
     {
       question: 'Which divide() says more clearly what went wrong when b is 0?',
-      across: 'environment',
-      diff: true,
+      pairwise: true,
     },
   ],
   graders: [throwsForZero],

@@ -1,4 +1,4 @@
-import { defineEnvironment, defineEval, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval } from 'reeval'
 import { hasFile, succeeded } from 'reeval/graders'
 
 // The agent starts from the small package in ./project.
@@ -6,7 +6,7 @@ const math = defineEnvironment('math', ({ directory }) => ({ files: directory('.
 
 export default defineEval({
   environment: math,
-  target: regression(),
+  gate: allPass(),
   graders: [
     hasFile('src/math.js', /export function multiply/),
     hasFile('test/math.test.js', 'multiply'),

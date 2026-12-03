@@ -1,7 +1,7 @@
 # Relative paths resolve against this file's directory, wherever reeval runs from.
-agents: { kind: fake }
+agents: { harness: fake }
 sandbox: { kind: docker, dockerfile: docker/Dockerfile }
-environments:
+environment:
   kind: environment
   name: base
   layers:
@@ -10,7 +10,3 @@ environments:
         files: { NOTES.md: { kind: file, path: ./notes.md } }
         rules: { kind: file, path: rules.md }
         skills: [{ kind: skill, source: local, path: ./skills, placement: harness }]
-profiles:
-  nightly:
-    defaults:
-      sandbox: { kind: docker, dockerfile: ./nightly/Dockerfile }

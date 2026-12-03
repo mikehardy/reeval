@@ -1,8 +1,8 @@
-import { defineEnvironment, defineEval, defineGrader, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval, defineGrader, minLift } from 'reeval'
 import { hasFile } from 'reeval/graders/match'
 
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withJsdoc = math.extendEnvironment('jsdoc', ({ skill }) => ({
+const withJsdoc = math.extend('jsdoc', ({ skill }) => ({
   skills: [skill.local('./skills/jsdoc')],
 }))
 
@@ -18,8 +18,8 @@ const documented = defineGrader('jsdoc-block', {
 
 export default defineEval({
   cases: functions,
-  compare: { control: math, variants: [withJsdoc], minLift: 0.2 },
-  target: regression(),
+  compare: { baseline: math, variants: [withJsdoc] },
+  gate: [allPass(), minLift(0.2)],
   graders: [documented],
   task: async (c, { key: name }) => {
     await c.send(`Add a ${name}(a, b) function to src/math.js.`)

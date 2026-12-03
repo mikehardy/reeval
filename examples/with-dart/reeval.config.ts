@@ -3,10 +3,17 @@ import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { boat } from 'reeval/provider/boat'
 import { daytona } from 'reeval/provider/daytona'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
+
+const preset =
+  process.env.REEVAL_AGENT === 'boat'
+    ? { provider: boat() }
+    : process.env.REEVAL_AGENT === 'daytona'
+      ? { provider: daytona(), egress: 'allow-all' as const }
+      : realAgent()
 
 export default defineConfig({
   include: ['*.eval.ts'],
@@ -19,12 +26,5 @@ export default defineConfig({
     },
     text: 'I wrote fizzbuzz.dart and its checks in fizzbuzz_test.dart.',
   }),
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. `--profile boat` and
-  // `--profile daytona` run the sandbox on the provider's machines; a Daytona sandbox keeps its own
-  // network, so that profile allows all egress.
-  profiles: {
-    ...profiles,
-    boat: { provider: boat() },
-    daytona: { provider: daytona(), defaults: { egress: 'allow-all' } },
-  },
+  ...preset,
 })

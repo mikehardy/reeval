@@ -44,7 +44,7 @@ function mcpSupport(agent) {
 /** The web events reeval records for an agent: its adapter's tools that the trajectory maps to them. */
 async function webEvents(kind, agent, model) {
   const adapter = await harnessAdapter(
-    { kind, model },
+    { harness: kind, model },
     { auth: { [agent.authAs ?? agent.credential]: 'probe' }, model },
   )
   const tools = Object.keys(adapter.builtinTools ?? {})
@@ -76,13 +76,13 @@ export async function harnessFacts() {
     const page = `configuration/agents/${kind}`
     if (!excluded && !existsSync(join(root, 'docs', `${page}.mdx`)))
       problems.push(`harness ${kind} has no docs/${page}.mdx`)
-    const credential = agentFor({ kind, model: row.model }).credential
+    const credential = agentFor({ harness: kind, model: row.model }).credential
     if (row.key?.name !== credential) {
       problems.push(
         `${kind}: the contract row's key is ${row.key?.name}, the catalog's ${credential}`,
       )
     }
-    if (!!row.wireModel !== !!agentFor({ kind, model: row.model }).servedModel) {
+    if (!!row.wireModel !== !!agentFor({ harness: kind, model: row.model }).servedModel) {
       problems.push(
         `${kind}: the contract row's wireModel and the catalog's servedModel disagree on whether its requests name the model`,
       )
@@ -102,11 +102,11 @@ export async function harnessFacts() {
     const sandbox = suggestedSandbox(runsAgent(agent.platforms))
     if (!sandbox)
       problems.push(`${kind}: no sandbox kind runs it on ${agent.platforms.join(' or ')}`)
-    const web = await webEvents(kind, agentFor({ kind, model: row.model }), row.model)
+    const web = await webEvents(kind, agentFor({ harness: kind, model: row.model }), row.model)
     const h = {
       kind,
       agent,
-      resolved: agentFor({ kind, model: row.model }),
+      resolved: agentFor({ harness: kind, model: row.model }),
       row,
       page,
       mcp,
@@ -124,7 +124,7 @@ export async function harnessFacts() {
         problems.push(`${row.id}: a Vertex row's key is GOOGLE_APPLICATION_CREDENTIALS`)
     } else if (row.harness) {
       const credential = agentFor({
-        kind: row.harness,
+        harness: row.harness,
         model: row.model,
         ...(row.gateway ? { gateway: row.gateway } : {}),
       }).credential

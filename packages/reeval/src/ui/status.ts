@@ -1,61 +1,27 @@
 // `reeval run`'s results as a status list: one row per eval, grouped under its file, each with
-// `✓` or `✗` (a blocking target's pass or miss) or `·`, its name, the number its target judges
-// (`86% ≥ 80%`, `4/5 runs at 100%, worst 70%`, `target.ts`) and the target, and a detail of plain
-// sentences from the record. The sentences come from fixed templates (no model), so the same run
-// always reads the same:
-//
-// - On a miss, a task that threw, or with `-v`, a row per case (of the target's cells: the
-//   variants on a compare) that cost the eval points, unmarked as in `reeval show`: its score, then
-//   what the task threw, the error it ended on, or the graders under 100% and the checks that
-//   failed, with an `EvalError`'s meta and the turn it threw after under it. Past eight rows, a
-//   count of the rest.
-// - A compare then reads its arms as `reeval show` prints them (`layout.ts`'s `armLines`): each
-//   arm's pass count and effect, the checks that failed in some arm and, when effort moved or the
-//   eval missed, the effort table; with `-v`, each cell's difference and 95% interval. Under an
-//   arm, the errors of its cells that no case row shows.
-// - An eval whose target doesn't block prints its answers (questions, `c.observe`) even in a list
-//   printed once.
-// - Under the case rows, what a row can't show: a turn's error, and the whole of an error that
-//   runs over several lines.
-// - `Worth knowing:` the eval's remarks, each its brief unless the detail is full, then each check
-//   that needed its retries (`"label" passed on try 2 of 3.`) and the first capture whose page had
-//   errors (`2 page errors in capture "home" → <file>`, with `(+N more captures)`), then the
-//   upstream providers a gateway named (`served by Anthropic 2; judge served by Google 1`, a line
-//   per harness when several); one item prints on the `Worth knowing:` line itself.
-//
-// Only the cells that decide the outcome count: the target's (the variants on a compare), or every
-// cell of a study.
+// `✓`, `✗`, `·` or `–`, its name, its pass summary and gate status line (`../view/gate-display.ts`),
+// per-cell rollup table, per-trial breakdown, questions (report-only), observations, and remarks.
 
 import stringWidth from 'string-width'
 import type { RunRecord } from '../history/types.ts'
-import { targetLabel } from '../target.ts'
 import { clip, formatDuration, plural } from '../text.ts'
 import type { ErrorKind } from '../types.ts'
 import { formatCost, runCost } from '../view/cost.ts'
+import { gateStatusLine, gateSummary, standing, tallyParts } from '../view/gate-display.ts'
 import { formatUsage } from '../view/model.ts'
 import { type ObservedTally, observedLine } from '../view/observations.ts'
 import type { Remark, RunRemarks } from '../view/remarks.ts'
 import type {
-  AttemptQuestionResult,
   CellError,
   CellResult,
   EvalResult,
   QuestionResult,
   SuiteResult,
 } from '../view/suite.ts'
-import { standing, targetNumber } from '../view/target.ts'
 import { colors } from './colors.ts'
-import { armLines, labeler as cellLabeler, checkLabel, upstreamTexts } from './layout.ts'
+import { checkLabel, environmentLines, trialBreakdownEntries, upstreamTexts } from './layout.ts'
 import { shownRemarks } from './remarks.ts'
-import {
-  caseRows,
-  expands,
-  failureFacts,
-  location,
-  notRunCases,
-  rowPercent,
-  tallyParts,
-} from './target.ts'
+import { expands, failureFacts, location, notRunCases } from './target.ts'
 
 /** `failing`: still running, with a run that already failed; its outcome isn't decided yet. */
 export type StatusIcon =
@@ -69,9 +35,9 @@ export type StatusIcon =
   | 'canceled'
 
 /**
- * A status glyph before a detail line's text: `spin` is an attempt reeval is waiting on (the
+ * A status glyph before a detail line's text: `spin` is a trial reeval is waiting on (the
  * interactive list animates it), `fail` a red `✗`, `miss` a dim one (a failure that doesn't fail
- * the eval, such as a compare's control), `error` a red `✗` for a timeout or infra error.
+ * the eval, such as a compare's baseline), `error` a red `✗` for a timeout or infra error.
  */
 export type DetailMark = 'spin' | 'pass' | 'fail' | 'miss' | 'error' | 'queued' | 'skipped'
 
@@ -112,7 +78,7 @@ export type StatusRow = {
   id: string
   name: string
   icon: StatusIcon
-  /** `86% ≥ 80%`, `4/5 runs at 100%, worst 70%`, `2 of 4 runs done`, `skipped`. */
+  /** `86% ≥ 80%`, `4/5 trials at 100%, worst 70%`, `2 of 4 trials done`, `skipped`. */
   summary: string
   /** `regression(1)`, the target the summary is judged against, painted dim after it. */
   target?: string
@@ -121,10 +87,12 @@ export type StatusRow = {
   detail: DetailLine[]
   /** It has remarks, under `Worth knowing:`, which a list printed once shows even on a pass. */
   remarks: number
-  /** A compare, whose detail (the control and its variants) a list printed once always shows. */
+  /** A compare, whose detail (the baseline and its variants) a list printed once always shows. */
   compare: boolean
   /** An eval whose target doesn't block, with answers (questions, `c.observe`), which a list printed once shows. */
   answers?: boolean
+  /** An oracle-mode eval row: shows per-oracle pass/fail details even when all oracles pass. */
+  oracle?: boolean
 }
 
 export type StatusFile = { path: string; rows: StatusRow[] }
@@ -133,7 +101,7 @@ export type StatusList = {
   files: StatusFile[]
   /** Errors outside any eval: an eval file that didn't load, a stray rejection. */
   errors: string[]
-  /** `Done in 1m 05s · 3 evals · 2 on target · 1 below · 232k in · 3,026 out`. */
+  /** `Done in 1m 05s · 3 evals · 2 passed · 1 failed gate (allPass) · 232k in · 3,026 out`. */
   done: string
   /** Incomplete, budget and interrupted notes, then where the results are. */
   notes: string[]
@@ -157,7 +125,7 @@ const LINE_MAX = 160
 function harnessLabel(record: RunRecord, cell: CellResult): string {
   const model = record.evals
     .flatMap((e) => e.cells)
-    .find((c) => c.key === cell.key && c.harness === cell.harness)?.model
+    .find((c) => c.key === cell.key && c.harness === cell.harness)?.agent.model
   return model && model !== cell.harness ? `${cell.harness} (${model})` : cell.harness
 }
 
@@ -184,11 +152,11 @@ export function columns(rows: string[][]): string[] {
 }
 
 /**
- * A compare's arms as `reeval show` prints them, each listing the errors of its cells not in
+ * A compare's environments as `reeval show` prints them, each listing the errors of its cells not in
  * `explained`.
  */
 const compareLines = (e: EvalResult, verbose: boolean, explained: Set<string>): DetailLine[] =>
-  armLines(colors(false), e, verbose, explained, 2).map((text) => ({
+  environmentLines(colors(false), e, verbose, explained, 2).map((text) => ({
     depth: 0,
     text: text.slice(2),
   }))
@@ -204,20 +172,8 @@ function messageLines(text: string, label = '', max = LINE_MAX): string[] {
     .map((l) => clip(l, max))
 }
 
-/** A failed command's first line on stderr, which usually says why, before what followed from it. */
-function stderrHead(message: string): string | undefined {
-  const section = /\n--- stderr ---\n([\s\S]*?)(?:\n--- stdout ---\n|$)/.exec(message)?.[1] ?? ''
-  return section
-    .split('\n')
-    .map((l) => l.trim())
-    .find(Boolean)
-}
-
-/** Cases the compact detail lists, a case row or case table's failed ones; the full detail lists every one. */
-const CASES_SHOWN = 8
-
 /**
- * What the case rows can't show of the errors no failed check explains: a turn's error, and the
+ * What the trial rows can't show of the errors no failed check explains: a turn's error, and the
  * whole of an error that runs over several lines. Never clipped: their remedy is often last.
  */
 function errorLines(cells: CellResult[], failedEval: boolean): DetailLine[] {
@@ -226,7 +182,7 @@ function errorLines(cells: CellResult[], failedEval: boolean): DetailLine[] {
     for (const err of c.errors) {
       const key = `${err.kind}\n${err.message}`
       const e = by.get(key) ?? { ...err, n: 0 }
-      e.n += err.attempts
+      e.n += err.trials
       by.set(key, e)
     }
   }
@@ -240,7 +196,7 @@ function errorLines(cells: CellResult[], failedEval: boolean): DetailLine[] {
     const mark = e.kind === 'aborted' ? 'skipped' : !failedEval ? 'miss' : fail ? 'fail' : 'error'
     const tone = fail || !failedEval ? 'dim' : 'red'
     return [
-      { depth: 0, mark, text: `${plural(e.n, 'run')} ${ERROR_VERB[e.kind]}` } as const,
+      { depth: 0, mark, text: `${plural(e.n, 'trial')} ${ERROR_VERB[e.kind]}` } as const,
       ...messageLines(e.message, '', Number.POSITIVE_INFINITY).map(
         (text) => ({ depth: 1, text, tone }) as const,
       ),
@@ -250,106 +206,30 @@ function errorLines(cells: CellResult[], failedEval: boolean): DetailLine[] {
 }
 
 /**
- * A row per case that cost the eval points (every case with `-v`): `#key  70%  why`, unmarked as
- * in `reeval show`, then what the task threw and a failed check's message, with a failed
- * command's first stderr line.
+ * Per-trial breakdown as `reeval show` prints it (`layout.ts`'s `trialBreakdownLines`),
+ * converted to `DetailLine[]`.
  */
-function caseDetail(e: EvalResult, cells: CellResult[], verbose: boolean): DetailLine[] {
-  const byKey = new Map(cells.map((c) => [c.key, c]))
-  const label = cellLabeler(
-    cells.filter((c) => e.scored.some((a) => a.cell === c.key)),
-    ['harness', 'arm', 'sandbox'],
-  )
-  const cellLabel = (key: string) => {
-    const cell = byKey.get(key)
-    return cell ? label(cell) : key
-  }
-  const rows = caseRows(e, cellLabel, verbose)
-  const table = columns(
-    rows.map((row) => [
-      row.label,
-      row.score === null ? row.status : rowPercent(e, row.score),
-      row.text,
-    ]),
-  )
-  const notRun = notRunCases(e).map(
-    (label): DetailLine => ({ depth: 0, text: `${label}  not run`, tone: 'dim' }),
-  )
-  const hidden = rows.length - CASES_SHOWN
-  const more: DetailLine[] =
-    hidden > 0
-      ? [
-          {
-            depth: 0,
-            text: `+${hidden} more ${hidden === 1 ? 'case' : 'cases'} (-v)`,
-            tone: 'dim',
-            only: 'compact',
-            ...(verbose ? {} : { capped: true }),
-          },
-        ]
-      : []
-  const caseLines = rows.flatMap((row, i): DetailLine[] => {
-    const lines: DetailLine[] = [{ depth: 0, text: table[i] ?? '' }]
-    if (row.failure) {
-      const f = failureFacts(row.failure)
-      for (const text of [...f.meta, f.turn]) {
-        lines.push({ depth: 1, text: clip(text, LINE_MAX), tone: 'dim' })
-      }
-      const only = row.failure.name ? {} : { only: 'full' as const }
-      for (const text of f.frames) lines.push({ depth: 1, text, tone: 'dim', ...only })
-    }
-    for (const k of row.checks) {
-      const [first, ...rest] = messageLines(k.message)
-      const said = k.label && first ? `"${k.label}": ${first}` : first
-      const shown = [said, k.at ? location(k.at) : ''].filter(Boolean).join(' · ')
-      if (shown) lines.push({ depth: 1, text: shown, tone: 'dim' })
-      const stderr = stderrHead(k.message)
-      if (stderr) lines.push({ depth: 1, text: `stderr: ${clip(stderr, LINE_MAX)}`, tone: 'dim' })
-      const after = stderr ? rest.filter((l) => l.trim() !== stderr) : rest
-      for (const line of after) lines.push({ depth: 1, text: line, tone: 'dim', only: 'full' })
-    }
-    const capped = verbose ? {} : { capped: true }
-    return i < CASES_SHOWN ? lines : lines.map((l) => ({ ...l, only: 'full' as const, ...capped }))
-  })
-  return [...notRun, ...caseLines, ...more]
-}
-
-/** The most of a stack's frames a throw shows. */
-const STACK_FRAMES = 5
-
-/**
- * A stack frame in the project's own files, whose paths the record made relative: not Node's, a
- * package's or reeval's.
- */
-const ownFrame = (line: string) =>
-  line.startsWith('at ') &&
-  /:\d+:\d+\)?$/.test(line) &&
-  !/node:|node_modules|file:|\(\/|^at \/|[A-Za-z]:\\/.test(line)
+const trialDetail = (e: EvalResult, cells: CellResult[], verbose: boolean): DetailLine[] =>
+  trialBreakdownEntries(colors(false), e, cells, verbose, 2).map((entry) => ({
+    depth: 0,
+    text: entry.text.slice(2),
+    ...(entry.full ? { only: 'full' as const } : entry.compact ? { only: 'compact' as const } : {}),
+    ...(entry.capped ? { capped: true } : {}),
+  }))
 
 /**
  * What the task threw, under its reason: an `EvalError`'s meta as `key: value`, the turn it
  * threw after, and its stack's frames in the project, which an `EvalError` shows only in full.
  */
 function failureLines(f: NonNullable<CellError['failure']>): DetailLine[] {
-  const meta = Object.entries(f.meta ?? {}).map(([key, value]) => {
-    const text = typeof value === 'string' ? value : JSON.stringify(value)
-    return {
-      depth: 2,
-      text: clip(`${key}: ${text.replace(/\s+/g, ' ').trim()}`, LINE_MAX),
-      tone: 'dim',
-    } as const
-  })
-  const frames = (f.stack ?? '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(ownFrame)
-    .slice(0, STACK_FRAMES)
-    .map((text) => ({ depth: 2, text, tone: 'dim', ...(f.name ? {} : { only: 'full' }) }) as const)
-  return [
-    ...meta,
-    { depth: 2, text: f.turn ? `after turn ${f.turn}` : 'before the first turn', tone: 'dim' },
-    ...frames,
-  ]
+  const facts = failureFacts(f)
+  const meta = facts.meta.map(
+    (text) => ({ depth: 2, text: clip(text, LINE_MAX), tone: 'dim' }) as const,
+  )
+  const frames = facts.frames.map(
+    (text) => ({ depth: 2, text, tone: 'dim', ...(f.name ? {} : { only: 'full' }) }) as const,
+  )
+  return [...meta, { depth: 2, text: facts.turn, tone: 'dim' }, ...frames]
 }
 
 /** `"npm test" passed on try 2 of 3.`: a check that needed its `c.exec` retries is flaky. */
@@ -402,8 +282,9 @@ function remarkLines(remarks: Remark[], notes: string[]): DetailLine[] {
   return lines
 }
 
-/** A compare's failures are told apart by arm: `the control`, or the variant's name. */
-const armOf = (c: CellResult) => (c.baseline ? 'the control' : (c.variant ?? c.environment))
+/** A compare's failures are told apart by environment: `the baseline`, or the variant's name. */
+const environmentOf = (c: CellResult) =>
+  c.baseline ? 'the baseline' : (c.variant ?? c.environment)
 
 const nameOf = (e: Pick<EvalResult, 'group' | 'name' | 'template'>) =>
   [...e.group, e.template ?? e.name].join(' › ')
@@ -413,6 +294,35 @@ function iconOf(e: EvalResult): StatusIcon {
   const s = standing(e)
   if (s === 'skipped') return 'skipped'
   return s === 'report' || s === 'infra' ? 'observe' : s
+}
+
+/** Per-oracle verification lines for an oracle-mode eval. */
+function oracleLines(cells: CellResult[]): DetailLine[] {
+  const envs = new Set(cells.map((c) => c.environment)).size > 1
+  return cells.flatMap((c): DetailLine[] => {
+    const o = c.oracle
+    if (!o) return []
+    const label =
+      envs && c.environment !== '-' ? `oracle:${o.name} (${c.environment})` : `oracle:${o.name}`
+    const checks = c.oracleChecks ?? []
+    const failed = checks.find((x) => !x.passed)
+    if (c.outcome === 'pass') {
+      const note =
+        o.expect === 'pass' ? 'passed' : `failed as expected, caught by ${o.expect.fail.join(', ')}`
+      return [{ depth: 0, mark: 'pass', text: label, note }]
+    }
+    if (c.outcome === 'infra_error') {
+      return [{ depth: 0, mark: 'error', text: label, note: 'infra error', tone: 'red' }]
+    }
+    const reason =
+      c.errors[0]?.message.split('\n')[0] ??
+      (failed?.missedBy?.length
+        ? `not caught by ${failed.missedBy.join(', ')}`
+        : o.expect === 'pass'
+          ? 'failed'
+          : 'did not fail as expected')
+    return [{ depth: 0, mark: 'fail', text: label, note: reason, tone: 'red' }]
+  })
 }
 
 export function evalRow(
@@ -425,7 +335,61 @@ export function evalRow(
   const cells = cellsOf(e)
   const decide = deciding(cells)
   const ran = decide.reduce((n, c) => n + c.passed + c.failed + c.infraError, 0)
+  const oracleCells = cells.filter((c) => c.oracle)
+  const isOracleRow = Boolean(record.oracle) || oracleCells.length > 0
+  if (isOracleRow) {
+    if (!oracleCells.length && !e.todo && !e.notRun && e.outcome === 'skipped') {
+      return {
+        id: e.id,
+        name: nameOf(e),
+        icon: 'skipped',
+        summary: 'no oracle',
+        detail: remarkLines(remarks, []),
+        remarks: remarks.length,
+        compare: false,
+      }
+    }
+    const oracleWarnings = [
+      ...new Set(
+        oracleCells.flatMap((c) => (c.oracleChecks ?? []).flatMap((x) => x.warnings ?? [])),
+      ),
+    ]
+    const notes = ran
+      ? [
+          ...oracleWarnings,
+          ...retriedLines(decide),
+          ...pageErrorNotes(decide),
+          ...new Set(cells.flatMap((c) => c.workspaceNotes ?? [])),
+          ...upstreamTexts(cells),
+        ]
+      : []
+    const failedOracleCells = oracleCells.filter((c) => c.outcome !== 'pass')
+    const passedCount = oracleCells.filter((c) => c.outcome === 'pass').length
+    const failedEval = iconOf(e) === 'fail'
+    const detail = ran
+      ? [
+          ...oracleLines(oracleCells),
+          ...(failedOracleCells.length ? errorLines(failedOracleCells, failedEval) : []),
+          ...(failedEval ? snapshotLines(failedOracleCells, host) : []),
+          ...remarkLines(remarks, notes),
+        ]
+      : remarkLines(remarks, [])
+    return {
+      id: e.id,
+      name: nameOf(e),
+      icon: iconOf(e),
+      summary: oracleCells.length
+        ? `${passedCount}/${plural(oracleCells.length, 'oracle')} as expected`
+        : gateSummary(e),
+      ...(failedOracleCells.length ? { missed: true } : {}),
+      detail,
+      remarks: remarks.length + notes.length,
+      compare: false,
+      oracle: oracleCells.length > 0,
+    }
+  }
   const compare = cells.some((c) => c.baseline)
+  const multiCell = new Set(cells.map((c) => c.key)).size > 1
   const failedEval = iconOf(e) === 'fail'
   const rowsShown = expands(e, verbose) || notRunCases(e).length > 0
   const target = cells.filter((c) => e.scored.some((a) => a.cell === c.key))
@@ -441,40 +405,40 @@ export function evalRow(
   const answers = [
     ...questionLines(e.questions ?? []),
     ...observedLines(e.observations ?? [], cells, (c) =>
-      compare ? armOf(c) : harnessLabel(record, c),
+      compare ? environmentOf(c) : harnessLabel(record, c),
     ),
   ]
   const detail = ran
     ? [
-        ...(compare
-          ? [
-              ...(rowsShown ? caseDetail(e, cells, verbose) : []),
-              ...(rowsShown ? errorLines(target, failedEval) : []),
-              ...compareLines(e, verbose, explained),
-            ]
-          : [...caseDetail(e, cells, verbose), ...errorLines(decide, failedEval)]),
+        ...compareLines(e, verbose, explained),
+        ...(rowsShown ? trialDetail(e, cells, verbose) : []),
+        ...(rowsShown ? errorLines(compare ? target : decide, failedEval) : []),
         ...(failedEval ? snapshotLines(cells, host) : []),
         ...answers,
         ...remarkLines(remarks, notes),
       ]
     : remarkLines(remarks, [])
-  const judged = !e.todo && !e.notRun && e.outcome !== 'skipped' && e.outcome !== 'canceled'
+  const summary = gateSummary(e)
+  const gateLine = gateStatusLine(e)
+  const judged =
+    !e.todo &&
+    !e.notRun &&
+    e.outcome !== 'skipped' &&
+    e.outcome !== 'canceled' &&
+    gateLine !== summary
   return {
     id: e.id,
     name: nameOf(e),
     icon: iconOf(e),
-    summary: targetNumber(e),
-    ...(judged ? { target: targetLabel(e.target) } : {}),
+    summary,
+    ...(judged ? { target: gateLine } : {}),
     ...(!compare && expands(e, false) ? { missed: true } : {}),
     detail,
     remarks: remarks.length + notes.length,
-    compare,
-    ...(ran && answers.length && !e.blocking ? { answers: true } : {}),
+    compare: compare || multiCell,
+    ...(ran && answers.length && !e.gated ? { answers: true } : {}),
   }
 }
-
-/** Free-text answers shown per question; the rest are in the record. */
-const ANSWERS_SHOWN = 3
 
 /** Rows of `[label, text]` at `depth`, the labels padded to one column. */
 const aligned = (
@@ -485,75 +449,64 @@ const aligned = (
   return rows.map(([label, text]) => ({ depth, text: `${label.padEnd(w)}  ${text}` }))
 }
 
-/** Each question's answer: who won the pairs, the tally of choices, or the first answers. */
-function questionLines(questions: Array<QuestionResult | AttemptQuestionResult>): DetailLine[] {
-  return questions.flatMap((q): DetailLine[] => {
-    const head = { depth: 0, text: `Question: ${clip(q.question, 100)}`, tone: 'heading' } as const
-    if (q.kind === 'attempts') {
-      const failed: DetailLine[] =
-        q.error === null
-          ? []
-          : [
-              {
-                depth: 1,
-                text: `${q.failed} of ${q.asked} not answered: ${clip(q.error, 200)}`,
-                tone: 'red',
-              },
-            ]
-      if (q.choices) {
-        const tally = q.choices.map((t) => `${t.choice} ${t.n}`).join(' · ')
-        return [head, { depth: 1, text: tally }, ...failed]
+/** Each eval-level question answer (report-only). */
+function questionLines(questions: QuestionResult[]): DetailLine[] {
+  if (!questions.length) return []
+  return [
+    { depth: 0, text: 'Questions (report-only):', tone: 'heading' },
+    ...questions.flatMap((q): DetailLine[] => {
+      if (q.mode === 'freeform') {
+        const head = {
+          depth: 1,
+          text: `Question: ${clip(q.question, 100)}`,
+          tone: 'heading',
+        } as const
+        if (q.error !== undefined) {
+          return [
+            head,
+            { depth: 2, text: `error: ${clip(q.error, 200)} (outcomes unchanged)`, tone: 'red' },
+          ]
+        }
+        return [head, { depth: 2, text: clip(q.answer.replace(/\s+/g, ' ').trim(), 160) }]
       }
-      const shown = q.answers.slice(0, ANSWERS_SHOWN)
-      const more = q.answers.length - shown.length
+      const decided = q.pairs.filter((p) => p.verdict !== 'inconsistent').length
+      const inconsistent = q.pairs.length - decided
+      const stats = `${decided} decided${inconsistent ? `, ${inconsistent} inconsistent` : ''}`
+      const head = {
+        depth: 1,
+        text: `Question: ${clip(q.question, 100)} (pairwise · ${stats})`,
+        tone: 'heading',
+      } as const
+      if (q.pairs.length === 0 && q.error === undefined) {
+        return [head, { depth: 2, text: 'No pairs to compare.', tone: 'dim' }]
+      }
       return [
         head,
         ...aligned(
-          1,
-          shown.map((a) => [a.attempt, clip(a.text.replace(/\s+/g, ' '), 100)] as const),
+          2,
+          q.summary.map(
+            (s) =>
+              [
+                `${s.agentId} · ${s.baseline} vs ${s.variant}`,
+                `${s.wins} ${s.wins === 1 ? 'win' : 'wins'} · ${s.losses} ${s.losses === 1 ? 'loss' : 'losses'} · ${s.ties} ${s.ties === 1 ? 'tie' : 'ties'}${s.inconsistent ? ` · ${s.inconsistent} inconsistent` : ''}`,
+              ] as const,
+          ),
         ),
-        ...(more
-          ? [{ depth: 1, text: `${more} more: reeval query attempt_answers`, tone: 'dim' } as const]
-          : []),
-        ...failed,
+        ...(q.error === undefined
+          ? []
+          : [
+              {
+                depth: 2,
+                text: `error: ${clip(q.error, 200)} (outcomes unchanged)`,
+                tone: 'red',
+              } as const,
+            ]),
       ]
-    }
-    if (q.votes === 0 && q.error === null) {
-      return [
-        head,
-        {
-          depth: 1,
-          text: 'No pairs to judge: tries that failed their checks are left out.',
-          tone: 'dim',
-        },
-      ]
-    }
-    if (q.rates.length === 0 && q.error === null) {
-      return [head, { depth: 1, text: `${plural(q.votes, 'vote')}, every one a tie.`, tone: 'dim' }]
-    }
-    const cuts = new Set(q.rates.map((r) => r.cut)).size > 1
-    return [
-      head,
-      ...aligned(
-        1,
-        q.rates.map(
-          (r) => [cuts ? `${r.name} (${r.cut})` : r.name, `won ${r.wins} of ${r.n}`] as const,
-        ),
-      ),
-      ...(q.error === null
-        ? []
-        : [
-            {
-              depth: 1,
-              text: `The model call failed: ${clip(q.error, 200)}`,
-              tone: 'red',
-            } as const,
-          ]),
-    ]
-  })
+    }),
+  ]
 }
 
-/** Where a failed eval's first failed attempt's final workspace snapshot is, to open it. */
+/** Where a failed eval's first failed trial's final workspace snapshot is, to open it. */
 function snapshotLines(cells: CellResult[], host?: string): DetailLine[] {
   const [first, ...others] = cells.flatMap((c) => c.snapshots ?? [])
   if (!first) return []
@@ -592,7 +545,7 @@ function observedLines(
   return lines
 }
 
-/** `3 evals · 2 on target · 1 below`, from the suite's tally. */
+/** `3 evals · 2 passed · 1 failed gate (allPass)`, from the suite's tally. */
 export const tallyText = (suite: SuiteResult): string =>
   tallyParts(suite.tally)
     .map((p) => p.text)
@@ -603,10 +556,28 @@ export type ListInput = {
   suite: SuiteResult
   remarks: RunRemarks | null
   verbose: boolean
-  /** Attempts the run planned that this resume's filters left out. */
+  /** Trials the run planned that this resume's filters left out. */
   notRun?: number
   /** The host the run is on, when it isn't this one: the paths the list names are there. */
   host?: string
+}
+
+/** `Oracles: 3 of 4 as expected · 1 without oracle`, from the suite's oracle cells. */
+function oracleTallyText(suite: SuiteResult): string {
+  const evals = suite.files.flatMap((f) => f.evals)
+  const oracleCells = evals.flatMap((e) => cellsOf(e).filter((c) => c.oracle))
+  const withoutOracle = evals.filter(
+    (e) => cellsOf(e).every((c) => !c.oracle) && e.outcome === 'skipped' && !e.todo && !e.notRun,
+  ).length
+  const parts: string[] = []
+  if (oracleCells.length) {
+    const passed = oracleCells.filter((c) => c.outcome === 'pass').length
+    parts.push(`Oracles: ${passed} of ${oracleCells.length} as expected`)
+  }
+  if (withoutOracle) {
+    parts.push(`${withoutOracle} without oracle`)
+  }
+  return parts.join(' · ')
 }
 
 export function statusList(input: ListInput): StatusList {
@@ -625,9 +596,10 @@ export function statusList(input: ListInput): StatusList {
     ),
   }))
   const tokens = formatUsage(record.cost.usage)
+  const oracleSummary = record.oracle ? oracleTallyText(suite) : ''
   const done = [
     `Done in ${formatDuration(record.durationMs)}`,
-    tallyText(suite) || 'nothing ran',
+    oracleSummary || tallyText(suite) || 'nothing ran',
     tokens,
     formatCost(runCost(record.cost)),
   ]
@@ -636,14 +608,14 @@ export function statusList(input: ListInput): StatusList {
   const notes = [
     ...(input.notRun
       ? [
-          `Incomplete: ${plural(input.notRun, 'attempt')} this resume’s filters left out ${input.notRun === 1 ? 'is' : 'are'} not run; reeval run --resume ${record.runId} runs ${input.notRun === 1 ? 'it' : 'them'}`,
+          `Incomplete: ${plural(input.notRun, 'trial')} this resume’s filters left out ${input.notRun === 1 ? 'is' : 'are'} not run; reeval run --resume ${record.runId} runs ${input.notRun === 1 ? 'it' : 'them'}`,
         ]
       : []),
     ...(record.status === 'budget' && !input.notRun
-      ? ['Budget reached: attempts that hadn’t started were skipped']
+      ? ['Budget reached: trials that hadn’t started were skipped']
       : []),
     ...(record.status === 'interrupted' && !input.notRun
-      ? ['Interrupted: attempts that hadn’t finished were canceled']
+      ? ['Interrupted: trials that hadn’t finished were canceled']
       : []),
   ]
   return { files, errors: suite.errors, done, notes, hiddenRemarks: hidden }

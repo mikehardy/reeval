@@ -1,10 +1,10 @@
-no profile · 3 evals · 5 cells · 5 attempts
+no suite · 3 evals · 5 cells · 5 trials
 hint: gateway: fx:claude-sonnet-5 → vercel (direct can't serve it: fx runs a gateway id such as "anthropic/claude-sonnet-5" only through Vercel AI Gateway or OpenRouter)
-both-agents         cursor:composer-2.5/-/docker                        control  gated any  ×1  gateway: cursor:composer-2.5 → direct · gateway: fx:claude-sonnet-5 → vercel · effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fx:claude-sonnet-5 none (fx sends no effort of its own, and reeval adds one only on vertex()) · efforts differ: not checked on cursor:composer-2.5; none on fx:claude-sonnet-5
-                    fx:claude-sonnet-5/-/docker                         control  gated any  ×1
-openai-own-id       fx-openai/-/docker                                  control  gated any  ×1  gateway: fx-openai → direct · effort: fx-openai none (fx sends no effort of its own, and reeval adds one only on vertex())
-toolchain-deny-all  cursor:composer-2.5/python/docker:python:3.12-slim  control  gated any  ×1  gateway: cursor:composer-2.5 → direct · gateway: fx:claude-sonnet-5 → vercel · effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fx:claude-sonnet-5 none (fx sends no effort of its own, and reeval adds one only on vertex()) · efforts differ: not checked on cursor:composer-2.5; none on fx:claude-sonnet-5 · egress "deny-all" + api2.cursor.sh, *.cursor.sh
-                    fx:claude-sonnet-5/python/docker:python:3.12-slim   control  gated any  ×1  egress "deny-all" + ai-gateway.vercel.sh
+both-agents         cursor:composer-2.5/-/docker                        baseline  ungated  ×1  gateway: cursor:composer-2.5 → direct · gateway: fx:claude-sonnet-5 → vercel · effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fx:claude-sonnet-5 none (fx sends no effort of its own, and reeval adds one only on vertex()) · efforts differ: not checked on cursor:composer-2.5; none on fx:claude-sonnet-5
+                    fx:claude-sonnet-5/-/docker                         baseline  ungated  ×1
+openai-own-id       fx-openai/-/docker                                  baseline  ungated  ×1  gateway: fx-openai → direct · effort: fx-openai none (fx sends no effort of its own, and reeval adds one only on vertex())
+toolchain-deny-all  cursor:composer-2.5/python/docker:python:3.12-slim  baseline  ungated  ×1  gateway: cursor:composer-2.5 → direct · gateway: fx:claude-sonnet-5 → vercel · effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: fx:claude-sonnet-5 none (fx sends no effort of its own, and reeval adds one only on vertex()) · efforts differ: not checked on cursor:composer-2.5; none on fx:claude-sonnet-5 · egress "deny-all" + api2.cursor.sh, *.cursor.sh
+                    fx:claude-sonnet-5/python/docker:python:3.12-slim   baseline  ungated  ×1  egress "deny-all" + ai-gateway.vercel.sh
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

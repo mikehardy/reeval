@@ -1,3 +1,3 @@
-import { defineEval, regression } from 'reeval'
+import { allPass, defineEval } from 'reeval'
 
-export default defineEval({ runs: { bestOf: 5 }, target: regression(), task: async () => {} })
+export default defineEval({ trials: { bestOf: 5 }, gate: allPass(), task: async () => {} })

@@ -1,0 +1,103 @@
+{
+  "children": [
+    {
+      "type": "eval",
+      "name": "asked of each trial",
+      "mode": "run",
+      "options": {
+        "questions": ["How did the agent find the failing test?"]
+      },
+      "body": "b1",
+      "source": {
+        "body": "eb3e3dcbc03908fdd57fbad9d733b8407d9d149f40ff08f3357926f885cf47d6"
+      }
+    },
+    {
+      "type": "eval",
+      "name": "with choices",
+      "mode": "run",
+      "options": {
+        "trials": 2,
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.5,
+        "questions": ["Did the agent run the tests first?"]
+      },
+      "body": "b2",
+      "source": {
+        "body": "eb3e3dcbc03908fdd57fbad9d733b8407d9d149f40ff08f3357926f885cf47d6"
+      }
+    },
+    {
+      "type": "eval",
+      "name": "beside a compare",
+      "mode": "run",
+      "options": {
+        "compare": {
+          "baseline": {
+            "kind": "environment",
+            "name": "base",
+            "layers": [
+              {
+                "name": "base",
+                "spec": {
+                  "env": {
+                    "MODE": "base"
+                  }
+                }
+              }
+            ]
+          },
+          "variants": [
+            {
+              "kind": "environment",
+              "name": "skilled",
+              "layers": [
+                {
+                  "name": "base",
+                  "spec": {
+                    "env": {
+                      "MODE": "base"
+                    }
+                  }
+                },
+                {
+                  "name": "skilled",
+                  "spec": {
+                    "env": {
+                      "MODE": "skilled"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "questions": [
+          "What did the agent read first?",
+          {
+            "question": "Which is cleaner?",
+            "pairwise": true
+          }
+        ]
+      },
+      "body": "b3",
+      "source": {
+        "body": "eb3e3dcbc03908fdd57fbad9d733b8407d9d149f40ff08f3357926f885cf47d6"
+      }
+    },
+    {
+      "type": "eval",
+      "name": "across harnesses without a compare",
+      "mode": "run",
+      "options": {
+        "questions": ["How did the agents differ in how they explained their changes?"]
+      },
+      "body": "b4",
+      "source": {
+        "body": "eb3e3dcbc03908fdd57fbad9d733b8407d9d149f40ff08f3357926f885cf47d6"
+      }
+    }
+  ]
+}

@@ -50,7 +50,6 @@ import type {
   PluginBuild,
   PluginHelper,
   PluginPart,
-  ProfileDefaults,
   ProviderDescriptor,
   SandboxDescriptor,
   Secret,
@@ -184,8 +183,8 @@ export const SECRET_HOSTS: SecretHelper['hosts'] = Object.freeze({
 
 function secretOptions(options: SecretOptions, what: string): Omit<Secret, 'kind' | 'from'> {
   const to = options.to ?? 'agent'
-  if (to !== 'agent' && to !== 'checks') {
-    throw new DefinitionError(`${what}: to is 'agent' or 'checks' (got ${JSON.stringify(to)})`)
+  if (to !== 'agent' && to !== 'graders') {
+    throw new DefinitionError(`${what}: to is 'agent' or 'graders' (got ${JSON.stringify(to)})`)
   }
   const { hosts } = options
   if (hosts !== undefined) {
@@ -216,7 +215,7 @@ function secretOptions(options: SecretOptions, what: string): Omit<Secret, 'kind
   }
   return {
     ...(options.optional ? { optional: true } : {}),
-    ...(to === 'checks' ? { to } : {}),
+    ...(to === 'graders' ? { to } : {}),
     ...(hosts ? { hosts: [...hosts] } : {}),
     ...(options.in ? { in: [...new Set(options.in)] } : {}),
   }
@@ -246,14 +245,14 @@ export const mcpHeaderHosts = (
 }
 
 /**
- * A secret an attempt puts in the sandbox: where it's set (`KEY`, `mcp.docs.headers.auth`), the
+ * A secret a trial puts in the sandbox: where it's set (`KEY`, `mcp.docs.headers.auth`), the
  * host variable it reads, and the hosts it's brokered to, or none when the sandbox gets its value.
  */
 export type PlannedSecret = {
   label: string
   from: string
   hosts?: readonly string[]
-  /** `to: 'checks'`: only `c.exec` and setup steps get it, never the agent. */
+  /** `to: 'graders'`: only `c.exec`, graders and setup steps get it, never the agent. */
   checksOnly?: boolean
   /** `optional: true`: left out of the sandbox when the host variable isn't set. */
   optional?: boolean
@@ -262,7 +261,7 @@ export type UnbrokeredSecret = Omit<PlannedSecret, 'hosts'>
 
 /**
  * Every secret among `env` and the layers' env and MCP servers (their local plugins' included),
- * layered as the attempt resolves them: a later layer's variable or MCP server replaces an
+ * layered as the trial resolves them: a later layer's variable or MCP server replaces an
  * earlier one of the same name.
  */
 export function plannedSecrets(env: EnvVars, layers: readonly EnvironmentLayer[]): PlannedSecret[] {
@@ -292,7 +291,7 @@ export function plannedSecrets(env: EnvVars, layers: readonly EnvironmentLayer[]
           `${prefix}${name}`,
           value.from ?? name,
           value.hosts,
-          value.to === 'checks',
+          value.to === 'graders',
           value.optional === true,
         )
     }
@@ -339,7 +338,7 @@ export const credentialHeader = (name: string, value: string) =>
 
 /**
  * The plain-header values masked like a secret-named host variable's: 8 or more characters, so a
- * guessed-at header such as `X-Token-Count: '1000'` can't mask every `1000` the attempt writes.
+ * guessed-at header such as `X-Token-Count: '1000'` can't mask every `1000` the trial writes.
  */
 export const maskedHeaderValue = (name: string, value: string) =>
   value.length >= 8 && credentialHeader(name, value)
@@ -393,7 +392,7 @@ export type PlainCredentialEnv = { label: string; name: string; plugin?: true }
 
 /**
  * The `env` strings among `env`, the layers' env and their stdio MCP servers' env that look like
- * credentials but aren't a `secret()`, layered as the attempt resolves them.
+ * credentials but aren't a `secret()`, layered as the trial resolves them.
  */
 export function plainCredentialEnv(
   env: EnvVars,
@@ -464,13 +463,13 @@ export function parseGitRepo(repo: string): { url: string; ref?: string; path?: 
 export const workspaceLabel = (w: Pick<GitWorkspace, 'repo' | 'ref' | 'path'>) =>
   `${w.repo}${w.ref ? `#${w.ref}` : ''}${w.path ? `:${w.path}` : ''}`
 
-/** The workspace an attempt starts as: the last layer that sets one. */
+/** The workspace a trial starts as: the last layer that sets one. */
 export const workspaceOf = (layers: readonly EnvironmentLayer[]): GitWorkspace | undefined =>
   layers.findLast((l) => l.spec.workspace)?.spec.workspace
 
 /**
  * The workspace two environments both start from when, past the layers they share, each sets only
- * `workspace` and it's the same repository, ref and path: two arms that can only run the same tree.
+ * `workspace` and it's the same repository, ref and path: two environments that can only run the same tree.
  */
 export function sameWorkspaceOnly(
   a: Pick<Environment, 'layers'>,
@@ -1331,7 +1330,7 @@ const environmentEnvelope = environmentDataSchema.extend({
 /**
  * What's wrong with an environment as data (from another language, or built by hand), in the
  * words `defineEnvironment` uses for each layer's spec, or undefined. `option` names the option
- * (`environments`, `compare.control`, …) and `where` the eval or config that set it.
+ * (`environments`, `compare.baseline`, …) and `where` the eval or config that set it.
  */
 export function environmentDataProblem(
   value: unknown,
@@ -1492,7 +1491,7 @@ function buildSpec(input: EnvironmentInput, where: string, base: string): Enviro
   return checkSpec(specPaths(spec, base, '', missing) as EnvironmentSpec, where)
 }
 
-/** An environment from its data, as a declaration tree carries it: `extendEnvironment` works again. */
+/** An environment from its data, as a declaration tree carries it: `extend` works again. */
 export const environmentFrom = (data: EnvironmentData): Environment =>
   makeEnvironment(data.name, [...data.layers])
 
@@ -1504,7 +1503,6 @@ function makeEnvironment(name: string, layers: EnvironmentLayer[]): Environment 
     const base = callerDir() ?? process.cwd()
     return makeEnvironment(child, [...layers, { name: child, spec: buildSpec(input, where, base) }])
   }
-  Object.defineProperty(env, 'extendEnvironment', { enumerable: false, value: extend })
   Object.defineProperty(env, 'extend', { enumerable: false, value: extend })
   Object.defineProperty(env, 'traits', { enumerable: false, value: traitsOf(layers) })
   return Object.freeze(env) as Environment
@@ -1541,7 +1539,7 @@ export function defineEnvironment(name: string, input: EnvironmentInput): Enviro
   ])
 }
 
-/** What an attempt runs in: one environment's own layers. */
+/** What a trial runs in: one environment's own layers. */
 export type AppliedEnvironment = {
   name: string
   parent: string | null
@@ -1562,30 +1560,16 @@ export const environmentSandbox = (
   fallback: SandboxDescriptor,
 ): SandboxDescriptor => sandboxOf(env?.layers ?? [], fallback)
 
-/**
- * The sandbox an eval naming none runs on: the environment's (the profile's, else the config's),
- * else the profile's `defaults.sandbox`, else the config's.
- */
-export const profileSandbox = (
-  config: { environments: Environment[]; sandbox: SandboxDescriptor },
-  defaults: Pick<ProfileDefaults, 'environments' | 'sandbox'> | undefined,
-): SandboxDescriptor =>
-  environmentSandbox(
-    [defaults?.environments ?? config.environments].flat()[0],
-    defaults?.sandbox ?? config.sandbox,
-  )
-
 /** The id a sandbox's cells carry: its own `id`, or its kind's for it. */
 export const sandboxId = (s: SandboxDescriptor): string => s.id ?? sandboxKind(s).id(s)
 
-/** `sandbox` on the provider a run of `config` with `profile` uses, as its plan places it. */
+/** `sandbox` on the provider a run of `config` uses, as its plan places it. */
 export const placedSandbox = (
   sandbox: SandboxDescriptor,
   config: { provider?: ProviderDescriptor | undefined; file: string },
-  profile?: { provider?: ProviderDescriptor | undefined } | null,
   target: Target = 'here',
 ): SandboxDescriptor => {
-  const placed = place(sandbox, profile?.provider ?? config.provider, target, config.file)
+  const placed = place(sandbox, config.provider, target, config.file)
   return placed === sandbox ? placed : { ...placed, id: sandboxId(sandbox) }
 }
 

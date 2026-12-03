@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { boat } from 'reeval/provider/boat'
 
@@ -8,7 +8,7 @@ const target = `http://${process.env.REEVAL_EGRESS_TARGET}/`
 // run their containers on the host's Docker. As the agent: what the recipe baked, who runs the
 // shell, and the host's listener reached directly, around the proxy, then through it.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({
     script: [
       [

@@ -51,7 +51,7 @@ type File = {
   data: Buffer
   record: boolean
   /**
-   * Whether it may be a link: inside an attempt's workspace snapshot, which keeps the workspace's
+   * Whether it may be a link: inside a trial's workspace snapshot, which keeps the workspace's
    * own links, in `.reeval/runs` or in the run's folder in the history. Every other file is one
    * that reeval reads as written, never through a link.
    */
@@ -358,7 +358,7 @@ export async function downloadCloudFiles(
     )
   }
   const recorded = new Set(files.filter((f) => f.record).map((f) => f.runId))
-  /** The profile each run in `.reeval/runs` started with, for its `.reeval/cloud` marker. */
+  /** The suite each run in `.reeval/runs` started with, for its `.reeval/cloud` marker. */
   const scratch = new Map<string, string | undefined>()
   for (const f of files.filter((f) => f.record)) {
     let record: ReturnType<typeof parseRecord>
@@ -371,7 +371,7 @@ export async function downloadCloudFiles(
     if (record.runId !== f.runId) {
       throw new CloudError(`${what} hold ${f.path}, the record of another run (${record.runId})`)
     }
-    if (f.area === 'runs') scratch.set(f.runId, record.invocation?.profile)
+    if (f.area === 'runs') scratch.set(f.runId, record.invocation?.suite)
   }
   const lines: string[] = []
   if (others) {
@@ -434,8 +434,8 @@ export async function downloadCloudFiles(
   for (const f of order) {
     const file = join(root, ...f.path.split('/'))
     if (f.record && f.area === 'runs' && scratch.has(f.runId)) {
-      const profile = scratch.get(f.runId)
-      await markCloudOrigin(root, f.runId, { cloudRunId, ...(profile ? { profile } : {}) })
+      const suite = scratch.get(f.runId)
+      await markCloudOrigin(root, f.runId, { cloudRunId, ...(suite ? { suite } : {}) })
     }
     try {
       const parts = f.path.split('/')
@@ -507,8 +507,8 @@ export type CloudOrigin = {
   schemaVersion: 1
   /** The run's id on the cloud platform. */
   cloudRunId: string
-  /** The profile the run started with, when its record names one. */
-  profile?: string
+  /** The suite the run started with, when its record names one. */
+  suite?: string
 }
 
 const originDir = (root: string) => join(root, '.reeval', 'cloud')
@@ -582,7 +582,7 @@ export async function cloudOriginOf(
     runId,
     schemaVersion: 1,
     cloudRunId: read.cloudRunId,
-    ...(typeof read.profile === 'string' ? { profile: read.profile } : {}),
+    ...(typeof read.suite === 'string' ? { suite: read.suite } : {}),
   }
 }
 

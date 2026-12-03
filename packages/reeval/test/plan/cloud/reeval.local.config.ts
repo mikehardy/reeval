@@ -5,5 +5,4 @@ import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent(),
   sandbox: fakeSandbox(),
-  profiles: { there: { cloud: true } },
 })

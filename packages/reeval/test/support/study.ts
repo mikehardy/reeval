@@ -1,10 +1,10 @@
-// A three-arm skill study shaped like the FirebaseUI one that motivated reeval's study analysis:
-// no skill (the control), a current skill that shows only email sign-in, and a new skill whose
+// A three-environment skill study shaped like the FirebaseUI one that motivated reeval's study analysis:
+// no skill (the baseline), a current skill that shows only email sign-in, and a new skill whose
 // reference documents the social button too. The fake agent reads what its skill points at,
 // digs in node_modules when nothing does, and writes social sign-in unless the current skill is
-// all it has. Per-call fake judges score from the diff: Social OAuth separates the arms,
+// all it has. Per-call fake judges score from the diff: Social OAuth separates the environments,
 // Anonymous upgrade and MFA fail everywhere (the prompt never asks for them), the rest pass.
-// Compare questions go to the first-shown attempt whenever the two arms wrote the same thing.
+// Compare questions go to the first-shown trial whenever the two environments wrote the same thing.
 
 const SKILLS = '~/.agents/skills'
 const email = `import { EmailSignInForm } from '@fui/react'
@@ -19,10 +19,10 @@ const full = email
 const b64 = (t: string) => Buffer.from(t).toString('base64')
 
 export type StudyOptions = {
-  /** Gates the variants with `target: regression()`; a study reports only. */
+  /** Gates the variants with `gate: allPass()`; a study reports only. */
   gated?: boolean
-  runs?: number
-  /** `analysis` config body, after `model:`'s fake. */
+  trials?: number
+  /** `explain` config body, after `model:`'s fake. */
   output?: string
   instructions?: string
   /** Leave out the new skill: one variant, so no variant faces another. */
@@ -30,11 +30,11 @@ export type StudyOptions = {
 }
 
 export function studyFiles(options: StudyOptions = {}): Record<string, string> {
-  const target = options.gated ? 'target: regression(),' : ''
+  const gate = options.gated ? 'gate: allPass(),' : ''
   return {
     'reeval.config.ts': `import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent({
@@ -50,10 +50,14 @@ export default defineConfig({
   sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
   record: 'always',
-  analysis: {
+  explain: {
     ${options.instructions ? `instructions: ${JSON.stringify(options.instructions)},` : ''}
-    model: fakeAnalysis({
-      vote: (p) => (p.a.diff?.includes('GoogleSignInButton') === p.b.diff?.includes('GoogleSignInButton') || p.a.diff?.includes('GoogleSignInButton') ? 'A' : 'B'),
+    model: fakeExplain({
+      vote: (p) =>
+        p.a.diff?.includes('GoogleSignInButton') === p.b.diff?.includes('GoogleSignInButton') ||
+        p.a.diff?.includes('GoogleSignInButton')
+          ? 'A'
+          : 'B',
       output: ${options.output ?? "{ tldr: 'fake', whatHappened: [], results: [], why: [], anomalies: [], actions: [], confidence: { overall: 'low', why: 'fake' } }"},
     }),
   },
@@ -71,15 +75,15 @@ export const noSkill = defineEnvironment('no-skill', {
     'node_modules/@fui/react/index.d.ts': dts + '\\n',
   },
 })
-export const currentSkill = noSkill.extendEnvironment('current-skill', ({ skill }) => ({
+export const currentSkill = noSkill.extend('current-skill', ({ skill }) => ({
   skills: [skill.local('../skills/fui-current')],
 }))
-export const newSkill = noSkill.extendEnvironment('new-skill', ({ skill }) => ({
+export const newSkill = noSkill.extend('new-skill', ({ skill }) => ({
   skills: [skill.local('../skills/fui-new')],
 }))
 `,
     'evals/auth.eval.ts': `import assert from 'node:assert/strict'
-import { defineEval, regression } from 'reeval'
+import { allPass, defineEval } from 'reeval'
 import { judge } from 'reeval/graders'
 import { fakeJudge } from 'reeval/judge'
 import { currentSkill, newSkill, noSkill } from './environments.ts'
@@ -93,19 +97,18 @@ const judgeOf = (has: RegExp | null) =>
   fakeJudge({ score: (s) => (has?.test(JSON.stringify(s)) ? 0.94 : 0.12) })
 export default defineEval({
   compare: {
-    control: noSkill,
+    baseline: noSkill,
     variants: [currentSkill${options.oneVariant ? '' : ', newSkill'}],
   },
-  ${target}
+  ${gate}
   questions: [
-    { question: 'Which sign-in has the better UX?', across: 'environment', diff: true },
+    { question: 'Which sign-in has the better UX?', pairwise: true },
     {
       question: 'Which follows the library docs more closely?',
-      across: 'environment',
-      diff: true,
+      pairwise: true,
     },
   ],
-  runs: ${options.runs ?? 3},
+  trials: ${options.trials ?? 3},
   graders: RUBRIC.map(([name, q, has]) =>
     judge(q, { name: name.toLowerCase().replaceAll(' ', '-'), inputs: { diff: true }, model: judgeOf(has) }),
   ),

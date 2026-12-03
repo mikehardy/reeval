@@ -1,4 +1,4 @@
-// The sandbox kind registry: every kind answers for itself, and what planning and the attempt ask
+// The sandbox kind registry: every kind answers for itself, and what planning and the trial ask
 // of a sandbox (egress, brokering, a harness session, the platform) comes from its capabilities.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -7,12 +7,11 @@ import { tmpdir } from 'node:os'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fakeAgent } from '../src/agent.ts'
-import { setupAllowance } from '../src/attempt/index.ts'
 import { neededCredentials, resolveConfig } from '../src/config.ts'
 import { SANDBOX_EGRESS } from '../src/egress.ts'
 import { agentSandboxProblem } from '../src/harness/agent.ts'
 import { AGENTS } from '../src/harness/agents.ts'
-import type { PlannedAttempt } from '../src/options.ts'
+import type { PlannedTrial } from '../src/options.ts'
 import { planEval } from '../src/plan-eval.ts'
 import {
   capabilitiesOf,
@@ -28,13 +27,14 @@ import { kindOf, type MachineProvider } from '../src/sandbox/machine.ts'
 import { MACHINE_PROVIDERS } from '../src/sandbox/machines.ts'
 import { classifyTart, createProviders, tartHostProblem } from '../src/sandbox/providers.ts'
 import { docker, fakeSandbox, podman, tart } from '../src/sandbox.ts'
+import { setupAllowance } from '../src/trial/index.ts'
 import type {
   BoatSandboxDescriptor,
   ResolvedConfig,
   SandboxDescriptor,
   TartSandboxDescriptor,
 } from '../src/types.ts'
-import { boatSandbox as boat } from './support/machines.ts'
+import { boatSandbox as boat, vercelSandbox as vercel } from './support/machines.ts'
 
 const IMAGE = 'ghcr.io/cirruslabs/macos-sequoia-base:latest'
 
@@ -47,6 +47,7 @@ describe('sandbox kinds', () => {
       'docker',
       'fake',
       'tart',
+      'vercel',
     ])
     assert.ok(isSandboxKind('docker'))
     assert.ok(isSandboxKind('tart'))
@@ -60,6 +61,7 @@ describe('sandbox kinds', () => {
     assert.equal(SANDBOX_KINDS.cloud.internal, true)
     assert.equal(SANDBOX_KINDS.boat.internal, true, 'boat() is a provider')
     assert.equal(SANDBOX_KINDS.daytona.internal, true, 'daytona() is a provider')
+    assert.equal(SANDBOX_KINDS.vercel.internal, true, 'vercel() is a provider')
     assert.doesNotMatch(
       suggestedSandbox(() => true),
       /cloud/,
@@ -76,7 +78,14 @@ describe('sandbox kinds', () => {
 
   test('every provider a kind names has a prepare provider', () => {
     const providers = createProviders()
-    for (const sandbox of [docker(), podman(), fakeSandbox(), tart({ image: IMAGE }), boat()]) {
+    for (const sandbox of [
+      docker(),
+      podman(),
+      fakeSandbox(),
+      tart({ image: IMAGE }),
+      boat(),
+      vercel(),
+    ]) {
       const name = sandboxKind(sandbox).provider(sandbox)
       assert.equal(providers[name]?.kind, name)
     }
@@ -138,7 +147,7 @@ describe('sandbox kinds', () => {
     assert.equal(sandboxKind(tart({ image: 'mine' })).provider(tart({ image: 'mine' })), 'tart')
   })
 
-  test("Boat runs each attempt in a container on an isolated Linux VM, holding docker()'s egress", () => {
+  test("Boat runs each trial in a container on an isolated Linux VM, holding docker()'s egress", () => {
     assert.deepEqual(capabilitiesOf(boat()), {
       platform: 'linux',
       egress: { enforce: 'allowlist', record: true, switches: true },
@@ -153,13 +162,13 @@ describe('sandbox kinds', () => {
     })
   })
 
-  test("a sandbox that boots a VM or builds an image at start widens the attempt's limit", () => {
+  test("a sandbox that boots a VM or builds an image at start widens the trial's limit", () => {
     const allowance = (sandbox: SandboxDescriptor) =>
       setupAllowance({
         sandbox,
-        harness: fakeAgent(),
+        agent: fakeAgent(),
         environment: { layers: [] },
-      } as unknown as PlannedAttempt)
+      } as unknown as PlannedTrial)
     const plain = allowance(docker())
     const booting = [boat(), boat({ type: 'large' }), tart({ image: IMAGE }), docker({ from: 'x' })]
     for (const sandbox of booting)
@@ -251,7 +260,7 @@ describe('how many sandboxes run at once', () => {
     assert.match(maxConcurrentProblem({ ...macs, maxConcurrent: 4 }, 'e') ?? '', /is 4, but/)
   })
 
-  test("each attempt's gate holds Tart to its limit, whatever the run's concurrency", () => {
+  test("each trial's gate holds Tart to its limit, whatever the run's concurrency", () => {
     const plan = (sandbox: SandboxDescriptor) => {
       const config = resolveConfig(
         { agents: fakeAgent(), sandbox, egress: 'allow-all' },
@@ -264,16 +273,16 @@ describe('how many sandboxes run at once', () => {
       )
       return tests?.[0]?.gate.limits
     }
-    assert.deepEqual(plan(tart({ image: IMAGE })), { attempts: 8, 'sandbox:tart': 2 })
+    assert.deepEqual(plan(tart({ image: IMAGE })), { trials: 8, 'sandbox:tart': 2 })
     assert.deepEqual(plan(tart({ image: IMAGE, maxConcurrent: 1 })), {
-      attempts: 8,
+      trials: 8,
       'sandbox:tart': 1,
     })
     assert.deepEqual(plan(tart({ image: IMAGE, hosts: ['a', 'b', { host: 'c', vms: 1 }] })), {
-      attempts: 8,
+      trials: 8,
       'sandbox:tart': 5,
     })
-    assert.deepEqual(plan(docker()), { attempts: 8 })
+    assert.deepEqual(plan(docker()), { trials: 8 })
   })
 
   test('Docker and the fake sandbox have no limit of their own', () => {
@@ -294,17 +303,20 @@ describe('the Tart provider', () => {
   test('keys on the image, the user and the harness it bakes, and classes a full disk and a network error', () => {
     const provider = createProviders().tart
     const sandbox = tart({ image: 'a', cpus: 4 })
-    assert.equal(provider?.key(sandbox, { kind: 'fake' }), '{"image":"a","user":null,"bake":null}')
     assert.equal(
-      provider?.key(tart({ image: 'a', cpus: 8 }), { kind: 'fake' }),
-      provider?.key(sandbox, { kind: 'fake' }),
+      provider?.key(sandbox, { harness: 'fake' }),
+      '{"image":"a","user":null,"bake":null}',
+    )
+    assert.equal(
+      provider?.key(tart({ image: 'a', cpus: 8 }), { harness: 'fake' }),
+      provider?.key(sandbox, { harness: 'fake' }),
     )
     assert.match(
-      provider?.key(sandbox, { kind: 'pi' }) ?? '',
+      provider?.key(sandbox, { harness: 'pi' }) ?? '',
       /^\{"image":"a","user":null,"bake":"pi-\d+\.\d+\.\d+"\}$/,
     )
     assert.match(
-      provider?.key(sandbox, { kind: 'fake', bootstrap: 'true' }) ?? '',
+      provider?.key(sandbox, { harness: 'fake', bootstrap: 'true' }) ?? '',
       /"bake":"fake-[0-9a-f]{8}"/,
     )
     assert.equal(classifyTart(new Error('No space left on device')).cause, 'enospc')
@@ -404,9 +416,9 @@ describe('machine providers', () => {
   })
 
   test('only a Tart sandbox on hosts reads a cap from preflight', () => {
-    assert.equal(SANDBOX_KINDS.tart.attemptCap?.(tartVm()), null)
-    assert.equal(typeof SANDBOX_KINDS.tart.attemptCap?.(tartVm({ hosts: ['mac-1'] })), 'function')
-    assert.equal(SANDBOX_KINDS.boat.attemptCap, undefined)
+    assert.equal(SANDBOX_KINDS.tart.trialCap?.(tartVm()), null)
+    assert.equal(typeof SANDBOX_KINDS.tart.trialCap?.(tartVm({ hosts: ['mac-1'] })), 'function')
+    assert.equal(SANDBOX_KINDS.boat.trialCap, undefined)
     assert.ok(SANDBOX_KINDS.boat.doctor, "boat()'s account checks")
     assert.equal(SANDBOX_KINDS.tart.doctor, undefined)
   })
@@ -446,11 +458,12 @@ describe('machine providers', () => {
       'doctor.ts',
       'evaluate.ts',
       'options.ts',
-      'attempt/environment.ts',
+      'trial/environment.ts',
     ]
     for (const file of files) {
       const text = readFileSync(`${src}${file}`, 'utf8')
       assert.doesNotMatch(text, /\.kind [!=]== '(tart|boat|daytona|cloud)'/, file)
+      assert.doesNotMatch(text, /sandbox\.kind [!=]== 'vercel'/, file)
     }
   })
 })

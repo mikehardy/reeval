@@ -1,8 +1,8 @@
 // `reeval/renderer/markdown`: a `RunReport` as Markdown, the one renderer behind summary.md,
-// `reeval show --md`, `reeval compare --md`, the MCP server's `md` and `reeval analyze --save`.
+// `reeval show --md`, `reeval compare --md`, the MCP server's `md` and `reeval explain --save`.
 
 import { medianWithDelta } from '../view/report/format.ts'
-import { attemptAnchorId } from '../view/report/ids.ts'
+import { trialAnchorId } from '../view/report/ids.ts'
 import {
   COMPARE_STATUS_LABEL,
   contrastMeasureLabel,
@@ -12,16 +12,14 @@ import {
   verdictLabel,
 } from '../view/report/labels.ts'
 import type {
-  ArmRow,
   AssertionRow,
-  AttemptIndexRow,
-  AttemptRef,
   BlockMarkdown,
   BreakdownRow,
   CaptureGallery,
   ChoiceBreakdown,
   ContrastRow,
   DiscoveryRate,
+  EnvironmentRow,
   EvalHeadline,
   EvalSection,
   ExecutiveRollup,
@@ -33,11 +31,15 @@ import type {
   ProvenanceState,
   QualitativeAnswers,
   RegressionChanges,
+  ReportCell,
   ReportClaim,
+  ReportGate,
   RosterRow,
   RunHeader,
   RunReport,
   TaskResults,
+  TrialIndexRow,
+  TrialRef,
   VariantComparison,
 } from '../view/report/types.ts'
 
@@ -75,15 +77,19 @@ function clipCell(s: string, max = 200): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
-function table(headers: string[], rows: string[][]): string {
+function table(headers: string[], rows: string[][], noClip?: ReadonlySet<number>): string {
   if (rows.length === 0) return ''
   const head = `| ${headers.map(escapeCell).join(' | ')} |`
   const sep = `| ${headers.map(() => '---').join(' | ')} |`
-  const body = rows.map((r) => `| ${r.map((c) => clipCell(c)).join(' | ')} |`).join('\n')
+  const body = rows
+    .map(
+      (r) => `| ${r.map((c, i) => (noClip?.has(i) ? escapeCell(c) : clipCell(c))).join(' | ')} |`,
+    )
+    .join('\n')
   return `${head}\n${sep}\n${body}`
 }
 
-function citeList(cites: AttemptRef[]): string {
+function citeList(cites: TrialRef[]): string {
   if (cites.length === 0) return ''
   return cites.map((c) => `[${c.id}](${c.href})`).join(', ')
 }
@@ -137,10 +143,10 @@ function headlineBold(primary: HeadlinePrimary): string {
       if (!primary.lead) return `**${counts}**`
       return `**${counts}: ${primary.lead.signal}, ${primary.lead.prior} to ${primary.lead.current}**`
     }
-    case 'target':
-      return primary.standing === 'skipped'
+    case 'gate':
+      return primary.standing === 'skipped' || primary.result === primary.gateStatus
         ? `**${primary.result}**`
-        : `**${primary.result}** · ${primary.target}`
+        : `**${primary.result}** (${primary.gateStatus})`
   }
 }
 
@@ -151,9 +157,9 @@ function headerLine(header: RunHeader): string {
     parts.push(`Run stopped early (${header.status}).`)
   }
   if (tally.counted > 0) {
-    parts.push(`${tally.passed} of ${tally.counted} counted attempts passed`)
+    parts.push(`${tally.passed} of ${tally.counted} counted trials passed`)
   } else {
-    parts.push(`${tally.counted} counted attempts`)
+    parts.push(`${tally.counted} counted trials`)
   }
   if (tally.reclassified > 0) {
     parts[parts.length - 1] += `, ${tally.reclassified} reclassified as infra error`
@@ -205,7 +211,7 @@ function renderHeadline(headline: EvalHeadline, blockLevel: number): string[] {
     if (headline.primary.leadRole === 'representative') {
       lines.push(`Showing 1 of ${headline.primary.answered.k} answers as representative.`, '')
     }
-    lines.push(`> ${clipCell(q.text, 400)} ([${q.attempt.id}, ${q.harness}](${q.attempt.href}))`)
+    lines.push(`> ${clipCell(q.text, 400)} ([${q.trial.id}, ${q.harness}](${q.trial.href}))`)
   }
   lines.push('')
   lines.push(headline.foot)
@@ -213,19 +219,19 @@ function renderHeadline(headline: EvalHeadline, blockLevel: number): string[] {
   return lines
 }
 
-function measureCells(row: BreakdownRow | ArmRow): string[] {
+function measureCells(row: BreakdownRow | EnvironmentRow): string[] {
   const measures =
     'measures' in row
       ? (row as BreakdownRow).measures
       : Object.fromEntries(
           MEASURE_ORDER.map((k) => {
-            const m = (row as ArmRow).measures[k]
+            const m = (row as EnvironmentRow).measures[k]
             return [k, m?.value ?? null] as const
           }),
         )
   return MEASURE_ORDER.map((k) => {
     if ('lift' in row) {
-      const m = (row as ArmRow).measures[k]
+      const m = (row as EnvironmentRow).measures[k]
       if (!m?.value) return 'not reported'
       const base = medianWithDelta(m.value.median.text, m.delta)
       if (m.lower) return `${base}, ${m.lower.text} harnesses lower`
@@ -237,7 +243,7 @@ function measureCells(row: BreakdownRow | ArmRow): string[] {
 }
 
 function assertionTable(columns: string[], rows: AssertionRow[]): string {
-  const headers = ['Assertion', 'Matcher', ...columns, 'Total']
+  const headers = ['Grader', 'Matcher', ...columns, 'Total']
   const body = rows.map((r) => [
     r.label,
     r.matcher,
@@ -245,6 +251,73 @@ function assertionTable(columns: string[], rows: AssertionRow[]): string {
     r.total.text,
   ])
   return table(headers, body)
+}
+
+function mdMetricFigure(
+  passing: { value: number | null; text: string },
+  all: { value: number | null; text: string },
+  hasPass: boolean,
+): string {
+  if (hasPass) return passing.value !== null ? passing.text : 'n/a'
+  return all.value !== null ? `(${all.text})` : 'n/a'
+}
+
+function gateListLine(gates: readonly ReportGate[]): string {
+  if (!gates.length) return 'Gates: report-only.'
+  const parts = gates.map((g) => {
+    const src = g.source === 'suite' ? ' [suite]' : ''
+    const word = g.outcome === 'pass' ? 'passed' : g.outcome === 'fail' ? 'failed' : 'skipped'
+    return `${g.label}${src} ${word}`
+  })
+  return `Gates: ${parts.join('; ')}.`
+}
+
+function cellsMarkdown(section: EvalSection, blockLevel: number): string[] {
+  if (!section.cells.length) return []
+  const lines: string[] = [h(blockLevel, 'Cell metrics'), '']
+  lines.push(gateListLine(section.gates), '')
+  const hasVariant = section.cells.some((c: ReportCell) => c.role === 'variant')
+  const maxK = Math.max(0, ...section.cells.map((c) => c.passed + c.failed))
+  const showK = maxK >= 2
+  const hasAnyPass = section.gates.some((g) => g.kind === 'any-pass')
+  const atK =
+    showK && !hasAnyPass && maxK >= 3 && section.cells.some((c) => c.metrics.passAtK['3'])
+      ? 3
+      : maxK
+  const headers = [
+    hasVariant ? 'Variant' : 'Agent',
+    'Pass rate',
+    ...(showK ? [`pass^${maxK}`, `pass@${atK}`] : []),
+    'Steps',
+    'Tools',
+    'Time',
+    'Cost / pass',
+  ]
+  const rows = section.cells.map((c) => {
+    const counted = c.passed + c.failed
+    const hasPass = c.passed > 0
+    const passRate =
+      counted > 0 && c.metrics.passRate.value !== null
+        ? `${c.metrics.passRate.text} (${c.passed}/${counted})`
+        : 'n/a'
+    const passHat =
+      showK && counted >= 2 && c.metrics.passHatK.value !== null ? c.metrics.passHatK.text : 'n/a'
+    const passAt =
+      showK && c.metrics.passAtK[String(atK)] ? c.metrics.passAtK[String(atK)]!.text : 'n/a'
+    const costPerPass =
+      hasPass && c.metrics.costPerSuccess.value !== null ? c.metrics.costPerSuccess.text : 'n/a'
+    return [
+      c.label,
+      passRate,
+      ...(showK ? [passHat, passAt] : []),
+      mdMetricFigure(c.metrics.passingSteps, c.metrics.steps, hasPass),
+      mdMetricFigure(c.metrics.passingToolCalls, c.metrics.toolCalls, hasPass),
+      mdMetricFigure(c.metrics.passingDurationMs, c.metrics.durationMs, hasPass),
+      costPerPass,
+    ]
+  })
+  lines.push(table(headers, rows), '')
+  return lines
 }
 
 function taskMarkdown(primary: TaskResults, blockLevel: number): string[] {
@@ -280,9 +353,9 @@ function taskMarkdown(primary: TaskResults, blockLevel: number): string[] {
 function comparisonMarkdown(primary: VariantComparison, blockLevel: number): string[] {
   const lines: string[] = []
   lines.push(h(blockLevel, 'Baseline vs. variants'), '')
-  if (primary.arms.length) {
+  if (primary.environments.length) {
     lines.push(
-      primary.arms
+      primary.environments
         .map((a) => `- **${a.label}** (\`${a.id}\`): ${a.role}${a.change ? `: ${a.change}` : ''}`)
         .join('\n'),
       '',
@@ -293,14 +366,14 @@ function comparisonMarkdown(primary: VariantComparison, blockLevel: number): str
   }
   if (primary.summary.length) {
     const headers = [
-      'Arm',
+      'Environment',
       'Pass rate',
       'Lift',
       'Pass-rate verdict',
       ...MEASURE_ORDER.map((k) => MEASURE_LABEL[k]),
     ]
     const rows = primary.summary.map((r) => [
-      r.arm,
+      r.environment,
       r.rate.text,
       r.lift?.text ?? 'n/a',
       verdictLabel(r.verdict),
@@ -308,10 +381,10 @@ function comparisonMarkdown(primary: VariantComparison, blockLevel: number): str
     ])
     lines.push(table(headers, rows), '')
   }
-  if (primary.assertionsByArm.length) {
-    lines.push(h(blockLevel, 'Assertions by arm'), '')
-    const cols = primary.arms.map((a) => a.label)
-    lines.push(assertionTable(cols, primary.assertionsByArm), '')
+  if (primary.assertionsByEnvironment.length) {
+    lines.push(h(blockLevel, 'Assertions by environment'), '')
+    const cols = primary.environments.map((a) => a.label)
+    lines.push(assertionTable(cols, primary.assertionsByEnvironment), '')
   }
   if (primary.contrasts.length) {
     lines.push(h(blockLevel, 'Pairwise contrasts'), '')
@@ -334,13 +407,13 @@ function comparisonMarkdown(primary: VariantComparison, blockLevel: number): str
     lines.push(h(blockLevel, 'Effort by coding harness'), '')
     const headers = [
       'Coding harness',
-      'Arm',
+      'Environment',
       'Pass rate',
       ...MEASURE_ORDER.map((k) => MEASURE_LABEL[k]),
     ]
     const rows = primary.effortByHarness.map((r) => [
       r.harness === 'Median' ? '**Median**' : r.harness,
-      r.arm,
+      r.environment,
       r.rate.text,
       ...MEASURE_ORDER.map((k) => {
         const m = r.measures[k]
@@ -403,7 +476,7 @@ function regressionMarkdown(primary: RegressionChanges, blockLevel: number): str
 function choicesMarkdown(choices: ChoiceBreakdown[], blockLevel: number): string[] {
   const lines: string[] = []
   for (const c of choices) {
-    lines.push(h(blockLevel, `Choices: ${c.question}`), '')
+    lines.push(h(blockLevel, `Choices (report-only): ${c.question}`), '')
     lines.push(
       c.options.map((o) => `${o.label} ${o.count}`).join(', ') +
         (c.noPick ? `; ${c.noPick} without a pick` : ''),
@@ -411,23 +484,23 @@ function choicesMarkdown(choices: ChoiceBreakdown[], blockLevel: number): string
     )
     if (c.rows.length) {
       const optionLabels = c.options.map((o) => o.label)
-      const showArm = c.rows.some((r) => r.arm !== null)
+      const showEnvironment = c.rows.some((r) => r.environment !== null)
       const headers = [
-        ...(showArm ? ['Arm'] : []),
+        ...(showEnvironment ? ['Environment'] : []),
         'Prompt',
         'Coding harness',
         ...optionLabels,
-        'Attempts',
+        'Trials',
       ]
       lines.push(
         table(
           headers,
           c.rows.map((r) => [
-            ...(showArm ? [r.arm ?? 'n/a'] : []),
+            ...(showEnvironment ? [r.environment ?? 'n/a'] : []),
             r.prompt ?? 'n/a',
             r.harness,
             ...optionLabels.map((o) => String(r.counts[o] ?? 0)),
-            String(r.attempts),
+            String(r.trials),
           ]),
         ),
         '',
@@ -538,11 +611,11 @@ function judgmentsMarkdown(j: JudgmentBreakdown, blockLevel: number): string[] {
 function qualitativeMarkdown(rows: QualitativeAnswers[], blockLevel: number): string[] {
   const lines: string[] = []
   for (const q of rows) {
-    lines.push(h(blockLevel, `Answers: ${q.question}`), '')
+    lines.push(h(blockLevel, `Answers (report-only): ${q.question}`), '')
     lines.push(`${q.answered.text} answered.`, '')
     const shown = q.entries.slice(0, 12)
     for (const e of shown) {
-      lines.push(`- ${clipCell(e.text, 240)} ([${e.attempt.id}, ${e.harness}](${e.attempt.href}))`)
+      lines.push(`- ${clipCell(e.text, 240)} ([${e.trial.id}, ${e.harness}](${e.trial.href}))`)
     }
     if (q.entries.length > shown.length) {
       lines.push(`- …and ${q.entries.length - shown.length} more.`)
@@ -554,7 +627,7 @@ function qualitativeMarkdown(rows: QualitativeAnswers[], blockLevel: number): st
 
 function capturesMarkdown(gallery: CaptureGallery, blockLevel: number): string[] {
   const lines: string[] = [h(blockLevel, 'Captures'), '']
-  const showArm = gallery.rows.some((r) => r.arm !== null)
+  const showEnvironment = gallery.rows.some((r) => r.environment !== null)
   const showNotes = gallery.rows.some((r) => r.shots.some((s) => s.meta))
   const rows: string[][] = []
   for (const r of gallery.rows) {
@@ -562,13 +635,13 @@ function capturesMarkdown(gallery: CaptureGallery, blockLevel: number): string[]
       const link = shot.href ? `[${shot.name}](${shot.href})` : `${shot.name} (not kept)`
       rows.push([
         r.harness,
-        ...(showArm ? [r.arm ?? 'n/a'] : []),
+        ...(showEnvironment ? [r.environment ?? 'n/a'] : []),
         r.case ?? 'n/a',
         link,
         shot.status === null ? 'n/a' : String(shot.status),
         shot.pageErrors === null ? 'n/a' : String(shot.pageErrors),
         ...(showNotes ? [shot.meta ?? 'n/a'] : []),
-        shot.attempt.id,
+        shot.trial.id,
       ])
     }
   }
@@ -576,13 +649,13 @@ function capturesMarkdown(gallery: CaptureGallery, blockLevel: number): string[]
     table(
       [
         'Coding harness',
-        ...(showArm ? ['Arm'] : []),
+        ...(showEnvironment ? ['Environment'] : []),
         'Case',
         'Capture',
         'HTTP',
         'Page errors',
         ...(showNotes ? ['Notes'] : []),
-        'Attempt',
+        'Trial',
       ],
       rows,
     ),
@@ -596,8 +669,8 @@ function failuresMarkdown(f: FailureClusters, blockLevel: number): string[] {
   if (f.clusters.length) {
     lines.push(
       table(
-        ['Kind', 'Label', 'At', 'Count', 'Attempts'],
-        f.clusters.map((c) => [c.kind, c.label, c.at ?? 'n/a', c.count.text, citeList(c.attempts)]),
+        ['Kind', 'Label', 'At', 'Count', 'Trials'],
+        f.clusters.map((c) => [c.kind, c.label, c.at ?? 'n/a', c.count.text, citeList(c.trials)]),
       ),
       '',
     )
@@ -628,6 +701,7 @@ function evalSectionMarkdown(section: EvalSection, single: boolean): string {
     }
     lines.push('')
   }
+  lines.push(...cellsMarkdown(section, blockLevel))
   if (section.primary?.kind === 'task') lines.push(...taskMarkdown(section.primary, blockLevel))
   if (section.primary?.kind === 'comparison') {
     lines.push(...comparisonMarkdown(section.primary, blockLevel))
@@ -672,7 +746,7 @@ export const blockMarkdown: BlockMarkdown = {
     if (rollup.rows.length) {
       lines.push(
         table(
-          ['Evaluation', 'Shape / arms', 'Primary result', 'Effort'],
+          ['Evaluation', 'Shape / environments', 'Primary result', 'Effort'],
           rollup.rows.map((r) => [
             `[${r.name}](#${r.anchor})`,
             `${r.shapes.join(', ')}; ${r.design}`,
@@ -698,14 +772,14 @@ export const blockMarkdown: BlockMarkdown = {
       h(2, 'Coding harnesses'),
       '',
       table(
-        ['Coding harness', 'Model', 'Effort', 'Served models', 'Gateway', 'Attempts'],
+        ['Coding harness', 'Model', 'Effort', 'Served models', 'Gateway', 'Trials'],
         rows.map((r: RosterRow) => [
           r.harness,
           r.model ?? 'n/a',
           r.effort ?? 'n/a',
           r.servedModels.join(', ') || 'n/a',
           r.gateway ?? 'n/a',
-          String(r.attempts),
+          String(r.trials),
         ]),
       ),
       '',
@@ -756,46 +830,54 @@ export const blockMarkdown: BlockMarkdown = {
     for (const w of state.warnings) lines.push(`> **Warning:** ${w}`, '')
     return lines.join('\n')
   },
-  attemptIndex(rows: AttemptIndexRow[], _single) {
+  trialIndex(rows: TrialIndexRow[], _single) {
     void _single
     if (rows.length === 0) return ''
-    const lines = [h(2, 'Attempt index'), '']
+    const lines = [h(2, 'Trial index'), '']
     lines.push(
       table(
         [
           'ID',
           'Eval',
-          'Coding harness',
-          'Arm / Case',
+          'Agent',
+          'Environment / Case',
           'Outcome',
-          'Tokens',
-          'Agent time',
+          'What happened',
+          'Steps',
           'Tools',
+          'Time',
+          'Cost',
           'Diff',
           'Evidence',
         ],
         rows.map((r) => {
           const evidence = [
-            r.links.trajectory ? `[trajectory](${r.links.trajectory})` : null,
-            r.links.diff ? `[diff](${r.links.diff})` : null,
-            ...r.links.captures.map((c) => `[${c.name}](${c.href})`),
-            ...r.links.questions.map((q, i) => `[q${i + 1}](${q})`),
+            r.finalState.files.trajectory ? `[trajectory](${r.finalState.files.trajectory})` : null,
+            r.finalState.files.diff ? `[diff](${r.finalState.files.diff})` : null,
+            r.finalState.files.execs ? `[execs](${r.finalState.files.execs})` : null,
+            r.finalState.files.workspace ? `[workspace](${r.finalState.files.workspace})` : null,
+            ...r.finalState.artifacts.map((a) => `[${a.name}](${a.href})`),
+            ...r.finalState.files.questions.map((q, i) => `[q${i + 1}](${q})`),
           ]
             .filter(Boolean)
             .join(', ')
+          const agentLabel = r.agent.model ? `${r.agent.harness} (${r.agent.model})` : r.agent.id
           return [
-            `<a id="${attemptAnchorId(r.key)}"></a>${r.id}`,
+            `<a id="${trialAnchorId(r.key)}"></a>${r.id}`,
             r.evalId,
-            r.harness,
-            [r.arm, r.case].filter(Boolean).join(' / ') || 'n/a',
+            agentLabel,
+            [r.environment, r.case].filter(Boolean).join(' / ') || 'n/a',
             r.reclassified ? `${r.outcome} (reclassified)` : r.outcome,
-            r.tokens.text,
-            r.agentMs.text,
+            r.whatHappened || 'n/a',
+            r.steps.value !== null ? r.steps.text : 'n/a',
             r.toolCalls.text,
-            r.diff?.text ?? 'not recorded',
+            r.durationMs.text,
+            r.costUsd.value !== null ? r.costUsd.text : 'n/a',
+            r.finalState.diff?.text ?? 'not recorded',
             evidence || 'n/a',
           ]
         }),
+        new Set([0, 11]),
       ),
       '',
     )
@@ -810,10 +892,10 @@ export function runReportMarkdown(report: RunReport): string {
   parts.push('')
   parts.push(headerLine(report.header))
   parts.push('')
-  const meta = `Run \`${report.runId}\` by ${report.header.author}, ${report.header.startedAt.slice(0, 10)}, reeval ${report.header.reeval}${report.header.profile ? `, profile \`${report.header.profile}\`` : ''}, ${
-    report.header.runsPerCell === null
-      ? 'varying runs per cell'
-      : `${report.header.runsPerCell} run${report.header.runsPerCell === 1 ? '' : 's'} per cell`
+  const meta = `Run \`${report.runId}\` by ${report.header.author}, ${report.header.startedAt.slice(0, 10)}, reeval ${report.header.reeval}${report.header.suite ? `, suite \`${report.header.suite}\`` : ''}, ${
+    report.header.trialsPerCell === null
+      ? 'varying trials per cell'
+      : `${report.header.trialsPerCell} trial${report.header.trialsPerCell === 1 ? '' : 's'} per cell`
   }.`
   parts.push(meta)
   parts.push('')
@@ -826,7 +908,7 @@ export function runReportMarkdown(report: RunReport): string {
   }
   if (report.actions.length) parts.push(blockMarkdown.actions(report.actions))
   parts.push(blockMarkdown.provenance(report.provenance))
-  parts.push(blockMarkdown.attemptIndex(report.attempts, report.single))
+  parts.push(blockMarkdown.trialIndex(report.trials, report.single))
   return `${parts
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')

@@ -19,11 +19,7 @@ import { claudeCodeVertexAliasRefusal } from '../contract/harness.ts'
 import type { ModelSpecific } from '../environment/harness-wire.ts'
 import { type BrokeredToken, cachedTokenSource, type TokenSource } from '../environment/token.ts'
 import { UsageError } from '../errors.ts'
-import type {
-  AgentHarnessDescriptor,
-  GatewayDescriptor,
-  VertexGatewayDescriptor,
-} from '../types.ts'
+import type { GatewayDescriptor, RealAgent, VertexGatewayDescriptor } from '../types.ts'
 
 export {
   VERTEX_PROJECT_ENV,
@@ -78,7 +74,7 @@ export function adcTokenSource(now = Date.now): TokenSource {
 }
 
 let shared: TokenSource | undefined
-/** The process's one ADC token source, shared by every attempt in it. */
+/** The process's one ADC token source, shared by every trial in it. */
 export const vertexTokens = (): TokenSource => {
   shared ??= cachedTokenSource(adcTokenSource())
   return shared
@@ -384,16 +380,16 @@ export function vertexModelProbe(
  * Claude Code's `sonnet` and `opusplan` aliases name a retiring model there.
  * A bare fx id is OpenAI's everywhere else, so only a bare `gemini-…` one is taken as Google's.
  */
-export function vertexModelRefusalFor(h: AgentHarnessDescriptor): string | undefined {
-  if (h.kind === 'claude-code') return claudeCodeVertexAliasRefusal(h.model)
+export function vertexModelRefusalFor(h: RealAgent): string | undefined {
+  if (h.harness === 'claude-code') return claudeCodeVertexAliasRefusal(h.model)
   const provider = /^([^/]+)\//.exec(h.model)?.[1]
-  const served = VERTEX_AGENT_PROVIDERS[h.kind]
+  const served = VERTEX_AGENT_PROVIDERS[h.harness]
   if (served) {
     return provider && served.providers.includes(provider)
       ? undefined
       : `${served.only}, not ${JSON.stringify(h.model)}: use a Gemini model, such as google/gemini-3.8-flash`
   }
-  if (h.kind !== 'fx') return undefined
+  if (h.harness !== 'fx') return undefined
   if (provider === 'google' || (!provider && /^gemini-/.test(h.model))) return undefined
   return `fx reaches Vertex AI only on its Chat Completions endpoint, which serves Google's models, not ${JSON.stringify(h.model)}: use a Gemini model, such as google/gemini-3.8-flash`
 }

@@ -8,10 +8,8 @@ terse = base.extend("terse", {"env": {"MODE": "terse"}})
 @evaluate(
     "one question",
     {
-        "compare": {"control": base, "variants": [skilled]},
-        "questions": [
-            {"question": "Which handles state more cleanly?", "across": "environment", "diff": True}
-        ],
+        "compare": {"baseline": base, "variants": [skilled]},
+        "questions": [{"question": "Which handles state more cleanly?", "pairwise": True}],
     },
 )
 async def one_question(c): ...
@@ -20,18 +18,13 @@ async def one_question(c): ...
 @evaluate(
     "two questions, one with its own model",
     {
-        "compare": {"control": base, "variants": [skilled, terse]},
+        "compare": {"baseline": base, "variants": [skilled, terse]},
         "questions": [
-            {
-                "question": "Which handles state more cleanly?",
-                "across": ["environment", "agent"],
-                "diff": True,
-            },
+            "How do the variants differ in how they handle state?",
             {
                 "question": "Which follows the house style more closely?",
+                "pairwise": True,
                 "model": "google/gemini-3.8-flash",
-                "across": "environment",
-                "diff": True,
             },
         ],
     },
@@ -42,8 +35,8 @@ async def two_questions(c): ...
 @evaluate(
     "pinned",
     {
-        "compare": {"control": base, "variants": [skilled]},
-        "questions": [{"question": "Which is shorter?", "across": "environment", "diff": True}],
+        "compare": {"baseline": base, "variants": [skilled]},
+        "questions": [{"question": "Which is shorter?", "pairwise": True}],
         "pin": ["compare"],
     },
 )

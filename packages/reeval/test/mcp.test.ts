@@ -25,17 +25,17 @@ type Json = Record<string, unknown>
 type Tool = { structuredContent?: unknown; content: unknown; isError?: boolean }
 
 const config = `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({ files: process.env.BREAK ? {} : { 'ok.txt': 'y' } }),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  analysis: {
-    model: fakeAnalysis({
+  explain: {
+    model: fakeExplain({
       output: () => ({
         tldr: 'Both evals pass.', whatHappened: [], results: [], why: [], anomalies: [],
         actions: [], confidence: { overall: 'high', why: 'one run' },
@@ -122,7 +122,7 @@ describe('reeval mcp', () => {
     assert.equal((await runCli(dir, ['run', '--record'])).code, 0)
     const second = await runCli(dir, ['run', '--record'], { env: { BREAK: '1' } })
     assert.equal(second.code, 1, 'the second run fails both evals')
-    const saved = await runCli(dir, ['analyze', '--save'])
+    const saved = await runCli(dir, ['explain', '--save'])
     assert.equal(saved.code, 0, saved.stderr)
     runs = (await cliJson(dir, ['history'])).runs.map((r: { runId: string }) => r.runId)
     assert.equal(runs.length, 2)
@@ -233,15 +233,15 @@ describe('reeval mcp', () => {
     )
     const md = await json(modern, 'show', { format: 'md' })
     assert.equal(md.markdown, (await runCli(dir, ['show', '--md'])).stdout.trimEnd())
-    assert.deepEqual(await json(modern, 'compare', { all: true }), await cliJson(dir, ['compare']))
+    assert.deepEqual(await json(modern, 'compare', { all: true }), await cliJson(dir, ['diff']))
     const both = await json(modern, 'compare', { base: runs[0], head: runs[1], all: true })
-    const cliBoth = await cliJson(dir, ['compare', runs[0] as string, runs[1] as string])
+    const cliBoth = await cliJson(dir, ['diff', runs[0] as string, runs[1] as string])
     assert.deepEqual(both, cliBoth)
     assert.deepEqual(await json(modern, 'compare', { base: runs[0], head: runs[1] }), {
       ...cliBoth,
       same: 0,
     })
-    const itself = await cliJson(dir, ['compare', runs[0] as string, runs[0] as string])
+    const itself = await cliJson(dir, ['diff', runs[0] as string, runs[0] as string])
     const rows = itself.rows as Json[]
     assert.ok(rows.length && rows.every((r) => r.status === 'same'))
     assert.deepEqual(await json(modern, 'compare', { base: runs[0], head: runs[0] }), {
@@ -268,16 +268,16 @@ describe('reeval mcp', () => {
     assert.match(textOf(missing), /No run matches "nope"/)
   })
 
-  test('failures says why each attempt failed, and whether its cell failed before', async () => {
+  test('failures says why each trial failed, and whether its cell failed before', async () => {
     const r = await json(modern, 'failures')
     assert.equal(r.runId, runs[1])
     assert.equal(r.failing, 2)
-    const attempts = r.attempts as Json[]
+    const trials = r.trials as Json[]
     assert.deepEqual(
-      attempts.map((a) => a.eval),
+      trials.map((a) => a.eval),
       [`also-writes-ok-${PLANTED}`, 'writes-ok'],
     )
-    const [first] = attempts as [Json]
+    const [first] = trials as [Json]
     assert.equal(first.outcome, 'fail')
     assert.equal(first.gated, true)
     assert.deepEqual(
@@ -300,7 +300,7 @@ describe('reeval mcp', () => {
 
     const one = await json(modern, 'failures', { filter: 'also', tail: 1 })
     assert.equal(one.failing, 1)
-    const [only] = one.attempts as [Json]
+    const [only] = one.trials as [Json]
     assert.equal((only.trajectory as { tail: Json[] }).tail.length, 1)
     const clean = await json(modern, 'failures', { run: runs[0] })
     assert.equal(clean.failing, 0)
@@ -311,24 +311,24 @@ describe('reeval mcp', () => {
     const r = await json(modern, 'analysis', { run: runs[1] })
     const entries = r.entries as Array<{
       source: string
-      doc: { anchor: string; analysis: { tldr: string } }
+      doc: { anchor: string; explain: { tldr: string } }
     }>
     assert.equal(r.runId, runs[1])
     assert.ok(entries.some((e) => e.source === 'saved'))
     assert.equal(entries[0]?.doc.anchor, runs[1])
-    assert.equal(entries[0]?.doc.analysis.tldr, 'Both evals pass.')
+    assert.equal(entries[0]?.doc.explain.tldr, 'Both evals pass.')
     assert.deepEqual((await json(modern, 'analysis', { run: runs[0] })).entries, [])
   })
 
   test('trajectories, as a tool and as resources; runs are resources', async () => {
     const record = await cliJson(dir, ['show'])
-    const attempt = record.evals[0].attempts[0]
-    const r = await json(modern, 'trajectory', { attempt: attempt.key })
-    assert.equal(r.attempt, attempt.key)
+    const trial = record.evals[0].trials[0]
+    const r = await json(modern, 'trajectory', { trial: trial.key })
+    assert.equal(r.trial, trial.key)
     const lines = r.lines as Json[]
     assert.equal(r.total, lines.length)
     assert.ok(lines.some((l) => l.type === 'prompt' && l.text === 'go'))
-    const page = await json(modern, 'trajectory', { attempt: attempt.key, offset: 1, limit: 1 })
+    const page = await json(modern, 'trajectory', { trial: trial.key, offset: 1, limit: 1 })
     assert.deepEqual(page.lines, lines.slice(1, 2))
 
     const read = await modern.readResource({ uri: r.uri as string })
@@ -350,8 +350,8 @@ describe('reeval mcp', () => {
       await cliJson(dir, ['show', runs[0] as string]),
     )
 
-    const ambiguous = await call(modern, 'trajectory', { attempt: attempt.id })
-    assert.ok(ambiguous.isError, 'two evals share the attempt id')
+    const ambiguous = await call(modern, 'trajectory', { trial: trial.id })
+    assert.ok(ambiguous.isError, 'two evals share the trial id')
     assert.match(textOf(ambiguous), /use its key/)
     for (const bad of [
       `reeval://runs/${runs[0]}/trajectories/..%2F..%2Freeval.config.ts`,

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
@@ -17,7 +17,6 @@ export default defineConfig({
     fakeAgent({ id: 'fake-careful', script: [[{ exec: 'node --test' }]], files }),
   ],
   sandbox: fakeSandbox(),
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: { ...profiles },
+  // Real agents: `REEVAL_AGENT=claude-code pnpm eval`, or any other in ../agents.ts.
+  ...realAgent(),
 })

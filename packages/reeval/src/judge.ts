@@ -1,6 +1,6 @@
 // `reeval/judge`: judge helpers and types. Models are `'provider/model'` strings or AI SDK
 // decision model objects, e.g. `openai.decisionModel('…')`.
-import type { FakeAnalysisModel, FakeJudgeModel } from './types.ts'
+import type { FakeExplainModel, FakeJudgeModel } from './types.ts'
 
 /**
  * A judge that returns `score` without calling a model, for tests and dry runs, and `answer` to a
@@ -20,18 +20,18 @@ export const fakeJudge = ({
 })
 
 /**
- * An analysis model for tests: `reeval analyze` gets `output` (or `output(digest)`) back as the
- * model's structured answer, each pairwise question's pair gets `vote` (a fixed `'A'`, `'B'` or
- * `'tie'`, `{ winner, reason? }`, a function of the blinded pair, or `{ error }`), and each
- * question asked of one attempt gets `answer` (its text, `{ choice?, text? }`, a function of the
- * blinded attempt, or `{ error }`), through the same parsing and validation as a real one.
+ * An explanation model for tests: `reeval explain` gets `output` (or `output(digest)`) back as the
+ * model's structured answer, each `pairwise: true` question pass gets `vote` (a fixed `'A'`, `'B'`
+ * or `'tie'`, `{ pick, reasoning? }`, a function of the blinded pair, or `{ error }`), and each
+ * freeform question gets `answer` (its text, `{ answer, citations? }`, a function of the eval
+ * context and query source, or `{ error }`), through the same runner and validation as a real one.
  */
-export const fakeAnalysis = ({
+export const fakeExplain = ({
   output,
   vote,
   answer,
-}: Pick<FakeAnalysisModel, 'output' | 'vote' | 'answer'>): FakeAnalysisModel => ({
-  kind: 'fake-analysis',
+}: Pick<FakeExplainModel, 'output' | 'vote' | 'answer'>): FakeExplainModel => ({
+  kind: 'fake-explain',
   ...(output !== undefined ? { output } : {}),
   ...(vote !== undefined ? { vote } : {}),
   ...(answer !== undefined ? { answer } : {}),
@@ -39,13 +39,14 @@ export const fakeAnalysis = ({
 
 export { RECOMMENDED_JUDGE_MODEL } from './judge/index.ts'
 export type {
-  AnalysisConfig,
-  BlindAttempt,
-  BlindPair,
   ConfigJudgeOptions,
-  FakeAnalysisModel,
+  ExplainConfig,
   FakeAnswer,
+  FakeExplainModel,
   FakeJudgeModel,
+  FakePairInput,
+  FakePick,
+  FakeQuestionInput,
   FakeVote,
   JudgeArtifactRef,
   JudgeInputs,

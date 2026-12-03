@@ -6,7 +6,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -48,8 +48,7 @@
         "questions": [
           {
             "question": "Which handles state more cleanly?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ]
       },
@@ -64,7 +63,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -126,16 +125,11 @@
           ]
         },
         "questions": [
-          {
-            "question": "Which handles state more cleanly?",
-            "across": ["environment", "agent"],
-            "diff": true
-          },
+          "How do the variants differ in how they handle state?",
           {
             "question": "Which follows the house style more closely?",
-            "model": "google/gemini-3.8-flash",
-            "across": "environment",
-            "diff": true
+            "pairwise": true,
+            "model": "google/gemini-3.8-flash"
           }
         ]
       },
@@ -150,7 +144,7 @@
       "mode": "run",
       "options": {
         "compare": {
-          "control": {
+          "baseline": {
             "kind": "environment",
             "name": "base",
             "layers": [
@@ -192,8 +186,7 @@
         "questions": [
           {
             "question": "Which is shorter?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ],
         "pin": ["compare"]

@@ -3,18 +3,12 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { opencodeModelError } from './agent.ts'
-import { pairFactors } from './compare/pairs.ts'
-import { mergeQuestion, withQuestionDefaults } from './compare/state.ts'
 import { compareProblem } from './contract/compare.ts'
 import { sandboxProblem } from './contract/docker.ts'
 import { harnessProblem } from './contract/harness.ts'
 import { judgeProblem } from './contract/judge.ts'
-import { snapshotProblem, targetProblem } from './contract/plain.ts'
-import {
-  isEvaluationModel,
-  questionOptionsProblem,
-  questionsProblem,
-} from './contract/questions.ts'
+import { gateProblem, minScoreProblem, snapshotProblem } from './contract/plain.ts'
+import { isEvaluationModel, normalizeQuestion, questionsProblem } from './contract/questions.ts'
 import { closest } from './contract/shared.ts'
 import { parseDuration } from './duration.ts'
 import { autoHosts, layerEgress, ownEgressLabel, plannedEgress } from './egress.ts'
@@ -41,6 +35,7 @@ import {
   workspaceOf,
 } from './environment.ts'
 import { UsageError } from './errors.ts'
+import { gatesLabel, normalizeGateList, resolveEvalGates } from './gate.ts'
 import type { VertexSettings } from './gateway/vertex.ts'
 import { HARNESS_EXAMPLE, isAgentKind } from './harness/agents.ts'
 import { harnessEffort } from './harness/effort.ts'
@@ -55,56 +50,51 @@ import {
   sandboxHelpers,
   sandboxKind,
 } from './sandbox/kinds.ts'
-import { COMPARE_RUNS } from './stats.ts'
-import { blocks, DEFAULT_TARGET, targetGate, targetLabel } from './target.ts'
+import { COMPARE_TRIALS } from './stats.ts'
 import type {
+  Agent,
+  AgentEdit,
   CaptureOptions,
   Cell,
-  CellGate,
-  ConfigJudgeOptions,
   Duration,
   Egress,
   Environment,
   EnvironmentEdit,
-  EnvironmentsOption,
+  EnvironmentOption,
   EnvVars,
   EvalOptions,
   EvalPlan,
-  HarnessDescriptor,
-  HarnessEdit,
+  GateOption,
   HarnessOptions,
   JudgeOptions,
-  PairFactor,
   PinnableKey,
   PlannedEgress,
   PlannedQuestion,
   ProviderDescriptor,
   Question,
-  QuestionOptions,
-  QuestionStateOptions,
-  ResolvedProfile,
+  ResolvedGate,
   ResolvedSnapshot,
+  ResolvedSuite,
   Revision,
-  Runs,
   SandboxDescriptor,
   SandboxWarning,
   SnapshotOption,
-  Target,
+  Trials,
 } from './types.ts'
 
 /** Every eval/group option key `checkOptions` accepts. The feature matrix holds each to an inventory entry. */
 export const EVAL_OPTION_KEYS = [
   'agents',
   'sandbox',
-  'environments',
+  'environment',
   'compare',
-  'runs',
-  'target',
+  'trials',
+  'minScore',
+  'gate',
   'env',
   'egress',
   'judge',
   'capture',
-  'question',
   'questions',
   'timeout',
   'snapshot',
@@ -122,15 +112,17 @@ const SUGGEST: Record<string, string> = {
   harnesses: 'agents',
   agent: 'agents',
   sandboxes: 'sandbox',
-  environment: 'environments',
+  environments: 'environment',
   baseline: 'compare',
   control: 'compare',
   variants: 'compare',
-  repeat: 'runs',
-  repeats: 'runs',
-  iterations: 'runs',
-  trials: 'runs',
-  bestOf: 'runs',
+  runs: 'trials',
+  repeat: 'trials',
+  repeats: 'trials',
+  iterations: 'trials',
+  attempts: 'trials',
+  tries: 'trials',
+  bestOf: 'trials',
   secrets: 'env',
   vars: 'env',
   network: 'egress',
@@ -141,7 +133,8 @@ const SUGGEST: Record<string, string> = {
   pins: 'pin',
   workspace: 'snapshot',
   snapshots: 'snapshot',
-  threshold: 'target',
+  threshold: 'minScore',
+  target: 'gate',
 }
 
 /**
@@ -157,12 +150,18 @@ export function mergeSnapshot(
   return { when: inner.when ?? outer.when, compress: inner.compress ?? outer.compress }
 }
 
-/** Throws unless `value` is a target from `regression()` or `capability()`. */
-export function checkTarget(value: unknown, where: string): void {
-  const problem = targetProblem(value, where)
+/** Throws unless `value` is a valid `gate` option (`Gate | Gate[] | false`). */
+export function checkGate(value: unknown, where: string): void {
+  const problem = gateProblem(value, where)
   if (problem) throw new UsageError(problem)
 }
-const PINNABLE: PinnableKey[] = ['agents', 'runs', 'compare']
+
+/** Throws unless `value` is a valid `minScore` (number from 0 to 1). */
+export function checkMinScore(value: unknown, where: string): void {
+  const problem = minScoreProblem(value, where)
+  if (problem) throw new UsageError(problem)
+}
+const PINNABLE: PinnableKey[] = ['agents', 'trials', 'compare']
 
 const ID = /^[A-Za-z0-9._:@+\-=[\]]+$/
 
@@ -170,7 +169,7 @@ const digest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 8)
 
 /** The shared options in a cell id: `[tools=bash+read]`, the others as a hash of their value. */
-function optionsId(h: HarnessDescriptor): string {
+function optionsId(h: Agent): string {
   const o = h as Partial<HarnessOptions>
   const set = (list: readonly string[]) => [...new Set(list)].sort()
   return [
@@ -182,14 +181,14 @@ function optionsId(h: HarnessDescriptor): string {
   ].join('')
 }
 
-export function harnessId(h: HarnessDescriptor): string {
+export function harnessId(h: Agent): string {
   if (h.id) return h.id
   const effort = harnessEffort(h)
   const effortPart = effort ? `[effort=${idPart(effort)}]` : ''
   // The fake agent takes none of the shared options: its `tools` are its own scripted calls.
-  if (h.kind === 'fake') return `fake${effortPart}`
+  if (h.harness === 'fake') return `fake${effortPart}`
   const suffix = `${effortPart}${optionsId(h)}`
-  const base = h.model ? `${h.kind}:${idPart(h.model)}` : h.kind
+  const base = h.model ? `${h.harness}:${idPart(h.model)}` : h.harness
   return `${base}${suffix}`
 }
 
@@ -198,7 +197,7 @@ export const sandboxProvider = (s: SandboxDescriptor): string => sandboxKind(s).
 
 export { sandboxId }
 
-/** The planned attempts' sandboxes by id, once each, or `fallback`'s when none is planned. */
+/** The planned trials' sandboxes by id, once each, or `fallback`'s when none is planned. */
 export function plannedSandboxIds(
   planned: SandboxDescriptor[],
   fallback: SandboxDescriptor,
@@ -217,8 +216,8 @@ export const plannedSandboxes = (planned: SandboxDescriptor[], fallback: Sandbox
 export const cellKey = (harness: string, environment: string, sandbox: string) =>
   `${harness}/${environment}/${sandbox}`
 
-const isHarness = (v: unknown): v is HarnessDescriptor =>
-  isObjectLike(v) && (v.kind === 'fake' || isAgentKind(v.kind))
+const isHarness = (v: unknown): v is Agent =>
+  isObjectLike(v) && (v.harness === 'fake' || isAgentKind(v.harness))
 
 function checkMaxConcurrent(value: unknown, where: string): void {
   if (value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 1)) {
@@ -238,23 +237,21 @@ const describe = (value: unknown) => {
   return JSON.stringify(value) ?? String(value)
 }
 
-/** `compare: false` and `environments` beside `compare` are never legal options. */
+/** `compare: false` and `environment` beside `compare` are never legal options. */
 export function refuseIllegalCompare(
-  options: { environments?: unknown; compare?: unknown },
+  options: { environment?: unknown; compare?: unknown },
   where: string,
 ): void {
   if (options.compare === false) {
     throw new UsageError(
-      `compare: false can't be set in ${where}. A profile turns compare off with limit.compare: false, which runs the control and strips the variants. On a group or eval, omit compare or pass compare: { control, variants }.`,
+      `compare: false can't be set in ${where}. A suite turns compare off with compare: false, which runs the baseline and strips the variants. On a group or eval, omit compare or pass compare: { baseline, variants }.`,
     )
   }
-  if (options.environments !== undefined && options.compare !== undefined) {
-    const first = Array.isArray(options.environments)
-      ? options.environments[0]
-      : options.environments
+  if (options.environment !== undefined && options.compare !== undefined) {
+    const first = Array.isArray(options.environment) ? options.environment[0] : options.environment
     const name = isObjectLike(first) && typeof first.name === 'string' ? first.name : 'app'
     throw new UsageError(
-      `${where} sets both environments and compare. With compare, the control is compare.control: move it there, as compare: { control: ${name}, variants: [...] }.`,
+      `${where} sets both environment and compare. With compare, the baseline is compare.baseline: move it there, as compare: { baseline: ${name}, variants: [...] }.`,
     )
   }
 }
@@ -263,38 +260,38 @@ const isRevision = (value: unknown): value is Revision =>
   (typeof value === 'number' && Number.isSafeInteger(value)) ||
   (typeof value === 'string' && value.trim() !== '')
 
-/** `runs: 3` or `runs: { bestOf: 5 }`, refused in the words of whichever it was meant to be. */
-function checkRuns(runs: unknown, where: string): void {
-  if (typeof runs === 'number' && Number.isInteger(runs) && runs >= 1) return
-  if (typeof runs === 'number') {
+/** `trials: 3` or `trials: { bestOf: 5 }`, refused in the words of whichever it was meant to be. */
+export function checkTrials(trials: unknown, where: string): void {
+  if (typeof trials === 'number' && Number.isInteger(trials) && trials >= 1) return
+  if (typeof trials === 'number') {
     throw new UsageError(
-      `runs in ${where} must be a whole number of at least 1 (got ${JSON.stringify(runs)})`,
+      `trials in ${where} must be a whole number of at least 1 (got ${JSON.stringify(trials)})`,
     )
   }
-  if (!isObjectLike(runs)) {
+  if (!isObjectLike(trials)) {
     throw new UsageError(
-      `runs in ${where} must be a whole number of at least 1, or { bestOf: n } (got ${JSON.stringify(runs)})`,
+      `trials in ${where} must be a whole number of at least 1, or { bestOf: n } (got ${JSON.stringify(trials)})`,
     )
   }
-  const extra = Object.keys(runs).find((k) => k !== 'bestOf')
+  const extra = Object.keys(trials).find((k) => k !== 'bestOf')
   if (extra !== undefined) {
     throw new UsageError(
-      `runs in ${where} takes { bestOf: n } only (got the key "${extra}"), e.g. runs: { bestOf: 3 }`,
+      `trials in ${where} takes { bestOf: n } only (got the key "${extra}"), e.g. trials: { bestOf: 3 }`,
     )
   }
-  const { bestOf } = runs
+  const { bestOf } = trials
   if (!(Number.isInteger(bestOf) && (bestOf as number) >= 3 && (bestOf as number) % 2 === 1)) {
     throw new UsageError(
-      `runs.bestOf in ${where} must be an odd whole number of 3 or more, so one side always has a majority, e.g. runs: { bestOf: 3 } (got ${JSON.stringify(bestOf)})`,
+      `trials.bestOf in ${where} must be an odd whole number of 3 or more, so one side always has a majority, e.g. trials: { bestOf: 3 } (got ${JSON.stringify(bestOf)})`,
     )
   }
 }
 
-/** The most attempts `runs` plans a cell, and its `bestOf` when it has one. */
-export const runsOf = (runs: Runs): { runs: number; bestOf?: number } =>
-  typeof runs === 'number' ? { runs } : { runs: runs.bestOf, bestOf: runs.bestOf }
+/** The most trials `trials` plans a cell, and its `bestOf` when it has one. */
+export const trialsOf = (trials: Trials): { trials: number; bestOf?: number } =>
+  typeof trials === 'number' ? { trials } : { trials: trials.bestOf, bestOf: trials.bestOf }
 
-/** How many of a best-of cell's attempts always run: the majority. */
+/** How many of a best-of cell's trials always run: the majority. */
 export const majorityOf = (bestOf: number) => (bestOf + 1) / 2
 
 /** Throws on keys that aren't options, and on values of the wrong shape, suggesting a fix. */
@@ -316,8 +313,9 @@ export function checkOptions(options: object, where: string, allowed = KNOWN): v
     throw new UsageError(`Unknown option "${key}" in ${where}.${hint}`)
   }
   const o = options as EvalOptions
-  if (o.runs !== undefined) checkRuns(o.runs, where)
-  if (o.target !== undefined) checkTarget(o.target, where)
+  if (o.trials !== undefined) checkTrials(o.trials, where)
+  if (o.minScore !== undefined) checkMinScore(o.minScore, where)
+  if (o.gate !== undefined) checkGate(o.gate, where)
   if (
     o.tags !== undefined &&
     (!Array.isArray(o.tags) || o.tags.some((t) => typeof t !== 'string'))
@@ -348,15 +346,15 @@ export function checkOptions(options: object, where: string, allowed = KNOWN): v
     const limit = maxConcurrentProblem(o.sandbox, where)
     if (limit) throw new UsageError(limit)
   }
-  if (o.environments !== undefined) checkEnvironments(o.environments, where)
-  const raw = options as { environments?: unknown; compare?: unknown }
+  if (o.environment !== undefined) checkEnvironment(o.environment, where)
+  const raw = options as { environment?: unknown; compare?: unknown }
   refuseIllegalCompare(raw, where)
   if (o.compare !== undefined) {
     const problem = compareProblem(o.compare, where, z.custom<Environment>(isEnvironment))
     if (problem) throw new UsageError(problem)
-    const { control, variants } = o.compare
+    const { baseline, variants } = o.compare
     for (const [label, env] of [
-      ['compare.control', control],
+      ['compare.baseline', baseline],
       ...variants.map((v, i) => [`compare.variants[${i}]`, v] as const),
     ] as const) {
       const bad = env && environmentDataProblem(env, label, where)
@@ -367,13 +365,11 @@ export function checkOptions(options: object, where: string, allowed = KNOWN): v
     const bad = Array.isArray(o.pin) ? o.pin.filter((k) => !PINNABLE.includes(k)) : [o.pin]
     if (bad.length) {
       throw new UsageError(
-        `pin in ${where} lists agents, runs and/or compare (got ${bad.map((k) => JSON.stringify(k)).join(', ')})`,
+        `pin in ${where} lists agents, trials and/or compare (got ${bad.map((k) => JSON.stringify(k)).join(', ')})`,
       )
     }
   }
   if (o.capture !== undefined) checkCapture(o.capture, where)
-  const questionIssue = o.question !== undefined && questionOptionsProblem(o.question, where)
-  if (questionIssue) throw new UsageError(questionIssue)
   const questionsIssue = o.questions !== undefined && questionsProblem(o.questions, where)
   if (questionsIssue) throw new UsageError(questionsIssue)
 }
@@ -458,36 +454,36 @@ function checkCaptureModel(value: unknown, where: string): void {
   }
 }
 
-/** Each environment `environments` names, as one, a list or an edit, comes from defineEnvironment. */
-function checkEnvironments(value: EnvironmentsOption, where: string): void {
+/** Each environment `environment` names, as one, a list or an edit, comes from defineEnvironment. */
+function checkEnvironment(value: EnvironmentOption, where: string): void {
   if (typeof value === 'function') return
   let list: unknown[]
-  let label = 'environments'
+  let label = 'environment'
   if (isEnvironmentEdit(value)) {
     if ('add' in value && 'only' in value) {
       throw new UsageError(
-        `environments in ${where} takes { add } or { only }, not both. Use add to append to the inherited environments, only to keep some of them.`,
+        `environment in ${where} takes { add } or { only }, not both. Use add to append to the inherited environments, only to keep some of them.`,
       )
     }
     if ('only' in value) {
       const names = [value.only].flat()
       if (!names.length || names.some((n) => typeof n !== 'string')) {
         throw new UsageError(
-          `environments { only } in ${where} lists environment names, e.g. { only: ['app'] } (got ${describe(value.only)})`,
+          `environment { only } in ${where} lists environment names, e.g. { only: ['app'] } (got ${describe(value.only)})`,
         )
       }
       return
     }
     list = [value.add].flat()
-    label = 'environments.add'
+    label = 'environment.add'
   } else list = [value].flat()
   if (list.length === 0) {
     throw new UsageError(
-      `${label} is an empty list in ${where}. Give at least one, or leave environments out.`,
+      `${label} is an empty list in ${where}. Give at least one, or leave environment out.`,
     )
   }
   list.forEach((env, i) => {
-    const at = Array.isArray(value) || label !== 'environments' ? `${label}[${i}]` : label
+    const at = Array.isArray(value) || label !== 'environment' ? `${label}[${i}]` : label
     if (!isEnvironment(env)) {
       throw new UsageError(
         `${at} in ${where} must come from defineEnvironment(…) (got ${describe(env)})`,
@@ -501,9 +497,9 @@ function checkEnvironments(value: EnvironmentsOption, where: string): void {
 const isEnvironmentEdit = (v: unknown): v is EnvironmentEdit =>
   isObjectLike(v) && !Array.isArray(v) && !isEnvironment(v) && ('add' in v || 'only' in v)
 
-function applyEnvironments(
+function applyEnvironment(
   inherited: Environment[],
-  value: EvalOptions['environments'],
+  value: EvalOptions['environment'],
   where: string,
 ): Environment[] {
   if (value === undefined) return inherited
@@ -511,20 +507,20 @@ function applyEnvironments(
     typeof value === 'function'
       ? value(inherited)
       : isEnvironmentEdit(value)
-        ? editEnvironments(inherited, value, where)
+        ? editEnvironment(inherited, value, where)
         : value
   const list = [next].flat()
   if (list.length === 0) {
     throw new UsageError(
-      `environments is an empty list in ${where}. Give at least one, or leave environments out.`,
+      `environment is an empty list in ${where}. Give at least one, or leave environment out.`,
     )
   }
-  if (typeof value === 'function') checkEnvironments(list, where)
+  if (typeof value === 'function') checkEnvironment(list, where)
   return list
 }
 
 /** `{ add }` appends to the inherited environments; `{ only }` keeps those with these names. */
-function editEnvironments(
+function editEnvironment(
   inherited: Environment[],
   edit: EnvironmentEdit,
   where: string,
@@ -535,17 +531,13 @@ function editEnvironments(
   const missing = names.filter((n) => !have.includes(n))
   if (missing.length) {
     throw new UsageError(
-      `environments { only: ${missing.map((n) => JSON.stringify(n)).join(', ')} } in ${where} names no inherited environment (inherited: ${have.join(', ') || 'none'})`,
+      `environment { only: ${missing.map((n) => JSON.stringify(n)).join(', ')} } in ${where} names no inherited environment (inherited: ${have.join(', ') || 'none'})`,
     )
   }
   return inherited.filter((e) => names.includes(e.name))
 }
 
-function applyHarness(
-  inherited: HarnessDescriptor[],
-  value: EvalOptions['agents'],
-  where: string,
-): HarnessDescriptor[] {
+function applyHarness(inherited: Agent[], value: EvalOptions['agents'], where: string): Agent[] {
   if (value === undefined) return inherited
   const next =
     typeof value === 'function'
@@ -563,19 +555,15 @@ function applyHarness(
   return list
 }
 
-const isHarnessEdit = (v: unknown): v is HarnessEdit =>
+const isHarnessEdit = (v: unknown): v is AgentEdit =>
   typeof v === 'object' &&
   v !== null &&
   !Array.isArray(v) &&
-  !('kind' in v) &&
+  !('harness' in v) &&
   ('add' in v || 'only' in v)
 
 /** `{ add }` appends to the inherited agents; `{ only }` keeps those with these ids. */
-function editHarness(
-  inherited: HarnessDescriptor[],
-  edit: HarnessEdit,
-  where: string,
-): HarnessDescriptor[] {
+function editHarness(inherited: Agent[], edit: AgentEdit, where: string): Agent[] {
   if ('add' in edit && 'only' in edit) {
     throw new UsageError(
       `agents in ${where} takes { add } or { only }, not both. Use add to append to the inherited agents, only to keep some of them.`,
@@ -593,7 +581,7 @@ function editHarness(
   return inherited.filter((h) => ids.includes(harnessId(h)))
 }
 
-/** Each harness is one, with a valid `maxConcurrent`. */
+/** Each agent is valid, with a valid `maxConcurrent` and `startTimeout`. */
 export function checkHarnesses(list: unknown[], where: string): void {
   for (const item of list) {
     if (!isHarness(item)) {
@@ -601,7 +589,7 @@ export function checkHarnesses(list: unknown[], where: string): void {
         `agents in ${where} must be like ${HARNESS_EXAMPLE} (got ${describe(item)})`,
       )
     }
-    if (item.kind === 'opencode') {
+    if (item.harness === 'opencode') {
       const why = opencodeModelError(item.model)
       if (why) throw new UsageError(`opencode() in ${where}: ${why}`)
     }
@@ -619,7 +607,7 @@ export function checkHarnesses(list: unknown[], where: string): void {
   }
 }
 
-function checkUnique(list: HarnessDescriptor[], where: string) {
+function checkUnique(list: Agent[], where: string) {
   const seen = new Set<string>()
   for (const item of list) {
     const key = harnessId(item)
@@ -640,67 +628,49 @@ function checkUnique(list: HarnessDescriptor[], where: string) {
 export type Level = { options: EvalOptions; where: string }
 
 export type NormalizedCompare = {
-  control: Environment
+  baseline: Environment
   variants: Environment[]
-  minLift?: number
   /** Agent ids; unset means every agent the eval runs. */
   agents?: string[]
-  /** How many variants the eval asked for, before a profile's limit. */
+  /** How many variants the eval asked for, before a suite's `compare: false`. */
   of: number
 }
 
 const plannedQuestions = (value: Question[]): PlannedQuestion[] =>
-  value.map((q, i) => {
-    const { question, model, across, choices, artifacts, ...rest } = q
-    const state = Object.fromEntries(
-      Object.entries(rest).filter(([, v]) => v !== undefined),
-    ) as QuestionStateOptions
+  value.map((raw, i) => {
+    const q = normalizeQuestion(raw)
     return {
       n: i + 1,
-      question,
-      ...(model !== undefined ? { model } : {}),
-      ...(across !== undefined ? { across } : {}),
-      ...(choices ? { choices } : {}),
-      state,
-      ...(artifacts !== undefined ? { artifacts } : {}),
+      question: q.question,
+      ...(q.pairwise ? { pairwise: true } : {}),
+      ...(q.model !== undefined ? { model: q.model } : {}),
     }
   })
 
-/** Whether the eval's matrix varies each factor a pairwise question can vary. */
-const variesBy = (
-  r: Pick<Resolved, 'compare' | 'harness' | 'environments'>,
-): Record<PairFactor, boolean> => ({
-  environment: r.compare ? r.compare.variants.length > 0 : r.environments.length > 1,
-  agent: r.harness.length > 1,
-})
-
-const FACTOR_FIX: Record<PairFactor, (r: Pick<Resolved, 'harness'>, where: string) => string> = {
-  environment: (_, where) =>
-    `varies the environment (across: 'environment'), but ${where} runs one environment, so it has no pairs to ask. Run it in two or more, environments: [a, b], or compare: { control, variants: [...] }`,
-  agent: (r, where) =>
-    `varies the agent (across: 'agent'), but ${where} runs one agent (${r.harness.map(harnessId).join(', ')}), so it has no pairs to ask. Run it on two or more, agents: [a, b]`,
-}
-
 export type Resolved = {
-  harness: HarnessDescriptor[]
+  agents: Agent[]
   sandbox: SandboxDescriptor
-  /** Each is its own cell beside each harness; empty runs one empty environment. Unused with `compare`. */
-  environments: Environment[]
+  /** Each is its own cell beside each agent; empty runs one empty environment. Unused with `compare`. */
+  environment: Environment[]
   compare: NormalizedCompare | undefined
-  /** Attempts per cell; with `bestOf`, the most a cell runs. */
-  runs: number
-  /** Set by `runs: { bestOf }`, which `runs` then equals. */
+  /** Trials per cell; with `bestOf`, the most a cell runs. */
+  trials: number
+  /** Set by `trials: { bestOf }`, which `trials` then equals. */
   bestOf: number | undefined
-  /** Unset means `capability()`. */
-  target: Target | undefined
+  /** Per-trial score threshold (0 to 1, default `1`). */
+  minScore: number
+  /** Eval-level gate option before suite resolution. */
+  gate: GateOption | undefined
+  /** Whether this eval's resolved gates can fail the run. */
+  gated: boolean
+  /** Resolved gates with provenance (`source: 'eval' | 'suite'`). */
+  gates: ResolvedGate[]
   env: EnvVars
-  /** From the config and profile defaults, under the environment; from groups and the eval, over it. */
+  /** From the config, under the environment; from groups and the eval, over it. */
   egress: { inherited?: Egress; own?: Egress }
   judge: JudgeOptions
   capture: CaptureOptions
-  /** Defaults for every question; applied to the questions once the cascade ends. */
-  question: QuestionOptions
-  /** Asked after the attempts; empty without any, or once a profile's limit leaves nothing to pair. */
+  /** Asked once after all trials finish; report-only. */
   questions: PlannedQuestion[]
   timeout: Duration | undefined
   snapshot: ResolvedSnapshot
@@ -715,9 +685,8 @@ export type Resolved = {
 function normalizeCompare(value: EvalOptions['compare']): NormalizedCompare | undefined {
   if (value === undefined) return undefined
   return {
-    control: value.control,
+    baseline: value.baseline,
     variants: value.variants,
-    ...(value.minLift !== undefined ? { minLift: value.minLift } : {}),
     ...(value.agents
       ? { agents: value.agents.map((h) => (typeof h === 'string' ? h : harnessId(h))) }
       : {}),
@@ -725,14 +694,17 @@ function normalizeCompare(value: EvalOptions['compare']): NormalizedCompare | un
   }
 }
 
-/** Resolved but for `runs`, which stays unset until the cascade picks its default. */
-export type Cascading = Omit<Resolved, 'runs'> & { runs: number | undefined }
+/** Resolved but for `trials`, `minScore`, `gated` and `gates`, which finalize once cascade ends. */
+export type Cascading = Omit<Resolved, 'trials' | 'minScore' | 'gated' | 'gates'> & {
+  trials: number | undefined
+  minScore: number | undefined
+}
 
 /**
- * Runs per cell when no level sets `runs`: a compare with variants runs `COMPARE_RUNS` a side;
+ * Trials per cell when no level sets `trials`: a compare with variants runs `COMPARE_TRIALS` a side;
  * anything else runs once, two or more cases with a compare included, whose lift pairs cases.
  */
-export const COMPARE_DEFAULT_RUNS = COMPARE_RUNS
+export const COMPARE_DEFAULT_TRIALS = COMPARE_TRIALS
 
 function applyLevel(
   out: Cascading,
@@ -746,16 +718,17 @@ function applyLevel(
   if (options.egress !== undefined) {
     out.egress[egress] = layerEgress(out.egress[egress], options.egress)
   }
-  out.harness = applyHarness(out.harness, options.agents, where)
+  out.agents = applyHarness(out.agents, options.agents, where)
   if (options.sandbox !== undefined) out.sandbox = options.sandbox
-  out.environments = applyEnvironments(out.environments, options.environments, where)
+  out.environment = applyEnvironment(out.environment, options.environment, where)
   if (options.compare !== undefined) out.compare = normalizeCompare(options.compare)
-  if (options.runs !== undefined) {
-    const { runs, bestOf } = runsOf(options.runs)
-    out.runs = runs
+  if (options.trials !== undefined) {
+    const { trials, bestOf } = trialsOf(options.trials)
+    out.trials = trials
     out.bestOf = bestOf
   }
-  if (options.target !== undefined) out.target = options.target
+  if (options.minScore !== undefined) out.minScore = options.minScore
+  if (options.gate !== undefined) out.gate = options.gate
   if (options.timeout !== undefined) out.timeout = options.timeout
   out.snapshot = mergeSnapshot(out.snapshot, options.snapshot)
   if (options.revision !== undefined) out.revision = options.revision
@@ -766,39 +739,34 @@ function applyLevel(
     out.capture = { ...out.capture, ...rest }
     if (viewport !== undefined) out.capture.viewport = viewport
   }
-  out.question = mergeQuestion(out.question, options.question)
   if (options.questions !== undefined) out.questions = plannedQuestions(options.questions)
   for (const tag of options.tags ?? []) if (!out.tags.includes(tag)) out.tags.push(tag)
   for (const key of options.pin ?? []) if (!out.pin.includes(key)) out.pin.push(key)
 }
 
-/** What a profile sets over the config's judge: its `judge`, then its `defaults.judge`. */
-export const profileJudge = (profile: ResolvedProfile): ConfigJudgeOptions =>
-  mergeJudge(profile.judge, profile.defaults.judge)
-
 export type ResolvedEval = {
   resolved: Resolved
-  /** What a profile changed, for the plan's notes column. */
+  /** What a suite changed, for the plan's notes column. */
   notes: string[]
-  /** Set when a profile's limit leaves the eval nothing to run. */
+  /** Set when a suite leaves the eval nothing to run. */
   skip?: string
-  /** The ids of the harnesses the eval runs on before a profile's limit narrows them. */
-  harnesses: string[]
+  /** The ids of the agents the eval runs on before a suite narrows them. */
+  agents: string[]
 }
 
 /**
- * Config, then the profile's defaults, then each enclosing group, then the eval; then the
- * profile's limit (narrowing only, except pinned keys); then `--runs`.
+ * Config, then each enclosing group, then the eval; then the active suite (respecting `pin`);
+ * then `--trials`.
  */
 export function cascade(
   base: Cascading,
   levels: Level[],
   where: string,
   options: {
-    profile?: ResolvedProfile | null
-    runs?: number
+    suite?: ResolvedSuite | null
+    trials?: number
     skipped?: boolean
-    /** A case of an eval with `cases`, whose lift pools over the cases, not the runs. */
+    /** A case of an eval with `cases`, whose lift pools over the cases, not the trials. */
     pooled?: boolean
   } = {},
 ): ResolvedEval {
@@ -808,73 +776,46 @@ export function cascade(
     egress: { ...base.egress },
     judge: { ...base.judge },
     capture: { ...base.capture },
-    question: { ...base.question },
     questions: [...base.questions],
-    environments: [...base.environments],
+    environment: [...base.environment],
     tags: [...base.tags],
     pin: [...base.pin],
   }
-  const { profile } = options
+  const { suite } = options
   const notes: string[] = []
-  if (profile) {
-    applyLevel(
-      out,
-      { ...profile.defaults, judge: profileJudge(profile) } as EvalOptions,
-      `profiles.${profile.name}.defaults`,
-      'inherited',
-    )
-  }
-  // An inherited compare runs its own control, so environments set under it would never run.
+  // An inherited compare runs its own baseline, so environment set under it would never run.
   let compareAt: string | undefined
   for (const { options: own, where: at } of levels) {
-    if (compareAt && own.environments !== undefined) {
+    if (compareAt && own.environment !== undefined) {
       throw new UsageError(
-        `${at} sets environments, but ${compareAt} sets compare, which runs its control in their place. Set compare: { control, variants: [...] } on ${at} instead, or move ${at} out of ${compareAt}.`,
+        `${at} sets environment, but ${compareAt} sets compare, which runs its baseline in their place. Set compare: { baseline, variants: [...] } on ${at} instead, or move ${at} out of ${compareAt}.`,
       )
     }
     applyLevel(out, own, at)
     if (own.compare !== undefined) compareAt = at
   }
-  // A profile's agents replace the eval's own, unless the eval pins them.
-  const profileAgents = profile?.defaults.agents
-  const ownAgents = levels.some((l) => l.options.agents)
-  const keepsOwn = ownAgents && out.pin.includes('agents')
-  const ownList = ownAgents ? out.harness : base.harness
-  if (profile && profileAgents !== undefined && ownAgents) {
-    if (keepsOwn) notes.push('agents pinned by the eval')
-    else {
-      out.harness = applyHarness(out.harness, profileAgents, `profiles.${profile.name}.defaults`)
-      notes.push(`agents set by profile ${profile.name}`)
-    }
-  }
-  if (out.questions.length) {
-    out.questions = out.questions.map((q) => withQuestionDefaults(q, out.question))
-  }
-  checkUnique(out.harness, where)
+  checkUnique(out.agents, where)
   if (!out.compare) {
-    const names = out.environments.map((e) => e.name)
+    const names = out.environment.map((e) => e.name)
     const dupe = names.find((n, i) => names.indexOf(n) !== i)
     if (dupe) {
       throw new UsageError(
-        `environments in ${where} lists two environments named ${dupe}. Give each its own name.`,
+        `environment in ${where} lists two environments named ${dupe}. Give each its own name.`,
       )
     }
   }
-  // An agent list a profile set may narrow the eval's, which drops a question below rather than
-  // refusing it; the profile's list not varying the agent is not the eval's mistake.
-  const harnessFromProfile = profileAgents !== undefined && !keepsOwn
-  const authored = variesBy(out)
-  if (harnessFromProfile) authored.agent ||= ownList.length > 1
-  // A skipped eval asks nothing, so a pairwise question it inherits needs no factor to vary.
-  for (const q of options.skipped ? [] : out.questions) {
-    for (const factor of pairFactors(q.across)) {
-      if (authored[factor]) continue
+  const ownAgents = levels.some((l) => l.options.agents !== undefined)
+  const ownList = ownAgents ? out.agents : base.agents
+  // A skipped eval asks nothing, so an inherited pairwise question needs no compare.
+  if (!options.skipped && !out.compare) {
+    const badPairwise = out.questions.find((q) => q.pairwise)
+    if (badPairwise) {
       throw new UsageError(
-        `questions "${q.question}" in ${where} ${FACTOR_FIX[factor](out, where)}, or leave out across to ask each attempt on its own.`,
+        `questions "${badPairwise.question}" in ${where} sets pairwise: true, which requires compare: { baseline, variants }. Drop pairwise: true or add compare.`,
       )
     }
   }
-  const ids = out.harness.map(harnessId)
+  const ids = out.agents.map(harnessId)
   const scope = out.compare?.agents
   const missing = scope?.filter((id) => !ids.includes(id)) ?? []
   if (missing.length) {
@@ -883,212 +824,251 @@ export function cascade(
     )
   }
   for (const v of out.compare?.variants ?? []) {
-    if (v.name === out.compare?.control.name) {
+    if (v.name === out.compare?.baseline.name) {
       throw new UsageError(
-        `compare in ${where} lists ${v.name}, which is the control. List only the other environments.`,
+        `compare in ${where} lists ${v.name}, which is the baseline. List only the other environments.`,
       )
     }
-    const control = out.compare?.control
-    const shared = control && sameWorkspaceOnly(control, v)
-    if (control && shared) {
+    const baseline = out.compare?.baseline
+    const shared = baseline && sameWorkspaceOnly(baseline, v)
+    if (baseline && shared) {
       const at = shared.ref ? `at ref "${shared.ref}"` : 'with no ref (the repository HEAD)'
       throw new UsageError(
-        `compare in ${where} runs ${v.name} and ${control.name} on the same tree: past what they share, each sets only workspace, and both are git("${shared.repo}") ${at}${shared.path ? `, path "${shared.path}"` : ''}. A ref read from an unset variable is undefined, so check the variables the arms take their refs from, and give each arm its own ref.`,
+        `compare in ${where} runs ${v.name} and ${baseline.name} on the same tree: past what they share, each sets only workspace, and both are git("${shared.repo}") ${at}${shared.path ? `, path "${shared.path}"` : ''}. A ref read from an unset variable is undefined, so check the variables the environments take their refs from, and give each environment its own ref.`,
       )
     }
   }
   const names = out.compare?.variants.map((v) => v.name) ?? []
   const dupe = names.find((n, i) => names.indexOf(n) !== i)
-  if (dupe)
+  if (dupe) {
     throw new UsageError(
       `compare in ${where} lists two variants named ${dupe}. Give each variant its own name.`,
     )
+  }
 
   let skip: string | undefined
-  const harnesses = out.harness.map(harnessId)
-  const limit = profile?.limit
-  if (profile && limit) {
-    const tag = `profile ${profile.name}`
+  let compareStripped = false
+  const agentsBeforeSuite = out.agents.map(harnessId)
+  if (suite) {
+    const tag = `suite ${suite.name}`
     const pinned = (key: PinnableKey) => out.pin.includes(key)
     let comparedLeft = true
-    if (limit.agents && !pinned('agents')) {
-      const kept = out.harness.filter((h) => limit.agents?.includes(harnessId(h)))
-      if (kept.length === 0) {
-        skip = `no agent left: ${tag} allows ${limit.agents.join(', ') || 'none'}`
-      } else if (kept.length < out.harness.length) {
-        notes.push(`agents ${out.harness.length} → ${kept.length} (${tag})`)
-        out.harness = kept
-        // With every agent compare.agents names gone, no agent runs a variant, so the
-        // compare is off and its controls gate as limit.compare: false leaves them.
-        const scope = out.compare?.agents
-        if (
-          out.compare?.variants.length &&
-          scope &&
-          !kept.some((h) => scope.includes(harnessId(h)))
-        ) {
-          notes.push(`compare off: no compared harness left (${tag})`)
-          out.compare = { ...out.compare, variants: [] }
-          comparedLeft = false
+    if (suite.agents) {
+      if (suite.agents.kind === 'descriptors') {
+        if (ownAgents && pinned('agents')) {
+          notes.push('agents pinned by the eval')
+        } else {
+          out.agents = [...suite.agents.agents]
+          out.sources = { ...out.sources, agents: `suites.${suite.name}` }
+          checkUnique(out.agents, where)
+          if (ownAgents || out.agents.length !== ownList.length) {
+            notes.push(`agents set by ${tag}`)
+          }
+          // Narrow compare.agents if the suite replaced agents and no compared agent remains.
+          const compareScope = out.compare?.agents
+          if (
+            out.compare?.variants.length &&
+            compareScope &&
+            !out.agents.some((h) => compareScope.includes(harnessId(h)))
+          ) {
+            notes.push(`compare off: no compared agent left (${tag})`)
+            out.compare = { ...out.compare, variants: [] }
+            compareStripped = true
+            comparedLeft = false
+          }
         }
-      }
-    }
-    if (out.compare && comparedLeft && limit.compare !== undefined && !pinned('compare')) {
-      if (limit.compare === false) {
-        notes.push(`compare off (${tag})`)
-        out.compare = { ...out.compare, variants: [] }
-      } else if (out.compare.variants.length > limit.compare.maxVariants) {
-        notes.push(
-          `variants ${out.compare.variants.length} → ${limit.compare.maxVariants} (${tag})`,
+      } else if (!pinned('agents')) {
+        const kept = out.agents.filter(
+          (h) => suite.agents?.kind === 'ids' && suite.agents.ids.includes(harnessId(h)),
         )
-        out.compare = {
-          ...out.compare,
-          variants: out.compare.variants.slice(0, limit.compare.maxVariants),
+        if (kept.length === 0) {
+          skip = `no agent left: ${tag} allows ${suite.agents.ids.join(', ') || 'none'}`
+        } else if (kept.length < out.agents.length) {
+          notes.push(`agents ${out.agents.length} → ${kept.length} (${tag})`)
+          out.agents = kept
+          const compareScope = out.compare?.agents
+          if (
+            out.compare?.variants.length &&
+            compareScope &&
+            !kept.some((h) => compareScope.includes(harnessId(h)))
+          ) {
+            notes.push(`compare off: no compared agent left (${tag})`)
+            out.compare = { ...out.compare, variants: [] }
+            compareStripped = true
+            comparedLeft = false
+          }
         }
       }
     }
-    // After the compare's narrowing, so a compare the limit turns off defaults to one run.
+    if (out.compare && comparedLeft && suite.compare === false && !pinned('compare')) {
+      notes.push(`compare off (${tag})`)
+      out.compare = { ...out.compare, variants: [] }
+      compareStripped = true
+    }
+    if (out.trials === undefined && suite.trials !== undefined && options.trials === undefined) {
+      const { trials, bestOf } = trialsOf(suite.trials)
+      out.trials = trials
+      out.bestOf = bestOf
+      out.sources = { ...out.sources, trials: `suites.${suite.name}` }
+    }
+    // After compare narrowing, so a compare the suite turned off defaults to 1 trial.
     defaultRuns(out, notes, options)
-    // --runs replaces the runs outright, so the profile's limit doesn't apply.
+    // --trials replaces the trials outright, so suite.maxTrials doesn't cap it.
     if (
-      limit.runs !== undefined &&
-      options.runs === undefined &&
-      !pinned('runs') &&
-      (out.runs ?? 1) > limit.runs
+      suite.maxTrials !== undefined &&
+      options.trials === undefined &&
+      !pinned('trials') &&
+      (out.trials ?? 1) > suite.maxTrials
     ) {
-      const was = out.bestOf !== undefined ? `best of ${out.bestOf}` : String(out.runs)
-      notes.push(`runs ${was} → ${limit.runs} (${tag})`)
-      out.runs = limit.runs
+      const was = out.bestOf !== undefined ? `best of ${out.bestOf}` : String(out.trials)
+      notes.push(`trials ${was} → ${suite.maxTrials} (${tag})`)
+      out.trials = suite.maxTrials
       out.bestOf = undefined
-      out.sources = { ...out.sources, runs: `profiles.${profile.name}.limit` }
+      out.sources = { ...out.sources, trials: `suites.${suite.name}.maxTrials` }
     }
     const pins = out.pin.filter((k) =>
       k === 'compare'
-        ? limit.compare !== undefined && out.compare && comparedLeft
-        : limit[k] !== undefined,
+        ? suite.compare === false && out.compare && comparedLeft
+        : k === 'trials'
+          ? suite.maxTrials !== undefined
+          : suite.agents !== undefined && suite.agents.kind === 'ids',
     )
     if (pins.length) notes.push(`pinned: ${pins.join(', ')}`)
+    if (compareStripped) {
+      let skippedPairwise = 0
+      out.questions = out.questions.map((q) => {
+        if (!q.pairwise) return q
+        skippedPairwise++
+        return { ...q, skipped: 'compare: false' }
+      })
+      if (skippedPairwise) {
+        notes.push(`questions: ${skippedPairwise} pairwise skipped (compare: false)`)
+      }
+    }
   }
-  if (profile) {
-    // A pairwise question needs two attempts that differ in a factor it varies, which the
-    // profile's defaults or limit may have narrowed away.
-    // One that varies several keeps those still varied, so the plan names the pairs it asks.
-    const varies = variesBy(out)
-    let narrowed = 0
-    const kept = out.questions.flatMap((q) => {
-      if (q.across === undefined) return [q]
-      const factors = pairFactors(q.across).filter((f) => varies[f])
-      if (!factors.length) return []
-      if (factors.length === pairFactors(q.across).length) return [q]
-      narrowed++
-      return [{ ...q, across: factors }]
-    })
-    const plural = (n: number) => `${n} pairwise ${n === 1 ? 'question' : 'questions'}`
-    const off = out.questions.length - kept.length
-    if (off) notes.push(`${plural(off)} off (profile ${profile.name})`)
-    if (narrowed) notes.push(`${plural(narrowed)} narrowed (profile ${profile.name})`)
-    out.questions = kept
-  }
-  // --runs replaces the runs outright, so a best-of it replaces can't be refused.
-  if (options.runs !== undefined) out.bestOf = undefined
-  // After a profile's limit, which may turn the compare off or the best-of into a fixed count.
+  // --trials replaces the trials outright, so a best-of it replaces can't be refused.
+  if (options.trials !== undefined) out.bestOf = undefined
+  // After suite narrowing, which may turn the compare off or the best-of into a fixed count.
   if (out.bestOf !== undefined && out.compare?.variants.length) {
-    const from = out.sources?.runs ?? 'the config'
+    const from = out.sources?.trials ?? 'the config'
     const set = from === where ? '' : ` from ${from}`
     throw new UsageError(
-      `${where} compares environments, so it can't take runs: { bestOf: ${out.bestOf} }${set}: a lift needs the same number of attempts on each side, and best-of stops each cell on its own. Set a fixed count on it, e.g. runs: 4.`,
+      `${where} compares environments, so it can't take trials: { bestOf: ${out.bestOf} }${set}: a lift needs the same number of trials on each side, and best-of stops each cell on its own. Set a fixed count on it, e.g. trials: 4.`,
     )
   }
-  if (out.compare?.minLift !== undefined && out.compare.variants.length && !blocks(out.target)) {
-    const target = targetLabel(out.target ?? DEFAULT_TARGET)
+  const hasCompare = Boolean(out.compare && out.compare.variants.length > 0)
+  const authoredGates = normalizeGateList(out.gate)
+  if (!hasCompare && !compareStripped && authoredGates.some((g) => g.kind === 'min-lift')) {
     throw new UsageError(
-      `${where} has target: ${target}, which can't fail the run, so its compare can't take minLift: ${out.compare.minLift}. Set a target that can, e.g. target: regression(), or drop minLift.`,
+      `${where} uses minLift() in gate, which requires compare: { baseline, variants }. Drop minLift() or add compare.`,
     )
+  }
+  const { gated, gates, droppedMinLift } = resolveEvalGates(out.gate, suite?.gate, {
+    compareStripped,
+  })
+  if (droppedMinLift) {
+    notes.push(`minLift dropped (compare: false)`)
+  }
+  if (!hasCompare && gates.some((g) => g.kind === 'min-lift')) {
+    throw new UsageError(
+      `${where} uses minLift() in gate, which requires compare: { baseline, variants }. Drop minLift() or add compare.`,
+    )
+  }
+  if (suite?.gate === false && normalizeGateList(out.gate).length > 0) {
+    notes.push(`gate: false (suite ${suite.name})`)
+  } else if (suite?.gate !== undefined && suite.gate !== false) {
+    const added = normalizeGateList(suite.gate)
+    if (added.length) notes.push(`+gate: ${gatesLabel(added)} (suite ${suite.name})`)
   }
   defaultRuns(out, notes, options)
-  const resolved: Resolved = { ...out, runs: options.runs ?? out.runs ?? 1 }
-  return { resolved, notes, harnesses, ...(skip ? { skip } : {}) }
+  const resolved: Resolved = {
+    ...out,
+    trials: options.trials ?? out.trials ?? 1,
+    minScore: out.minScore ?? 1,
+    gated,
+    gates,
+  }
+  return { resolved, notes, agents: agentsBeforeSuite, ...(skip ? { skip } : {}) }
 }
 
-/** Gives `out` its default runs when no level set them and `--runs` doesn't replace them. */
+/** Gives `out` its default trials when no level set them and `--trials` doesn't replace them. */
 function defaultRuns(
   out: Cascading,
   notes: string[],
-  options: { runs?: number; pooled?: boolean },
+  options: { trials?: number; pooled?: boolean },
 ): void {
-  if (out.runs !== undefined || options.runs !== undefined) return
+  if (out.trials !== undefined || options.trials !== undefined) return
   if (!out.compare?.variants.length) {
-    out.runs = 1
+    out.trials = 1
     return
   }
   if (options.pooled) {
-    out.runs = 1
-    notes.push('runs 1 a case (compare with cases: the lift pairs cases)')
+    out.trials = 1
+    notes.push('trials 1 a case (compare with cases: the lift pairs cases)')
     return
   }
-  out.runs = COMPARE_DEFAULT_RUNS
-  out.sources = { ...out.sources, runs: `compare default: ${COMPARE_DEFAULT_RUNS} a side` }
-  notes.push(`runs ${COMPARE_DEFAULT_RUNS} (compare default)`)
+  out.trials = COMPARE_DEFAULT_TRIALS
+  out.sources = { ...out.sources, trials: `compare default: ${COMPARE_DEFAULT_TRIALS} a side` }
+  notes.push(`trials ${COMPARE_DEFAULT_TRIALS} (compare default)`)
 }
 
 /**
- * Refuses a profile's `limit.agents` id that no collected eval runs on: it keeps nothing, and a
- * limit that keeps nothing skips every eval. `harnesses` are the ids every eval in the loaded
- * files runs on before the limit, whatever the tag and name filters pick. When a path filter
- * loaded only some files (`partial`), an id may name a harness of the others, so only a limit
- * none of whose ids match is refused.
+ * Refuses a suite's `agents` id allowlist entry that no collected eval runs on.
  */
-export function checkLimitHarness(
-  profile: ResolvedProfile | null | undefined,
+export function checkSuiteAgents(
+  suite: ResolvedSuite | null | undefined,
   configFile: string,
-  collected: { harnesses: readonly string[]; partial: boolean },
+  collected: { agents: readonly string[]; partial: boolean },
 ): void {
-  const ids = profile?.limit.agents
-  if (!profile || !ids?.length) return
-  const unknown = ids.filter((id) => !collected.harnesses.includes(id))
+  if (!suite || suite.agents?.kind !== 'ids' || !suite.agents.ids.length) return
+  const ids = suite.agents.ids
+  const unknown = ids.filter((id) => !collected.agents.includes(id))
   if (!unknown.length || (collected.partial && unknown.length < ids.length)) return
   const listed = unknown.map((id) => JSON.stringify(id)).join(', ')
-  const have = [...collected.harnesses].sort()
+  const have = [...collected.agents].sort()
   const evals = collected.partial ? 'eval in the selected files' : 'eval'
   const the = collected.partial ? 'the evals in the selected files' : 'the evals'
   throw new UsageError(
-    `profiles.${profile.name}.limit.agents in ${configFile} lists ${listed}, which no ${evals} runs on. Agent ids ${the} run on: ${have.join(', ') || 'none'}.`,
+    `suites.${suite.name}.agents in ${configFile} lists ${listed}, which no ${evals} runs on. Agent ids ${the} run on: ${have.join(', ') || 'none'}.`,
   )
 }
 
-export type PlannedAttempt = {
+export type PlannedTrial = {
   cell: Cell
-  harness: HarnessDescriptor
+  agent: Agent
   sandbox: SandboxDescriptor
   environment: AppliedEnvironment
   egress: PlannedEgress
-  gate: CellGate
-  minLift?: number
-  /** Set by `runs: { bestOf }`. */
+  /** Per-trial score threshold (0 to 1, default `1`). */
+  minScore: number
+  /** Whether this eval's gates can fail the run. */
+  gated: boolean
+  /** Resolved CI gates with provenance (`source: 'eval' | 'suite'`). */
+  gates: ResolvedGate[]
+  /** Set by `trials: { bestOf }`. */
   bestOf?: number
-  /** The eval's target, which its attempts pass at the threshold of. */
-  target: Target
   n: number
   label: string
-  /** The `vertex()` settings its harness runs on, when it resolved to Vertex AI. */
+  /** The `vertex()` settings its agent runs on, when it resolved to Vertex AI. */
   vertex?: VertexSettings
 }
 
 /**
- * The sandbox an attempt runs in: the resolved environment's (including an `.extend()`
- * parent's), else the cascaded option (`defineConfig` / profile defaults / group / eval), else
+ * The sandbox a trial runs in: the resolved environment's (including an `.extend()`
+ * parent's), else the cascaded option (`defineConfig` / group / eval), else
  * implicit Docker. A named environment is a total override: the config environment's sandbox is
  * not inherited.
  */
-export const attemptSandbox = (resolved: Resolved, env: AppliedEnvironment): SandboxDescriptor =>
+export const trialSandbox = (resolved: Resolved, env: AppliedEnvironment): SandboxDescriptor =>
   env.layers.findLast((l) => l.spec.sandbox)?.spec.sandbox ?? sandboxOf([], resolved.sandbox)
 
 /**
- * Which level set this attempt's sandbox: the cascade source of the environment that named one
+ * Which level set this trial's sandbox: the cascade source of the environment that named one
  * (an `.extend()` child still names that environment), else the cascaded `sandbox` option, else
  * the config (implicit Docker).
  */
 export function sandboxSetBy(
-  planned: Pick<PlannedAttempt, 'environment' | 'cell'>,
+  planned: Pick<PlannedTrial, 'environment' | 'cell'>,
   resolved: Resolved,
   configFile: string,
 ): string {
@@ -1096,13 +1076,13 @@ export function sandboxSetBy(
     return resolved.sources?.sandbox ?? configFile
   }
   return (
-    (resolved.compare ? resolved.sources?.compare : resolved.sources?.environments) ?? configFile
+    (resolved.compare ? resolved.sources?.compare : resolved.sources?.environment) ?? configFile
   )
 }
 
 /**
- * Per harness: the control, then each variant it compares on; then run numbers. `vertex` is the
- * run's `vertex()` settings, for each harness that resolved to Vertex AI.
+ * Per agent: the baseline, then each variant it compares on; then trial numbers. `vertex` is the
+ * run's `vertex()` settings, for each agent that resolved to Vertex AI.
  */
 const cellTraits = (env: AppliedEnvironment): Pick<Cell, 'traits'> => {
   const traits = traitsOf(env.layers)
@@ -1113,35 +1093,31 @@ export function expand(
   resolved: Resolved,
   vertex?: VertexSettings,
   placeSandbox?: (sandbox: SandboxDescriptor) => SandboxDescriptor,
-): PlannedAttempt[] {
+): PlannedTrial[] {
   const { compare } = resolved
   // The cell keeps the sandbox's id as written, wherever it's placed.
   const sandboxFor = (env: AppliedEnvironment) => {
-    const sandbox = attemptSandbox(resolved, env)
+    const sandbox = trialSandbox(resolved, env)
     const sid = sandboxId(sandbox)
     const placed = placeSandbox?.(sandbox) ?? sandbox
     return { sid, sandbox: placed === sandbox ? sandbox : { ...placed, id: sid } }
   }
-  // An environment from another level is not applied beside a compare's control.
+  // An environment from another level is not applied beside a compare's baseline.
   const own: Array<Environment | undefined> = compare
-    ? [compare.control]
-    : resolved.environments.length
-      ? resolved.environments
+    ? [compare.baseline]
+    : resolved.environment.length
+      ? resolved.environment
       : [undefined]
-  const controls = own.map((e) => applied(e))
-  const target = resolved.target ?? DEFAULT_TARGET
-  const policy = targetGate(target, resolved.bestOf !== undefined)
-  const gateIf = (gated: boolean): CellGate => (gated ? policy : 'none')
-  const attempts: PlannedAttempt[] = []
-  for (const harness of resolved.harness) {
-    const hid = harnessId(harness)
-    const onVertex = harness.gateway === 'vertex' && harness.kind !== 'fake' ? vertex : undefined
+  const baselines = own.map((e) => applied(e))
+  const trials: PlannedTrial[] = []
+  for (const agent of resolved.agents) {
+    const hid = harnessId(agent)
+    const onVertex = agent.gateway === 'vertex' && agent.harness !== 'fake' ? vertex : undefined
     const cells: Array<{
       env: AppliedEnvironment
       sandbox: SandboxDescriptor
       cell: Cell
-      gate: CellGate
-    }> = controls.map((env) => {
+    }> = baselines.map((env) => {
       const { sandbox, sid } = sandboxFor(env)
       return {
         env,
@@ -1151,12 +1127,9 @@ export function expand(
           harness: hid,
           environment: env.name,
           sandbox: sid,
-          role: 'control' as const,
+          role: 'baseline' as const,
           ...cellTraits(env),
         },
-        // A compare a profile's limit left without variants has nothing to compare the
-        // control against, so the target applies to it as to an eval without compare.
-        gate: gateIf(!compare || compare.variants.length === 0),
       }
     })
     if (compare && (!compare.agents || compare.agents.includes(hid))) {
@@ -1175,35 +1148,35 @@ export function expand(
             variant: v.name,
             ...cellTraits(env),
           },
-          gate: policy,
         })
       }
     }
-    for (const { env, sandbox, cell, gate } of cells) {
+    const hasVariants = cells.some((x) => x.cell.role === 'variant')
+    for (const { env, sandbox, cell } of cells) {
       const axes = [
-        resolved.harness.length > 1 ? hid : '',
+        resolved.agents.length > 1 ? hid : '',
         compare
-          ? cell.role === 'control'
-            ? 'control'
+          ? cell.role === 'baseline'
+            ? 'baseline'
             : env.name
-          : controls.length > 1
+          : baselines.length > 1
             ? env.name
             : '',
       ].filter(Boolean)
-      for (let n = 1; n <= resolved.runs; n++) {
-        const label = [axes.join(' · '), resolved.runs > 1 ? `#${n}` : ''].filter(Boolean).join(' ')
-        attempts.push({
+      for (let n = 1; n <= resolved.trials; n++) {
+        const label = [axes.join(' · '), resolved.trials > 1 ? `#${n}` : '']
+          .filter(Boolean)
+          .join(' ')
+        trials.push({
           cell,
-          harness,
+          agent,
           sandbox,
           environment: env,
-          egress: plannedEgress(resolved.egress, harness, resolved.env, env.layers, onVertex),
-          gate,
-          ...(cell.role === 'variant' && compare?.minLift !== undefined
-            ? { minLift: compare.minLift }
-            : {}),
+          egress: plannedEgress(resolved.egress, agent, resolved.env, env.layers, onVertex),
+          minScore: resolved.minScore,
+          gated: resolved.gated && !(hasVariants && cell.role === 'baseline'),
+          gates: resolved.gates,
           ...(resolved.bestOf !== undefined ? { bestOf: resolved.bestOf } : {}),
-          target,
           n,
           label,
           ...(onVertex ? { vertex: onVertex } : {}),
@@ -1211,13 +1184,13 @@ export function expand(
       }
     }
   }
-  return attempts
+  return trials
 }
 
 /** Warnings about what an eval's environments pull in, e.g. skills at a moving git ref. */
-export function environmentWarnings(attempts: PlannedAttempt[]): string[] {
+export function environmentWarnings(trials: PlannedTrial[]): string[] {
   const out = new Set<string>()
-  for (const a of attempts) {
+  for (const a of trials) {
     const workspace = workspaceOf(a.environment.layers)
     if (workspace && isMovingRef(workspace.ref)) {
       const ref = workspace.ref ? `moving ref "${workspace.ref}"` : 'no ref (the default branch)'
@@ -1245,10 +1218,10 @@ export function environmentWarnings(attempts: PlannedAttempt[]): string[] {
   return [...out]
 }
 
-/** Secrets an isolated sandbox's attempt would get as real values, because they have no `hosts`. */
-export function unbrokered(env: EnvVars, attempts: PlannedAttempt[]): UnbrokeredSecret[] {
+/** Secrets an isolated sandbox's trial would get as real values, because they have no `hosts`. */
+export function unbrokered(env: EnvVars, trials: PlannedTrial[]): UnbrokeredSecret[] {
   const out = new Map<string, UnbrokeredSecret>()
-  for (const a of attempts) {
+  for (const a of trials) {
     if (!capabilitiesOf(a.sandbox).isolated) continue
     for (const s of unbrokeredSecrets(env, a.environment.layers)) out.set(s.label, s)
   }
@@ -1264,22 +1237,22 @@ const reachesSandbox = (s: UnbrokeredSecret) =>
   (!s.optional || Boolean(process.env[s.from])) && !isPlaceholder(process.env[s.from])
 
 /** `GEMINI_API_KEY → generativelanguage.googleapis.com` for each secret with `hosts`. */
-const withHosts = (env: EnvVars, attempt: PlannedAttempt): string[] => [
+const withHosts = (env: EnvVars, trial: PlannedTrial): string[] => [
   ...new Set(
-    plannedSecrets(env, attempt.environment.layers).flatMap((s) =>
+    plannedSecrets(env, trial.environment.layers).flatMap((s) =>
       s.hosts ? [`${s.label} → ${s.hosts.join(', ')}`] : [],
     ),
   ),
 ]
 
-/** The secrets an attempt brokers: only a sandbox that brokers swaps a placeholder for its value. */
-export const brokeredIn = (env: EnvVars, attempt: PlannedAttempt): string[] =>
-  capabilitiesOf(attempt.sandbox).brokers ? withHosts(env, attempt) : []
+/** The secrets a trial brokers: only a sandbox that brokers swaps a placeholder for its value. */
+export const brokeredIn = (env: EnvVars, trial: PlannedTrial): string[] =>
+  capabilitiesOf(trial.sandbox).brokers ? withHosts(env, trial) : []
 
 /** The plan's note for secrets with `hosts` on a sandbox that can't broker them, which only ever has their placeholder. */
-function unbrokeredHere(env: EnvVars, attempts: PlannedAttempt[]): string[] {
+function unbrokeredHere(env: EnvVars, trials: PlannedTrial[]): string[] {
   const byProvider = new Map<string, Set<string>>()
-  for (const a of attempts) {
+  for (const a of trials) {
     if (capabilitiesOf(a.sandbox).brokers) continue
     const names = withHosts(env, a)
     if (!names.length) continue
@@ -1294,9 +1267,9 @@ function unbrokeredHere(env: EnvVars, attempts: PlannedAttempt[]): string[] {
   )
 }
 
-/** The host variables an attempt's secrets read, brokered or not. */
-export const secretVarsIn = (env: EnvVars, attempt: PlannedAttempt): string[] => [
-  ...new Set(plannedSecrets(env, attempt.environment.layers).map((s) => s.from)),
+/** The host variables a trial's secrets read, brokered or not. */
+export const secretVarsIn = (env: EnvVars, trial: PlannedTrial): string[] => [
+  ...new Set(plannedSecrets(env, trial.environment.layers).map((s) => s.from)),
 ]
 
 const brokerHint = (s: UnbrokeredSecret) =>
@@ -1306,16 +1279,16 @@ const brokerHint = (s: UnbrokeredSecret) =>
 
 export const unbrokeredWarning = (s: UnbrokeredSecret) =>
   s.checksOnly
-    ? `${s.label} reaches the checks (c.exec, setup steps) as its real value. It's never in the agent's own environment, but a process a setup step leaves running holds it while the agent works. To give the checks only a placeholder, ${brokerHint(s)}.`
+    ? `${s.label} reaches the graders (c.exec, setup steps) as its real value. It's never in the agent's own environment, but a process a setup step leaves running holds it while the agent works. To give the graders only a placeholder, ${brokerHint(s)}.`
     : `${s.label} is in the sandbox as its real value. To give the agent only a placeholder, ${brokerHint(s)}.`
 
 export const unbrokeredError = (s: UnbrokeredSecret, where: string, configFile: string) =>
   `${s.label} in ${where} isn't brokered, and secrets.unbrokered is 'error' in ${configFile}. To broker it, ${brokerHint(s)}.`
 
-/** The attempts' MCP headers written as plain strings that look like credentials, once each. */
-export function plainHeaders(attempts: PlannedAttempt[]): PlainCredentialHeader[] {
+/** The trials' MCP headers written as plain strings that look like credentials, once each. */
+export function plainHeaders(trials: PlannedTrial[]): PlainCredentialHeader[] {
   const out = new Map<string, PlainCredentialHeader>()
-  for (const a of attempts) {
+  for (const a of trials) {
     for (const h of plainCredentialHeaders(a.environment.layers)) out.set(h.label, h)
   }
   return [...out.values()]
@@ -1330,10 +1303,10 @@ export const plainHeaderWarning = (h: PlainCredentialHeader) =>
 export const plainHeaderError = (h: PlainCredentialHeader, where: string, configFile: string) =>
   `${h.label} in ${where} is a plain string, and secrets.unbrokered is 'error' in ${configFile}. To broker it, ${templateHint(h)}.`
 
-/** The attempts' `env` strings that look like credentials, once each. */
-export function plainEnv(env: EnvVars, attempts: PlannedAttempt[]): PlainCredentialEnv[] {
+/** The trials' `env` strings that look like credentials, once each. */
+export function plainEnv(env: EnvVars, trials: PlannedTrial[]): PlainCredentialEnv[] {
   const out = new Map<string, PlainCredentialEnv>()
-  for (const a of attempts) {
+  for (const a of trials) {
     for (const e of plainCredentialEnv(env, a.environment.layers)) out.set(e.label, e)
   }
   return [...out.values()]
@@ -1361,7 +1334,6 @@ export const plainEnvError = (e: PlainCredentialEnv, where: string, configFile: 
 
 export const levelFromSource = (source: string): SandboxWarning['level'] => {
   if (source.startsWith('group(')) return 'group'
-  if (source.startsWith('profiles.')) return 'profile'
   // A grader's sandbox is set for the evals that use the grader.
   if (/^(evaluate|defineGrader)\(/.test(source) || /\.eval\.[cm]?[jt]s(?:[?#]|$)/.test(source)) {
     return 'eval'
@@ -1373,17 +1345,17 @@ export const levelFromSource = (source: string): SandboxWarning['level'] => {
 export const levelOf = (where: string): SandboxWarning['level'] => levelFromSource(where)
 
 /**
- * A warning per privilege an attempt's Docker sandbox adds, naming the level that set the
- * environment which owns that sandbox: the config when no profile, group or eval did.
+ * A warning per privilege a trial's Docker sandbox adds, naming the level that set the
+ * environment which owns that sandbox: the config when no group or eval did.
  */
 export function sandboxWarnings(
-  attempts: PlannedAttempt[],
+  trials: PlannedTrial[],
   resolved: Resolved,
   origin: { configFile: string; file: string | null },
 ): SandboxWarning[] {
   const out: SandboxWarning[] = []
   const seen = new Set<string>()
-  for (const a of attempts) {
+  for (const a of trials) {
     const privileges = sandboxKind(a.sandbox).privileges(a.sandbox)
     const devices = privileges.devices ?? []
     if (!privileges.root && !privileges.capabilities.length && !devices.length) continue
@@ -1392,7 +1364,7 @@ export function sandboxWarnings(
         ? resolved.sources?.sandbox
         : resolved.compare
           ? resolved.sources?.compare
-          : resolved.sources?.environments) ?? origin.configFile
+          : resolved.sources?.environment) ?? origin.configFile
     const where = sandboxSetBy(a, resolved, origin.configFile)
     const level = levelFromSource(source)
     const file = level === 'eval' || level === 'group' ? origin.file : null
@@ -1436,48 +1408,45 @@ export function sandboxWarnings(
 /** The plan row for an eval. */
 export function evalPlan(
   r: ResolvedEval,
-  attempts: PlannedAttempt[],
+  trials: PlannedTrial[],
   origin: { configFile: string; file: string | null },
 ): EvalPlan {
   const { resolved, skip } = r
   const capture = captureNote(resolved.capture)
-  const notes = [
-    ...r.notes,
-    ...(capture ? [capture] : []),
-    ...unbrokeredHere(resolved.env, attempts),
-  ]
+  const notes = [...r.notes, ...(capture ? [capture] : []), ...unbrokeredHere(resolved.env, trials)]
   return {
-    harnesses: skip ? 0 : resolved.harness.length,
+    harnesses: skip ? 0 : resolved.agents.length,
     variants: resolved.compare
       ? { run: resolved.compare.variants.length, of: resolved.compare.of }
       : null,
     ...(resolved.compare
       ? {
-          compare: { baseline: resolved.compare.control.name },
+          compare: { baseline: resolved.compare.baseline.name },
         }
       : {}),
     ...(!skip && resolved.questions.length ? { questions: resolved.questions } : {}),
-    runs: resolved.runs,
+    trials: resolved.trials,
     ...(resolved.bestOf !== undefined ? { bestOf: resolved.bestOf } : {}),
-    target: resolved.target ?? DEFAULT_TARGET,
-    attempts: skip ? 0 : attempts.length,
+    minScore: resolved.minScore,
+    gated: resolved.gated,
+    gates: resolved.gates,
+    totalTrials: skip ? 0 : trials.length,
     notes,
     ...(skip ? { skip } : {}),
     warnings: [
-      ...environmentWarnings(attempts),
-      ...(skip ? [] : questionWarnings(resolved)),
-      ...unbrokered(r.resolved.env, attempts).filter(reachesSandbox).map(unbrokeredWarning),
-      ...plainHeaders(attempts).map(plainHeaderWarning),
-      ...plainEnv(r.resolved.env, attempts).map(plainEnvWarning),
+      ...environmentWarnings(trials),
+      ...unbrokered(r.resolved.env, trials).filter(reachesSandbox).map(unbrokeredWarning),
+      ...plainHeaders(trials).map(plainHeaderWarning),
+      ...plainEnv(r.resolved.env, trials).map(plainEnvWarning),
     ],
-    sandboxWarnings: skip ? [] : sandboxWarnings(attempts, resolved, origin),
-    brokered: [...new Set(attempts.flatMap((a) => brokeredIn(r.resolved.env, a)))],
+    sandboxWarnings: skip ? [] : sandboxWarnings(trials, resolved, origin),
+    brokered: [...new Set(trials.flatMap((a) => brokeredIn(r.resolved.env, a)))],
     egress: [
       ...new Map(
-        attempts.map((a) => {
+        trials.map((a) => {
           const e = {
             environment: a.environment.name,
-            harness: harnessId(a.harness),
+            harness: harnessId(a.agent),
             policy: ownEgressLabel(a.egress) || 'proxy',
             auto: autoHosts(a.egress),
           }
@@ -1487,7 +1456,7 @@ export function evalPlan(
     ],
     workspaces: [
       ...new Set(
-        attempts.flatMap((a) => {
+        trials.flatMap((a) => {
           const w = workspaceOf(a.environment.layers)
           return w ? [workspaceLabel(w)] : []
         }),
@@ -1495,17 +1464,6 @@ export function evalPlan(
     ],
     ...(capture ? { capture: resolved.capture } : {}),
   }
-}
-
-/** A pairwise question that shows each side's trajectory, asked of two harnesses: tool names unblind it. */
-function questionWarnings(resolved: Resolved): string[] {
-  if (resolved.harness.length < 2) return []
-  return resolved.questions
-    .filter((q) => pairFactors(q.across).includes('agent') && q.state?.trajectory)
-    .map(
-      (q) =>
-        `question "${q.question}" shows the trajectory, which names each agent's tools, so its agent pairs aren't blind. Ask it with across: 'environment', or leave the trajectory out.`,
-    )
 }
 
 function captureNote(c: CaptureOptions): string | undefined {

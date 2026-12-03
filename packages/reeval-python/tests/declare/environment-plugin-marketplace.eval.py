@@ -12,8 +12,8 @@ listed = define_environment(
 
 
 def marketplace_plugins():
-    @evaluate("entries read at the attempt")
+    @evaluate("entries read at the trial")
     def entries(c): ...
 
 
-group("marketplace plugins", {"environments": listed}, marketplace_plugins)
+group("marketplace plugins", {"environment": listed}, marketplace_plugins)

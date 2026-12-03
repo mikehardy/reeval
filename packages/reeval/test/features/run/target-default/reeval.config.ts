@@ -4,5 +4,5 @@ import { observed } from './evals/env.ts'
 
 export default defineConfig({
   agents: fakeAgent({}),
-  environments: observed,
+  environment: observed,
 })

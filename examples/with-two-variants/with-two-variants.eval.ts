@@ -3,10 +3,10 @@ import { docker } from 'reeval/sandbox'
 
 // The same convention two ways: as a skill, and as a docs file in the workspace.
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withSkill = math.extendEnvironment('errors-skill', ({ skill }) => ({
+const withSkill = math.extend('errors-skill', ({ skill }) => ({
   skills: [skill.local('./skills/errors')],
 }))
-const withDoc = math.extendEnvironment('errors-doc', ({ file }) => ({
+const withDoc = math.extend('errors-doc', ({ file }) => ({
   files: { 'docs/errors.md': file('./docs/errors.md') },
 }))
 
@@ -23,7 +23,7 @@ const throwsRangeError = defineGrader('throws-range-error', ({ file }) => ({
 }))
 
 export default defineEval({
-  compare: { control: math, variants: [withSkill, withDoc] },
+  compare: { baseline: math, variants: [withSkill, withDoc] },
   graders: [throwsRangeError],
   task: async (c) => {
     await c.send('Add a divide(a, b) function to src/math.js.')

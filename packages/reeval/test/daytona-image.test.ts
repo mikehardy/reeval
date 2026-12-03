@@ -40,7 +40,7 @@ const resolve = async (ref: string) =>
     : ref.startsWith('busy/')
       ? { error: 'registry-1.docker.io answered 429 for busy/base:1', transient: true as const }
       : { digest: DIGEST }
-const fake: HarnessDescriptor = { kind: 'fake', bootstrap: 'echo hi > ~/hello' } as never
+const fake: HarnessDescriptor = { harness: 'fake', bootstrap: 'echo hi > ~/hello' } as never
 
 /** A machine the fake API reports started, which nothing connects to. */
 const idle = async (): Promise<SshVm> => ({
@@ -169,7 +169,7 @@ describe('the generated Dockerfile', () => {
     writeFileSync(busy, 'FROM busy/base:1\n')
     writeFileSync(refused, 'FROM private/toolchain:1\n')
     const sandbox = (dockerfile: string) => ({ ...daytona(), dockerfile })
-    const cursor = { kind: 'cursor' } as HarnessDescriptor
+    const cursor = { harness: 'cursor' } as HarnessDescriptor
     const error = await daytonaImage(sandbox(busy), cursor, { resolve }).catch((e) => e)
     assert.ok(error instanceof PrepareError, String(error))
     assert.equal(error.failure.class, 'transient')
@@ -215,7 +215,7 @@ describe('the generated Dockerfile', () => {
   })
 
   test("renders a real harness's bootstrap: its files, commands, marker and version probe", async () => {
-    const script = String(await harnessScript({ kind: 'cursor' } as HarnessDescriptor))
+    const script = String(await harnessScript({ harness: 'cursor' } as HarnessDescriptor))
     assert.match(script, /^set -e\nexport HOME=\/home\/reeval /)
     assert.match(script, /\.ai-sdk-harness\/\.harness-bootstrap\/cursor-sdk/)
     assert.match(script, /\.bootstrap-[0-9a-f]+\.ok/)

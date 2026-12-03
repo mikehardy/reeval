@@ -1,3 +1,3 @@
-profile ci (--profile) · 1 evals · 1 cells · 1 attempts
-eval  profile/-/fake  control  gated any  ×1
+suite ci (--suite) · 1 evals · 1 cells · 1 trials
+eval  profile/-/fake  baseline  ungated  ×1
 excluded: —

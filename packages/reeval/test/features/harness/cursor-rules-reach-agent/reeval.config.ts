@@ -1,9 +1,9 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { cursor } from 'reeval/agent'
 
 // Real Cursor only (C), with CURSOR_API_KEY: whether the agent reads rules is up to the agent.
 // Where reeval writes them is harness/rules, on the fake and Docker tiers.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: cursor({ model: process.env.REEVAL_REAL_MODEL ?? 'composer-2.5' }),
 })

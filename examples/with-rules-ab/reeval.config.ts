@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
@@ -18,14 +18,13 @@ fi`
 export default defineConfig({
   include: ['*.eval.ts'],
   // A scripted agent that copies ./fake-agent's files into the workspace and follows its rules
-  // file, so the arms differ without keys or Docker.
+  // file, so the environments differ without keys or Docker.
   agents: fakeAgent({
     script: [[{ exec: changelog }]],
     files: { 'src/math.js': fakeFile('src/math.js') },
     text: 'I added multiply(a, b) to src/math.js and recorded it in CHANGELOG.md.',
   }),
   sandbox: fakeSandbox(),
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: { ...profiles },
+  // Real agents: `REEVAL_AGENT=claude-code pnpm eval`, or any other in ../agents.ts.
+  ...realAgent(),
 })

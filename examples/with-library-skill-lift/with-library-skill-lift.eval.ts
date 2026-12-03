@@ -1,10 +1,10 @@
 import { defineEnvironment, defineEval } from 'reeval'
 import { hasFile } from 'reeval/graders'
 
-// The page in ./project is the control; the variant adds Anthropic's published brand-guidelines
+// The page in ./project is the baseline; the variant adds Anthropic's published brand-guidelines
 // skill, fetched from its repository at a pinned commit.
 const page = defineEnvironment('page', ({ directory }) => ({ files: directory('./project') }))
-const withSkill = page.extendEnvironment('brand-guidelines', ({ skill }) => ({
+const withSkill = page.extend('brand-guidelines', ({ skill }) => ({
   skills: [
     skill.git('github:anthropics/skills', {
       ref: 'dbd4588f9e1033efb41dad4bef2f7947c8993d44',
@@ -15,8 +15,8 @@ const withSkill = page.extendEnvironment('brand-guidelines', ({ skill }) => ({
 }))
 
 export default defineEval({
-  compare: { control: page, variants: [withSkill] },
-  runs: 4,
+  compare: { baseline: page, variants: [withSkill] },
+  trials: 4,
   graders: [
     hasFile('index.html', /href="styles\.css"/),
     hasFile('styles.css', /#d97757/i, { name: 'brand-orange' }),
