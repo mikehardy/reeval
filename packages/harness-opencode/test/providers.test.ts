@@ -70,7 +70,7 @@ test("the main providers' keys go where OpenCode sends them", () => {
     google: {
       env: 'GOOGLE_GENERATIVE_AI_API_KEY',
       headers: ['x-goog-api-key:raw'],
-      posts: ['generativelanguage.googleapis.com^/v1beta/models/([^/]+):streamGenerateContent$'],
+      posts: ['generativelanguage.googleapis.com/v1beta/interactions'],
     },
     anthropic: {
       env: 'ANTHROPIC_API_KEY',
@@ -107,12 +107,19 @@ test("the main providers' keys go where OpenCode sends them", () => {
     'fireworks-ai': {
       env: 'FIREWORKS_API_KEY',
       headers: bearer,
-      posts: ['api.fireworks.ai/inference/v1/chat/completions'],
+      posts: [
+        'api.fireworks.ai/inference/v1/chat/completions',
+        'us.api.fireworks.ai/inference/v1/chat/completions',
+      ],
     },
     vercel: {
       env: 'AI_GATEWAY_API_KEY',
       headers: bearer,
-      posts: ['ai-gateway.vercel.sh/v1/messages'],
+      posts: [
+        'ai-gateway.vercel.sh/v1/chat/completions',
+        'ai-gateway.vercel.sh/v1/messages',
+        'ai-gateway.vercel.sh/v1/responses',
+      ],
     },
     agentrouter: {
       env: 'AGENTROUTER_API_KEY',
@@ -163,7 +170,7 @@ test('a model that can’t run says why: no provider, an unknown one, or one ree
     azure: /Azure \(azure\): its API host is per account \(AZURE_RESOURCE_NAME\)/,
     lmstudio: /LMStudio \(lmstudio\): it runs on your machine/,
     perplexity: /Perplexity \(perplexity\): none of its models can call tools/,
-    lilac: /Lilac \(lilac\): every one of its models is deprecated/,
+    amd: /AMD \(amd\): every one of its models is deprecated/,
     '302ai': /302\.AI \(302ai\): OpenCode reads its key from 302AI_API_KEY, a name a process's/,
   }
   for (const [id, why] of Object.entries(refused)) {
@@ -259,6 +266,47 @@ test("a provider's headers are in name order, whatever order the probe saw them 
   )
 })
 
+test("another upstream's model adds only header-keyed endpoints on the provider's own hosts", () => {
+  const call = (path: string, key: string) => ({
+    method: 'POST',
+    host: 'gw.test',
+    path,
+    key: [key],
+  })
+  const variant = (model: string, requests: object[], extra = {}) => ({
+    variant: 'catalog',
+    model,
+    exit: 1,
+    error: '',
+    requests: requests.map((r) => ({ format: 'bearer', ...r })),
+    ...extra,
+  })
+  const probe = {
+    gw: {
+      name: 'Gateway',
+      env: ['GW_API_KEY'],
+      variants: [
+        variant('google/m', [call('/v1/messages', 'authorization')]),
+        variant('openai/m', [call('/v1/responses', 'authorization')], {
+          also: true,
+          error: 'Model unavailable',
+        }),
+        variant('meta/m', [call('/v1/chat?key=<key>', 'query')], { also: true }),
+        variant('xai/m', [{ ...call('/v1/responses', 'authorization'), host: 'xai.gw.test' }], {
+          also: true,
+        }),
+      ],
+    },
+  }
+  const models = { 'google/m': {}, 'openai/m': {}, 'meta/m': {}, 'xai/m': {} }
+  const { supported, refused } = buildTable(probe, { gw: { models } })
+  assert.deepEqual(refused, [])
+  assert.deepEqual(
+    supported.flatMap((p) => p.endpoints.map((e) => e.path)),
+    [{ exact: '/v1/messages' }, { exact: '/v1/responses' }],
+  )
+})
+
 test('the gateway swaps the key into each header the provider uses, on each of its hosts', () => {
   const rules = providerTransformations(openCodeProvider('opencode/m'), {
     key: 'real',
@@ -291,7 +339,8 @@ test('the served model comes from the URL where it names one, else the response'
   assert.equal(
     providerServedModel(google, {
       ...post,
-      path: '/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse',
+      path: '/v1beta/interactions',
+      responseModel: 'gemini-3.8-flash',
     }),
     'gemini-3.8-flash',
   )
@@ -333,12 +382,16 @@ test("the gateway reads the response of each model call whose URL doesn't name t
     providerModelResponses(zen).map((e) => e.path),
     [
       { exact: '/inference/anthropic/v1/messages' },
+      { exact: '/inference/google/v1beta/interactions' },
       { exact: '/inference/openai/v1/chat/completions' },
       { exact: '/inference/openai/v1/responses' },
     ],
   )
   assert.equal(providerEndpoints(zen).length, 5)
-  assert.deepEqual(providerModelResponses(openCodeProvider('google/m')), [])
+  assert.deepEqual(
+    providerModelResponses(openCodeProvider('google/m')).map((e) => e.path),
+    [{ exact: '/v1beta/interactions' }],
+  )
 })
 
 test("Bedrock's hosts are its AWS_REGION's, us-east-1 by default, and the region is checked", () => {

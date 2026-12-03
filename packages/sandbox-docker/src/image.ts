@@ -53,7 +53,7 @@ export const HARNESS_PACKAGES: Record<
   },
   opencode: {
     name: '@reeval/harness-opencode',
-    version: '0.2.16',
+    version: '0.2.17',
   },
   goose: {
     name: '@reeval/harness-goose',

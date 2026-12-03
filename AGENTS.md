@@ -570,7 +570,7 @@ pnpm reeval run --dry-run          # the plan, without running
 
 1. Build the sandbox images once. This bakes each harness's CLI into reeval's image for it,
    `reeval-sandbox:<harness>-<adapter version>` (`cursor-0.1.10`, `claude-code-1.0.176-patch.3b2ddb94`,
-   `antigravity-0.1.17`, `opencode-0.2.16`, `goose-0.1.18`, `pi-0.2.10`, `codex-0.1.15`, `fx-0.1.14`, `grok-build-0.1.13`), so
+   `antigravity-0.1.17`, `opencode-0.2.17`, `goose-0.1.18`, `pi-0.2.10`, `codex-0.1.15`, `fx-0.1.14`, `grok-build-0.1.13`), so
    the tag pins the CLI build. Rebuild after bumping a harness adapter. A project's other images
    (`from`, `dockerfile` and `install`) build with `reeval image build` there (`--dry-run` lists them).
 

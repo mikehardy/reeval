@@ -754,13 +754,15 @@ describe('the OpenCode harness', () => {
     assert.equal(field({ docs: stdio({ '{env:}': 'a', 'X_{file:}': 'b' }) }), undefined)
   })
 
-  test('its brokered requests name the served model, as Antigravity’s do', () => {
-    const served = brokeringFor(opencode({ model: 'google/gemini-3.8-flash' }))?.servedModel
+  test('its brokered Google requests read the served model from the Interactions response', () => {
+    const google = brokeringFor(opencode({ model: 'google/gemini-3.8-flash' }))
+    assert.deepEqual(google?.modelResponses, google?.endpoints)
     assert.equal(
-      served?.({
+      google?.servedModel?.({
         method: 'POST',
         host: 'generativelanguage.googleapis.com',
-        path: '/v1beta/models/gemini-3.8-flash:streamGenerateContent',
+        path: '/v1beta/interactions',
+        responseModel: 'gemini-3.8-flash',
       }),
       'gemini-3.8-flash',
     )
@@ -1712,9 +1714,10 @@ describe('credential brokering per agent', () => {
       header: 'x-goog-api-key',
       real: 'AIza-real',
       host: gemini,
-      swapped: [['POST', '/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse']],
+      swapped: [['POST', '/v1beta/interactions']],
       refused: [
         ['GET', '/v1beta/models'],
+        ['POST', '/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse'],
         ['POST', '/v1beta/models/gemini-3.8-flash:generateContent'],
         ['POST', '/v1beta/files'],
       ],
