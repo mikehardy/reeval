@@ -1,0 +1,121 @@
+---
+title: "Oracles"
+description: "Prove a task is solvable and its graders catch a wrong solution, before you trust the eval."
+---
+
+An [oracle](/reference/glossary#oracle) runs in place of the agent. Use one to show that the task can be solved and that its graders catch a wrong solution. An oracle with `expect: 'pass'` is a reference, and one with `expect: { fail: [...] }` is a canary. The oracle itself makes no model call, though a judge grader in the same eval still does.
+
+## Write a reference
+
+In the `evals/clamp.eval.ts` file, define a reference that writes a correct `clamp()`, and list it in the task's `oracles`:
+
+```ts title="evals/clamp.eval.ts"
+import { defineEval, defineGrader, defineOracle } from '{{ pkg }}'
+
+// Reads the file the agent writes, so a wrong clamp() fails it.
+const clampsBounds = defineGrader('clamps-bounds', () => ({
+  files: ['src/**'],
+  grade: async (c) => (await c.readFile('src/math.js'))?.includes('Math.min') === true,
+}))
+
+const reference = defineOracle('reference', {
+  onTurn: async (c) => {
+    await c.writeFile(
+      'src/math.js',
+      'export function clamp(n, min, max) { return Math.min(max, Math.max(min, n)) }\n',
+    )
+    return 'done'
+  },
+})
+
+export default defineEval({
+  oracles: [reference],
+  graders: [clampsBounds],
+  task: async (c) => {
+    await c.send('Add clamp(n, min, max) to src/math.js.')
+  },
+})
+```
+
+`onTurn` runs on every `c.send()`, inside the trial's sandbox, and returns that turn's reply. Its `timeout` sets each turn's limit. A reference passes when the trial passes and its score meets `minScore`, which is 1 by default.
+
+## Oracle context
+
+`onTurn` gets one context, `c`. Every file and command operation runs in the trial's sandbox, as the agent's would:
+
+| Field | What it is |
+|---|---|
+| `c.prompt` | This turn's prompt, as passed to `c.send()`. |
+| `c.turn` | The turn number, 1-based: 1 for the first `c.send()`. |
+| `c.exec(command)` | Runs a shell command and returns its exit code and output. |
+| `c.readFile(path)` | Reads a file, or returns `null` when it doesn't exist. |
+| `c.writeFile(path, contents)` | Writes a file. `contents` is a string, bytes or a host file. |
+| `c.writeFiles({ path: contents })` | Writes several files at once. |
+| `c.file(path)` | A host file, relative to the file that defines the oracle. |
+| `c.directory(path)` | Every file in a host directory, as `writeFiles` entries. |
+| `c.case` | The case of this trial, on an eval with `cases`. Its `key` and its fields. |
+
+On a cases eval, the oracle's type names the case's fields, so `c.case` is typed. Pass the type to `defineOracle`, and the cases list fills it:
+
+```ts title="evals/solve.eval.ts"
+import { defineEval, defineOracle } from '{{ pkg }}'
+
+const solve = defineOracle<{ solution: string }>('solve', {
+  onTurn: async (c) => {
+    await c.writeFile(`src/${c.case.key}.js`, c.case.solution)
+    return 'done'
+  },
+})
+
+export default defineEval({
+  cases: [
+    { key: 'clamp', solution: 'export const clamp = (n) => n\n' },
+    { key: 'sum', solution: 'export const sum = (a, b) => a + b\n' },
+  ],
+  oracles: [solve],
+  task: async (c, { key }) => {
+    await c.send(`Write src/${key}.js.`)
+  },
+})
+```
+
+<Info>
+The oracle runs in place of the agent, so its `onTurn` writes every file the graders read.
+</Info>
+
+## Write a canary
+
+A canary is a wrong solution that the graders must catch. In the same file, add one whose `clamp()` ignores its bounds, and name the grader that should catch it:
+
+```ts title="evals/clamp.eval.ts"
+const canary = defineOracle('canary', {
+  expect: { fail: ['clamps-bounds'] },
+  onTurn: async (c) => {
+    await c.writeFile('src/math.js', 'export function clamp(n) { return n }\n')
+    return 'done'
+  },
+})
+```
+
+A canary passes when the trial misses the threshold and every grader it names fails. A canary that passes means its grader isn't grading, so give each grader you rely on a canary that only that grader catches. `expect.fail` must name a grader on the same eval, and reeval refuses one that doesn't.
+
+## Run the oracles
+
+`reeval run --oracle` runs every oracle, and `reeval run --oracle canary` runs one by name. An eval with no oracles is skipped. Oracles never run in an ordinary run. Each trial runs in the eval's sandbox. When its environment names no image, the oracle uses `reeval-sandbox-base`, which has no agent CLI:
+
+```text
+scratch.eval.ts
+└─ ✓ scratch  2/2 oracles as expected
+     ✓ oracle:reference · passed
+     ✓ oracle:canary · failed as expected, caught by clamps-bounds
+```
+
+In a suite, `oracle` runs the oracles in place of its agents. `defineSuite('oracles', { oracle: true })` runs all of them, and `oracle: ['reference']` runs the named ones. For more information about suites, see [the `suites` option](/reference/suites).
+
+## Read a failure
+
+A reference that doesn't pass fails the oracle with the trial's own error, such as `score 0.00 below 1: clamps-bounds scored 0.00`. A canary fails when it reaches the threshold, or when a grader it names doesn't fail. Its message names the grader that missed. A judge grader that scores below 1 on a passing reference adds a warning to the record, not a failure.
+
+## Reference
+
+For every key of `defineOracle()`, see [Authoring API](/reference/authoring-api#defineoracle). For the `--oracle` flag, see [the CLI reference](/reference/cli#reeval-run).

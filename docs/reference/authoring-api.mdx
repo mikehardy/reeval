@@ -133,22 +133,22 @@ The returned `Environment` is a frozen object with the following fields.
 </Property>
 
 <Property name="name" type="string" required>
-  The name passed to `defineEnvironment()` or `extendEnvironment()`.
+  The name passed to `defineEnvironment()` or `extend()`.
 </Property>
 
 <Property name="layers" type="readonly EnvironmentLayer[]" required>
   Each layer's `name` and its `spec` as that layer wrote it, root first.
 </Property>
 
-<Property name="extendEnvironment" type="(name: string, spec: EnvironmentInput) => Environment" required>
+<Property name="extend" type="(name: string, spec: EnvironmentInput) => Environment" required>
   Returns a child environment layered on this one.
 </Property>
 
 <Property name="extend" type="(name: string, spec: EnvironmentInput) => Environment" required>
-  An alias of `extendEnvironment()`.
+  An alias of `extend()`.
 </Property>
 
-For more information about `EnvironmentSpec`, `EnvironmentHelpers`, each field's type, and how `extendEnvironment()` merges each field, see [Environment fields](/reference/environment-helpers#environmentspec) and [extend](/reference/environment-helpers#extend).
+For more information about `EnvironmentSpec`, `EnvironmentHelpers`, each field's type, and how `extend()` merges each field, see [Environment fields](/reference/environment-helpers#environmentspec) and [extend](/reference/environment-helpers#extend).
 
 ## `defineGrader()`
 
@@ -204,6 +204,10 @@ Each command line gives one entry per segment, read the way the `ran` grader rea
 <Property name="spec" type="OracleSpec<T>" required>
   `onTurn` callback returning the turn's reply string, with optional `expect` and `timeout`.
 </Property>
+
+`onTurn(c)` runs on every `c.send()` in the trial's sandbox. `c` has `prompt`, `turn` (1-based), `exec`, `readFile` (null when the file is missing), `writeFile`, `writeFiles`, `file`, `directory`, and `case` on a cases eval. For each field, see [Oracles](/evaluations/task/oracles#oracle-context).
+
+`expect` is `'pass'` (the default) for a reference, or `{ fail: [grader, ...] }` for a canary. `timeout` sets each turn's limit and defaults to the eval's `timeout`.
 
 ## `DEFAULT_EGRESS_ALLOW`
 
