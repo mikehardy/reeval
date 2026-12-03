@@ -147,14 +147,13 @@ export function renderPlan(
       rows.push(['', `grader ${g.name} · ${g.kind} · ${weight}${g.required ? ' · required' : ''}`])
     }
     for (const q of e.questions ?? []) {
-      const n = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
-      const asks = q.across
-        ? `${q.across.join(', ')} · ${n(q.pairs ?? 0, 'pair')}`
-        : `each trial · ${n(q.trials ?? 0, 'trial')}${q.choices ? ` · ${q.choices.join(' / ')}` : ''}`
-      rows.push([
-        '',
-        `question: ${q.question} · shows ${q.shows.join(', ')} · ${asks} · ${q.model ?? 'no language model'}`,
-      ])
+      const parts = [
+        q.question,
+        ...(q.pairwise ? ['pairwise'] : []),
+        ...(q.skipped ? [`skipped (${q.skipped})`] : []),
+        q.model ?? 'no language model',
+      ]
+      rows.push(['', `question: ${parts.join(' · ')}`])
     }
   }
   const excluded = plan.excluded.map((x) => `${x.id} (${x.mode})`)

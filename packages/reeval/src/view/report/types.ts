@@ -1,9 +1,11 @@
 import type { ArtifactLevel, RunRecord, RunScope } from '../../history/types.ts'
-import type { CompareCut, GateResult, GateSource, Outcome } from '../../types.ts'
+import type { GateResult, GateSource, Outcome } from '../../types.ts'
 import type { TrialFacts } from '../classify.ts'
 import type { CompareStatus } from '../compare.ts'
 import type { ActionKind, Confidence } from '../explain.ts'
 import type { Remark } from '../remarks.ts'
+
+type CompareCut = 'within' | 'across'
 
 /** A displayed number: `value` for charts, `text` as every surface prints it (`461k`, `1m 05s`, `not reported`). */
 export type Figure = { value: number | null; text: string }

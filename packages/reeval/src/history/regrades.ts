@@ -121,6 +121,12 @@ export function applyRegrades(record: RunRecord, regrades: readonly RegradeRecor
       a.regraded = r.id
       changed.push(a.key)
     }
+    if (r.evalAnswers) {
+      for (const [evalId, answers] of Object.entries(r.evalAnswers)) {
+        const entry = record.evals.find((x) => x.id === evalId)
+        if (entry) entry.answers = answers
+      }
+    }
     notes.push({ id: r.id, at: r.at, trials: changed })
   }
   return { ...rerollRecord(record), regrades: notes }

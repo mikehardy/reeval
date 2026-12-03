@@ -21,10 +21,10 @@ export const fakeJudge = ({
 
 /**
  * An explanation model for tests: `reeval explain` gets `output` (or `output(digest)`) back as the
- * model's structured answer, each pairwise question's pair gets `vote` (a fixed `'A'`, `'B'` or
- * `'tie'`, `{ winner, reason? }`, a function of the blinded pair, or `{ error }`), and each
- * question asked of one trial gets `answer` (its text, `{ choice?, text? }`, a function of the
- * blinded trial, or `{ error }`), through the same parsing and validation as a real one.
+ * model's structured answer, each `pairwise: true` question pass gets `vote` (a fixed `'A'`, `'B'`
+ * or `'tie'`, `{ pick, reasoning? }`, a function of the blinded pair, or `{ error }`), and each
+ * freeform question gets `answer` (its text, `{ answer, citations? }`, a function of the eval
+ * context and query source, or `{ error }`), through the same runner and validation as a real one.
  */
 export const fakeExplain = ({
   output,
@@ -39,13 +39,14 @@ export const fakeExplain = ({
 
 export { RECOMMENDED_JUDGE_MODEL } from './judge/index.ts'
 export type {
-  BlindPair,
-  BlindTrial,
   ConfigJudgeOptions,
   ExplainConfig,
   FakeAnswer,
   FakeExplainModel,
   FakeJudgeModel,
+  FakePairInput,
+  FakePick,
+  FakeQuestionInput,
   FakeVote,
   JudgeArtifactRef,
   JudgeInputs,

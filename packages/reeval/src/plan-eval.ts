@@ -138,7 +138,6 @@ function configLevel(config: ResolvedConfig): Cascading {
     egress: config.egress !== undefined ? { inherited: config.egress } : {},
     judge: config.judge,
     capture: config.capture,
-    question: config.question,
     questions: [],
     timeout: undefined,
     snapshot: config.snapshot,

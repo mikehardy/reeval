@@ -1,13 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
-import type {
-  AskedCall,
-  AskedQuestion,
-  AskedScreenshot,
-  AskedTrialAnswer,
-  SettledQuestions,
-} from '../compare/questions.ts'
-import { UNRECORDED_QUESTION_STATE } from '../compare/state.ts'
 import type { EngineEval, EngineRun } from '../engine/node.ts'
 import { NO_ENVIRONMENT } from '../environment.ts'
 import { evalFile, sourcesPart } from '../eval-source.ts'
@@ -49,16 +41,11 @@ import type {
   KeptWorkspace,
   Observation,
   Outcome,
-  QuestionCall,
-  QuestionInput,
-  QuestionScreenshot,
   ResolvedGate,
   ResolvedGateway,
   RunContext,
   Snapshot,
   TrajectoryEvent,
-  TrialAnswer,
-  TrialQuestionInput,
   WebEventType,
 } from '../types.ts'
 import { promptTokens, sumUsage } from '../usage.ts'
@@ -189,8 +176,6 @@ export type AssembleInput = {
   worktreePatch: Buffer | null
   lockfiles: RunRecord['dependencies']['lockfiles']
   runner: RunnerInfo
-  /** Each eval's pairwise answers by eval id, and each trial's own answers by its key. */
-  answers?: SettledQuestions
   invocation?: RunInvocation
   /**
    * `--retry-errors`, or a `--resume` that finishes one (`resume`), and when this process started
@@ -312,55 +297,6 @@ export class Artifacts {
   json(path: string, value: unknown): FileRef {
     return this.add(path, `${JSON.stringify(value, null, 2)}\n`)
   }
-}
-
-/** A screenshot with its trial's id resolved to the capture's path in the record. */
-function screenshotRef(s: AskedScreenshot, byId: Map<string, TrialRecord>): QuestionScreenshot {
-  if ('missing' in s) return s
-  const { trial, ...shot } = s
-  const ref = byId.get(trial)?.finalState.artifacts?.find((a) => a.name === s.name)
-  return ref ? { ...shot, path: ref.path } : shot
-}
-
-/** The answer, with what its model was sent saved as `questions/<n>.json` beside the eval's trials. */
-function withInput(e: EvalEntry, { n, answer, calls }: AskedQuestion, out: Artifacts) {
-  if (!calls.length) return answer
-  const byId = new Map(e.trials.map((a) => [a.id, a]))
-  const call = ({ screenshots, ...rest }: AskedCall): QuestionCall => ({
-    ...rest,
-    ...(screenshots ? { screenshots: screenshots.map((s) => screenshotRef(s, byId)) } : {}),
-  })
-  const doc: QuestionInput = {
-    question: answer.question,
-    model: answer.model,
-    stateOptions: answer.stateOptions ?? UNRECORDED_QUESTION_STATE,
-    ...(answer.artifacts !== undefined ? { artifacts: answer.artifacts } : {}),
-    calls: calls.map(call),
-  }
-  return { ...answer, input: out.json(`${e.slug}/questions/${n}.json`, doc) }
-}
-
-/** A trial's own answer, with what its model was sent saved as `questions/<n>.json` in its directory. */
-function withTrialInput(
-  e: EvalEntry,
-  a: TrialRecord,
-  { n, answer, call }: AskedTrialAnswer,
-  out: Artifacts,
-): TrialAnswer {
-  if (!call) return answer
-  const { screenshots, ...rest } = call
-  const byId = new Map([[a.id, a]])
-  const doc: TrialQuestionInput = {
-    question: answer.question,
-    model: answer.model,
-    stateOptions: answer.stateOptions,
-    ...(answer.artifacts !== undefined ? { artifacts: answer.artifacts } : {}),
-    ...(answer.choices ? { choices: answer.choices } : {}),
-    ...rest,
-    ...(screenshots ? { screenshots: screenshots.map((s) => screenshotRef(s, byId)) } : {}),
-  }
-  const dir = `${e.slug}/${evalSlug(a.cell)}/${a.n}`
-  return { ...answer, input: out.json(`${dir}/questions/${n}.json`, doc) }
 }
 
 const endOf = (startedAt: string, durationMs: number) =>
@@ -1013,10 +949,6 @@ async function addPreviousTrial(
       log: c.log ? await copyRef(c.log, previousArtifacts, out) : c.log,
     })
   }
-  const answers = []
-  for (const q of kept.answers ?? []) {
-    answers.push(q.input ? { ...q, input: await copyRef(q.input, previousArtifacts, out) } : q)
-  }
   const observations = []
   for (const o of kept.observations ?? []) {
     observations.push(o.file ? { ...o, file: await copyRef(o.file, previousArtifacts, out) } : o)
@@ -1042,7 +974,6 @@ async function addPreviousTrial(
       artifacts: copiedArtifacts,
     },
     checks,
-    ...(answers.length ? { answers } : {}),
     ...(observations.length ? { observations } : {}),
     ...(snapshots.length ? { snapshots } : {}),
   })
@@ -1808,25 +1739,6 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
       seen.familyExcluded.get(id) ?? input.previous?.families?.find((f) => f.id === id)?.excluded,
   )
   sequence(evals)
-  for (const e of evals) {
-    const asked = input.answers?.evals.get(e.id)
-    if (asked?.length) e.answers = asked.map((q) => withInput(e, q, out))
-    else if (e.trials.length && e.trials.every((a) => seen.kept.has(a.key))) {
-      // Every trial is the previous record's, so its pairwise answers still describe them.
-      const before = input.previous?.evals.find((p) => p.id === e.id)?.answers ?? []
-      const answers = []
-      for (const q of before) {
-        answers.push(
-          q.input ? { ...q, input: await copyRef(q.input, input.previousArtifacts, out) } : q,
-        )
-      }
-      if (answers.length) e.answers = answers
-    }
-    for (const a of e.trials) {
-      const own = input.answers?.trials.get(a.key)
-      if (own?.length) a.answers = own.map((q) => withTrialInput(e, a, q, out))
-    }
-  }
 
   const trials = evals.flatMap((e) => e.trials)
   const retried = input.retry && input.previous ? input.previous : null
@@ -1915,6 +1827,18 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
       : {}),
   }
   const final = await withCosts(foldCases(record))
+  for (const e of final.evals) {
+    if (!e.trials.length || !e.trials.every((a) => seen.kept.has(a.key))) continue
+    const before =
+      input.previous?.evals.find((p) => p.id === e.id || p.family?.id === e.id)?.answers ?? []
+    const answers = []
+    for (const q of before) {
+      answers.push(
+        q.trace ? { ...q, trace: await copyRef(q.trace, input.previousArtifacts, out) } : q,
+      )
+    }
+    if (answers.length) e.answers = answers
+  }
   writeExports(final, config.exports, out)
   return { record: final, artifacts: out.files, moves: out.moves, copies: out.copies }
 }

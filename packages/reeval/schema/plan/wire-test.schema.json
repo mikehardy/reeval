@@ -1719,11 +1719,6 @@
       "required": ["harness", "model"],
       "additionalProperties": false
     },
-    "PairFactor": {
-      "description": "A matrix factor a pairwise question varies; the others are held.",
-      "type": "string",
-      "enum": ["environment", "agent", "harness"]
-    },
     "PiAgent": {
       "description": "pi through `@reeval/harness-pi` (`pi --mode json` in the sandbox), made by `pi()`. It runs a model on its provider's key and reports each model call's tokens. It takes stdio and HTTP MCP servers, not SSE ones.",
       "type": "object",
@@ -1873,58 +1868,30 @@
       "required": ["auto", "policy"]
     },
     "PlannedQuestion": {
-      "description": "A question as planned: its text, the model it names itself, if any, the factors it varies when it's pairwise, its choices, and the inputs it's shown of each trial.",
+      "description": "A question as planned for an eval.",
       "type": "object",
       "properties": {
-        "across": {
-          "description": "Set on a pairwise question; unset, it's asked of each trial.",
-          "anyOf": [
-            {
-              "enum": ["agent", "environment"]
-            },
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/PairFactor"
-              }
-            }
-          ]
-        },
-        "artifacts": {
-          "anyOf": [
-            {
-              "const": true
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          ]
-        },
-        "choices": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "model": {
+          "description": "Effective `'provider/model'` (or `'fake'`) that answers it; unset when skipped.",
           "type": "string"
         },
         "n": {
-          "description": "Its place in the eval's `questions`, from 1, kept when a profile drops one before it.",
+          "description": "Its 1-based position in the eval's `questions` list (`<eval>/questions/<n>.json`).",
           "type": "number"
+        },
+        "pairwise": {
+          "description": "Set on a blinded pairwise comparison question.",
+          "const": true
         },
         "question": {
           "type": "string"
         },
-        "state": {
-          "description": "The inputs it turns on, besides `artifacts`.",
-          "$ref": "#/$defs/QuestionStateOptions"
+        "skipped": {
+          "description": "Set when a suite disables comparisons (`suite.compare: false`) and drops a pairwise question.",
+          "type": "string"
         }
       },
-      "required": ["n", "question", "state"]
+      "required": ["n", "question"]
     },
     "PluginMarketplace": {
       "description": "A Claude Code marketplace: the source that holds its `.claude-plugin/marketplace.json`.",
@@ -2305,85 +2272,6 @@
         }
       ]
     },
-    "QuestionStateOptions": {
-      "description": "A planned question's inputs but `artifacts`, and `turns`: what `compare` resolves.",
-      "type": "object",
-      "properties": {
-        "checks": {
-          "description": "`c.exec` results; a list shows only those commands, as passed to `c.exec`.",
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "boolean"
-            }
-          ]
-        },
-        "diff": {
-          "description": "The diff since the eval started. A list is gitignore-style patterns over workspace paths: the last matching pattern wins and `!` excludes.",
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "boolean"
-            }
-          ]
-        },
-        "files": {
-          "description": "`status path` lines for the changed files, under `diff`'s patterns.",
-          "type": "boolean"
-        },
-        "observations": {
-          "description": "`c.observe()` values, by name; a list shows only those names.",
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "boolean"
-            }
-          ]
-        },
-        "output": {
-          "description": "The final message: the agent's own account of its work.",
-          "type": "boolean"
-        },
-        "task": {
-          "description": "The prompts the trial was sent, once for both sides when they match.",
-          "type": "boolean"
-        },
-        "trajectory": {
-          "description": "The trajectory as text lines: `true` is messages and tool calls with tool output clipped, `'tools'` tool calls only, `'full'` adds reasoning and whole tool output, each subagent's events under its spawn call; `{ detail, agent, subagents }` picks the detail and whose events (`TrajectoryView`). It names each harness's tools, so a pair of two harnesses isn't blind.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TrajectoryView"
-            },
-            {
-              "enum": ["full", "tools"]
-            },
-            {
-              "type": "boolean"
-            }
-          ]
-        },
-        "turns": {
-          "description": "`'all'`: every turn under `turns`, each with its task, output and (with `trajectory`) trajectory; `'last'`: the last turn only. Default `'all'`.",
-          "enum": ["all", "last"]
-        }
-      },
-      "required": []
-    },
     "ResolvedGate": {
       "description": "A gate after combining eval and suite gates, with its provenance.",
       "anyOf": [
@@ -2676,22 +2564,6 @@
       },
       "required": ["image", "kind"],
       "additionalProperties": false
-    },
-    "TrajectoryView": {
-      "description": "Which of the trajectory the judge sees, as an object: `detail` is `'tools'` or `'full'` (unset, what `true` shows), and `agent` and `subagents` whether the agent's own events and its subagents' show, each unless false. Both false is refused: that's `trajectory: false`.",
-      "type": "object",
-      "properties": {
-        "agent": {
-          "type": "boolean"
-        },
-        "detail": {
-          "enum": ["full", "tools"]
-        },
-        "subagents": {
-          "type": "boolean"
-        }
-      },
-      "required": []
     },
     "TrialMeta": {
       "description": "Set when a trial is registered, so the reporter has it even for skipped trials.",

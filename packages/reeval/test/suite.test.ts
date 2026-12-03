@@ -461,12 +461,40 @@ describe('outcomes the record alone has', () => {
   test("a family's questions are every case's, summed over the cases that answered them", () => {
     const asked = [
       {
+        mode: 'pairwise' as const,
         question: 'Which approach was clearer?',
-        votes: [
-          { trial: 't1', cell: 'fake/plain/fake', choice: 'with-skill', reason: 'cleaner' },
-          { trial: 't2', cell: 'fake/with-skill/fake', choice: 'with-skill', reason: 'simpler' },
+        model: 'fake',
+        costUsd: 0.01,
+        durationMs: 100,
+        tokens: { input: 10, output: 5 },
+        toolCalls: 1,
+        pairs: [
+          {
+            agentId: 'fake',
+            baseline: 'plain',
+            variant: 'with-skill',
+            baselineTrialId: 't1',
+            variantTrialId: 't2',
+            verdict: 'win' as const,
+            reasoning: 'cleaner',
+            orders: {
+              ab: { pick: 'B' as const, reasoning: 'cleaner' },
+              ba: { pick: 'A' as const, reasoning: 'cleaner' },
+            },
+          },
         ],
-        rates: [{ cut: 'environment' as const, name: 'with-skill', wins: 2, n: 2 }],
+        summary: [
+          {
+            agentId: 'fake',
+            baseline: 'plain',
+            variant: 'with-skill',
+            wins: 1,
+            losses: 0,
+            ties: 0,
+            inconsistent: 0,
+            total: 1,
+          },
+        ],
       },
     ]
     const record = unfoldCases(read(raw))
@@ -474,13 +502,21 @@ describe('outcomes the record alone has', () => {
     for (const c of cases.filter((x) => (x.family?.case ?? 0) >= 2)) c.answers = asked
     const [question] = evalOf(suiteResult(record), family)?.questions ?? []
     const [one] = asked
-    assert.ok(question && one)
+    assert.ok(question && one && question.mode === 'pairwise')
     assert.equal(question.question, one.question, 'the first case asked nothing')
-    assert.equal(question.votes, one.votes.length * 2)
-    assert.deepEqual(
-      question.rates,
-      one.rates.map((r) => ({ cut: r.cut, name: r.name, wins: r.wins * 2, n: r.n * 2 })),
-    )
+    assert.equal(question.pairs.length, one.pairs.length * 2)
+    assert.deepEqual(question.summary, [
+      {
+        agentId: 'fake',
+        baseline: 'plain',
+        variant: 'with-skill',
+        wins: 2,
+        losses: 0,
+        ties: 0,
+        inconsistent: 0,
+        total: 2,
+      },
+    ])
   })
 })
 

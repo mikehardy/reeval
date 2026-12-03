@@ -1,13 +1,14 @@
 suite one (--suite) · 4 evals · 5 cells · 12 trials
-questions-trials/across-agents     a/-/docker        baseline         ungated  ×1  agents 2 → 1 (suite one) · 1 pairwise question off (suite one)
+questions-trials/across-agents     a/-/docker        baseline         ungated  ×1  agents 2 → 1 (suite one)
+                                   question: How did the agents differ in how they explained their changes? · no language model
 questions-trials/beside-a-compare  a/base/docker     baseline         ungated  ×4  agents 2 → 1 (suite one) · trials 4 (compare default)
                                    a/skilled/docker  variant skilled  ungated  ×4
-                                   question: What did the agent read first? · shows trajectory · each trial · 8 trials · no language model
-                                   question: Which is cleaner? · shows diff · environment · 4 pairs · no language model
+                                   question: What did the agent read first? · no language model
+                                   question: Which is cleaner? · pairwise · no language model
 questions-trials/choices           a/-/docker        baseline         gated    ×2  gate allPass() · minScore 0.5 · agents 2 → 1 (suite one)
-                                   question: Did the agent run the tests first? · shows trajectory · each trial · 2 trials · yes / no · no language model
+                                   question: Did the agent run the tests first? · no language model
 questions-trials/each-trial        a/-/docker        baseline         ungated  ×1  agents 2 → 1 (suite one)
-                                   question: How did the agent find the failing test? · shows trajectory · each trial · 1 trial · no language model
+                                   question: How did the agent find the failing test? · no language model
 excluded: —
 image docker · cursor · 4 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

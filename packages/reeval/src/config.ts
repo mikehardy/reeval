@@ -91,7 +91,6 @@ const CONFIG_KEYS = [
   'egress',
   'judge',
   'capture',
-  'question',
   'decide',
   'timeout',
   'snapshot',
@@ -835,7 +834,7 @@ export function resolveConfig(
   }
   if ('questions' in user) {
     throw new UsageError(
-      `questions can't be set in ${file}: each is about one eval's task. Put them on the group or eval they ask about; question: { model } in ${file} sets every question's model.`,
+      `questions can't be set in ${file}: each is about one eval's task. Put them on the group or eval they ask about; explain: { model } in ${file} sets the default model for questions.`,
     )
   }
   if ('profiles' in user) {
@@ -953,7 +952,6 @@ export function resolveConfig(
     defaultSuite,
     judge: resolveJudge(user.judge, file),
     capture: user.capture ?? {},
-    question: user.question ?? {},
     decide: checkDecide(user.decide, file),
     timeoutMs: parseDuration(user.timeout ?? '15m'),
     snapshot: mergeSnapshot({ when: true, compress: false }, user.snapshot),

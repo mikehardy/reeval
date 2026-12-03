@@ -351,25 +351,24 @@ describe('buildRunReport', () => {
     e.graders = []
     e.gates = []
     e.gated = false
-    e.trials = e.trials.slice(0, 2).map((a, i) => ({
+    e.trials = e.trials.slice(0, 2).map((a) => ({
       ...a,
       assertions: [],
-      answers: [
-        {
-          question: 'What stood out?',
-          text: `Answer ${i + 1}`,
-          choice: null,
-          input: null,
-        },
-      ],
+      grades: [],
+      judgments: [],
+      observations: [],
     }))
-    // Clear choices/judgments/grades so text path wins.
-    for (const a of e.trials) {
-      a.grades = []
-      a.judgments = []
-      a.observations = []
-    }
-    e.answers = undefined
+    e.answers = e.trials.map((a, i) => ({
+      mode: 'freeform' as const,
+      question: i === 0 ? 'What stood out?' : 'What else stood out?',
+      model: 'fake',
+      answer: `Answer ${i + 1}`,
+      citations: [{ trialId: a.id, reason: 'observed' }],
+      toolCalls: 1,
+      steps: 1,
+      tokens: { input: 10, output: 5 },
+      durationMs: 20,
+    }))
     const report = buildRunReport(record, { evals: [e.key], links: { base: './' } })
     const primary = report.evals[0]!.headline.primary
     assert.equal(primary.kind, 'text')
@@ -394,9 +393,20 @@ describe('buildRunReport', () => {
         grades: [],
         judgments: [],
         observations: [],
-        answers: [{ question: 'What stood out?', text: 'The tests', choice: null, input: null }],
       }))
-      e.answers = undefined
+      e.answers = [
+        {
+          mode: 'freeform',
+          question: 'What stood out?',
+          model: 'fake',
+          answer: 'The tests',
+          citations: [{ trialId: e.trials[0]!.id, reason: 'observed' }],
+          toolCalls: 1,
+          steps: 1,
+          tokens: { input: 10, output: 5 },
+          durationMs: 20,
+        },
+      ]
       return buildRunReport(record, { evals: [e.key], links: { base: './' } })
     }
     const cited = textReport(false).evals[0]!.headline.primary

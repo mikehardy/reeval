@@ -1092,13 +1092,13 @@ describe('common mistakes', { concurrency: 4 }, () => {
 
     const cases: Array<[string, () => unknown, RegExp]> = [
       [
-        'a question that shows the model nothing',
+        'singular question option instead of questions',
         () => ({
-          question: { model: 'google/gemini-3.8-flash' },
-          questions: [{ question: 'Q', diff: false, output: false, trajectory: false }],
+          question: { model: 'google/gemini-3.8-flash' } as never,
+          questions: ['Q'],
           task: async () => {},
         }),
-        /questions "Q" in evals\/m\d+\.eval\.ts shows the model nothing:/,
+        /Unknown option "question" in evals\/m\d+\.eval\.ts\. Did you mean "questions"\?/,
       ],
       [
         'a variant with its own checks',
@@ -1139,22 +1139,22 @@ describe('common mistakes', { concurrency: 4 }, () => {
         /sets both environment and compare\. With compare, the baseline is compare\.baseline/,
       ],
       [
-        'a pairwise question across environments without a compare',
+        'a pairwise question without a compare',
         () => ({
           environment: a,
-          questions: [{ question: 'Which?', across: 'environment', diff: true }],
+          questions: [{ question: 'Which?', pairwise: true }],
           task: async () => {},
         }),
-        /questions "Which\?" in evals\/m\d+\.eval\.ts varies the environment \(across: 'environment'\)/,
+        /questions "Which\?" in evals\/m\d+\.eval\.ts sets pairwise: true, which requires compare/,
       ],
       [
-        'a pairwise question across harnesses on one harness',
+        'legacy across field on a question',
         () => ({
           compare: { baseline: a, variants: [b] },
-          questions: [{ question: 'Which?', across: 'harness', diff: true }],
+          questions: [{ question: 'Which?', across: 'environment' } as never],
           task: async () => {},
         }),
-        /questions "Which\?" in evals\/m\d+\.eval\.ts: across is 'environment'.*Did you mean 'agent'\?/,
+        /questions in evals\/m\d+\.eval\.ts does not accept "across"\. Use pairwise: true on a compare eval/,
       ],
       [
         'pinning something that cannot be pinned',

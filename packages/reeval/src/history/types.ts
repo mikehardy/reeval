@@ -2,7 +2,6 @@ import type {
   AssertionRecord,
   CaptureStep,
   Cell,
-  CompareAnswer,
   CostTotal,
   CostUsd,
   DecisionUseSpend,
@@ -21,6 +20,7 @@ import type {
   Observation,
   Outcome,
   PhaseTimings,
+  QuestionAnswer,
   ResolvedJudgeStateOptions,
   Revision,
   SandboxBase,
@@ -32,7 +32,6 @@ import type {
   SubagentUsage,
   TimeSplit,
   TokenUsage,
-  TrialAnswer,
   TrialError,
   TrialFailure,
   TrialImage,
@@ -608,13 +607,6 @@ export type TrialRecord = {
   /** Final workspace state, sidecar files, and captured artifacts for this trial. */
   finalState: FinalState
   /**
-   * The eval's questions asked of this trial on its own (those without `across`), in question
-   * order; unset without any. They annotate: `outcome` never depends on them. Asked once the
-   * trial ends, when it ran to a pass or a fail. Each answer's `input` is `questions/<n>.json`
-   * in the trial's directory, `<n>` the question's place in the eval's `questions`.
-   */
-  answers?: TrialAnswer[]
-  /**
    * Each `c.observe(name, value)` the trial made, one per name in first-call order with its last
    * value; unset without any. They annotate: `outcome` never depends on them.
    */
@@ -714,14 +706,12 @@ export type EvalEntry = {
   cells: CellRecord[]
   trials: TrialRecord[]
   /**
-   * The eval's pairwise questions (those with `across`), answered after its trials by votes,
-   * one per question; unset without any. They annotate: `outcome` and `passRate` never depend on them. Each vote
-   * may include a short `reason` (capped). `reeval explain` includes each answer in the digest
-   * (rates by cut, votes, ties, a failed call, and a sample of reasons). Each answer's `input` is
-   * the `<eval-slug>/questions/<n>.json` file: every call its model was sent, per pair and order,
-   * with secrets masked and screenshots as refs; unset where the evaluation's files weren't kept.
+   * Eval-level report-only questions answered once after all trials complete using read-only tools
+   * (either `mode: 'freeform'` or blinded order-swapped `mode: 'pairwise'`). Never changes `outcome`
+   * or `passRate`. Each answer's `trace` points to `<eval-slug>/questions/<n>.json` with the full
+   * prompt and tool-call trace (secrets masked); unset when artifacts were not kept.
    */
-  answers?: CompareAnswer[]
+  answers?: QuestionAnswer[]
   /**
    * In records from before an eval with `cases` was one entry, set on each case, which was an
    * entry of its own. Never written now; reading such a record folds the cases into one entry.
@@ -778,8 +768,6 @@ export type CaseRecord = {
   cells: CellRecord[]
   /** The environments (and harnesses) `where` left this case out of; unset when none. */
   excluded?: ExcludedPair[]
-  /** The eval's pairwise questions, answered over this case's trials; unset without any. */
-  answers?: CompareAnswer[]
 }
 
 /** A 95% interval on a pooled rate or difference. */
@@ -1270,6 +1258,8 @@ export type RegradeRecord = {
   /** `--grader`: the only graders it ran; unset when it ran every grader that changed. */
   graders?: string[]
   trials: RegradedTrial[]
+  /** Re-run eval-level question answers by eval id, written when `reeval regrade --questions` ran. */
+  evalAnswers?: Record<string, QuestionAnswer[]>
 }
 
 /** One trial as a regrade left it. */

@@ -46,7 +46,6 @@ type Any = any
  * the Zod refinement hold, which a JSON Schema object can't say without listing every variant.
  */
 const SHAPE_OF: Record<string, string> = {
-  Question: 'QuestionFields',
   JudgeCallOptions: 'JudgeCallFields',
 }
 

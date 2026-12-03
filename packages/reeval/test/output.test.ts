@@ -192,19 +192,54 @@ describe('every layout', () => {
     )
   })
 
-  test('a question whose every vote was a tie says so under its heading', () => {
+  test('a pairwise question with all ties prints its summary row under its heading', () => {
     const g = GOLDENS.find((x) => x.name === 'measure-a-change')
     assert.ok(g)
     const suite = goldenSuite(g)
     const e = suite.files[0]?.evals[0]
     assert.ok(e)
     e.questions = [
-      { kind: 'pairs', question: 'Which reads better?', votes: 4, rates: [], error: null },
+      {
+        mode: 'pairwise',
+        question: 'Which reads better?',
+        model: 'fake',
+        costUsd: 0,
+        durationMs: 10,
+        tokens: { input: 0, output: 0 },
+        toolCalls: 0,
+        pairs: [
+          {
+            agentId: 'fake',
+            baseline: 'plain',
+            variant: 'skilled',
+            baselineTrialId: 'b1',
+            variantTrialId: 'v1',
+            verdict: 'tie',
+            reasoning: 'equivalent',
+            orders: {
+              ab: { pick: 'tie', reasoning: 'equivalent' },
+              ba: { pick: 'tie', reasoning: 'equivalent' },
+            },
+          },
+        ],
+        summary: [
+          {
+            agentId: 'fake',
+            baseline: 'plain',
+            variant: 'skilled',
+            wins: 0,
+            losses: 0,
+            ties: 1,
+            inconsistent: 0,
+            total: 1,
+          },
+        ],
+      },
     ]
     const text = render(suite, null, { color: false, verbose: false }).join('\n')
     assert.match(
       text,
-      /^ {2}questions \(report-only\)\n {4}question {2}Which reads better\?\n {6}4 votes, every one a tie$/m,
+      /^ {4}Which reads better\? \(pairwise · 1 decided\)\n {6}fake · plain → skilled {2}0 wins · 0 losses · 1 tie$/m,
     )
   })
 

@@ -3,9 +3,6 @@ import { base, skilled } from '../envs.ts'
 
 export default defineEval({
   compare: { baseline: base, variants: [skilled] },
-  questions: [
-    { question: 'What did the agent read first?', trajectory: 'tools' },
-    { question: 'Which is cleaner?', across: 'environment', diff: true },
-  ],
+  questions: ['What did the agent read first?', { question: 'Which is cleaner?', pairwise: true }],
   task: async () => {},
 })

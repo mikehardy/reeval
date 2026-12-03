@@ -4,8 +4,6 @@
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { commandSummary } from '../cli-spec.ts'
-import { headToHeadLines, pairTallies, sampleReasons, splitsLabel } from '../compare/pairs.ts'
-import { questionShows, UNRECORDED_QUESTION_STATE } from '../compare/state.ts'
 import { caseEntries, familyOf } from '../history/cases.ts'
 import type { HistoryDb } from '../history/db.ts'
 import { FLAKY_MIN_TRIALS } from '../history/facts.ts'
@@ -20,7 +18,6 @@ import {
   smallSample,
 } from '../stats.ts'
 import { clip } from '../text.ts'
-import type { TrialAnswer } from '../types.ts'
 import { formatTokens } from '../usage.ts'
 import { compare } from '../view/compare.ts'
 import { contrastsOf } from '../view/contrasts.ts'
@@ -956,84 +953,47 @@ export async function buildDigestKeepingDropped(
     })
   }
 
-  // Pairwise questions: win rates by cut, ties, and a failed call. They never gate the run.
+  // Eval-level questions (freeform and blinded pairwise). Report-only annotation; never gates.
   for (const r of runs) {
     for (const e of r.record.evals) {
       if (!evalKeys.has(e.key)) continue
       for (const a of e.answers ?? []) {
-        const ties = a.votes.filter((v) => v.winner === 'tie').length
-        const reasons = sampleReasons(a.votes)
-        const splits = splitsLabel(pairTallies(a.votes))
-        const headToHead = headToHeadLines(a.votes)
-        fact('compare-question', {
-          run: short.get(r.record.runId),
-          eval: tagOf(e.key),
-          question: clip(a.question, 120),
-          model: a.resolvedModel ?? a.model,
-          shows: questionShows(a.stateOptions ?? UNRECORDED_QUESTION_STATE, a.artifacts),
-          votes: a.votes.length,
-          ties,
-          ...(a.rates.length
-            ? {
-                rates: a.rates.map((x) => ({
-                  cut: x.cut,
-                  name: x.name,
-                  wins: x.wins,
-                  n: x.n,
-                })),
-              }
-            : {}),
-          ...(splits ? { splits } : {}),
-          ...(headToHead.length ? { headToHead } : {}),
-          ...(a.error ? { error: clip(a.error, 200) } : {}),
-          ...(a.votes.length === 0 && a.error === undefined
-            ? { note: 'no pairs to judge: trials that failed their checks are left out' }
-            : {}),
-          ...(reasons.length ? { reasons } : {}),
-        })
-      }
-    }
-  }
-
-  // Questions asked of each trial on its own: each choice's count, or a few answers. Annotation.
-  for (const r of runs) {
-    for (const e of r.record.evals) {
-      if (!evalKeys.has(e.key)) continue
-      const byQuestion = new Map<string, Array<{ trial: string; answer: TrialAnswer }>>()
-      for (const a of e.trials) {
-        for (const q of a.answers ?? []) {
-          byQuestion.set(q.question, [
-            ...(byQuestion.get(q.question) ?? []),
-            { trial: idOf.get(`${r.record.runId}\0${a.key}`) ?? a.id, answer: q },
-          ])
+        if (a.mode === 'freeform') {
+          fact('eval-question', {
+            run: short.get(r.record.runId),
+            eval: tagOf(e.key),
+            mode: 'freeform',
+            question: clip(a.question, 120),
+            model: a.resolvedModel ?? a.model,
+            answer: clip(a.answer, 400),
+            ...(a.citations?.length ? { citations: a.citations.slice(0, 8) } : {}),
+            ...(a.error ? { error: clip(a.error, 200) } : {}),
+          })
+        } else {
+          const decided = a.pairs.filter((p) => p.verdict !== 'inconsistent').length
+          const inconsistent = a.pairs.length - decided
+          fact('eval-question', {
+            run: short.get(r.record.runId),
+            eval: tagOf(e.key),
+            mode: 'pairwise',
+            question: clip(a.question, 120),
+            model: a.resolvedModel ?? a.model,
+            decided,
+            inconsistent,
+            summary: a.summary,
+            ...(a.pairs.length
+              ? {
+                  reasons: a.pairs
+                    .filter((p) => p.reasoning)
+                    .slice(0, 3)
+                    .map((p) => `${p.verdict}: ${clip(p.reasoning, 200)}`),
+                }
+              : a.error === undefined
+                ? { note: 'no pairs to compare' }
+                : {}),
+            ...(a.error ? { error: clip(a.error, 200) } : {}),
+          })
         }
-      }
-      for (const [question, asked] of byQuestion) {
-        const first = asked[0]?.answer as TrialAnswer
-        const answered = asked.filter((x) => x.answer.error === undefined)
-        const failed = asked.find((x) => x.answer.error !== undefined)?.answer.error
-        fact('trial-question', {
-          run: short.get(r.record.runId),
-          eval: tagOf(e.key),
-          question: clip(question, 120),
-          model: first.resolvedModel ?? first.model,
-          shows: questionShows(first.stateOptions, first.artifacts),
-          asked: asked.length,
-          ...(first.choices
-            ? {
-                choices: first.choices.map((choice) => ({
-                  choice,
-                  n: answered.filter((x) => x.answer.choice === choice).length,
-                })),
-              }
-            : {}),
-          answers: answered.slice(0, 5).map((x) => ({
-            trial: x.trial,
-            ...(x.answer.choice !== undefined ? { choice: x.answer.choice } : {}),
-            text: clip(x.answer.text, 300),
-          })),
-          ...(failed ? { error: clip(failed, 200) } : {}),
-        })
       }
     }
   }

@@ -4,8 +4,17 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { type Context, Hono } from 'hono'
+import { isEvaluationModel } from '../contract/questions.ts'
+import { resolveModelGateway } from '../gateway/models.ts'
+import { openRouterFallbacks } from '../gateway/openrouter-models.ts'
+import { vertexSettingsIn } from '../gateway/vertex.ts'
 import { readReportInputs } from '../history/report-inputs.ts'
+import { LocalEvalQuerySource } from '../questions/local-source.ts'
+import { type QuestionModelSpec, runQuestion } from '../questions/runner.ts'
+import type { ResolvedConfig } from '../types.ts'
 import {
+  type AskQuestionRequest,
+  type AskQuestionResponse,
   artifactType,
   type Handshake,
   type PairResponse,
@@ -33,6 +42,10 @@ export type StudioApiOptions = {
   hosts: string[]
   /** The run to open first; null opens the newest. */
   focus: string | null
+  /** Default model for ad-hoc `POST .../ask` questions when the request omits `model`. */
+  defaultModel?: QuestionModelSpec
+  /** Gateway config for resolving string model IDs in `POST .../ask`. */
+  gateway?: ResolvedConfig['gateway']
   /** Called once, when the pairing token is traded for a session. */
   onPair?: () => void
 }
@@ -53,6 +66,7 @@ const sameToken = (a: string, b: string) => {
 }
 
 const MAX_PAIR_BODY = 1024
+const MAX_ASK_BODY = 32 * 1024
 
 /** The request's body as text, or null once it passes `max` bytes, reading no further. */
 async function cappedText(req: Request, max: number): Promise<string | null> {
@@ -117,7 +131,7 @@ export function createStudioApi(options: StudioApiOptions) {
     }
     const target = parseStudioPath(new URL(c.req.url).pathname)
     if (!target) return c.text('Not found', 404)
-    const method = target.route === 'pair' ? 'POST' : 'GET'
+    const method = target.route === 'pair' || target.route === 'ask' ? 'POST' : 'GET'
     if (c.req.method !== method && !(method === 'GET' && c.req.method === 'HEAD')) {
       return c.text('Method not allowed', 405, { Allow: method === 'GET' ? 'GET, HEAD' : 'POST' })
     }
@@ -154,6 +168,81 @@ export function createStudioApi(options: StudioApiOptions) {
 
   app.get('/api/v1/runs', async (c) => {
     return c.json(pageRuns(await listHeaders(source), c.req.query()))
+  })
+
+  app.post('/api/v1/runs/*', async (c) => {
+    const target = parseStudioPath(new URL(c.req.url).pathname)
+    if (!target || target.route !== 'ask') return c.text('Not found', 404)
+    const text = await cappedText(c.req.raw, MAX_ASK_BODY)
+    if (text === null) return c.text('Ask request too large', 413)
+    let raw: unknown
+    try {
+      raw = JSON.parse(text)
+    } catch {
+      return c.text('Send JSON { "question": "...", "pairwise"?: boolean, "model"?: string }', 400)
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return c.text('Request body must be a JSON object', 400)
+    }
+    const body = raw as Partial<AskQuestionRequest>
+    if (typeof body.question !== 'string' || !body.question.trim()) {
+      return c.text('question must be a non-empty string', 400)
+    }
+    if (body.pairwise !== undefined && typeof body.pairwise !== 'boolean') {
+      return c.text('pairwise must be a boolean', 400)
+    }
+    if (body.model !== undefined && (typeof body.model !== 'string' || !body.model.trim())) {
+      return c.text('model must be a non-empty string', 400)
+    }
+    const run = await readRun(source, target.runId)
+    if (!run || !(await runDirIsReal(run.dir, target.runId))) {
+      return c.text(`No run ${target.runId}`, 404)
+    }
+    const evalEntry = run.record.evals.find((e) => e.key === target.evalId)
+    if (!evalEntry) return c.text(`No eval ${target.evalId} in ${target.runId}`, 404)
+    if (body.pairwise) {
+      const hasCompare =
+        evalEntry.compare !== undefined &&
+        evalEntry.cells.some((cell) => cell.role === 'baseline') &&
+        evalEntry.cells.some((cell) => cell.role === 'variant')
+      if (!hasCompare) {
+        return c.text('pairwise: true requires a compare eval with baseline and variants', 400)
+      }
+    }
+    const model: QuestionModelSpec | undefined = body.model?.trim() || options.defaultModel
+    if (!model) {
+      return c.text('No question model configured: pass model in the request body', 400)
+    }
+    if (typeof model === 'string' && isEvaluationModel(model)) {
+      return c.text(
+        `Model "${model}" is an evaluation-only model and cannot answer tool-using questions`,
+        400,
+      )
+    }
+    const gateways = options.gateway ?? [{ kind: 'direct' }]
+    const scope = { gateways, allowAll: false }
+    let gateway: ReturnType<typeof resolveModelGateway>
+    if (typeof model === 'string') {
+      try {
+        gateway = resolveModelGateway(model, undefined, scope, 'the question model')
+      } catch (err) {
+        return c.text(err instanceof Error ? err.message : String(err), 400)
+      }
+    }
+    const querySource = LocalEvalQuerySource.fromRunDir(evalEntry, join(run.dir, target.runId))
+    const { answer, trace } = await runQuestion({
+      evalEntry,
+      source: querySource,
+      question: body.question.trim(),
+      pairwise: body.pairwise === true,
+      model,
+      ...(gateway ? { gateway } : {}),
+      ...(gateway === 'openrouter' && openRouterFallbacks(gateways) ? { fallbacks: true } : {}),
+      ...(gateway === 'vertex' ? { vertex: vertexSettingsIn(gateways) } : {}),
+      signal: c.req.raw.signal,
+    })
+    const res: AskQuestionResponse = { answer, trace }
+    return c.json(res)
   })
 
   app.get('*', async (c) => {

@@ -1461,118 +1461,56 @@ export const CASES: Record<string, Case[]> = {
   questions: [
     ['not a list', options({ questions: 'Which?' })],
     ['a question that is a string', options({ questions: ['Which is cleaner?'] })],
-    ['a question that is empty', options({ questions: [{ question: ' ', diff: true }] })],
+    ['a question that is an empty string', options({ questions: ['  '] })],
+    ['a question that is empty', options({ questions: [{ question: ' ' }] })],
     ['a question that is a number', options({ questions: [3] })],
     ['a question with an unknown key', options({ questions: [{ question: 'Q', by: 'm' }] })],
-    ['a question with cuts', options({ questions: [{ question: 'Q', cuts: 'x' }] })],
-    ['a question without its text', options({ questions: [{ model: 'google/g', diff: true }] })],
-    ['a question with no input', options({ questions: [{ question: 'Q' }] })],
-    [
-      'a pairwise question with no input',
-      options({ questions: [{ question: 'Q', across: 'environment', model: 'google/g' }] }),
-    ],
-    [
-      'a question with every input off',
-      options({ questions: [{ question: 'Q', task: false, diff: false, trajectory: false }] }),
-    ],
-    [
-      'a question whose trajectory shows no one',
-      options({ questions: [{ question: 'Q', trajectory: { agent: false, subagents: false } }] }),
-    ],
-    ['a question with only turns', options({ questions: [{ question: 'Q', turns: 'last' }] })],
-    [
-      'a question with observations a string',
-      options({ questions: [{ question: 'Q', observations: 'orm' }] }),
-    ],
-    [
-      'a question with an empty observations list',
-      options({ questions: [{ question: 'Q', observations: [] }] }),
-    ],
+    ['a question without its text', options({ questions: [{ model: 'google/g' }] })],
     [
       'a question model without a provider',
-      options({ questions: [{ question: 'Q', diff: true, model: 'g' }] }),
+      options({ questions: [{ question: 'Q', model: 'g' }] }),
     ],
     [
       'a question model that is an evaluation model',
-      options({ questions: [{ question: 'Q', diff: true, model: 'typesafe-ai/jev-1.14.0' }] }),
+      options({ questions: [{ question: 'Q', model: 'typesafe-ai/jev-1.14.0' }] }),
     ],
-    ['across unknown', options({ questions: [{ question: 'Q', diff: true, across: 'cell' }] })],
-    ['across an empty list', options({ questions: [{ question: 'Q', diff: true, across: [] }] })],
-    ['across harness', options({ questions: [{ question: 'Q', diff: true, across: 'harness' }] })],
-    [
-      'across twice',
-      options({ questions: [{ question: 'Q', diff: true, across: ['agent', 'agent'] }] }),
-    ],
-    ['choices a string', options({ questions: [{ question: 'Q', diff: true, choices: 'yes' }] })],
-    ['choices of one', options({ questions: [{ question: 'Q', diff: true, choices: ['yes'] }] })],
-    [
-      'choices twice',
-      options({ questions: [{ question: 'Q', diff: true, choices: ['yes', 'yes'] }] }),
-    ],
-    [
-      'choices with an empty answer',
-      options({ questions: [{ question: 'Q', diff: true, choices: ['yes', ''] }] }),
-    ],
-    [
-      'choices with across',
-      options({
-        questions: [{ question: 'Q', diff: true, across: 'environment', choices: ['a', 'b'] }],
-      }),
-    ],
+    ['pairwise false', options({ questions: [{ question: 'Q', pairwise: false }] })],
+    ['pairwise string', options({ questions: [{ question: 'Q', pairwise: 'environment' }] })],
+    ['removed across', options({ questions: [{ question: 'Q', across: 'environment' }] })],
+    ['removed choices', options({ questions: [{ question: 'Q', choices: ['yes', 'no'] }] })],
+    ['removed state', options({ questions: [{ question: 'Q', state: { diff: true } }] })],
+    ['removed diff', options({ questions: [{ question: 'Q', diff: true }] })],
+    ['removed trajectory', options({ questions: [{ question: 'Q', trajectory: true }] })],
+    ['removed artifacts', options({ questions: [{ question: 'Q', artifacts: ['home'] }] })],
+    ['removed turns', options({ questions: [{ question: 'Q', turns: 'last' }] })],
+    ['removed observations', options({ questions: [{ question: 'Q', observations: true }] })],
     [
       'a question twice',
       options({
-        questions: [
-          { question: 'Q', diff: true },
-          { question: 'Q', task: true },
-        ],
+        questions: ['Q', { question: 'Q' }],
       }),
     ],
-    ['a question with contents', options({ questions: [{ question: 'Q', contents: ['a'] }] })],
-    ['a question with state', options({ questions: [{ question: 'Q', state: { diff: true } }] })],
-    ['a question with a bad diff', options({ questions: [{ question: 'Q', diff: [] }] })],
     [
-      'a question with a bad turns',
-      options({ questions: [{ question: 'Q', diff: true, turns: 'first' }] }),
-    ],
-    ['artifacts an empty list', options({ questions: [{ question: 'Q', artifacts: [] }] })],
-    ['artifacts false', options({ questions: [{ question: 'Q', artifacts: false }] })],
-    ['the question option a string', options({ question: 'diff' })],
-    ['good: the question option with a model', options({ question: { model: 'google/g' } })],
-    ['the question option with a model without a provider', options({ question: { model: 'g' } })],
-    [
-      'the question option with an evaluation model',
-      options({ question: { model: 'typesafe-ai/jev-1.14.0' } }),
-    ],
-    ['the question option with a model object', options({ question: { model: { kind: 'x' } } })],
-    ['the question option with across', options({ question: { across: 'agent' } })],
-    ['the question option with choices', options({ question: { choices: ['a', 'b'] } })],
-    ['the question option with an unknown key', options({ question: { modle: 'google/g' } })],
-    ['the question option with state', options({ question: { state: { diff: true } } })],
-    ['the question option with an input', options({ question: { trajectory: true } })],
-    ['the question option with turns', options({ question: { turns: 'all' } })],
-    [
-      'good: question inputs and artifacts',
+      'a question twice with different pairwise',
       options({
-        questions: [
-          { question: 'Q', output: true, checks: ['npm test'], artifacts: ['home'] },
-          { question: 'R', artifacts: true, across: 'environment' },
-        ],
+        compare: { baseline: e1, variants: [e2] },
+        questions: ['Q', { question: 'Q', pairwise: true }],
       }),
     ],
+    ['removed question option', options({ question: { model: 'google/g' } })],
     [
-      'good',
+      'good: freeform and pairwise',
       options({
         compare: { baseline: e1, variants: [e2] },
         questions: [
-          { question: 'Q', trajectory: 'tools', turns: 'last' },
-          { question: 'R', model: 'google/g', across: ['environment', 'agent'], diff: true },
-          { question: 'S', choices: ['yes', 'no'], task: true, output: true },
+          'Why did the failing trials miss the edge case?',
+          { question: 'Which diff is cleaner?', pairwise: true },
+          { question: 'Which approach used fewer edits?', pairwise: true, model: 'google/g' },
         ],
       }),
     ],
-    ['config: questions', config({ questions: [{ question: 'Q', diff: true }] })],
-    ['config: question with an input', config({ question: { diff: true } })],
+    ['config: questions', config({ questions: ['Why?'] })],
+    ['config: removed question option', config({ question: { model: 'google/g' } })],
   ],
   plain: [
     ['target removed', options({ target: { kind: 'regression', threshold: 1 } })],
@@ -2622,9 +2560,7 @@ export const CASES: Record<string, Case[]> = {
       yaml('capture:\n  viewport: { width: 10.5, height: 10 }\n'),
     ],
     ['yaml: a budget with a typo', yaml('budget: { trial: 3 }\n')],
-    ['yaml: question with a model', yaml('question: { model: google/g }\n')],
-    ['yaml: question with a bare model', yaml('question: { model: gemini }\n')],
-    ['yaml: question state', yaml('question:\n  state: { output: true }\n')],
+    ['yaml: removed question option', yaml('question: { model: google/g }\n')],
     ['decide: not an object', config({ decide: 'typesafe-ai/jev' })],
     ['decide: a typo', config({ decide: { modle: 'typesafe-ai/jev' } })],
     ['decide: a bare model', config({ decide: { model: 'jev' } })],
@@ -2649,7 +2585,6 @@ export const CASES: Record<string, Case[]> = {
       'decide: a model no listed gateway serves',
       planned({}, { decide: { model: 'mistral/large' } }),
     ],
-    ['yaml: question with an input', yaml('question: { diff: true }\n')],
     [
       'yaml: good',
       yaml(`include: ['evals/**/*.eval.ts']
@@ -2675,7 +2610,7 @@ defaultSuite: pr
 secrets: { unbrokered: error }
 debug: { keep: 5, traceBufferMb: 2 }
 explain:
-  model: { kind: fake-explain, vote: { winner: A, reason: shorter } }
+  model: { kind: fake-explain, vote: { pick: A, reasoning: shorter } }
   maxInputTokens: 4000
 suites:
   - kind: suite

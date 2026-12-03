@@ -1394,13 +1394,32 @@
             {
               "type": "object",
               "properties": {
-                "choice": {
+                "answer": {
                   "type": "string"
                 },
-                "text": {
-                  "type": "string"
+                "citations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "step": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "trialId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["trialId"],
+                    "additionalProperties": false
+                  }
                 }
               },
+              "required": ["answer"],
               "additionalProperties": false
             },
             {
@@ -1432,15 +1451,15 @@
             {
               "type": "object",
               "properties": {
-                "reason": {
-                  "type": "string"
-                },
-                "winner": {
+                "pick": {
                   "type": "string",
                   "enum": ["A", "B", "tie"]
+                },
+                "reasoning": {
+                  "type": "string"
                 }
               },
-              "required": ["winner"],
+              "required": ["pick"],
               "additionalProperties": false
             },
             {
@@ -1577,7 +1596,7 @@
       ]
     },
     "FakeVote": {
-      "description": "A blinded label's pick: the trial shown first (`A`), second (`B`), or neither.",
+      "description": "A blinded label's pick: Candidate A, Candidate B, or tie.",
       "enum": ["A", "B", "tie"]
     },
     "FxAgent": {
@@ -2688,16 +2707,21 @@
         }
       ]
     },
-    "QuestionOptions": {
-      "description": "Defaults for every question below it. What a question is shown is its own, never a default.",
+    "QuestionCitation": {
+      "description": "A grounded citation back to a specific trial, step, or file.",
       "type": "object",
       "properties": {
-        "model": {
-          "description": "`'provider/model'` that answers every question below it without its own `model`.",
+        "file": {
+          "type": "string"
+        },
+        "step": {
+          "type": "number"
+        },
+        "trialId": {
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "required": ["trialId"]
     },
     "ReevalConfigData": {
       "description": "`ReevalConfig` in its data forms, as `reeval.yaml` or another language carries it: the environment without `extend`, judge and explain models by name or as fakes with fixed answers, and suites the same way. AI SDK model objects and fake score functions are TypeScript only.",
@@ -2845,10 +2869,6 @@
               "$ref": "#/$defs/DaytonaProviderDescriptor"
             }
           ]
-        },
-        "question": {
-          "description": "Defaults for every question: the model that answers it and what it's shown of each trial. Merged down the cascade.",
-          "$ref": "#/$defs/QuestionOptions"
         },
         "record": {
           "description": "When runs are copied into the history folder: `reeval record` only, in CI, or on every run.",

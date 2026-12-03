@@ -23,8 +23,7 @@ export default defineEval({
   questions: [
     {
       question: 'Which divide() says more clearly what went wrong when b is 0?',
-      across: 'environment',
-      diff: true,
+      pairwise: true,
     },
   ],
   graders: [throwsForZero],

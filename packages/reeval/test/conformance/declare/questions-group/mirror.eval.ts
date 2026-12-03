@@ -7,9 +7,7 @@ group(
   'asked by the group',
   {
     compare: { baseline: base, variants: [skilled] },
-    questions: [
-      { question: 'Which handles state more cleanly?', across: 'environment', diff: true },
-    ],
+    questions: [{ question: 'Which handles state more cleanly?', pairwise: true }],
   },
   () => {
     evaluate('inherits the question', async () => {})
@@ -21,7 +19,7 @@ group(
     )
     evaluate(
       'replaces the questions',
-      { questions: [{ question: 'What did the agent change?', diff: true }] },
+      { questions: ['What did the agent change?'] },
       async () => {},
     )
     evaluate('asks none', { questions: [] }, async () => {})
@@ -30,7 +28,7 @@ group(
 // A skipped eval asks nothing, so the pairwise question it inherits needs nothing to vary.
 group(
   "pairs its evals' compares",
-  { questions: [{ question: 'Which is shorter?', across: 'environment', diff: true }] },
+  { questions: [{ question: 'Which is shorter?', pairwise: true }] },
   () => {
     evaluate('compares', { compare: { baseline: base, variants: [skilled] } }, async () => {})
     evaluate.skip('skipped without a compare', async () => {})

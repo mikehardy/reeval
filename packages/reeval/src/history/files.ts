@@ -23,7 +23,6 @@ import type { ArchiveManifest } from '../archive/types.ts'
 import { debugArchiveFile, debugRoot } from '../debug/files.ts'
 import { fromCwd, RUN_ID, relativeFile, sha256 } from '../ids.ts'
 import { BUILD_ID } from '../root.ts'
-import type { QuestionInput } from '../types.ts'
 import { DEBUG_LOG, REQUESTS_FILE, TRACE_FILE } from '../view/debug.ts'
 import { runHeader } from '../view/header.ts'
 import { NewerSchemaError, readableRecord, readableRemarks } from '../view/record.ts'
@@ -556,7 +555,6 @@ const trialRefs = (a: TrialRecord, level: ArtifactLevel = 'all'): FileRef[] => {
     ...Object.values(files).flatMap((v) => (v ? [v] : [])),
     ...withPages(a.finalState.artifacts),
     ...(evidencePass(a, level) ? [] : a.checks.flatMap((c) => (c.log ? [c.log] : []))),
-    ...(a.answers ?? []).flatMap((q) => (q.input ? [q.input] : [])),
   ]
 }
 
@@ -919,21 +917,13 @@ async function leveled(
     return bytes
   }
   for (const e of record.evals) {
-    // A pairwise input goes with its eval, and so do the screenshots it names: the sides it
-    // compares passed, so their trials don't keep them.
-    const shown = new Set<string>()
     for (const q of e.answers ?? []) {
-      if (!q.input) continue
+      if (!q.trace) continue
       if (level === 'none' || !keeps(e, level)) {
-        delete q.input
+        delete q.trace
         continue
       }
-      const input = JSON.parse(
-        Buffer.from((await keep(q.input)) as Uint8Array).toString(),
-      ) as QuestionInput
-      for (const s of input.calls.flatMap((c) => c.screenshots ?? [])) {
-        if ('path' in s && s.path) shown.add(s.path)
-      }
+      await keep(q.trace)
     }
     // A cell or eval that failed with no failed trial (a `minLift` gate) keeps every trial's
     // files, as the only evidence of it.
@@ -960,12 +950,10 @@ async function leveled(
       // checks varying from the agent by whether a failed trial's diff matches a passing one's.
       const caseFailed = e.trials.some((b) => b.cell === a.cell && b.case === a.case && failed(b))
       const diff = level !== 'none' && caseFailed ? a.finalState.files.diff : undefined
-      const screenshots = a.finalState.artifacts.filter((r) => shown.has(r.path))
       a.finalState.files = diff ? { diff } : {}
-      a.finalState.artifacts = screenshots
-      for (const ref of [...(diff ? [diff] : []), ...withPages(screenshots)]) await keep(ref)
+      a.finalState.artifacts = []
+      if (diff) await keep(diff)
       for (const c of a.checks) delete c.log
-      for (const q of a.answers ?? []) delete q.input
     }
   }
   const patch = record.git?.worktreePatch

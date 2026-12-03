@@ -170,8 +170,6 @@ export const cases: PlanCase[] = [
     args: ['--suite', 'off', 'evals/questions/'],
   },
   { dir: 'compare', name: 'questions-group', args: ['evals/questions-group/'] },
-  { dir: 'compare', name: 'questions-across', args: ['evals/questions-across/'] },
-  { dir: 'compare', name: 'questions-state', args: ['evals/questions-state/'] },
   { dir: 'compare', name: 'questions-model', args: ['evals/questions-model/'] },
   {
     dir: 'compare',

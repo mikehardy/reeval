@@ -707,18 +707,15 @@ const judgeGradeOf = (run: RunRecord, name = 'lands') => {
   return grade
 }
 
-/** An eval's one compare answer, with a vote on each order of its one pair. */
+/** An eval's one pairwise answer, with its one matched pair. */
 const answerOf = (run: RunRecord, name: string) => {
   const answer = run.evals.find((e) => e.name === name)?.answers?.[0]
   assert.ok(answer, `${name} has an answer`)
   assert.equal(answer.error, undefined, answer.error)
-  assert.equal(answer.votes.length, 2, JSON.stringify(answer.votes))
+  assert.equal(answer.mode, 'pairwise')
+  assert.equal(answer.pairs.length, 1, JSON.stringify(answer.pairs))
   return answer
 }
-
-/** What each vote was shown, as the fixture's fake vote reports it in its reason; equal orders once. */
-const shownOf = (answer: NonNullable<RunRecord['evals'][number]['answers']>[number]) =>
-  [...new Set(answer.votes.map((v) => v.reason ?? ''))].map((r) => JSON.parse(r))
 
 /** A row's name: its directory, and for a parameterized fixture the harness it runs as. */
 export const rowName = (f: Pick<Feature, 'dir' | 'layout'>) =>
@@ -2873,99 +2870,29 @@ export const features: Feature[] = [
     },
   },
   {
-    dir: 'compare/question-explicit',
-    tiers: ['fake'],
-    env: 'variant',
-    cells: ['baseline', 'variant'],
-    canary: zeroBy('observed:out.txt'),
-    canarySaw: { 'out.txt': 'hi\n' },
-    record: ({ run }) => {
-      const answer = answerOf(run, 'lands')
-      assert.deepEqual(answer.stateOptions, {
-        task: false,
-        output: false,
-        files: false,
-        diff: true,
-        trajectory: false,
-        turns: 'all',
-        checks: false,
-      })
-      assert.equal(answer.artifacts, undefined)
-      assert.deepEqual(shownOf(answer), [{ keys: ['diff'], task: false, reply: false }])
-    },
-  },
-  {
-    dir: 'compare/question-state',
-    tiers: ['fake'],
-    env: 'variant',
-    cells: ['baseline', 'variant'],
-    canary: zeroBy('prints-bye'),
-    canaryGraded: { 'prints-bye': 'hi\n' },
-    record: ({ run }) => {
-      const answer = answerOf(run, 'lands')
-      assert.equal(answer.stateOptions?.turns, 'last')
-      assert.deepEqual(shownOf(answer), [
-        {
-          keys: ['checks', 'output'],
-          output: 'REPLY-MARK',
-          checks: [{ command: 'cat out.txt', exitCode: 0, stdout: 'hi\n', stderr: '' }],
-          first: false,
-        },
-      ])
-    },
-  },
-  {
-    dir: 'compare/question-artifacts',
-    tiers: ['fake', 'docker'],
-    env: 'variant',
-    cells: ['baseline', 'variant'],
-    canary: /^score 0\.00 below 1: page-status:aside errored: .*aside/,
-    record: ({ run }) => {
-      const answer = answerOf(run, 'lands')
-      assert.deepEqual(answer.artifacts, ['landing'])
-      assert.deepEqual(shownOf(answer), [
-        { artifacts: [['Trial A, screenshot 1 of 1', true]], named: false },
-      ])
-      for (const vote of answer.votes) {
-        assert.deepEqual(vote.artifacts, { a: ['landing'], b: ['landing'] })
-      }
-    },
-  },
-  {
     dir: 'compare/question-trial',
     tiers: ['fake', 'docker'],
     env: 'asked',
     canary: zeroBy('observed:out.txt'),
     canarySaw: { 'out.txt': 'hi\n' },
     record: ({ run, runDir }) => {
-      const trial = run.evals.find((e) => e.name === 'lands')?.trials[0]
-      const answer = trial?.answers?.[0]
-      assert.ok(answer, 'lands has a trial answer')
+      const lands = run.evals.find((e) => e.name === 'lands')
+      const answer = lands?.answers?.[0]
+      assert.ok(answer && answer.mode === 'freeform', 'lands has a freeform answer')
       assert.equal(answer.error, undefined, answer.error)
-      assert.deepEqual(answer.stateOptions, {
-        task: true,
-        output: true,
-        files: false,
-        diff: true,
-        trajectory: true,
-        turns: 'all',
-        checks: false,
-      })
-      assert.deepEqual(answer.choices, ['yes', 'no'])
-      assert.equal(answer.choice, 'yes')
-      assert.deepEqual(JSON.parse(answer.text), {
-        keys: ['diff', 'turns'],
-        choices: ['yes', 'no'],
-        task: true,
-        reply: true,
-      })
-      assert.match(answer.input?.path ?? '', /\/1\/questions\/1\.json$/)
-      const input = JSON.parse(readFileSync(join(runDir, answer.input?.path ?? ''), 'utf8'))
-      assert.equal(input.question, 'Did it write out.txt?')
-      assert.match(input.prompt, /write out\.txt/)
-      const failed = run.evals.find((e) => e.name === 'canary')?.trials[0]
-      assert.equal(failed?.outcome, 'fail')
-      assert.equal(failed?.answers?.[0]?.choice, 'yes', 'a failed trial is asked too')
+      const parsed = JSON.parse(answer.answer)
+      assert.equal(parsed.evalName, 'lands')
+      assert.equal(parsed.trials.length, 1)
+      assert.equal(parsed.trials[0].outcome, 'pass')
+      assert.equal(answer.trace?.path, `${lands?.slug}/questions/1.json`)
+      const trace = JSON.parse(readFileSync(join(runDir, answer.trace.path), 'utf8'))
+      assert.equal(trace.question, 'Did it write out.txt?')
+      assert.equal(trace.mode, 'freeform')
+      assert.match(trace.passes[0].prompt, /write out\.txt/)
+      const canary = run.evals.find((e) => e.name === 'canary')
+      const failedAnswer = canary?.answers?.[0]
+      assert.ok(failedAnswer && failedAnswer.mode === 'freeform', 'a failed eval is answered too')
+      assert.equal(JSON.parse(failedAnswer.answer).trials[0].outcome, 'fail')
     },
   },
   {
@@ -2978,34 +2905,19 @@ export const features: Feature[] = [
     record: ({ run, runDir }) => {
       const entry = run.evals.find((e) => e.name === 'lands')
       const answer = answerOf(run, 'lands')
-      assert.equal(answer.input?.path, `${entry?.slug}/questions/1.json`)
-      const input = JSON.parse(readFileSync(join(runDir, answer.input.path), 'utf8'))
-      assert.equal(input.question, 'Which page looks better?')
-      assert.deepEqual(input.artifacts, ['landing'])
-      assert.deepEqual(
-        input.calls.map((c: { swapped: boolean; labels: object }) => [c.swapped, c.labels]),
-        [
-          [false, { A: 'baseline', B: 'variant' }],
-          [true, { A: 'variant', B: 'baseline' }],
-        ],
-      )
-      const landing = (environment: string) =>
-        entry?.trials
-          .find((a) => a.cell.includes(`/${environment}/`))
-          ?.finalState.artifacts.find((a) => a.name === 'landing')?.path
-      for (const call of input.calls) {
-        assert.match(call.prompt, /^Question: Which page looks better\?/)
-        assert.match(call.prompt, /write the page for \[REDACTED\]/)
-        assert.deepEqual(
-          call.screenshots,
-          [call.labels.A, call.labels.B].map((side: string, i: number) => ({
-            label: `Trial ${'AB'[i]}, screenshot 1 of 1`,
-            side,
-            name: 'landing',
-            path: landing(side),
-          })),
-        )
-        for (const shot of call.screenshots) assert.ok(existsSync(join(runDir, shot.path)))
+      assert.equal(answer.trace?.path, `${entry?.slug}/questions/1.json`)
+      const trace = JSON.parse(readFileSync(join(runDir, answer.trace.path), 'utf8'))
+      assert.equal(trace.question, 'Which page looks better?')
+      assert.equal(trace.mode, 'pairwise')
+      assert.equal(trace.passes.length, 2)
+      assert.match(trace.passes[0].label, /\(A\/B\)$/)
+      assert.match(trace.passes[1].label, /\(B\/A\)$/)
+      for (const pass of trace.passes) {
+        assert.match(pass.prompt, /Question: Which page looks better\?/)
+        assert.ok(!pass.prompt.includes(TOKEN), 'secret token redacted from question trace')
+        assert.ok(!pass.prompt.includes('baseline'), 'baseline name blinded')
+        assert.ok(!pass.prompt.includes(': "variant"'), 'variant env name blinded')
+        assert.ok(!pass.prompt.includes('fake/variant'), 'variant cell key blinded')
       }
       assert.equal(filesContaining(runDir, TOKEN), '')
     },

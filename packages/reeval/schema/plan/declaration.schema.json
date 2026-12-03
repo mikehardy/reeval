@@ -1325,12 +1325,8 @@
                 "$ref": "#/$defs/PinnableKey"
               }
             },
-            "question": {
-              "description": "The model every question that names none of its own is answered by, down the cascade.",
-              "$ref": "#/$defs/QuestionOptions"
-            },
             "questions": {
-              "description": "What a language model is asked about the trials, always a list; they never change pass, fail or the exit code. A question with `across` picks between pairs of trials once they all end; one without is asked of each trial as it ends. Replaces the inherited list, so `[]` asks none.",
+              "description": "Eval-level report-only questions answered once after all trials finish using read-only tools. Never gates. Set `pairwise: true` for blinded order-swapped A/B comparisons across matched pairs. Replaces any inherited list.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Question"
@@ -1677,15 +1673,11 @@
                 "$ref": "#/$defs/PinnableKey"
               }
             },
-            "question": {
-              "description": "The model every question that names none of its own is answered by, down the cascade.",
-              "$ref": "#/$defs/QuestionOptions"
-            },
             "questions": {
-              "description": "What a language model is asked about the trials, always a list; they never change pass, fail or the exit code. A question with `across` picks between pairs of trials once they all end; one without is asked of each trial as it ends. Replaces the inherited list, so `[]` asks none.",
+              "description": "Eval-level report-only questions answered once after all trials finish using read-only tools. Never gates. `pairwise: true` requires `compare`. Replaces any inherited list.",
               "type": "array",
               "items": {
-                "$ref": "#/$defs/Question"
+                "$ref": "#/$defs/NonCompareQuestion"
               }
             },
             "revision": {
@@ -2604,6 +2596,30 @@
         }
       ]
     },
+    "NonCompareQuestion": {
+      "description": "A freeform eval-level question (valid on any eval): a plain string or `{ question, model? }`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "description": "`'provider/model'` that answers it, over `explain.model` and `judge.model`.",
+              "type": "string"
+            },
+            "question": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": ["question"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "OpenCodeAgent": {
       "description": "OpenCode through `@reeval/harness-opencode` (`opencode acp`), made by `opencode()`. It runs on any provider whose key OpenCode sends in a header on known hosts, with that provider's key, and reports no usage (its ACP server counts one call).",
       "type": "object",
@@ -2686,11 +2702,6 @@
       },
       "required": ["kind"],
       "additionalProperties": false
-    },
-    "PairFactor": {
-      "description": "A matrix factor a pairwise question varies; the others are held.",
-      "type": "string",
-      "enum": ["environment", "agent", "harness"]
     },
     "PhasedEgress": {
       "description": "An egress policy per phase of the trial: `setup` covers its files and setup steps, `agent` the harness's start, every turn and every check after them. A phase it leaves unset keeps the policy it inherits.",
@@ -3156,165 +3167,33 @@
       ]
     },
     "Question": {
-      "description": "A question a language model answers after the trials: its text, or the text and its options. With `across`, it picks between two trials that differ only in that factor, in both orders; without it, it's asked of each trial on its own. Without a model, the cascaded `question.model` answers, else `analysis.model`, else the judge's when it's a language model. It's shown only the inputs it turns on, at least one.",
-      "type": "object",
-      "properties": {
-        "across": {
-          "description": "The factor it varies when pairing, or both: `'environment'` holds the harness, `'harness'` holds the environment. Unset, it's asked of each trial on its own.",
-          "anyOf": [
-            {
-              "type": "string",
-              "enum": ["environment", "agent"]
-            },
-            {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": ["environment", "agent"]
-              }
-            }
-          ]
-        },
-        "artifacts": {
-          "description": "Each trial's own captures, by name; `true` sends all of them.",
-          "anyOf": [
-            {
-              "type": "boolean",
-              "const": true
-            },
-            {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "checks": {
-          "description": "`c.exec` results; a list shows only those commands, as passed to `c.exec`.",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "choices": {
-          "description": "The answers a question asked of each trial picks from, with a short reason.",
-          "minItems": 2,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
-          }
-        },
-        "diff": {
-          "description": "The diff since the eval started. A list is gitignore-style patterns over workspace paths: the last matching pattern wins and `!` excludes.",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "files": {
-          "description": "`status path` lines for the changed files, under `diff`'s patterns.",
-          "type": "boolean"
-        },
-        "model": {
-          "description": "`'provider/model'` that answers it, over the cascaded `question.model`.",
-          "type": "string"
-        },
-        "observations": {
-          "description": "`c.observe()` values, by name; a list shows only those names.",
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "\\S"
-              }
-            }
-          ]
-        },
-        "output": {
-          "description": "The final message: the agent's own account of its work.",
-          "type": "boolean"
-        },
-        "question": {
+      "description": "An eval-level question answered once after all trials finish, using read-only tools over the eval's results. Never gates or changes pass/fail. Plain strings and `{ question, model? }` run on any eval; `{ question, pairwise: true, model? }` runs blinded order-swapped comparisons across matched pairs and requires `compare`.",
+      "anyOf": [
+        {
           "type": "string",
           "pattern": "\\S"
         },
-        "task": {
-          "description": "The prompts the trial was sent, once for both sides when they match.",
-          "type": "boolean"
-        },
-        "trajectory": {
-          "description": "The trajectory as text lines: `true` is messages and tool calls with tool output clipped, `'tools'` tool calls only, `'full'` adds reasoning and whole tool output, each subagent's events under its spawn call; `{ detail, agent, subagents }` picks the detail and whose events (`TrajectoryView`). It names each harness's tools, so a pair of two harnesses isn't blind.",
-          "anyOf": [
-            {
-              "type": "boolean"
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "description": "`'provider/model'` that answers it, over `explain.model` and `judge.model`.",
+              "type": "string"
             },
-            {
+            "pairwise": {
+              "description": "Run blinded order-swapped A/B + B/A comparisons across matched pairs. Requires `compare`.",
+              "type": "boolean",
+              "const": true
+            },
+            "question": {
               "type": "string",
-              "enum": ["tools", "full"]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "agent": {
-                  "type": "boolean"
-                },
-                "detail": {
-                  "type": "string",
-                  "enum": ["tools", "full"]
-                },
-                "subagents": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false
+              "pattern": "\\S"
             }
-          ]
-        },
-        "turns": {
-          "description": "`'all'`: every turn under `turns`, each with its task, output and (with `trajectory`) trajectory; `'last'`: the last turn only. Default `'all'`.",
-          "type": "string",
-          "enum": ["last", "all"]
+          },
+          "required": ["question"],
+          "additionalProperties": false
         }
-      },
-      "required": ["question"],
-      "additionalProperties": false
-    },
-    "QuestionOptions": {
-      "description": "Defaults for every question below it. What a question is shown is its own, never a default.",
-      "type": "object",
-      "properties": {
-        "model": {
-          "description": "`'provider/model'` that answers every question below it without its own `model`.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
+      ]
     },
     "Secret": {
       "description": "A host environment variable, redacted everywhere reeval writes and recorded by name only. Made by the `secret` helper of `defineEnvironment` and `defineConfig` callbacks.",
@@ -3763,22 +3642,6 @@
       },
       "required": ["image", "kind"],
       "additionalProperties": false
-    },
-    "TrajectoryView": {
-      "description": "Which of the trajectory the judge sees, as an object: `detail` is `'tools'` or `'full'` (unset, what `true` shows), and `agent` and `subagents` whether the agent's own events and its subagents' show, each unless false. Both false is refused: that's `trajectory: false`.",
-      "type": "object",
-      "properties": {
-        "agent": {
-          "type": "boolean"
-        },
-        "detail": {
-          "enum": ["full", "tools"]
-        },
-        "subagents": {
-          "type": "boolean"
-        }
-      },
-      "required": []
     },
     "VercelGatewayDescriptor": {
       "description": "Vercel AI Gateway, with `AI_GATEWAY_API_KEY` (else `VERCEL_OIDC_TOKEN`): made by `vercel()` in `reeval/gateway`. It serves Claude Code, Codex, Goose, pi, OpenCode, fx and Grok Build.",

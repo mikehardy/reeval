@@ -1070,7 +1070,7 @@ describe('runtime and language labels', () => {
 
 describe('records from a newer reeval', () => {
   const OLD = 'fixtures/records/baseline'
-  const oldRun = '20261202T162039Z_1ce8dd0_cursor-agent_gyyc'
+  const oldRun = '20261203T021630Z_4aa65b3_cursor-agent_7szr'
   const newRun = '20270101T000000Z_1ce8dd0_cursor-agent_zz01'
 
   /** Writes a copy of the baseline run, as `newRun`, changed by `edit`, with its artifacts. */

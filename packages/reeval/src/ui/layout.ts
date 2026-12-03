@@ -26,7 +26,6 @@ import type {
   QuestionResult,
   ScoredTrial,
   SuiteResult,
-  TrialQuestionResult,
 } from '../view/suite.ts'
 import { canceledOf, countedOf } from '../view/suite.ts'
 import { type Colors, colors, type Paint } from './colors.ts'
@@ -429,70 +428,44 @@ function bothBody(c: Colors, cells: CellResult[], indent: number, o: BodyOptions
   ])
 }
 
-/** Free-text answers shown per question; the rest are in the record. */
-const ANSWERS_SHOWN = 3
-
-function trialQuestionLines(c: Colors, q: TrialQuestionResult, indent: number): string[] {
-  const pad = ' '.repeat(indent)
-  const head = `${pad}${c.dim('question')}  ${clip(q.question, 100)}`
-  const failed =
-    q.error === null
-      ? []
-      : [`${pad}  ${c.yellow(`${q.failed} of ${q.asked} not answered: ${clip(q.error, 200)}`)}`]
-  if (q.choices) {
-    const tally = q.choices.map((t) => `${t.choice} ${t.n}`).join(' · ')
-    return [head, `${pad}  ${tally}`, ...failed]
-  }
-  const shown = q.answers.slice(0, ANSWERS_SHOWN)
-  const rows = table(
-    shown.map((a) => ({
-      indent: indent + 2,
-      cells: [a.trial, clip(a.text.replace(/\s+/g, ' '), 100)],
-    })),
-  )
-  const more = q.answers.length - shown.length
-  const rest = more ? [`${pad}  ${c.dim(`${more} more: reeval query trial_answers`)}`] : []
-  return [head, ...rows, ...rest, ...failed]
-}
-
-function questionLines(
-  c: Colors,
-  questions: Array<QuestionResult | TrialQuestionResult>,
-  indent: number,
-): string[] {
+function questionLines(c: Colors, questions: QuestionResult[], indent: number): string[] {
   if (!questions.length) return []
-  const section = `${' '.repeat(indent)}${c.dim('questions (report-only)')}`
-  const inner = indent + 2
-  const rows = questions.flatMap((q) => {
-    if (q.kind === 'trials') return trialQuestionLines(c, q, inner)
-    const pad = ' '.repeat(inner)
-    const head = `${pad}${c.dim('question')}  ${clip(q.question, 100)}`
-    if (q.votes === 0 && q.error === null) {
-      return [
-        head,
-        `${pad}  ${c.dim('no pairs to judge: trials that failed their checks are left out')}`,
-      ]
+  const pad = ' '.repeat(indent)
+  const out = [`${pad}${c.dim('questions (report-only)')}`]
+  for (const q of questions) {
+    if (q.mode === 'freeform') {
+      out.push(`${pad}  ${clip(q.question, 100)}`)
+      if (q.error !== undefined) {
+        out.push(`${pad}    ${c.yellow(`error: ${clip(q.error, 200)} (outcomes unchanged)`)}`)
+      } else {
+        out.push(`${pad}    ${clip(q.answer.replace(/\s+/g, ' ').trim(), 160)}`)
+      }
+      continue
     }
-    if (q.rates.length === 0 && q.error === null) {
-      return [
-        head,
-        `${pad}  ${c.dim(`${q.votes} ${q.votes === 1 ? 'vote' : 'votes'}, every one a tie`)}`,
-      ]
+    const decided = q.pairs.filter((p) => p.verdict !== 'inconsistent').length
+    const inconsistent = q.pairs.length - decided
+    const stats = `${decided} decided${inconsistent ? `, ${inconsistent} inconsistent` : ''}`
+    out.push(`${pad}  ${clip(q.question, 100)} ${c.dim(`(pairwise · ${stats})`)}`)
+    if (q.pairs.length === 0 && q.error === undefined) {
+      out.push(`${pad}    ${c.dim('no pairs to compare')}`)
+    } else if (q.summary.length) {
+      out.push(
+        ...table(
+          q.summary.map((s) => ({
+            indent: indent + 4,
+            cells: [
+              `${s.agentId} · ${s.baseline} → ${s.variant}`,
+              `${s.wins} ${s.wins === 1 ? 'win' : 'wins'} · ${s.losses} ${s.losses === 1 ? 'loss' : 'losses'} · ${s.ties} ${s.ties === 1 ? 'tie' : 'ties'}${s.inconsistent ? ` · ${s.inconsistent} inconsistent` : ''}`,
+            ],
+          })),
+        ),
+      )
     }
-    const cuts = new Set(q.rates.map((r) => r.cut)).size > 1
-    const qRows = table(
-      q.rates.map((r) => ({
-        indent: inner + 2,
-        cells: [cuts ? `${r.name} (${r.cut})` : r.name, `won ${r.wins} of ${r.n}`],
-      })),
-    )
-    const failed =
-      q.error === null
-        ? []
-        : [`${pad}  ${c.yellow(`the model call failed: ${clip(q.error, 200)}`)}`]
-    return [head, ...qRows, ...failed]
-  })
-  return [section, ...rows]
+    if (q.error !== undefined) {
+      out.push(`${pad}    ${c.yellow(`error: ${clip(q.error, 200)} (outcomes unchanged)`)}`)
+    }
+  }
+  return out
 }
 
 /**

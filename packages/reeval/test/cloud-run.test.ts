@@ -923,7 +923,7 @@ describe('reeval run on the cloud platform', () => {
       join(dir, 'evals/asks.eval.ts'),
       `import { defineEval } from 'reeval'
 export default defineEval({
-  questions: [{ question: 'Is it tidy?', output: true, model: 'google/gemini-3.8-flash' }],
+  questions: [{ question: 'Is it tidy?', model: 'google/gemini-3.8-flash' }],
   async task(c) {
   await c.send('hi')
   },

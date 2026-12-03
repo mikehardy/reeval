@@ -28,7 +28,6 @@ import { builtinGraderDataSchema } from './graders.ts'
 import { harnessDescriptorSchema } from './harness.ts'
 import { configJudgeDataSchema } from './judge.ts'
 import { egressSchema, envVarsSchema, gateOptionSchema, snapshotOptionSchema } from './plain.ts'
-import { questionOptionsSchema } from './questions.ts'
 import {
   type Assert,
   closest,
@@ -146,16 +145,26 @@ export const defaultSuiteSchema = z.union([
 const fakeVote = z.enum(['A', 'B', 'tie'])
 const failure = z.strictObject({ error: z.string() })
 
+const fakeCitation = z.strictObject({
+  trialId: z.string(),
+  step: z.number().int().min(1).optional(),
+  file: z.string().optional(),
+})
+
 export const fakeExplainDataSchema = z.strictObject({
   kind: z.literal('fake-explain'),
   output: z.unknown().optional(),
   vote: z
-    .union([fakeVote, z.strictObject({ winner: fakeVote, reason: z.string().optional() }), failure])
+    .union([
+      fakeVote,
+      z.strictObject({ pick: fakeVote, reasoning: z.string().optional() }),
+      failure,
+    ])
     .optional(),
   answer: z
     .union([
       z.string(),
-      z.strictObject({ choice: z.string().optional(), text: z.string().optional() }),
+      z.strictObject({ answer: z.string(), citations: z.array(fakeCitation).optional() }),
       failure,
     ])
     .optional(),
@@ -186,7 +195,6 @@ export const reevalConfigDataSchema = z.strictObject({
   judge: configJudgeDataSchema.optional(),
   timeout: durationSchema.optional(),
   capture: captureOptionsSchema.optional(),
-  question: questionOptionsSchema.optional(),
   decide: decideConfigSchema.optional(),
   snapshot: snapshotOptionSchema.optional(),
   graders: z.array(builtinGraderDataSchema).optional(),

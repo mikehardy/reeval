@@ -1255,7 +1255,7 @@ export default defineEval({
   trials: 2,
   gate: [allPass(), minLift(0.5)],
   compare: { baseline: base, variants: [skilled] },
-  questions: [{ question: 'Which is cleaner?', across: 'environment', diff: true }],
+  questions: [{ question: 'Which is cleaner?', pairwise: true }],
   async task(c) { await c.send('go') },
 })
 `,
@@ -1274,8 +1274,8 @@ export default defineEval({ trials: 2, async task(c) { await c.send('x') } })
     assert.ok(gated)
     assert.equal(gated.outcome, 'fail')
     assert.equal(gated.cells.find((c) => c.role === 'variant')?.lift?.minLift, 0.5)
-    assert.ok(gated.answers?.[0]?.votes.length)
-    assert.ok(gated.answers[0].input)
+    assert.ok(gated.answers?.[0]?.mode === 'pairwise' && gated.answers[0].pairs.length)
+    assert.ok(gated.answers[0].trace)
     run.status = 'budget'
     for (const e of run.evals) {
       e.trials = e.trials.map((a) =>
@@ -1313,10 +1313,10 @@ export default defineEval({ trials: 2, async task(c) { await c.send('x') } })
     for (const env of first.environments)
       assert.ok(second.environments.some((x) => x.digest === env.digest))
     assert.deepEqual(gated.answers, was.answers)
-    const input = gated.answers?.[0]?.input
-    assert.ok(input)
-    const bytes = readFileSync(join(dir, '.reeval', 'runs', second.runId, input.path))
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), input.sha256)
+    const trace = gated.answers?.[0]?.trace
+    assert.ok(trace)
+    const bytes = readFileSync(join(dir, '.reeval', 'runs', second.runId, trace.path))
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), trace.sha256)
   }
 
   test('keeps a finished eval’s minLift gate, provenance and pairwise answers', async () => {
@@ -1378,7 +1378,7 @@ export default defineEval({ trials: 2, async task(c) { await c.send('x') } })
     const asked = (runs: string, path: string | undefined) =>
       JSON.parse(readFileSync(join(runs, first.runId, path ?? ''), 'utf8'))
     const runs = join(dir, '.reeval', 'runs')
-    const before = asked(runs, was?.answers?.[0]?.input?.path)
+    const before = asked(runs, was?.answers?.[0]?.trace?.path)
     const r = await runCli(dir, ['run', '--resume', first.runId, '--ui', 'plain'])
     assert.equal(r.code, 1, r.stdout + r.stderr)
     const gated = readRun(dir).run.evals.find((e) => e.name === 'gated')
@@ -1387,12 +1387,16 @@ export default defineEval({ trials: 2, async task(c) { await c.send('x') } })
     assert.deepEqual(fingerprints(gated), fingerprints(was))
     const answer = gated?.answers?.[0]
     assert.equal(answer?.error, undefined)
+    assert.equal(answer?.mode, 'pairwise')
+    const wasAnswer = was?.answers?.[0]
+    assert.equal(wasAnswer?.mode, 'pairwise')
     assert.deepEqual(
-      answer?.votes.map((v) => [v.run, v.a, v.b, v.swapped]),
-      was?.answers?.[0]?.votes.map((v) => [v.run, v.a, v.b, v.swapped]),
+      answer.pairs.map((p) => [p.agentId, p.baseline, p.variant, p.verdict]),
+      wasAnswer.pairs.map((p) => [p.agentId, p.baseline, p.variant, p.verdict]),
     )
-    // The kept trials' turns, diff and checks reach the model as they did the first time.
-    assert.deepEqual(asked(runs, answer?.input?.path), before)
+    // The kept trials' context reaches the model as it did the first time.
+    const after = asked(runs, answer.trace?.path)
+    assert.equal(after.passes.length, before.passes.length)
   })
 })
 

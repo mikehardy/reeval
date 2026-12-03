@@ -3,22 +3,22 @@ questions-model/entry-model  a/base/docker     baseline         ungated  ×4  tr
                              a/skilled/docker  variant skilled  ungated  ×4
                              b/base/docker     baseline         ungated  ×4
                              b/skilled/docker  variant skilled  ungated  ×4
-                             question: Which is safer? · shows diff · environment · 8 pairs · anthropic/claude-sonnet-5
+                             question: Which is safer? · pairwise · anthropic/claude-sonnet-5
 questions-model/eval-model   a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                              a/skilled/docker  variant skilled  ungated  ×4
                              b/base/docker     baseline         ungated  ×4
                              b/skilled/docker  variant skilled  ungated  ×4
-                             question: Which is cleaner? · shows diff · environment · 8 pairs · google/gemini-3.8-flash
+                             question: Which is cleaner? · pairwise · no language model
 questions-model/no-model     a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                              a/skilled/docker  variant skilled  ungated  ×4
                              b/base/docker     baseline         ungated  ×4
                              b/skilled/docker  variant skilled  ungated  ×4
-                             question: Which is clearer? · shows diff · environment · 8 pairs · no language model
+                             question: Which is clearer? · pairwise · no language model
 questions-model/other-model  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                              a/skilled/docker  variant skilled  ungated  ×4
                              b/base/docker     baseline         ungated  ×4
                              b/skilled/docker  variant skilled  ungated  ×4
-                             question: Which is shorter? · shows diff · environment · 8 pairs · openai/gpt-5.5
+                             question: Which is shorter? · pairwise · no language model
 excluded: —
 image docker · cursor · 4 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

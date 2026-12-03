@@ -27,11 +27,7 @@ export default defineConfig({
   explain: {
     model: fakeExplain({
       // Pairwise questions favor the trial whose diff greets with Ahoy; one fails at the model.
-      // Asked of one trial, the choice says whether its diff greets with Ahoy.
-      answer: (a) =>
-        a.choices
-          ? { choice: a.trial.diff?.includes('Ahoy') ? 'yes' : 'no', text: 'From the diff.' }
-          : 'It followed the prompt.',
+      answer: () => 'It followed the prompt and used the house style when the skill was present.',
       vote: (p) => {
         if (p.question.includes('missing name')) throw new Error('Rate limit exceeded (429)')
         return p.a.diff?.includes('Ahoy') === p.b.diff?.includes('Ahoy')

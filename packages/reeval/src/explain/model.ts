@@ -87,14 +87,14 @@ export function questionModelLabel(
  */
 export function questionModel(
   config: ResolvedConfig,
-  question: { question: string; model?: string; across?: unknown },
+  question: { question: string; model?: string; pairwise?: true },
   where: string,
   judge: JudgeModel | undefined = config.judge.model,
 ): string | FakeExplainModel {
   if (question.model !== undefined) return question.model
-  const task = question.across !== undefined ? 'pick between two trials' : 'answer in words'
+  const task = question.pairwise ? 'compare two trials' : 'answer questions'
   const model = fallbackModel(config, judge)
-  const fix = `give the question its own, { question: '…', model: 'google/gemini-3.8-flash' }, or set question: { model } on its group or eval`
+  const fix = `give the question its own, { question: '…', model: 'google/gemini-3.8-flash' }`
   if (model === undefined) {
     throw new UsageError(
       `questions "${question.question}" (${where}) needs a language model to answer it. Set explain: { model: 'google/gemini-3.8-flash' } in ${config.file}${judgeAside(judge, task)}, or ${fix}.`,

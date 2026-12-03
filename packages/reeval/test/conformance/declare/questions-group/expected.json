@@ -48,8 +48,7 @@
         "questions": [
           {
             "question": "Which handles state more cleanly?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ]
       },
@@ -136,12 +135,7 @@
           "name": "replaces the questions",
           "mode": "run",
           "options": {
-            "questions": [
-              {
-                "question": "What did the agent change?",
-                "diff": true
-              }
-            ]
+            "questions": ["What did the agent change?"]
           },
           "body": "b4",
           "source": {
@@ -170,8 +164,7 @@
         "questions": [
           {
             "question": "Which is shorter?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ]
       },

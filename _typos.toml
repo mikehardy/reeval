@@ -39,6 +39,7 @@ extend-ignore-re = [
 PNGs = "PNGs"
 PnP = "PnP"
 ba = "ba"
+ba_pick = "ba_pick"
 froms = "froms"
 
 # British spellings typos' en-us locale accepts.

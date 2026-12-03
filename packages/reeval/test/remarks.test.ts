@@ -382,23 +382,66 @@ describe('remark thresholds', () => {
     const asked = (winners: Array<'plain' | 'marked' | 'tie'>) => {
       const r = only(record, 'tft-settled')
       for (const e of r.evals) {
-        const harness = e.cells[0]?.harness ?? 'fake'
+        const agentId = e.cells[0]?.agent?.id ?? e.cells[0]?.harness ?? 'fake'
+        const pairs = winners.map((winner, i) => ({
+          agentId,
+          baseline: 'plain',
+          variant: 'marked',
+          baselineTrialId: `plain#${i + 1}`,
+          variantTrialId: `marked#${i + 1}`,
+          verdict:
+            winner === 'marked'
+              ? ('win' as const)
+              : winner === 'plain'
+                ? ('loss' as const)
+                : ('tie' as const),
+          reasoning: '',
+          orders: {
+            ab: {
+              pick:
+                winner === 'marked'
+                  ? ('B' as const)
+                  : winner === 'plain'
+                    ? ('A' as const)
+                    : ('tie' as const),
+              reasoning: '',
+              toolCalls: 0,
+              steps: 1,
+            },
+            ba: {
+              pick:
+                winner === 'marked'
+                  ? ('A' as const)
+                  : winner === 'plain'
+                    ? ('B' as const)
+                    : ('tie' as const),
+              reasoning: '',
+              toolCalls: 0,
+              steps: 1,
+            },
+          },
+        }))
         e.answers = [
           {
+            mode: 'pairwise',
             question: 'Which is clearer?',
             model: 'fake',
-            votes: winners.flatMap((winner, i) =>
-              [false, true].map((swapped) => ({
-                cut: 'within' as const,
-                harness,
-                run: i + 1,
-                a: 'plain',
-                b: 'marked',
-                winner,
-                swapped,
-              })),
-            ),
-            rates: [],
+            pairs,
+            summary: [
+              {
+                agentId,
+                baseline: 'plain',
+                variant: 'marked',
+                wins: pairs.filter((p) => p.verdict === 'win').length,
+                losses: pairs.filter((p) => p.verdict === 'loss').length,
+                ties: pairs.filter((p) => p.verdict === 'tie').length,
+                inconsistent: 0,
+                total: pairs.length,
+              },
+            ],
+            toolCalls: 0,
+            tokens: { input: 0, output: 0 },
+            durationMs: 0,
           },
         ]
       }

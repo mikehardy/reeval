@@ -1,14 +1,16 @@
 suite off (--suite) · 3 evals · 8 cells · 20 trials
-questions/one     a/base/docker     baseline         ungated  ×1  compare off (suite off) · 1 pairwise question off (suite off)
+questions/one     a/base/docker     baseline         ungated  ×1  compare off (suite off) · questions: 1 pairwise skipped (compare: false)
                   b/base/docker     baseline         ungated  ×1
+                  question: Which handles state more cleanly? · pairwise · skipped (compare: false) · no language model
 questions/pinned  a/base/docker     baseline         ungated  ×4  trials 4 (compare default) · pinned: compare
                   a/skilled/docker  variant skilled  ungated  ×4
                   b/base/docker     baseline         ungated  ×4
                   b/skilled/docker  variant skilled  ungated  ×4
-                  question: Which is shorter? · shows diff · environment · 8 pairs · no language model
-questions/two     a/base/docker     baseline         ungated  ×1  compare off (suite off) · 1 pairwise question off (suite off) · 1 pairwise question narrowed (suite off)
+                  question: Which is shorter? · pairwise · no language model
+questions/two     a/base/docker     baseline         ungated  ×1  compare off (suite off) · questions: 1 pairwise skipped (compare: false)
                   b/base/docker     baseline         ungated  ×1
-                  question: Which handles state more cleanly? · shows diff · agent · 1 pair · no language model
+                  question: How do the variants differ in how they handle state? · no language model
+                  question: Which follows the house style more closely? · pairwise · skipped (compare: false) · no language model
 excluded: —
 image docker · cursor · 3 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

@@ -170,7 +170,6 @@ function caseOf(member: EvalEntry, template: string): CaseRecord {
     fingerprint: member.fingerprint,
     cells: member.cells,
     ...(member.excluded?.length ? { excluded: member.excluded } : {}),
-    ...(member.answers?.length ? { answers: member.answers } : {}),
   }
 }
 
@@ -344,7 +343,7 @@ export function caseEntries(e: EvalEntry): EvalEntry[] {
       trials: e.trials
         .filter((a) => a.case === c.key)
         .map(({ case: _case, ...a }) => ({ ...a, id: `${a.cell}#${a.n}` })),
-      ...(c.answers?.length ? { answers: c.answers } : {}),
+      ...(c.index === 0 && e.answers?.length ? { answers: e.answers } : {}),
       family: { id: e.id, name: e.name, case: c.index, cases: caseCount ?? cases.length },
       ...(c.excluded?.length ? { excluded: c.excluded } : {}),
     }

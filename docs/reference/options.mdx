@@ -22,7 +22,6 @@ description: "Options set how evaluations run. Each key is accepted in set place
 | [`egress`](#egress) | ✓ |  | ✓ |
 | [`judge`](#judge) | ✓ |  | ✓ |
 | [`capture`](#capture) | ✓ |  | ✓ |
-| [`question`](#question) | ✓ |  | ✓ |
 | [`decide`](#decide) | ✓ |  |  |
 | [`timeout`](#timeout) | ✓ |  | ✓ |
 | [`snapshot`](#snapshot) | ✓ |  | ✓ |
@@ -49,7 +48,7 @@ description: "Options set how evaluations run. Each key is accepted in set place
 
 reeval applies the `reeval.config.ts` file, then the selected profile's `defaults`, then each eval file's `defineEval()` call. A profile `limit` then narrows `trials`, `compare`, and `agents`, except the keys in `pin`.
 
-A later level replaces most keys, `compare` whole. `env` merges by name, `judge` and `question` field by field, `capture` shallowly, and `tags` and `pin` keep every value. `--trials` then replaces `trials`. `--tag` filters which evaluations run, and `--concurrency` caps the trials running at once; neither changes an evaluation's options.
+A later level replaces most keys, `compare` whole. `env` merges by name, `judge` field by field, `capture` shallowly, and `tags` and `pin` keep every value. `--trials` then replaces `trials`. `--tag` filters which evaluations run, and `--concurrency` caps the trials running at once; neither changes an evaluation's options.
 
 For more information about overriding an option, see [Group evaluations](/evaluations/task/groups#see-how-options-cascade).
 
@@ -773,18 +772,6 @@ For more information about judging, see [Judge agent work](/evaluations/grading/
 
 For more information about screenshots, see [Check an app](/evaluations/task/apps#set-the-viewport-and-browser).
 
-## `question`
-
-`question` is the defaults for every question in `questions`.
-
-<Property name="question" type="QuestionOptions" optional>
-  reeval refuses the inputs and `turns` here: each entry in `questions` sets its own.
-</Property>
-
-<Property name="question.model" type="string" optional>
-  A `'provider/model'` string, below a question's own `model` and above `analysis.model`, then a judge language model. reeval refuses an evaluation model.
-</Property>
-
 ## `decide`
 
 <Property name="decide" type="DecideConfig" optional>
@@ -978,50 +965,22 @@ For more information, see [Evaluate many cases](/evaluations/task/cases).
 
 ## `questions`
 
-`questions` lists what a language model is asked about the trials after they end.
+`questions` lists eval-level questions answered by a tool-using language model after the eval's trials finish.
 
-<Property name="questions" type="Question[]" optional>
-  Objects with `question`, `model`, `across`, `choices`, `turns`, and at least one input: `task`, `output`, `files`, `diff`, `trajectory`, `checks`, `observations`, or `artifacts`. reeval refuses an entry with no input. A list replaces the inherited one, so `[]` asks none. Questions never change pass, fail, or the exit code.
+<Property name="questions" type="Array<string | Question>" optional>
+  Strings (freeform questions) or `{ question, pairwise?, model? }` objects. The model receives the eval's summary context and calls read-only tools to inspect grader results, tool calls, diffs, transcripts, workspace files, and aggregates. A list replaces the inherited one, so `[]` asks none. Questions never change pass, fail, or the exit code.
 </Property>
 
-<Property name="questions[].across" type="'environment' | 'agent' | Array<'environment' | 'agent'>" optional>
-  The factor a pairwise question varies: `'environment'` holds the harness, and `'harness'` holds the environment. reeval asks it about each pair of trials that passed their assertions, in both orders. Without `across`, reeval asks the question of each trial on its own.
+<Property name="questions[].question" type="string">
+  The question to answer about this evaluation.
 </Property>
 
-<Property name="questions[].choices" type="string[]" optional>
-  The answers a question asked of each trial picks from, with a short reason.
+<Property name="questions[].pairwise" type="true" optional>
+  Runs a blinded, order-swapped (`A/B` and `B/A`) pairwise comparison over each matched `(baseline, variant)` trial pair. Requires `compare`.
 </Property>
 
-<Property name="questions[].turns" type="'last' | 'all'" optional>
-  `'all'` shows every turn's task, output, and trajectory, and `'last'` the last turn's. The default is `'all'`.
-</Property>
-
-<Property name="questions[].task" type="boolean" optional>
-  The prompts the trial was sent, once for both sides when they match.
-</Property>
-
-<Property name="questions[].output" type="boolean" optional>
-  The final message.
-</Property>
-
-<Property name="questions[].files" type="boolean" optional>
-  `status path` lines for the changed files, under the patterns in `diff`.
-</Property>
-
-<Property name="questions[].diff" type="boolean | string[]" optional>
-  The diff from the start of the evaluation. A list is gitignore-style patterns over workspace paths. The last matching pattern wins, and `!` excludes.
-</Property>
-
-<Property name="questions[].trajectory" type="boolean | 'tools' | 'full' | { detail?, agent?, subagents? }" optional>
-  The trajectory as text lines. `true` is messages and tool calls with tool output clipped, `'tools'` is tool calls only, and `'full'` adds reasoning and whole tool output, each subagent's events under its spawn call. The object form takes one of those modes as `detail` and leaves out the agent's own events (`agent: false`) or its subagents' (`subagents: false`). It names each harness's tools, so a pair of two harnesses is not blind.
-</Property>
-
-<Property name="questions[].checks" type="boolean | string[]" optional>
-  `c.exec` results. A list names the commands to show, as passed to `c.exec`.
-</Property>
-
-<Property name="questions[].artifacts" type="true | string[]" optional>
-  Each side's captures as `true` or a non-empty list of non-empty capture names.
+<Property name="questions[].model" type="string" optional>
+  A `'provider/model'` language model string for this question; overrides `explain.model` and any judge language model. reeval refuses an evaluation model.
 </Property>
 
 For more information about questions, see [Ask questions across trials](/evaluations/grading/questions).

@@ -4,8 +4,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { validate } from '../scripts/schema/validate.ts'
-import { trialInput } from '../src/compare/questions.ts'
-import { resolveQuestionState } from '../src/compare/state.ts'
 import type { FileRef, TrialRecord } from '../src/history/types.ts'
 import { sha256 } from '../src/ids.ts'
 import { observedFileBytes, observer } from '../src/trial/observe.ts'
@@ -279,30 +277,23 @@ export default defineEval({
   })
 })
 
-describe('observations as judge and question input', () => {
-  test('judges and questions see them only when they turn them on', async () => {
+describe('observations as judge input', () => {
+  test('judges see them only when they turn them on', async () => {
     const p = await project('observe-input', {
       'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent(),
   environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  explain: { model: fakeExplain({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
 })
 `,
       'evals/a.eval.ts': `import { defineEval } from 'reeval'
 import { judge } from 'reeval/graders'
 import { fakeJudge } from 'reeval/judge'
 const seen = (state) => (state.observations?.orm === 'drizzle' ? 0.9 : 0.1)
-const questions = [
-  { question: 'Which ORM?', observations: ['orm'] },
-  { question: 'What did it say?', output: true },
-  { question: 'All of them?', observations: true },
-]
 export default defineEval({
-  questions, judge: { model: fakeJudge({ score: seen }) },
+  judge: { model: fakeJudge({ score: seen }) },
   graders: [
     judge('picked drizzle?', { inputs: { observations: ['orm'] } }),
     judge('saw it without asking?', { inputs: { output: true }, weight: 0 }),
@@ -330,20 +321,6 @@ export default defineEval({
         ['judge:saw it without asking?', false],
       ],
     )
-    assert.deepEqual(
-      trial?.answers?.map((a) => [a.question, a.text]),
-      [
-        ['Which ORM?', JSON.stringify([{ name: 'orm', value: 'drizzle' }])],
-        ['What did it say?', 'null'],
-        [
-          'All of them?',
-          JSON.stringify([
-            { name: 'orm', value: 'drizzle' },
-            { name: 'lines', value: 3 },
-          ]),
-        ],
-      ],
-    )
   })
 })
 
@@ -352,19 +329,9 @@ describe('a large observation in a run', () => {
   const large = () =>
     (ran ??= (async () => {
       const p = await project('observe-large', {
-        'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
-import { fakeAgent } from 'reeval/agent'
-import { fakeExplain } from 'reeval/judge'
-import { fakeSandbox } from 'reeval/sandbox'
-export default defineConfig({
-  agents: fakeAgent(),
-  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  explain: { model: fakeExplain({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
-})
-`,
+        'reeval.config.ts': fakeConfig(),
         'evals/a.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
-  questions: [{ question: 'What did it log?', observations: ['log'] }],
   async task(c) {
     await c.send('x')
     c.observe('log', 'line\\n'.repeat(1200))
@@ -379,14 +346,6 @@ export default defineEval({
       assert.ok(trial && file, 'kept in a file')
       return { dir: p.dir, trial, file }
     })())
-
-  test('a question reads it whole', async () => {
-    const { trial } = await large()
-    // The recorded answer is capped; its start shows the question had the value, not null.
-    const text = trial.answers?.[0]?.text ?? ''
-    const shown = JSON.stringify([{ name: 'log', value: 'line\n'.repeat(1200) }])
-    assert.ok(text.length > 100 && shown.startsWith(text.replace(/…$/, '')), text.slice(0, 60))
-  })
 
   test('trial_values names its file, with no value', async () => {
     const { dir, file } = await large()
@@ -403,37 +362,26 @@ export default defineEval({
 })
 
 describe('a secret-looking observation name in a run', () => {
-  test('is masked in the record, the judge state and the question, and a judge or question names it as observed', async () => {
+  test('is masked in the record and the judge state', async () => {
     const token = `ghp_${'q'.repeat(36)}`
     const p = await project('observe-secret-name', {
-      'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
-  import { fakeAgent } from 'reeval/agent'
-  import { fakeExplain } from 'reeval/judge'
-  import { fakeSandbox } from 'reeval/sandbox'
-  export default defineConfig({
-    agents: fakeAgent(),
-    environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-    explain: { model: fakeExplain({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
-  })
-  `,
+      'reeval.config.ts': fakeConfig(),
       'evals/masked.eval.ts': `import assert from 'node:assert/strict'
 import { defineEval } from 'reeval'
 import { judge } from 'reeval/graders'
-  import { fakeJudge } from 'reeval/judge'
-  const token = 'ghp_' + 'q'.repeat(36)
-  const other = 'ghp_' + 'z'.repeat(36)
-  const seen = (state) => (state.observations?.['[REDACTED]'] === 'kept' ? 0.9 : 0.1)
-  const questions = [{ question: 'Kept?', observations: [token] }]
-  export default defineEval({
-    questions,
-    judge: { model: fakeJudge({ score: seen }) },
-    graders: [judge('kept?', { inputs: { observations: [token] } })],
-    async task(c) {
-      await c.send('x')
-      c.observe(token, 'kept')
-      assert.throws(() => c.observe(other, 'lost'), /names a secret/)
-    },
-  })
+import { fakeJudge } from 'reeval/judge'
+const token = 'ghp_' + 'q'.repeat(36)
+const other = 'ghp_' + 'z'.repeat(36)
+const seen = (state) => (state.observations?.['[REDACTED]'] === 'kept' ? 0.9 : 0.1)
+export default defineEval({
+  judge: { model: fakeJudge({ score: seen }) },
+  graders: [judge('kept?', { inputs: { observations: [token] } })],
+  async task(c) {
+    await c.send('x')
+    c.observe(token, 'kept')
+    assert.throws(() => c.observe(other, 'lost'), /names a secret/)
+  },
+})
 `,
     })
     const r = await runCli(p.dir)
@@ -443,28 +391,8 @@ import { judge } from 'reeval/graders'
     assert.deepEqual(trial?.observations, [
       { name: '[REDACTED]', value: 'kept', turn: 1, sha256: sha256('"kept"') },
     ])
-    assert.deepEqual(trial?.answers?.[0]?.stateOptions.observations, ['[REDACTED]'])
-    assert.equal(trial?.answers?.[0]?.text, JSON.stringify([{ name: '[REDACTED]', value: 'kept' }]))
     const record = JSON.stringify(run)
     assert.ok(!record.includes(token) && !record.includes('z'.repeat(36)), record)
-  })
-})
-
-describe('observations in a question cut to fit', () => {
-  test('a long diff is cut before them', () => {
-    const trial = {
-      harness: 'fake',
-      environment: 'base',
-      run: 1,
-      diff: `diff --git a/a.ts b/a.ts\n${'+x\n'.repeat(5000)}`,
-      checksPassed: true,
-      observations: [{ name: 'orm', value: 'drizzle', turn: 1 }],
-      id: 'fake#1',
-    }
-    const state = resolveQuestionState({ diff: true, observations: ['orm'] })
-    const { blind } = trialInput('Which ORM?', trial, 1000, { state })
-    assert.match(blind.prompt, /<observations>\norm = "drizzle"\n<\/observations>/)
-    assert.match(blind.prompt, /\[reeval: trial cut at 4000 of \d+ characters\]/)
   })
 })
 

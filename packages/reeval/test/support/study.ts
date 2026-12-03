@@ -53,7 +53,11 @@ export default defineConfig({
   explain: {
     ${options.instructions ? `instructions: ${JSON.stringify(options.instructions)},` : ''}
     model: fakeExplain({
-      vote: (p) => (p.a.diff?.includes('GoogleSignInButton') === p.b.diff?.includes('GoogleSignInButton') || p.a.diff?.includes('GoogleSignInButton') ? 'A' : 'B'),
+      vote: (p) =>
+        p.a.diff?.includes('GoogleSignInButton') === p.b.diff?.includes('GoogleSignInButton') ||
+        p.a.diff?.includes('GoogleSignInButton')
+          ? 'A'
+          : 'B',
       output: ${options.output ?? "{ tldr: 'fake', whatHappened: [], results: [], why: [], anomalies: [], actions: [], confidence: { overall: 'low', why: 'fake' } }"},
     }),
   },
@@ -98,11 +102,10 @@ export default defineEval({
   },
   ${gate}
   questions: [
-    { question: 'Which sign-in has the better UX?', across: 'environment', diff: true },
+    { question: 'Which sign-in has the better UX?', pairwise: true },
     {
       question: 'Which follows the library docs more closely?',
-      across: 'environment',
-      diff: true,
+      pairwise: true,
     },
   ],
   trials: ${options.trials ?? 3},

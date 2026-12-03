@@ -1,4 +1,3 @@
-import { sampleReasons } from '../compare/pairs.ts'
 import type {
   CellRecord,
   EvalEntry,
@@ -8,7 +7,14 @@ import type {
   TrialRecord,
 } from '../history/types.ts'
 import { plural } from '../text.ts'
-import type { DecisionRecord, Outcome, TokenUsage, TrajectoryEvent, TurnStatus } from '../types.ts'
+import type {
+  DecisionRecord,
+  Outcome,
+  QuestionAnswer,
+  TokenUsage,
+  TrajectoryEvent,
+  TurnStatus,
+} from '../types.ts'
 import { formatTokens, promptTokens } from '../usage.ts'
 import {
   type CompareCell,
@@ -364,96 +370,12 @@ export function cellRows(e: EvalEntry): CellRow[] {
   }))
 }
 
-/** One side's wins over the decided votes it was in; `rate` is null when none decided. */
-export type AnswerRate = { name: string; wins: number; n: number; rate: number | null }
+/** One eval-level question answer (freeform or blinded pairwise). */
+export type AnswerRow = QuestionAnswer
 
-export type AnswerRow = {
-  question: string
-  /** The model that answered: as served, when the provider said, else as configured. */
-  model: string
-  votes: number
-  ties: number
-  /** Environments against each other on one harness, then harnesses against each other on one environment. */
-  within: AnswerRate[]
-  across: AnswerRate[]
-  /** Why some or all of its votes are missing: the model call failed. */
-  error: string | null
-  /** No votes and no error: no pair had both sides pass their checks. */
-  noPairs: boolean
-  /** Distinct vote reasons, in vote order, at most three. */
-  reasons: string[]
-  /** `questions/<n>.json` under the run's directory: what the model was sent; null when not kept. */
-  input: string | null
-}
-
-/** One row per pairwise question, with each cut's win rates in the record's order. */
+/** All eval-level question answers in declaration order. */
 export function answerRows(e: Pick<EvalEntry, 'answers'>): AnswerRow[] {
-  return (e.answers ?? []).map((a) => {
-    const rates = (cut: string): AnswerRate[] =>
-      a.rates
-        .filter((r) => r.cut === cut)
-        .map((r) => ({ name: r.name, wins: r.wins, n: r.n, rate: r.n ? r.wins / r.n : null }))
-    return {
-      question: a.question,
-      model: a.resolvedModel ?? a.model,
-      votes: a.votes.length,
-      ties: a.votes.filter((v) => v.winner === 'tie').length,
-      within: rates('within'),
-      across: rates('across'),
-      error: a.error ?? null,
-      noPairs: a.votes.length === 0 && a.error === undefined,
-      reasons: sampleReasons(a.votes),
-      input: a.input?.path ?? null,
-    }
-  })
-}
-
-/** One trial's answer to a question asked of it on its own. */
-export type TrialAnswerItem = {
-  /** The trial's id, `<cell key>#<n>`. */
-  trial: string
-  outcome: Outcome
-  choice: string | null
-  text: string
-  error: string | null
-  /** `questions/<n>.json` in the trial's directory: what the model was sent; null when not kept. */
-  input: string | null
-}
-
-export type TrialAnswerRow = {
-  question: string
-  /** The model that answered: as served, when the provider said, else as configured. */
-  model: string
-  /** How many trials picked each choice, in the question's order; null on a free-text question. */
-  choices: Array<{ choice: string; n: number }> | null
-  answers: TrialAnswerItem[]
-}
-
-/** One row per question asked of each trial on its own, in first-asked order. */
-export function trialAnswerRows(e: Pick<EvalEntry, 'trials'>): TrialAnswerRow[] {
-  const rows = new Map<string, TrialAnswerRow>()
-  for (const a of e.trials) {
-    for (const q of a.answers ?? []) {
-      const row = rows.get(q.question) ?? {
-        question: q.question,
-        model: q.resolvedModel ?? q.model,
-        choices: q.choices ? q.choices.map((choice) => ({ choice, n: 0 })) : null,
-        answers: [],
-      }
-      rows.set(q.question, row)
-      const picked = q.error === undefined && row.choices?.find((c) => c.choice === q.choice)
-      if (picked) picked.n++
-      row.answers.push({
-        trial: a.id,
-        outcome: a.outcome,
-        choice: q.choice ?? null,
-        text: q.text,
-        error: q.error ?? null,
-        input: q.input?.path ?? null,
-      })
-    }
-  }
-  return [...rows.values()]
+  return [...(e.answers ?? [])]
 }
 
 /** Whether an eval needs the cells table: several cells, or several trials of one. */

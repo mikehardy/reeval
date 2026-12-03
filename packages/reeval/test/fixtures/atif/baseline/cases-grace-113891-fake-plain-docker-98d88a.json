@@ -1,6 +1,6 @@
 {
   "schema_version": "ATIF-v1.7",
-  "session_id": "20261202T162039Z_1ce8dd0_cursor-agent_gyyc",
+  "session_id": "20261203T021630Z_4aa65b3_cursor-agent_7szr",
   "trajectory_id": "cases#Grace # fake/plain/docker#1",
   "agent": {
     "name": "fake",
@@ -9,13 +9,13 @@
   "steps": [
     {
       "step_id": 1,
-      "timestamp": "2026-12-02T16:20:49.654Z",
+      "timestamp": "2026-12-03T02:16:34.308Z",
       "source": "user",
       "message": "Write greet.js that greets Grace in our house style."
     },
     {
       "step_id": 2,
-      "timestamp": "2026-12-02T16:20:49.654Z",
+      "timestamp": "2026-12-03T02:16:34.308Z",
       "source": "agent",
       "model_name": "fake-1[fast=true]",
       "message": "Working on: Write greet.js that greets Grace in our house style.",
@@ -72,7 +72,7 @@
             "source_call_id": "call_2",
             "content": "Wrote greet.js",
             "extra": {
-              "durationMs": 143,
+              "durationMs": 129,
               "outputView": "model"
             }
           },
@@ -80,7 +80,7 @@
             "source_call_id": "call_3",
             "content": "Wrote package.json",
             "extra": {
-              "durationMs": 128,
+              "durationMs": 96,
               "outputView": "model"
             }
           }
@@ -89,7 +89,7 @@
     },
     {
       "step_id": 3,
-      "timestamp": "2026-12-02T16:20:49.926Z",
+      "timestamp": "2026-12-03T02:16:34.534Z",
       "source": "agent",
       "model_name": "fake-1[fast=true]",
       "message": "I wrote greet.js."

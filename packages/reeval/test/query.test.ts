@@ -546,7 +546,7 @@ export default defineEval({
       ['SELEC 1', /reeval query: near "SELEC": syntax error/],
       [
         'nope',
-        /no view or table named "nope"\. Views: case_lift, check_discrimination, check_rates, check_streaks, context_use, contrasts, drift, effort, eval_trend, factor_effects, failing_trials, .*, trial_answers, trial_resources, trial_values, verdict_flips\. Tables: artifacts, assertions, case_checks, case_rates, cases, cell_checks, cells, .*, trial_answers_m, trial_context, trial_values_m, trials, votes\./,
+        /no view or table named "nope"\. Views: case_lift, check_discrimination, check_rates, check_streaks, context_use, contrasts, drift, effort, eval_answers, eval_trend, factor_effects, failing_trials, .*, pairwise_results, question_pairs, .*, trial_resources, trial_values, verdict_flips\. Tables: artifacts, assertions, case_checks, case_rates, cases, cell_checks, cells, .*, eval_answers_m, .*, pairwise_results_m, question_pairs_m, .*, trial_context, trial_values_m, trials\./,
       ],
     ]
     for (const [sql, message] of cases) {

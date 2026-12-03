@@ -280,7 +280,11 @@ test('with-compare-questions, whose question picked the variant 4 of 4, names th
     run.stdout,
     /but the variant looks different: (.+ and )?"Which divide\(\) says more clearly what went wrong when b is…" picked the variant in 8 of 8 votes \(4 of 4 decisive pairs\); about \d+ trials a side would confirm it\./,
   )
-  assert.match(run.stdout, / won 8 of 8$/m, 'the standings count the same votes')
+  assert.match(
+    run.stdout,
+    /4 wins · 0 losses · 0 ties/m,
+    'the pairwise summary counts the reconciled pairs',
+  )
   assert.doesNotMatch(run.stdout, /make the task harder/)
   const brief = await runCli(dir, ['run', '--ui', 'plain'], { timeoutMs: 300_000 })
   assert.match(

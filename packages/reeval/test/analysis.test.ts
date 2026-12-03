@@ -1227,7 +1227,7 @@ export default defineEval({
     assert.ok(digest.setup?.evals.every((e) => e.id.includes(e.tag)))
   })
 
-  test('the digest includes compare-question answers: rates by cut, ties, error and no pairs', async () => {
+  test('the digest includes eval-level question answers: pairwise summary, error and freeform', async () => {
     const p = await project('explain-compare-answers', {
       'reeval.config.ts': `import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
@@ -1243,9 +1243,13 @@ export default defineConfig({
   trials: 1,
   explain: {
     model: fakeExplain({
+      answer: () => ({ answer: 'House skill wrote Welcome.' }),
       vote: (pair) => {
         if (pair.question.includes('rate limit')) throw new Error('Rate limit exceeded (429)')
-        return pair.a.diff?.includes('Welcome') ? 'A' : 'B'
+        return {
+          pick: pair.a.diff?.includes('Welcome') ? 'A' : 'B',
+          reasoning: 'Matched house style',
+        }
       },
     }),
   },
@@ -1261,68 +1265,46 @@ const house = defineEnvironment('with-house-greeting', ({ skill }) => ({
 export default defineEval({
   compare: { baseline: plain, variants: [house] },
   questions: [
-    { question: 'Which greeting reads more like our house style?', across: 'environment', diff: true },
-    { question: 'Which hits the rate limit?', across: 'environment', diff: true },
+    'Summarize how each environment wrote greet.txt.',
+    { question: 'Which greeting reads more like our house style?', pairwise: true },
+    { question: 'Which hits the rate limit?', pairwise: true },
   ],
   async task(c) {
     await c.send('write greet.txt')
-  },
-})
-`,
-      'evals/no-pairs.eval.ts': `import { defineEnvironment, defineEval } from 'reeval'
-const plain = defineEnvironment('plain', {})
-const house = defineEnvironment('with-house-greeting', ({ skill }) => ({
-  skills: [skill.local('../skills/house')],
-}))
-export default defineEval({
-  compare: { baseline: plain, variants: [house] },
-  questions: [
-    { question: 'Question one with no passing pairs?', across: 'environment', diff: true },
-    { question: 'Question two with no passing pairs?', across: 'environment', diff: true },
-  ],
-  async task(c) {
-    await c.send('write greet.txt')
-    throw new Error('check failed')
   },
 })
 `,
     })
     assert.equal((await runCli(p.dir)).code, 0)
     const { digest } = await digestOf(p.dir, ['--vs', 'none'])
-    const questions = digest.facts.filter((f) => f.kind === 'compare-question')
-    assert.equal(questions.length, 4)
+    const questions = digest.facts.filter((f) => f.kind === 'eval-question')
+    assert.equal(questions.length, 3)
+    const freeform = questions.find((f) => f.mode === 'freeform')
     const house = questions.find(
-      (f) => f.question === 'Which greeting reads more like our house style?' && f.votes === 2,
+      (f) => f.question === 'Which greeting reads more like our house style?',
     )
     const failed = questions.find((f) => f.error === 'Rate limit exceeded (429)')
-    const none = questions.filter((f) => f.note)
+    assert.ok(freeform)
+    assert.equal(freeform.answer, 'House skill wrote Welcome.')
     assert.ok(house)
     assert.equal(house.model, 'fake')
-    assert.equal(house.votes, 2)
-    assert.equal(house.ties, 0)
-    assert.deepEqual(house.rates, [
-      { cut: 'within', name: 'plain', wins: 0, n: 2 },
-      { cut: 'within', name: 'with-house-greeting', wins: 2, n: 2 },
+    assert.equal(house.decided, 1)
+    assert.equal(house.inconsistent, 0)
+    assert.deepEqual(house.summary, [
+      {
+        agentId: 'fake',
+        baseline: 'plain',
+        variant: 'with-house-greeting',
+        wins: 1,
+        losses: 0,
+        ties: 0,
+        inconsistent: 0,
+        total: 1,
+      },
     ])
     assert.equal(house.error, undefined)
     assert.ok(failed)
-    assert.deepEqual(
-      { votes: failed.votes, ties: failed.ties, error: failed.error, note: failed.note },
-      { votes: 0, ties: 0, error: 'Rate limit exceeded (429)', note: undefined },
-    )
-    assert.equal(none.length, 2)
-    assert.ok(
-      none.every(
-        (f) =>
-          f.votes === 0 &&
-          f.error === undefined &&
-          f.note === 'no pairs to judge: trials that failed their checks are left out',
-      ),
-    )
-    assert.ok(
-      digest.rules.some((r) => r.includes('Compare-question win rates annotate')),
-      'the digest carries the annotation rule',
-    )
+    assert.equal(failed.error, 'Rate limit exceeded (429)')
   })
 
   test('a tie at a ceiling is tagged from 4 trials a side, not on fewer', async () => {

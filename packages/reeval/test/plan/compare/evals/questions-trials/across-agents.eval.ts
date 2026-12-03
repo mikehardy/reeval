@@ -1,8 +1,6 @@
 import { defineEval } from 'reeval'
 
 export default defineEval({
-  questions: [
-    { question: 'Which agent explained its change better?', across: 'agent', diff: true },
-  ],
+  questions: ['How did the agents differ in how they explained their changes?'],
   task: async () => {},
 })

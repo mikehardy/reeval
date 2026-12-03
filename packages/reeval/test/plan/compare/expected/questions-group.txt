@@ -8,27 +8,27 @@ questions-group/asks            a/base/docker     baseline         ungated  ×4 
                                 a/skilled/docker  variant skilled  ungated  ×4
                                 b/base/docker     baseline         ungated  ×4
                                 b/skilled/docker  variant skilled  ungated  ×4
-                                question: Which handles state more cleanly? · shows diff · environment · 8 pairs · no language model
+                                question: Which handles state more cleanly? · pairwise · no language model
 questions-group/gated           a/base/docker     baseline         ungated  ×2  gate allPass() · minScore 0.5
                                 a/skilled/docker  variant skilled  gated    ×2
                                 b/base/docker     baseline         ungated  ×2
                                 b/skilled/docker  variant skilled  gated    ×2
-                                question: Which handles state more cleanly? · shows diff · environment · 4 pairs · no language model
+                                question: Which handles state more cleanly? · pairwise · no language model
 questions-group/other-compare   a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                                 a/terse/docker    variant terse    ungated  ×4
                                 b/base/docker     baseline         ungated  ×4
                                 b/terse/docker    variant terse    ungated  ×4
-                                question: Which handles state more cleanly? · shows diff · environment · 8 pairs · no language model
+                                question: Which handles state more cleanly? · pairwise · no language model
 questions-group/other-question  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                                 a/skilled/docker  variant skilled  ungated  ×4
                                 b/base/docker     baseline         ungated  ×4
                                 b/skilled/docker  variant skilled  ungated  ×4
-                                question: What did the agent change? · shows diff · each trial · 16 trials · no language model
+                                question: What did the agent change? · no language model
 questions-group/pairs-compares  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                                 a/skilled/docker  variant skilled  ungated  ×4
                                 b/base/docker     baseline         ungated  ×4
                                 b/skilled/docker  variant skilled  ungated  ×4
-                                question: Which is shorter? · shows diff · environment · 8 pairs · no language model
+                                question: Which is shorter? · pairwise · no language model
 excluded: questions-group/pairs-skipped (skip)
 image docker · cursor · 6 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

@@ -70,6 +70,9 @@ export async function studioCommand({ config, flags, version, run, handshakeMs =
   }
   const focus = run ?? (await listHeaders(source)).at(-1)?.runId ?? null
   let paired = false
+  const judgeModel = config.judge?.model
+  const defaultModel =
+    config.explain.model ?? (typeof judgeModel === 'string' ? judgeModel : undefined)
   const studio = await startStudio({
     source,
     port,
@@ -77,6 +80,8 @@ export async function studioCommand({ config, flags, version, run, handshakeMs =
     project: basename(config.root),
     studioUrl: new URL('studio', cloudUrl()),
     focus,
+    ...(defaultModel ? { defaultModel } : {}),
+    gateway: config.gateway,
     onPair: () => {
       paired = true
       console.log('Paired with the studio page.')

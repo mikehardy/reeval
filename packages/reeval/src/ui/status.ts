@@ -17,7 +17,6 @@ import type {
   EvalResult,
   QuestionResult,
   SuiteResult,
-  TrialQuestionResult,
 } from '../view/suite.ts'
 import { colors } from './colors.ts'
 import { checkLabel, environmentLines, trialBreakdownEntries, upstreamTexts } from './layout.ts'
@@ -357,9 +356,6 @@ export function evalRow(
   }
 }
 
-/** Free-text answers shown per question; the rest are in the record. */
-const ANSWERS_SHOWN = 3
-
 /** Rows of `[label, text]` at `depth`, the labels padded to one column. */
 const aligned = (
   depth: DetailLine['depth'],
@@ -369,77 +365,55 @@ const aligned = (
   return rows.map(([label, text]) => ({ depth, text: `${label.padEnd(w)}  ${text}` }))
 }
 
-/** Each question's answer: who won the pairs, the tally of choices, or the first answers. */
-function questionLines(questions: Array<QuestionResult | TrialQuestionResult>): DetailLine[] {
+/** Each eval-level question answer (report-only). */
+function questionLines(questions: QuestionResult[]): DetailLine[] {
   if (!questions.length) return []
   return [
     { depth: 0, text: 'Questions (report-only):', tone: 'heading' },
     ...questions.flatMap((q): DetailLine[] => {
+      if (q.mode === 'freeform') {
+        const head = {
+          depth: 1,
+          text: `Question: ${clip(q.question, 100)}`,
+          tone: 'heading',
+        } as const
+        if (q.error !== undefined) {
+          return [
+            head,
+            { depth: 2, text: `error: ${clip(q.error, 200)} (outcomes unchanged)`, tone: 'red' },
+          ]
+        }
+        return [head, { depth: 2, text: clip(q.answer.replace(/\s+/g, ' ').trim(), 160) }]
+      }
+      const decided = q.pairs.filter((p) => p.verdict !== 'inconsistent').length
+      const inconsistent = q.pairs.length - decided
+      const stats = `${decided} decided${inconsistent ? `, ${inconsistent} inconsistent` : ''}`
       const head = {
         depth: 1,
-        text: `Question: ${clip(q.question, 100)}`,
+        text: `Question: ${clip(q.question, 100)} (pairwise · ${stats})`,
         tone: 'heading',
       } as const
-      if (q.kind === 'trials') {
-        const failed: DetailLine[] =
-          q.error === null
-            ? []
-            : [
-                {
-                  depth: 2,
-                  text: `${q.failed} of ${q.asked} not answered: ${clip(q.error, 200)}`,
-                  tone: 'red',
-                },
-              ]
-        if (q.choices) {
-          const tally = q.choices.map((t) => `${t.choice} ${t.n}`).join(' · ')
-          return [head, { depth: 2, text: tally }, ...failed]
-        }
-        const shown = q.answers.slice(0, ANSWERS_SHOWN)
-        const more = q.answers.length - shown.length
-        return [
-          head,
-          ...aligned(
-            2,
-            shown.map((a) => [a.trial, clip(a.text.replace(/\s+/g, ' '), 100)] as const),
-          ),
-          ...(more
-            ? [{ depth: 2, text: `${more} more: reeval query trial_answers`, tone: 'dim' } as const]
-            : []),
-          ...failed,
-        ]
+      if (q.pairs.length === 0 && q.error === undefined) {
+        return [head, { depth: 2, text: 'No pairs to compare.', tone: 'dim' }]
       }
-      if (q.votes === 0 && q.error === null) {
-        return [
-          head,
-          {
-            depth: 2,
-            text: 'No pairs to judge: trials that failed their checks are left out.',
-            tone: 'dim',
-          },
-        ]
-      }
-      if (q.rates.length === 0 && q.error === null) {
-        return [
-          head,
-          { depth: 2, text: `${plural(q.votes, 'vote')}, every one a tie.`, tone: 'dim' },
-        ]
-      }
-      const cuts = new Set(q.rates.map((r) => r.cut)).size > 1
       return [
         head,
         ...aligned(
           2,
-          q.rates.map(
-            (r) => [cuts ? `${r.name} (${r.cut})` : r.name, `won ${r.wins} of ${r.n}`] as const,
+          q.summary.map(
+            (s) =>
+              [
+                `${s.agentId} · ${s.baseline} vs ${s.variant}`,
+                `${s.wins} ${s.wins === 1 ? 'win' : 'wins'} · ${s.losses} ${s.losses === 1 ? 'loss' : 'losses'} · ${s.ties} ${s.ties === 1 ? 'tie' : 'ties'}${s.inconsistent ? ` · ${s.inconsistent} inconsistent` : ''}`,
+              ] as const,
           ),
         ),
-        ...(q.error === null
+        ...(q.error === undefined
           ? []
           : [
               {
                 depth: 2,
-                text: `The model call failed: ${clip(q.error, 200)}`,
+                text: `error: ${clip(q.error, 200)} (outcomes unchanged)`,
                 tone: 'red',
               } as const,
             ]),

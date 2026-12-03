@@ -4,7 +4,6 @@
 // alpha, so a verdict here never disagrees with a number shown elsewhere. The `reeval run` status
 // list, `compare -v`, the tie remarks, the explain digest and `reeval query measure_effects` all
 // read it.
-import { pairTallies } from '../compare/pairs.ts'
 import { casePairs } from '../history/families.ts'
 import type { CellCheck, EvalEntry, FamilyLift, TrialRecord } from '../history/types.ts'
 import {
@@ -596,12 +595,17 @@ function questionWins(
     const v = entry.cells.find((c) => c.key === variant)
     const c = entry.cells.find((x) => x.key === baseline)
     if (!v || !c || v.harness !== c.harness) continue
+    const agentId = v.agent?.id ?? v.harness
     for (const answer of entry.answers ?? []) {
-      for (const t of pairTallies(answer.votes)) {
-        if (t.cut !== 'within' || t.held !== v.harness) continue
-        const forward = t.a === v.environment && t.b === c.environment
-        const back = t.a === c.environment && t.b === v.environment
-        if (!forward && !back) continue
+      if (answer.mode !== 'pairwise') continue
+      for (const pair of answer.pairs) {
+        if (
+          pair.agentId !== agentId ||
+          pair.variant !== v.environment ||
+          pair.baseline !== c.environment
+        ) {
+          continue
+        }
         const wins = out.get(answer.question) ?? {
           variant: 0,
           baseline: 0,
@@ -609,18 +613,14 @@ function questionWins(
           variantVotes: 0,
           baselineVotes: 0,
         }
-        wins.variant += forward ? t.aWins : t.bWins
-        wins.baseline += forward ? t.bWins : t.aWins
-        wins.voted += t.pairs
+        if (pair.verdict === 'win') wins.variant++
+        else if (pair.verdict === 'loss') wins.baseline++
+        wins.voted++
+        if (pair.orders.ab.pick === 'B') wins.variantVotes++
+        else if (pair.orders.ab.pick === 'A') wins.baselineVotes++
+        if (pair.orders.ba.pick === 'A') wins.variantVotes++
+        else if (pair.orders.ba.pick === 'B') wins.baselineVotes++
         out.set(answer.question, wins)
-      }
-      for (const vote of answer.votes) {
-        const wins = out.get(answer.question)
-        if (!wins || vote.cut !== 'within' || vote.harness !== v.harness) continue
-        const sides = new Set([vote.a, vote.b])
-        if (!sides.has(v.environment) || !sides.has(c.environment)) continue
-        if (vote.winner === v.environment) wins.variantVotes++
-        else if (vote.winner === c.environment) wins.baselineVotes++
       }
     }
   }

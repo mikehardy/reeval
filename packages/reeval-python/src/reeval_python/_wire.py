@@ -658,12 +658,9 @@ class EvalOptionsDataCompare(TypedDict):
     minScore: NotRequired[float]
     # Keys a suite may not narrow for this group or eval.
     pin: NotRequired[list[PinnableKey]]
-    # The model every question that names none of its own is answered by, down the cascade.
-    question: NotRequired[QuestionOptions]
-    # What a language model is asked about the trials, always a list; they never change pass,
-    # fail or the exit code. A question with `across` picks between pairs of trials once they
-    # all end; one without is asked of each trial as it ends. Replaces the inherited list, so
-    # `[]` asks none.
+    # Eval-level report-only questions answered once after all trials finish using read-only
+    # tools. Never gates. Set `pairwise: true` for blinded order-swapped A/B comparisons across
+    # matched pairs. Replaces any inherited list.
     questions: NotRequired[list[Question]]
     # The eval's version, part of its fingerprint: bump it when a change the eval file doesn't
     # show (a helper, a fixture, data it reads) changes what it measures. A group's applies to
@@ -748,13 +745,9 @@ class EvalOptionsData2(TypedDict):
     minScore: NotRequired[float]
     # Keys a suite may not narrow for this group or eval.
     pin: NotRequired[list[PinnableKey]]
-    # The model every question that names none of its own is answered by, down the cascade.
-    question: NotRequired[QuestionOptions]
-    # What a language model is asked about the trials, always a list; they never change pass,
-    # fail or the exit code. A question with `across` picks between pairs of trials once they
-    # all end; one without is asked of each trial as it ends. Replaces the inherited list, so
-    # `[]` asks none.
-    questions: NotRequired[list[Question]]
+    # Eval-level report-only questions answered once after all trials finish using read-only
+    # tools. Never gates. `pairwise: true` requires `compare`. Replaces any inherited list.
+    questions: NotRequired[list[NonCompareQuestion]]
     # The eval's version, part of its fingerprint: bump it when a change the eval file doesn't
     # show (a helper, a fixture, data it reads) changes what it measures. A group's applies to
     # the evals inside it that set none.
@@ -1174,6 +1167,16 @@ class NonCompareGatePassRate(TypedDict):
 NonCompareGate: TypeAlias = "NonCompareGateAllPass | NonCompareGateAnyPass | NonCompareGatePassRate"
 
 
+class NonCompareQuestionQuestion(TypedDict):
+    # `'provider/model'` that answers it, over `explain.model` and `judge.model`.
+    model: NotRequired[str]
+    question: str
+
+
+# A freeform eval-level question (valid on any eval): a plain string or `{ question, model? }`.
+NonCompareQuestion: TypeAlias = "str | NonCompareQuestionQuestion"
+
+
 # OpenCode through `@reeval/harness-opencode` (`opencode acp`), made by `opencode()`. It runs on
 # any provider whose key OpenCode sends in a header on known hosts, with that provider's key,
 # and reports no usage (its ACP server counts one call).
@@ -1224,10 +1227,6 @@ class OpenRouterGatewayDescriptor(TypedDict):
     # routing either way.
     fallbacks: NotRequired[bool]
     kind: Literal["openrouter"]
-
-
-# A matrix factor a pairwise question varies; the others are held.
-PairFactor: TypeAlias = "Literal[\"environment\", \"agent\", \"harness\"]"
 
 
 # An egress policy per phase of the trial: `setup` covers its files and setup steps, `agent` the
@@ -1395,56 +1394,19 @@ class PluginSourcePlugin4(TypedDict):
 PluginSource: TypeAlias = "PluginSourcePlugin | PluginSourcePlugin2 | PluginSourcePlugin3 | PluginSourcePlugin4"
 
 
-class QuestionTrajectory3(TypedDict):
-    agent: NotRequired[bool]
-    detail: NotRequired[Literal["tools", "full"]]
-    subagents: NotRequired[bool]
-
-
-# A question a language model answers after the trials: its text, or the text and its options.
-# With `across`, it picks between two trials that differ only in that factor, in both orders;
-# without it, it's asked of each trial on its own. Without a model, the cascaded
-# `question.model` answers, else `analysis.model`, else the judge's when it's a language model.
-# It's shown only the inputs it turns on, at least one.
-class Question(TypedDict):
-    # The factor it varies when pairing, or both: `'environment'` holds the harness, `'harness'`
-    # holds the environment. Unset, it's asked of each trial on its own.
-    across: NotRequired[Literal["environment", "agent"] | list[Literal["environment", "agent"]]]
-    # Each trial's own captures, by name; `true` sends all of them.
-    artifacts: NotRequired[Literal[True] | list[str]]
-    # `c.exec` results; a list shows only those commands, as passed to `c.exec`.
-    checks: NotRequired[bool | list[str]]
-    # The answers a question asked of each trial picks from, with a short reason.
-    choices: NotRequired[list[str]]
-    # The diff since the eval started. A list is gitignore-style patterns over workspace paths:
-    # the last matching pattern wins and `!` excludes.
-    diff: NotRequired[bool | list[str]]
-    # `status path` lines for the changed files, under `diff`'s patterns.
-    files: NotRequired[bool]
-    # `'provider/model'` that answers it, over the cascaded `question.model`.
+class QuestionQuestion(TypedDict):
+    # `'provider/model'` that answers it, over `explain.model` and `judge.model`.
     model: NotRequired[str]
-    # `c.observe()` values, by name; a list shows only those names.
-    observations: NotRequired[bool | list[str]]
-    # The final message: the agent's own account of its work.
-    output: NotRequired[bool]
+    # Run blinded order-swapped A/B + B/A comparisons across matched pairs. Requires `compare`.
+    pairwise: NotRequired[Literal[True]]
     question: str
-    # The prompts the trial was sent, once for both sides when they match.
-    task: NotRequired[bool]
-    # The trajectory as text lines: `true` is messages and tool calls with tool output clipped,
-    # `'tools'` tool calls only, `'full'` adds reasoning and whole tool output, each subagent's
-    # events under its spawn call; `{ detail, agent, subagents }` picks the detail and whose
-    # events (`TrajectoryView`). It names each harness's tools, so a pair of two harnesses isn't
-    # blind.
-    trajectory: NotRequired[bool | Literal["tools", "full"] | QuestionTrajectory3]
-    # `'all'`: every turn under `turns`, each with its task, output and (with `trajectory`)
-    # trajectory; `'last'`: the last turn only. Default `'all'`.
-    turns: NotRequired[Literal["last", "all"]]
 
 
-# Defaults for every question below it. What a question is shown is its own, never a default.
-class QuestionOptions(TypedDict):
-    # `'provider/model'` that answers every question below it without its own `model`.
-    model: NotRequired[str]
+# An eval-level question answered once after all trials finish, using read-only tools over the
+# eval's results. Never gates or changes pass/fail. Plain strings and `{ question, model? }` run
+# on any eval; `{ question, pairwise: true, model? }` runs blinded order-swapped comparisons
+# across matched pairs and requires `compare`.
+Question: TypeAlias = "str | QuestionQuestion"
 
 
 # A host environment variable, redacted everywhere reeval writes and recorded by name only. Made
@@ -1891,15 +1853,6 @@ class TrajectoryEventModelCall(TypedDict):
 # harness never reported a result for (the turn ended or was cut short first) has `ok: null`: it
 # isn't known to have failed, and no failure count includes it.
 TrajectoryEvent: TypeAlias = "TrajectoryEvent1 | TrajectoryEventFileEdit | TrajectoryEventWebSearch | TrajectoryEventWebFetch | TrajectoryEventTool | TrajectoryEventError | TrajectoryEventRetry | TrajectoryEventModelCall"
-
-
-# Which of the trajectory the judge sees, as an object: `detail` is `'tools'` or `'full'`
-# (unset, what `true` shows), and `agent` and `subagents` whether the agent's own events and its
-# subagents' show, each unless false. Both false is refused: that's `trajectory: false`.
-class TrajectoryView(TypedDict):
-    agent: NotRequired[bool]
-    detail: NotRequired[Literal["full", "tools"]]
-    subagents: NotRequired[bool]
 
 
 # reeval to the runner: the trial was aborted, as `c.signal` aborts. Calls in flight reply with

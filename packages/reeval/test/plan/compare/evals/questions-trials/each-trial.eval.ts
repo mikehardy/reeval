@@ -1,7 +1,7 @@
 import { defineEval } from 'reeval'
 
-// Without across, a question is asked of each trial on its own, with or without a compare.
+// Freeform questions run on any eval, with or without a compare.
 export default defineEval({
-  questions: [{ question: 'How did the agent find the failing test?', trajectory: true }],
+  questions: ['How did the agent find the failing test?'],
   task: async () => {},
 })

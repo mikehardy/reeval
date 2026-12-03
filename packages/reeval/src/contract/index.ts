@@ -87,12 +87,7 @@ import {
   skillSourceSchema,
   substituteInSchema,
 } from './plain.ts'
-import {
-  pairFactorPersistedSchema,
-  pairFactorSchema,
-  questionOptionsSchema,
-  questionSchema,
-} from './questions.ts'
+import { nonCompareQuestionSchema, questionSchema } from './questions.ts'
 import { installStepSchema } from './recipe.ts'
 import { durationSchema, jsonValueSchema } from './shared.ts'
 import { tartSandboxSchema } from './tart.ts'
@@ -134,8 +129,7 @@ export const CONTRACT_SCHEMAS: Record<string, z.ZodType> = {
   VertexGatewayDescriptor: vertexGatewaySchema,
   GatewayEntryData: gatewayEntryDataSchema,
   Question: questionSchema,
-  QuestionOptions: questionOptionsSchema,
-  PairFactor: pairFactorPersistedSchema,
+  NonCompareQuestion: nonCompareQuestionSchema,
   NonCompareGate: nonCompareGateSchema,
   LiftGate: liftGateSchema,
   Gate: gateSchema,

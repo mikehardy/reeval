@@ -3,6 +3,6 @@ import { base, skilled } from '../envs.ts'
 
 export default defineEval({
   compare: { baseline: base, variants: [skilled] },
-  questions: [{ question: 'What did the agent change?', diff: true }],
+  questions: ['What did the agent change?'],
   task: async () => {},
 })

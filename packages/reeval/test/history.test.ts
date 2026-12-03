@@ -567,8 +567,8 @@ describe('recording runs into evals/.history', () => {
     }
   })
 
-  test("artifacts 'failures' keeps what a failed eval's compare input and lift gate need", async () => {
-    const p = await fixture('features/compare/question-artifacts')
+  test("artifacts 'failures' keeps what a failed eval's question trace and lift gate need", async () => {
+    const p = await fixture('features/compare/question-input')
     await rm(join(p.dir, 'evals/lands.eval.ts'))
     await rm(join(p.dir, 'evals/canary.eval.ts'))
     await writeFile(
@@ -580,7 +580,7 @@ import { baseline, variant } from './env.ts'
 export default defineEval({
   trials: 2,
   compare: { baseline: baseline, variants: [variant] },
-  questions: [{ question: 'Which page looks better?', across: 'environment', task: true, artifacts: ['landing'] }],
+  questions: [{ question: 'Which page looks better?', pairwise: true }],
   async task(c) {
     await c.send('write the page')
     const server = await c.serve('node server.mjs')
@@ -629,24 +629,17 @@ export default defineEval({
     const evalOf = (name: string) => run.evals.find((e) => e.name === name)
     const mixed = evalOf('mixed')
     assert.equal(mixed?.outcome, 'fail')
-    const input = mixed?.answers?.[0]?.input
-    assert.ok(input && existsSync(join(dir, input.path)), 'the failed eval keeps its compare input')
-    const shots = JSON.parse(readFileSync(join(dir, input.path), 'utf8')).calls.flatMap(
-      (c: { screenshots?: { path?: string }[] }) => c.screenshots ?? [],
+    const trace = mixed?.answers?.[0]?.trace
+    assert.ok(
+      trace && existsSync(join(dir, trace.path)),
+      'the failed eval keeps its question trace',
     )
-    assert.ok(shots.length > 0)
-    for (const s of shots) assert.ok(s.path && existsSync(join(dir, s.path)), s.path)
     for (const a of mixed?.trials ?? []) {
       const kept = Object.keys(a.finalState.files).sort()
       if (a.outcome === 'fail')
         assert.ok(a.finalState.files.trajectory, `${a.id} keeps its trajectory`)
       else {
         assert.deepEqual(kept, ['diff'], `${a.id}: keeps its diff`)
-        assert.deepEqual(
-          a.finalState.artifacts.map((x) => x.name),
-          ['landing'],
-          `${a.id}: keeps the shown capture`,
-        )
       }
     }
     const flat = evalOf('flat')

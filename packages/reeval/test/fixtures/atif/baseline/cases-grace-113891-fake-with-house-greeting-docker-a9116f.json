@@ -1,6 +1,6 @@
 {
   "schema_version": "ATIF-v1.7",
-  "session_id": "20261202T162039Z_1ce8dd0_cursor-agent_gyyc",
+  "session_id": "20261203T021630Z_4aa65b3_cursor-agent_7szr",
   "trajectory_id": "cases#Grace # fake/with-house-greeting/docker#1",
   "agent": {
     "name": "fake",
@@ -9,13 +9,13 @@
   "steps": [
     {
       "step_id": 1,
-      "timestamp": "2026-12-02T16:20:49.685Z",
+      "timestamp": "2026-12-03T02:16:34.189Z",
       "source": "user",
       "message": "Write greet.js that greets Grace in our house style."
     },
     {
       "step_id": 2,
-      "timestamp": "2026-12-02T16:20:49.685Z",
+      "timestamp": "2026-12-03T02:16:34.189Z",
       "source": "agent",
       "model_name": "fake-1[fast=true]",
       "message": "Working on: Write greet.js that greets Grace in our house style.\n\nLoaded skills: house-greeting",
@@ -58,7 +58,7 @@
             "source_call_id": "call_2",
             "content": "Wrote greet.js",
             "extra": {
-              "durationMs": 108,
+              "durationMs": 113,
               "outputView": "model"
             }
           }
@@ -67,7 +67,7 @@
     },
     {
       "step_id": 3,
-      "timestamp": "2026-12-02T16:20:49.793Z",
+      "timestamp": "2026-12-03T02:16:34.302Z",
       "source": "agent",
       "model_name": "fake-1[fast=true]",
       "message": "I wrote greet.js in the house style."

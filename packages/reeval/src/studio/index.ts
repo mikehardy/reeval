@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
 import { type ServerType, serve } from '@hono/node-server'
+import type { QuestionModelSpec } from '../questions/runner.ts'
+import type { ResolvedConfig } from '../types.ts'
 import { allowedHosts, createStudioApi, newToken } from './server.ts'
 import type { StudioSource } from './source.ts'
 
@@ -12,6 +14,8 @@ export type StartOptions = {
   /** The hosted studio page, such as `https://example.com/studio`. */
   studioUrl: URL
   focus: string | null
+  defaultModel?: QuestionModelSpec
+  gateway?: ResolvedConfig['gateway']
   onPair?: () => void
 }
 
@@ -49,6 +53,8 @@ export async function startStudio(options: StartOptions) {
       pairingToken: token,
       hosts: allowedHosts(HOST, port),
       focus: options.focus,
+      ...(options.defaultModel ? { defaultModel: options.defaultModel } : {}),
+      ...(options.gateway ? { gateway: options.gateway } : {}),
       ...(options.onPair ? { onPair: options.onPair } : {}),
     })
     try {

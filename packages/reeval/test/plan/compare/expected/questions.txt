@@ -3,20 +3,20 @@ questions/one     a/base/docker     baseline         ungated  ×4  trials 4 (com
                   a/skilled/docker  variant skilled  ungated  ×4
                   b/base/docker     baseline         ungated  ×4
                   b/skilled/docker  variant skilled  ungated  ×4
-                  question: Which handles state more cleanly? · shows diff · environment · 8 pairs · no language model
+                  question: Which handles state more cleanly? · pairwise · no language model
 questions/pinned  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                   a/skilled/docker  variant skilled  ungated  ×4
                   b/base/docker     baseline         ungated  ×4
                   b/skilled/docker  variant skilled  ungated  ×4
-                  question: Which is shorter? · shows diff · environment · 8 pairs · no language model
+                  question: Which is shorter? · pairwise · no language model
 questions/two     a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
                   a/skilled/docker  variant skilled  ungated  ×4
                   a/terse/docker    variant terse    ungated  ×4
                   b/base/docker     baseline         ungated  ×4
                   b/skilled/docker  variant skilled  ungated  ×4
                   b/terse/docker    variant terse    ungated  ×4
-                  question: Which handles state more cleanly? · shows diff · environment, agent · 36 pairs · no language model
-                  question: Which follows the house style more closely? · shows diff · environment · 24 pairs · google/gemini-3.8-flash
+                  question: How do the variants differ in how they handle state? · no language model
+                  question: Which follows the house style more closely? · pairwise · google/gemini-3.8-flash
 excluded: —
 image docker · cursor · 3 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

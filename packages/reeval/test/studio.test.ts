@@ -60,7 +60,6 @@ import {
   type TrajectoryPage,
   trajectoryItems,
   trajectoryQuery,
-  trialAnswerRows,
   uniqueJudgeLabels,
 } from '../src/view/index.ts'
 import { readableRunReport } from '../src/view/report/index.ts'
@@ -81,9 +80,7 @@ export default defineEval({
   ...(process.env.REEVAL_TEST_COMPARE
     ? {
         compare: { baseline: plain, variants: [other] },
-        questions: [
-          { question: 'Which wrote hello.txt?', across: 'environment', task: true, diff: true },
-        ],
+        questions: [{ question: 'Which wrote hello.txt?', pairwise: true }],
         trials: 2,
       }
     : {}),
@@ -623,140 +620,23 @@ describe('view-models over a real history', () => {
 
   test("compare answers: each question's win rates per cut, and nothing without one", () => {
     const matrix = records.get(headers[2]?.runId as string) as RunRecord
-    // Both environments pass on both runs: two within pairs, each voted in both orders. The model picks
-    // the first slot, so each side wins the order it was shown first in.
-    assert.deepEqual(answerRows(matrix.evals[0] as RunRecord['evals'][number]), [
-      {
-        question: 'Which wrote hello.txt?',
-        model: 'fake',
-        votes: 4,
-        ties: 0,
-        within: [
-          { name: 'plain', wins: 2, n: 4, rate: 0.5 },
-          { name: 'other', wins: 2, n: 4, rate: 0.5 },
-        ],
-        across: [],
-        error: null,
-        noPairs: false,
-        reasons: [],
-        input: `${matrix.evals[0]?.slug}/questions/1.json`,
-      },
-    ])
+    // Both environments run twice: two matched pairs, each judged in A/B and B/A order.
+    // The fake model picks slot A in both orders, so both pairs reconcile as inconsistent.
+    const rows = answerRows(matrix.evals[0] as RunRecord['evals'][number])
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0]?.mode, 'pairwise')
+    assert.equal(rows[0]?.question, 'Which wrote hello.txt?')
+    assert.equal(rows[0]?.model, 'fake')
+    assert.equal(rows[0]?.pairs.length, 2)
+    assert.equal(
+      rows[0]?.pairs.every((p) => p.verdict === 'inconsistent'),
+      true,
+    )
+    assert.equal(rows[0]?.trace?.path, `${matrix.evals[0]?.slug}/questions/1.json`)
     for (const h of [headers[0], headers[1], headers[3]]) {
       const run = records.get(h?.runId as string) as RunRecord
       assert.deepEqual(run.evals.flatMap(answerRows), [], `${h?.runId} asked no question`)
     }
-    const withReason = structuredClone(matrix.evals[0] as RunRecord['evals'][number])
-    const first = withReason.answers?.[0]?.votes[0]
-    if (first) first.reason = 'the other environment writes hello.txt'
-    assert.deepEqual(answerRows(withReason)[0]?.reasons, ['the other environment writes hello.txt'])
-    const unkept = structuredClone(matrix.evals[0] as RunRecord['evals'][number])
-    for (const a of unkept.answers ?? []) delete a.input
-    assert.equal(answerRows(unkept)[0]?.input, null, 'a record that kept no files links nothing')
-  })
-
-  test('trial answers: one row per question, choices tallied over the answers that came back', () => {
-    const asked = (choice: string | undefined, error?: string) =>
-      ({
-        question: 'Did it pass?',
-        model: 'fake',
-        stateOptions: {},
-        choices: ['yes', 'no'],
-        ...(choice ? { choice } : {}),
-        text: error ? '' : 'it wrote ok.txt',
-        ...(error ? { error } : {}),
-        input: { path: 'e/c/1/questions/1.json', sha256: '', bytes: 0 },
-      }) as NonNullable<RunRecord['evals'][number]['trials'][number]['answers']>[number]
-    const trial = (id: string, outcome: 'pass' | 'fail', answers = [asked('yes')]) =>
-      ({ id, outcome, answers }) as RunRecord['evals'][number]['trials'][number]
-    const rows = trialAnswerRows({
-      trials: [
-        trial('a#1', 'pass'),
-        trial('a#2', 'fail', [asked('no'), { ...asked(undefined), question: 'Why?' }]),
-        trial('a#3', 'pass', [asked(undefined, 'over quota')]),
-        { id: 'a#4', outcome: 'infra' } as RunRecord['evals'][number]['trials'][number],
-      ],
-    })
-    assert.deepEqual(
-      rows.map((r) => [r.question, r.choices, r.answers.map((a) => [a.trial, a.choice, a.error])]),
-      [
-        [
-          'Did it pass?',
-          [
-            { choice: 'yes', n: 1 },
-            { choice: 'no', n: 1 },
-          ],
-          [
-            ['a#1', 'yes', null],
-            ['a#2', 'no', null],
-            ['a#3', null, 'over quota'],
-          ],
-        ],
-        [
-          'Why?',
-          [
-            { choice: 'yes', n: 0 },
-            { choice: 'no', n: 0 },
-          ],
-          [['a#2', null, null]],
-        ],
-      ],
-    )
-    assert.equal(rows[0]?.answers[0]?.input, 'e/c/1/questions/1.json')
-  })
-
-  test('compare answers over multi-harness diffs, a failed one and one with no pairs', async () => {
-    const { pairsOf } = await import('../src/compare/pairs.ts')
-    const { answerQuestion } = await import('../src/compare/questions.ts')
-    const noNewline =
-      '--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hello\n\\ No newline at end of file\n'
-    const withNewline = '--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hello\n'
-    const sides = (['cursor', 'codex', 'claude-code'] as const).flatMap((harness) =>
-      (['first-run', 'second-run'] as const).map((environment) => ({
-        harness,
-        environment,
-        run: 1,
-        diff: harness === 'codex' ? withNewline : noNewline,
-        checksPassed: true,
-        turns: [{ prompt: 'say hello' }],
-        id: `${harness}/${environment}#1`,
-      })),
-    )
-    const answer = await answerQuestion({
-      question: 'Which ends hello.txt with a newline?',
-      model: {
-        kind: 'fake-explain',
-        vote: (p) => {
-          const a = !(p.a.diff ?? '').includes('No newline at end of file')
-          const b = !(p.b.diff ?? '').includes('No newline at end of file')
-          return a === b ? 'tie' : a ? 'A' : 'B'
-        },
-      },
-      pairs: pairsOf(sides),
-      maxInputTokens: 20_000,
-      maxOutputTokens: 100,
-      state: { task: true, diff: true },
-    })
-    const failed = { ...answer, question: 'Which is shorter?', votes: [], rates: [], error: '429' }
-    const none = { ...answer, question: 'Which is kinder?', votes: [], rates: [] }
-    const sampleEval = (records.get(headers[0]?.runId as string) as RunRecord)
-      .evals[0] as RunRecord['evals'][number]
-    const rows = answerRows({ ...sampleEval, answers: [answer, failed, none] })
-    assert.deepEqual(
-      rows.map((r) => [r.question, r.votes, r.ties, r.error, r.noPairs]),
-      [
-        ['Which ends hello.txt with a newline?', 18, 10, null, false],
-        ['Which is shorter?', 0, 0, '429', false],
-        ['Which is kinder?', 0, 0, null, true],
-      ],
-    )
-    // Within, each harness's two runs tie; across, Codex's newline wins every decided vote.
-    assert.deepEqual(rows[0]?.within, [])
-    assert.deepEqual(rows[0]?.across, [
-      { name: 'cursor', wins: 0, n: 4, rate: 0 },
-      { name: 'codex', wins: 8, n: 8, rate: 1 },
-      { name: 'claude-code', wins: 0, n: 4, rate: 0 },
-    ])
   })
 
   test('eval history marks where the eval changed', () => {

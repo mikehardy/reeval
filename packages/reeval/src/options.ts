@@ -3,18 +3,12 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { opencodeModelError } from './agent.ts'
-import { pairFactors } from './compare/pairs.ts'
-import { mergeQuestion, withQuestionDefaults } from './compare/state.ts'
 import { compareProblem } from './contract/compare.ts'
 import { sandboxProblem } from './contract/docker.ts'
 import { harnessProblem } from './contract/harness.ts'
 import { judgeProblem } from './contract/judge.ts'
 import { gateProblem, minScoreProblem, snapshotProblem } from './contract/plain.ts'
-import {
-  isEvaluationModel,
-  questionOptionsProblem,
-  questionsProblem,
-} from './contract/questions.ts'
+import { isEvaluationModel, normalizeQuestion, questionsProblem } from './contract/questions.ts'
 import { closest } from './contract/shared.ts'
 import { parseDuration } from './duration.ts'
 import { autoHosts, layerEgress, ownEgressLabel, plannedEgress } from './egress.ts'
@@ -73,14 +67,11 @@ import type {
   GateOption,
   HarnessOptions,
   JudgeOptions,
-  PairFactor,
   PinnableKey,
   PlannedEgress,
   PlannedQuestion,
   ProviderDescriptor,
   Question,
-  QuestionOptions,
-  QuestionStateOptions,
   ResolvedGate,
   ResolvedSnapshot,
   ResolvedSuite,
@@ -104,7 +95,6 @@ export const EVAL_OPTION_KEYS = [
   'egress',
   'judge',
   'capture',
-  'question',
   'questions',
   'timeout',
   'snapshot',
@@ -380,8 +370,6 @@ export function checkOptions(options: object, where: string, allowed = KNOWN): v
     }
   }
   if (o.capture !== undefined) checkCapture(o.capture, where)
-  const questionIssue = o.question !== undefined && questionOptionsProblem(o.question, where)
-  if (questionIssue) throw new UsageError(questionIssue)
   const questionsIssue = o.questions !== undefined && questionsProblem(o.questions, where)
   if (questionsIssue) throw new UsageError(questionsIssue)
 }
@@ -649,36 +637,15 @@ export type NormalizedCompare = {
 }
 
 const plannedQuestions = (value: Question[]): PlannedQuestion[] =>
-  value.map((q, i) => {
-    const { question, model, across, choices, artifacts, ...rest } = q
-    const state = Object.fromEntries(
-      Object.entries(rest).filter(([, v]) => v !== undefined),
-    ) as QuestionStateOptions
+  value.map((raw, i) => {
+    const q = normalizeQuestion(raw)
     return {
       n: i + 1,
-      question,
-      ...(model !== undefined ? { model } : {}),
-      ...(across !== undefined ? { across } : {}),
-      ...(choices ? { choices } : {}),
-      state,
-      ...(artifacts !== undefined ? { artifacts } : {}),
+      question: q.question,
+      ...(q.pairwise ? { pairwise: true } : {}),
+      ...(q.model !== undefined ? { model: q.model } : {}),
     }
   })
-
-/** Whether the eval's matrix varies each factor a pairwise question can vary. */
-const variesBy = (
-  r: Pick<Resolved, 'compare' | 'agents' | 'environment'>,
-): Record<PairFactor, boolean> => ({
-  environment: r.compare ? r.compare.variants.length > 0 : r.environment.length > 1,
-  agent: r.agents.length > 1,
-})
-
-const FACTOR_FIX: Record<PairFactor, (r: Pick<Resolved, 'agents'>, where: string) => string> = {
-  environment: (_, where) =>
-    `varies the environment (across: 'environment'), but ${where} runs one environment, so it has no pairs to ask. Run it in two or more, environment: [a, b], or compare: { baseline, variants: [...] }`,
-  agent: (r, where) =>
-    `varies the agent (across: 'agent'), but ${where} runs one agent (${r.agents.map(harnessId).join(', ')}), so it has no pairs to ask. Run it on two or more, agents: [a, b]`,
-}
 
 export type Resolved = {
   agents: Agent[]
@@ -703,9 +670,7 @@ export type Resolved = {
   egress: { inherited?: Egress; own?: Egress }
   judge: JudgeOptions
   capture: CaptureOptions
-  /** Defaults for every question; applied to the questions once the cascade ends. */
-  question: QuestionOptions
-  /** Asked after the trials; empty without any, or once a suite leaves nothing to pair. */
+  /** Asked once after all trials finish; report-only. */
   questions: PlannedQuestion[]
   timeout: Duration | undefined
   snapshot: ResolvedSnapshot
@@ -774,7 +739,6 @@ function applyLevel(
     out.capture = { ...out.capture, ...rest }
     if (viewport !== undefined) out.capture.viewport = viewport
   }
-  out.question = mergeQuestion(out.question, options.question)
   if (options.questions !== undefined) out.questions = plannedQuestions(options.questions)
   for (const tag of options.tags ?? []) if (!out.tags.includes(tag)) out.tags.push(tag)
   for (const key of options.pin ?? []) if (!out.pin.includes(key)) out.pin.push(key)
@@ -812,7 +776,6 @@ export function cascade(
     egress: { ...base.egress },
     judge: { ...base.judge },
     capture: { ...base.capture },
-    question: { ...base.question },
     questions: [...base.questions],
     environment: [...base.environment],
     tags: [...base.tags],
@@ -831,9 +794,6 @@ export function cascade(
     applyLevel(out, own, at)
     if (own.compare !== undefined) compareAt = at
   }
-  if (out.questions.length) {
-    out.questions = out.questions.map((q) => withQuestionDefaults(q, out.question))
-  }
   checkUnique(out.agents, where)
   if (!out.compare) {
     const names = out.environment.map((e) => e.name)
@@ -844,17 +804,14 @@ export function cascade(
       )
     }
   }
-  // A suite's descriptor agents may replace the eval's, which drops a question below rather than
-  // refusing it.
   const ownAgents = levels.some((l) => l.options.agents !== undefined)
   const ownList = ownAgents ? out.agents : base.agents
-  const authored = variesBy(out)
-  // A skipped eval asks nothing, so a pairwise question it inherits needs no factor to vary.
-  for (const q of options.skipped ? [] : out.questions) {
-    for (const factor of pairFactors(q.across)) {
-      if (authored[factor]) continue
+  // A skipped eval asks nothing, so an inherited pairwise question needs no compare.
+  if (!options.skipped && !out.compare) {
+    const badPairwise = out.questions.find((q) => q.pairwise)
+    if (badPairwise) {
       throw new UsageError(
-        `questions "${q.question}" in ${where} ${FACTOR_FIX[factor](out, where)}, or leave out across to ask each trial on its own.`,
+        `questions "${badPairwise.question}" in ${where} sets pairwise: true, which requires compare: { baseline, variants }. Drop pairwise: true or add compare.`,
       )
     }
   }
@@ -977,23 +934,17 @@ export function cascade(
           : suite.agents !== undefined && suite.agents.kind === 'ids',
     )
     if (pins.length) notes.push(`pinned: ${pins.join(', ')}`)
-    // A pairwise question needs two trials that differ in a factor it varies, which the suite may
-    // have narrowed away.
-    const varies = variesBy(out)
-    let narrowed = 0
-    const kept = out.questions.flatMap((q) => {
-      if (q.across === undefined) return [q]
-      const factors = pairFactors(q.across).filter((f) => varies[f])
-      if (!factors.length) return []
-      if (factors.length === pairFactors(q.across).length) return [q]
-      narrowed++
-      return [{ ...q, across: factors }]
-    })
-    const plural = (n: number) => `${n} pairwise ${n === 1 ? 'question' : 'questions'}`
-    const off = out.questions.length - kept.length
-    if (off) notes.push(`${plural(off)} off (${tag})`)
-    if (narrowed) notes.push(`${plural(narrowed)} narrowed (${tag})`)
-    out.questions = kept
+    if (compareStripped) {
+      let skippedPairwise = 0
+      out.questions = out.questions.map((q) => {
+        if (!q.pairwise) return q
+        skippedPairwise++
+        return { ...q, skipped: 'compare: false' }
+      })
+      if (skippedPairwise) {
+        notes.push(`questions: ${skippedPairwise} pairwise skipped (compare: false)`)
+      }
+    }
   }
   // --trials replaces the trials outright, so a best-of it replaces can't be refused.
   if (options.trials !== undefined) out.bestOf = undefined
@@ -1484,7 +1435,6 @@ export function evalPlan(
     ...(skip ? { skip } : {}),
     warnings: [
       ...environmentWarnings(trials),
-      ...(skip ? [] : questionWarnings(resolved)),
       ...unbrokered(r.resolved.env, trials).filter(reachesSandbox).map(unbrokeredWarning),
       ...plainHeaders(trials).map(plainHeaderWarning),
       ...plainEnv(r.resolved.env, trials).map(plainEnvWarning),
@@ -1514,17 +1464,6 @@ export function evalPlan(
     ],
     ...(capture ? { capture: resolved.capture } : {}),
   }
-}
-
-/** A pairwise question that shows each side's trajectory, asked of two agents: tool names unblind it. */
-function questionWarnings(resolved: Resolved): string[] {
-  if (resolved.agents.length < 2) return []
-  return resolved.questions
-    .filter((q) => pairFactors(q.across).includes('agent') && q.state?.trajectory)
-    .map(
-      (q) =>
-        `question "${q.question}" shows the trajectory, which names each agent's tools, so its agent pairs aren't blind. Ask it with across: 'environment', or leave the trajectory out.`,
-    )
 }
 
 function captureNote(c: CaptureOptions): string | undefined {

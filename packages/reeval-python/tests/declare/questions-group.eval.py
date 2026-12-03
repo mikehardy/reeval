@@ -17,7 +17,7 @@ def asked_by_the_group():
 
     @evaluate(
         "replaces the questions",
-        {"questions": [{"question": "What did the agent change?", "diff": True}]},
+        {"questions": ["What did the agent change?"]},
     )
     async def replaces_the_questions(c): ...
 
@@ -29,9 +29,7 @@ group(
     "asked by the group",
     {
         "compare": {"baseline": base, "variants": [skilled]},
-        "questions": [
-            {"question": "Which handles state more cleanly?", "across": "environment", "diff": True}
-        ],
+        "questions": [{"question": "Which handles state more cleanly?", "pairwise": True}],
     },
     asked_by_the_group,
 )
@@ -47,6 +45,6 @@ def pairs_its_evals_compares():
 
 group(
     "pairs its evals' compares",
-    {"questions": [{"question": "Which is shorter?", "across": "environment", "diff": True}]},
+    {"questions": [{"question": "Which is shorter?", "pairwise": True}]},
     pairs_its_evals_compares,
 )

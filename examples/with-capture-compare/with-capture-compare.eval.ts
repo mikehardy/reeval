@@ -11,9 +11,7 @@ export default defineEval({
   questions: [
     {
       question: 'Which Sign up button is blue with white text and rounded corners?',
-      across: 'environment',
-      diff: true,
-      artifacts: ['home'],
+      pairwise: true,
     },
   ],
   graders: [hasFile('index.html', /Sign up/)],

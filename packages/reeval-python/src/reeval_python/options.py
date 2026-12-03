@@ -59,10 +59,10 @@ class EvalOptions(TypedDict, total=False):
     regular expression argument is `{"regexp": …, "flags": …}`. Per eval only."""
     judge: JudgeDefaults
     pin: Sequence[str]
-    question: Mapping[str, Any]
-    questions: Sequence[Mapping[str, Any]]
-    """Asked of each trial, or between trials with `across`; `[]` clears the group's. Each
-    names what it's shown: `{"question": …, "diff": True}`, at least one input."""
+    questions: Sequence[str | Mapping[str, Any]]
+    """Eval-level report-only questions answered once after all trials finish using read-only
+    tools; `[]` clears the group's. Each entry is a non-empty string or
+    `{"question": ..., "pairwise": True, "model": ...}`."""
     sandbox: DockerSandbox | TartSandbox | Mapping[str, Any]
     snapshot: bool | Literal["turns"] | Mapping[str, Any]
     """When each trial's workspace is copied into its directory in `.reeval/runs`: `True` after

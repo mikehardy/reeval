@@ -1538,19 +1538,22 @@
       "type": "object",
       "properties": {
         "answer": {
-          "description": "How it answers questions asked of each trial: a fixed answer, a function of the trial as the model sees it, or `{ error }` to fail every call. An answer may be `{ choice?, text? }`. Default the first of the question's `choices`, with the text `fake answer`.",
+          "description": "How it answers freeform eval-level questions: a fixed answer, a function of the eval context and query source, or `{ error }` to fail every call. Default `'fake answer'`.",
           "anyOf": [
             {
               "type": "object",
               "properties": {
-                "choice": {
+                "answer": {
                   "type": "string"
                 },
-                "text": {
-                  "type": "string"
+                "citations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/QuestionCitation"
+                  }
                 }
               },
-              "required": []
+              "required": ["answer"]
             },
             {
               "type": "object",
@@ -1578,7 +1581,7 @@
           "description": "The model's structured answer, or a function of the digest it was given."
         },
         "vote": {
-          "description": "How it answers pairwise questions: a fixed pick, a function of the blinded pair, or `{ error }` to fail every call. A pick may be `{ winner, reason? }`. Default `'tie'`.",
+          "description": "How it answers `pairwise: true` passes: a fixed pick, a function of the blinded pair, or `{ error }` to fail every call. A pick may be `{ pick, reasoning? }`. Default `'tie'`.",
           "anyOf": [
             {
               "enum": ["A", "B", "tie"]
@@ -1595,14 +1598,14 @@
             {
               "type": "object",
               "properties": {
-                "reason": {
-                  "type": "string"
-                },
-                "winner": {
+                "pick": {
                   "$ref": "#/$defs/FakeVote"
+                },
+                "reasoning": {
+                  "type": "string"
                 }
               },
-              "required": ["winner"]
+              "required": ["pick"]
             },
             {
               "type": "object",
@@ -1750,7 +1753,7 @@
       ]
     },
     "FakeVote": {
-      "description": "A blinded label's pick: the trial shown first (`A`), second (`B`), or neither.",
+      "description": "A blinded label's pick: Candidate A, Candidate B, or tie.",
       "enum": ["A", "B", "tie"]
     },
     "FxAgent": {
@@ -2722,16 +2725,21 @@
         }
       ]
     },
-    "QuestionOptions": {
-      "description": "Defaults for every question below it. What a question is shown is its own, never a default.",
+    "QuestionCitation": {
+      "description": "A grounded citation back to a specific trial, step, or file.",
       "type": "object",
       "properties": {
-        "model": {
-          "description": "`'provider/model'` that answers every question below it without its own `model`.",
+        "file": {
+          "type": "string"
+        },
+        "step": {
+          "type": "number"
+        },
+        "trialId": {
           "type": "string"
         }
       },
-      "additionalProperties": false
+      "required": ["trialId"]
     },
     "RecordMode": {
       "enum": ["always", "ci", "manual"]
@@ -2983,9 +2991,6 @@
             }
           ]
         },
-        "question": {
-          "$ref": "#/$defs/QuestionOptions"
-        },
         "record": {
           "$ref": "#/$defs/RecordMode"
         },
@@ -3235,7 +3240,6 @@
         "history",
         "include",
         "judge",
-        "question",
         "record",
         "root",
         "sandbox",

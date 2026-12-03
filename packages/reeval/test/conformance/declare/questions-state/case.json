@@ -1,6 +1,0 @@
-{
-  "eval": "plan/compare/evals/questions-state",
-  "treeRoot": "plan/compare",
-  "plan": "plan/compare/expected/questions-state.txt",
-  "args": []
-}

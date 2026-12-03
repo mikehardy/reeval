@@ -1,37 +1,37 @@
 ---
 title: "Ask questions across trials"
-description: "Ask a language model about the trials after they end, without changing the outcome."
+description: "Ask a language model about an eval's trials after they finish, without changing the outcome."
 ---
 
-A question asks a language model about the trials after they end. Assertions and judgments grade one trial. A question with `across` reads across trials and asks which side did better. Questions never change pass, fail, or the exit code.
+A question asks a tool-using language model about an evaluation's trials after they finish. Assertions and judgments grade one trial. Freeform questions synthesize across all trials of an evaluation, and `pairwise: true` runs a blinded, order-swapped comparison over each matched baseline-versus-variant pair. Questions never change pass, fail, or the exit code.
 
 For more information about grading one trial, see [Assertions](/evaluations/grading/assertions) and [Judge agent work](/evaluations/grading/judgments).
 
 ## Ask which side did better
 
-In the evaluation's options, add `questions`. This excerpt pairs Claude Code's trials with Codex's in the same environment:
+In the evaluation's options, add `questions`. A plain string asks a freeform eval-level question; `{ question, pairwise: true }` compares matched `(baseline, variant)` pairs on a `compare` evaluation:
 
-```ts title="with-compare-harness.eval.ts"
+```ts title="with-compare-questions.eval.ts"
 questions: [
+  'Why did trials fail, and what patterns appear across variants?',
   {
-    question: 'Which multiply() is easier to read?',
-    across: 'harness',
-    diff: true,
+    question: 'Which implementation is cleaner and easier to read?',
+    pairwise: true,
   },
 ],
 ```
 
-`across: 'harness'` pairs agents in the same environment, and `across: 'environment'` pairs every two environments on the same agent, the baseline first. reeval asks about each pair of trials that passed their assertions, in both orders, with the sides unlabeled. After the run, the block prints each side's wins as `won W of N`. For a runnable project, see [`with-compare-harness`](https://github.com/reeval-ai/reeval/tree/main/examples/with-compare-harness). For more information about asking each trial on its own without `across`, see [the `questions` option](/reference/options#questions).
+For `pairwise: true`, reeval pairs each baseline trial with its matching variant trial (`pass` and `fail` alike, skipping `infra_error` and `skipped`) and queries the model in both orders (`A/B` and `B/A`) with candidate names blinded to `Candidate A` and `Candidate B`. For a runnable project, see [`with-compare-questions`](https://github.com/reeval-ai/reeval/tree/main/examples/with-compare-questions). For more information, see [the `questions` option](/reference/options#questions).
 
 ## Set the question model
 
-In the `reeval.config.ts` file, set `question.model` to a language model. The model answers every question that doesn't set its own `model`. Without it, reeval falls back to `analysis.model`, then to the judge's language model. reeval refuses an evaluation model, which only scores yes-or-no questions.
+In the `reeval.config.ts` file, set `explain.model` to a language model. That model answers every question that doesn't set its own `model`. Without it, reeval falls back to a judge language model. reeval refuses an evaluation model, which only scores yes-or-no questions.
 
 ```ts title="reeval.config.ts"
 import { defineConfig } from '{{ pkg }}'
 
 export default defineConfig({
-  question: { model: 'anthropic/claude-sonnet-5' },
+  explain: { model: 'anthropic/claude-sonnet-5' },
 })
 ```
 
@@ -45,24 +45,18 @@ For more information about other providers and gateways, see [Route models throu
 
 ## Verify the plan
 
-The `reeval run --dry-run` command plans the run without starting a sandbox or a harness, so it needs no API key. Plan the run:
+The `reeval run --dry-run` command plans the run without starting a sandbox or an agent, so it needs no API key. Plan the run:
 
 ```bash
 npx reeval run --dry-run
 ```
 
-Under the evaluation, a `question` line names the question, when reeval asks it, what each side shows, the pairing, the number of pairs, and the model. This is the line the `with-compare-harness` example printed:
-
-```text
-  question 1/1  Which multiply() is easier to read? · after the run · shows diff · harness · 1 pair · anthropic/claude-sonnet-5
-```
-
-To ask the question, run the same command without `--dry-run`.
+Under the evaluation, `questions` lines list each question, its mode (`freeform` or `pairwise`), and the model that will answer it. To ask the questions, run the same command without `--dry-run`.
 
 ## Read the answers
 
-`npx reeval query question_pairs` lists the wins, ties, and splits of each pairwise question. `trial_answers` lists each trial's answer. For more information about both views, see [Query views](/reference/query-views).
+`npx reeval query eval_answers` lists every eval-level answer, `npx reeval query pairwise_results` lists every matched pairwise verdict, and `npx reeval query question_pairs` summarizes wins, losses, ties, and inconsistencies per variant. For more information, see [Query views](/reference/query-views).
 
 ## Reference
 
-For more information about the model that answers, the inputs each side shows, and its captures, see [the `question` option](/reference/options#question) and [the `questions` option](/reference/options#questions).
+For more information about the `questions` option and `explain.model`, see [the `questions` option](/reference/options#questions) and [the `explain` option](/reference/options#explain).

@@ -3,7 +3,7 @@ import { base, skilled } from '../envs.ts'
 
 export default defineEval({
   compare: { baseline: base, variants: [skilled] },
-  questions: [{ question: 'Which handles state more cleanly?', across: 'environment', diff: true }],
+  questions: [{ question: 'Which handles state more cleanly?', pairwise: true }],
   trials: 2,
   gate: allPass(),
   minScore: 0.5,

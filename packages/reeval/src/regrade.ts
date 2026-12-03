@@ -3,14 +3,20 @@
 // needs (keep, re-score or recompute), runs the graders that changed and writes what changed in
 // a regrade file beside the run, which readers apply.
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { CommandError, lines, reachability } from './commands.ts'
+import { malformedCredentials, missingCredentials } from './config.ts'
+import { normalizeQuestion, questionsProblem } from './contract/questions.ts'
 import { matchesEvalId } from './engine/files.ts'
 import { loadEvalFile } from './engine/loader.ts'
 import { getRunContext, setConfigGraders, type TestOptions, useEngine } from './engine/runtime.ts'
 import { bodyHash, caseHash, caseJson } from './eval-source.ts'
 import { declareDefault, resetDeclarationCollector, withDefaultGraders } from './evaluate.ts'
+import { questionModel } from './explain/model.ts'
+import { gatewayScope, resolveModelGateway } from './gateway/models.ts'
+import { openRouterFallbacks } from './gateway/openrouter-models.ts'
+import { vertexSettingsIn } from './gateway/vertex.ts'
 import type { GradeInputs } from './grade/context.ts'
 import { readData } from './grade/context.ts'
 import { type GraderDef, graderList } from './grade/define.ts'
@@ -19,11 +25,18 @@ import { expectedFingerprint, rescoredGrade, runGraders } from './grade/run.ts'
 import { GRADER_HARNESS, graderImage, imagePart, sandboxStarter } from './grade/sandbox.ts'
 import type { GraderTurn } from './grade/types.ts'
 import { listRuns, readOriginal, readRecord, recordFile, runDir } from './history/files.ts'
-import { gradedOutcome, newRegradeId, writeRegrade } from './history/regrades.ts'
+import {
+  applyRegrades,
+  gradedOutcome,
+  newRegradeId,
+  REGRADES_DIR,
+  writeRegrade,
+} from './history/regrades.ts'
 import { findingLines, scanText } from './history/secret-scan.ts'
 import { readStoredTrial } from './history/stored-trial.ts'
 import type {
   EvalEntry,
+  FileRef,
   HistoryEntry,
   RegradeAction,
   RegradedTrial,
@@ -36,9 +49,11 @@ import { sha256 } from './ids.ts'
 import { askJudge, judgeModelName } from './judge/index.ts'
 import { mergeJudge, resolveStateOptions } from './judge/state-options.ts'
 import { isObjectLike } from './object.ts'
+import { LocalEvalQuerySource } from './questions/local-source.ts'
+import { type PlannedEvalQuestionCall, runEvalQuestions } from './questions/runner.ts'
 import { redactSecrets } from './redact.ts'
 import { PACKAGE_VERSION } from './root.ts'
-import { capMiddle } from './text.ts'
+import { capMiddle, clip } from './text.ts'
 import { routedJudge } from './trial/judge.ts'
 import type {
   BuiltinKind,
@@ -46,6 +61,9 @@ import type {
   GradeFingerprint,
   GradeRecord,
   JudgeOptions,
+  PlannedQuestion,
+  Question,
+  QuestionAnswer,
   ResolvedConfig,
   ResolvedSuite,
   RunContext,
@@ -63,6 +81,8 @@ export type RegradeOptions = {
   since?: string
   at?: string
   allBranches?: boolean
+  /** `--questions`: also re-run each eval's questions against the regraded results. */
+  questions?: boolean
   dryRun?: boolean
   yes?: boolean
   /** Asks before a regrade that calls a model or starts a sandbox; unset outside a terminal. */
@@ -96,6 +116,7 @@ type CurrentEval = {
   defs: GraderDef[]
   cases?: readonly Case[]
   judge: JudgeOptions
+  questions?: PlannedQuestion[]
   drift: 'unchanged' | 'changed since'
   file: string
   /**
@@ -239,15 +260,33 @@ async function currentEval(
     graders?: unknown
     cases?: unknown
     judge?: Partial<JudgeOptions>
+    questions?: unknown
   }
   const own = spec.graders === undefined ? [] : graderList(spec.graders, entry.file)
   const judge = mergeJudge(config.judge as JudgeOptions, spec.judge)
   const body = typeof spec.task === 'function' ? bodyHash(spec.task, entry.file, file) : undefined
   const cases = Array.isArray(spec.cases) ? (spec.cases as Case[]) : undefined
+  let questions: PlannedQuestion[] | undefined
+  if (spec.questions !== undefined) {
+    const problem = questionsProblem(spec.questions, entry.file)
+    if (problem) return problem
+    const hasVariants = Boolean(entry.compare && entry.cells.some((c) => c.role === 'variant'))
+    questions = (spec.questions as Question[]).map((raw, i) => {
+      const q = normalizeQuestion(raw)
+      return {
+        n: i + 1,
+        question: q.question,
+        ...(q.pairwise ? { pairwise: true } : {}),
+        ...(q.model !== undefined ? { model: q.model } : {}),
+        ...(q.pairwise && !hasVariants ? { skipped: 'compare: false' } : {}),
+      }
+    })
+  }
   return {
     defs: withDefaultGraders(own, { config, suite }),
     ...(cases ? { cases, ...plannedCases(file, loaded, cases, suite) } : {}),
     judge,
+    ...(questions?.length ? { questions } : {}),
     drift: entry.source && body !== entry.source.body ? 'changed since' : 'unchanged',
     file,
   }
@@ -1005,8 +1044,42 @@ export async function regrade(
     const refused = new Set(
       all.flatMap((p) => p.steps.filter((s) => s.refused).map((s) => s.grader)),
     )
+    const plannedQuestions = new Map<string, PlannedEvalQuestionCall[]>()
+    const questionModels = new Set<string>()
+    if (o.questions) {
+      const scope = gatewayScope(config)
+      for (const run of plan) {
+        for (const e of run.evals) {
+          const current = e.current
+          if (typeof current === 'string') continue
+          const active = (current.questions ?? []).filter((q) => !q.skipped)
+          if (!active.length) continue
+          const calls = active.map((q): PlannedEvalQuestionCall => {
+            const model = questionModel(config, q, e.entry.id, current.judge.model)
+            const gateway = resolveModelGateway(model, undefined, scope, 'the question model')
+            if (typeof model === 'string') questionModels.add(model)
+            return {
+              n: q.n,
+              question: q.question,
+              ...(q.pairwise ? { pairwise: true } : {}),
+              model,
+              ...(gateway ? { gateway } : {}),
+              ...(gateway === 'openrouter' && openRouterFallbacks(scope.gateways)
+                ? { fallbacks: true }
+                : {}),
+              ...(gateway === 'vertex' ? { vertex: vertexSettingsIn(scope.gateways) } : {}),
+            }
+          })
+          plannedQuestions.set(`${run.entry.runId}\0${e.entry.id}`, calls)
+        }
+      }
+      if (plannedQuestions.size) {
+        const qCount = [...plannedQuestions.values()].reduce((s, list) => s + list.length, 0)
+        o.out(`\nquestions (--questions): ${plural(qCount, 'question')} to re-run`)
+      }
+    }
     const refusedLine = `\n${plural(refused.size, 'grader')} can't run as configured today (${[...refused].join(', ')}): see the plan.`
-    if (!work.length) {
+    if (!work.length && !plannedQuestions.size) {
       const stuck = all.filter((p) => trialClass(p.steps) === 'missing').length
       o.out(
         stuck
@@ -1020,12 +1093,35 @@ export async function regrade(
       if (refused.size) o.out(refusedLine)
       return refused.size ? 1 : 0
     }
-    const calls = work.some((p) =>
-      p.steps.some(
-        (s) =>
-          runs(s) && (s.def?.run.kind === 'judge' || (s.def?.run.kind === 'code' && s.def.run.env)),
-      ),
-    )
+    if (questionModels.size) {
+      const missing = missingCredentials(config, process.env, {
+        harnesses: [],
+        questionModels: [...questionModels],
+      })
+      if (missing.length) {
+        throw new CommandError(
+          `Missing credentials: ${missing.join('; ')}. Set them in the environment or .env.local.`,
+        )
+      }
+      const malformed = malformedCredentials(config, process.env, {
+        harnesses: [],
+        questionModels: [...questionModels],
+      })
+      if (malformed.length) {
+        throw new CommandError(
+          `Credentials with whitespace or a line break in them: ${malformed.join(', ')}.`,
+        )
+      }
+    }
+    const calls =
+      questionModels.size > 0 ||
+      work.some((p) =>
+        p.steps.some(
+          (s) =>
+            runs(s) &&
+            (s.def?.run.kind === 'judge' || (s.def?.run.kind === 'code' && s.def.run.env)),
+        ),
+      )
     if (
       calls &&
       !o.yes &&
@@ -1040,6 +1136,7 @@ export async function regrade(
     let recomputed = 0
     let rescored = 0
     let skipped = 0
+    let questionsRan = 0
     const failures: Failure[] = []
     const refusals: string[] = []
     const before = new Map<string, Array<GradeRecord | undefined>>()
@@ -1048,6 +1145,7 @@ export async function regrade(
     let passedBefore = 0
     let passedAfter = 0
     const written: string[] = []
+    const questionLines: string[] = []
     for (const run of plan) {
       if (signal.aborted) break
       const dir = runDir(config.history.dir, run.entry.runId)
@@ -1083,7 +1181,66 @@ export async function regrade(
           if (done) regraded.push(done)
         }
       }
-      if (!regraded.length || signal.aborted) continue
+      if (signal.aborted) break
+      const evalAnswers: Record<string, QuestionAnswer[]> = {}
+      const traceWrites: Array<{ relPath: string; path: string; bytes: Buffer }> = []
+      if (o.questions) {
+        const provisional: RegradeRecord = {
+          kind: 'reeval-regrade',
+          schemaVersion: 3,
+          id,
+          regradeOf: run.entry.runId,
+          at: at.toISOString(),
+          reeval: PACKAGE_VERSION,
+          git,
+          ...(o.graders.length ? { graders: o.graders } : {}),
+          trials: regraded,
+        }
+        const updatedRecord = regraded.length
+          ? applyRegrades(structuredClone(run.record), [provisional])
+          : run.record
+        for (const e of run.evals) {
+          if (signal.aborted) break
+          const qs = plannedQuestions.get(`${run.entry.runId}\0${e.entry.id}`)
+          if (!qs?.length) continue
+          const updatedEval = updatedRecord.evals.find((x) => x.id === e.entry.id) ?? e.entry
+          const source = LocalEvalQuerySource.fromRunDir(updatedEval, dir)
+          const asked = await runEvalQuestions({
+            evalEntry: updatedEval,
+            source,
+            questions: qs,
+            maxOutputTokens: config.explain.maxOutputTokens,
+            signal,
+          })
+          if (asked.length) {
+            const answers: QuestionAnswer[] = asked.map(({ n, answer, trace }) => {
+              const relPath = `${REGRADES_DIR}/${id}/${updatedEval.slug}/questions/${n}.json`
+              const bytes = Buffer.from(`${JSON.stringify(trace, null, 2)}\n`)
+              traceWrites.push({ relPath, path: join(dir, relPath), bytes })
+              const ref: FileRef = { path: relPath, sha256: sha256(bytes), bytes: bytes.length }
+              questionsRan++
+              if (answer.error) {
+                questionLines.push(
+                  `  ${updatedEval.id} · "${clip(answer.question, 60)}" error: ${answer.error}`,
+                )
+              } else if (answer.mode === 'freeform') {
+                questionLines.push(
+                  `  ${updatedEval.id} · "${clip(answer.question, 60)}" → ${clip(answer.answer, 100)}`,
+                )
+              } else {
+                const decided = answer.pairs.filter((x) => x.verdict !== 'inconsistent').length
+                const inc = answer.pairs.length - decided
+                questionLines.push(
+                  `  ${updatedEval.id} · "${clip(answer.question, 60)}" (pairwise · ${decided} decided${inc ? `, ${inc} inconsistent` : ''})`,
+                )
+              }
+              return { ...answer, trace: ref }
+            })
+            evalAnswers[updatedEval.id] = answers
+          }
+        }
+      }
+      if ((!regraded.length && !Object.keys(evalAnswers).length) || signal.aborted) continue
       const doc: RegradeRecord = {
         kind: 'reeval-regrade',
         schemaVersion: 3,
@@ -1094,14 +1251,29 @@ export async function regrade(
         git,
         ...(o.graders.length ? { graders: o.graders } : {}),
         trials: regraded,
+        ...(Object.keys(evalAnswers).length ? { evalAnswers } : {}),
       }
-      const findings = scanText(`${id}.json`, JSON.stringify(doc, null, 2))
-      if (findings.length) {
+      const findingReport: string[] = []
+      const docFindings = scanText(`${id}.json`, JSON.stringify(doc, null, 2))
+      if (docFindings.length) {
+        findingReport.push(...findingLines(`${id}.json`, docFindings).map((l) => `  ${l}`))
+      }
+      for (const t of traceWrites) {
+        const traceFindings = scanText(t.relPath, t.bytes.toString('utf8'))
+        if (traceFindings.length) {
+          findingReport.push(...findingLines(t.relPath, traceFindings).map((l) => `  ${l}`))
+        }
+      }
+      if (findingReport.length) {
         refusals.push(
           `Refusing to write ${run.entry.runId}'s regrade: it looks like it contains a secret:`,
-          ...findingLines(`${id}.json`, findings).map((l) => `  ${l}`),
+          ...findingReport,
         )
         continue
+      }
+      for (const t of traceWrites) {
+        await mkdir(dirname(t.path), { recursive: true })
+        await writeFile(t.path, t.bytes)
       }
       written.push(await writeRegrade(dir, doc))
     }
@@ -1112,13 +1284,17 @@ export async function regrade(
     }
     const evals = new Set(plan.flatMap((r) => r.evals.map((e) => e.entry.id))).size
     o.out(
-      `\nregraded ${plural(evals, 'eval')} in ${plural(plan.length, 'run')}   ${recomputed} recomputed, ${rescored} re-scored, ${skipped} skipped${failures.length ? `, ${plural(failures.length, 'grade')} failed` : ''}\n`,
+      `\nregraded ${plural(evals, 'eval')} in ${plural(plan.length, 'run')}   ${recomputed} recomputed, ${rescored} re-scored, ${skipped} skipped${questionsRan ? `, ${plural(questionsRan, 'question')} answered` : ''}${failures.length ? `, ${plural(failures.length, 'grade')} failed` : ''}\n`,
     )
     const width = Math.max(10, ...[...before.keys()].map((k) => k.length + 2))
     for (const [grader, was] of before) {
       o.out(`${pad(grader, width)}${passed(was, after.get(grader) ?? [])}`)
     }
     o.out(`${pad('trials', width)}${passedBefore}/${total} → ${passedAfter}/${total} passed`)
+    if (questionLines.length) {
+      o.out('\nquestions (report-only):')
+      for (const line of questionLines) o.out(line)
+    }
     for (const path of written) o.out(`wrote ${path.slice(config.root.length + 1)}`)
     if (failures.length) {
       o.out(

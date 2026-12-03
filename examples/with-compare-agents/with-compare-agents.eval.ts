@@ -16,7 +16,10 @@ export default defineEval({
     // Only Claude Code runs the variant; Codex runs the baseline alone.
     agents: ['claude-code:claude-sonnet-5'],
   },
-  questions: [{ question: 'Which multiply() is easier to read?', across: 'agent', diff: true }],
+  questions: [
+    'How do the agents differ in how they implemented multiply()?',
+    { question: 'Which multiply() is easier to read?', pairwise: true },
+  ],
   graders: [succeeded('node --test'), hasFile('src/math.js', /\*\/\s*export function multiply/)],
   task: async (c) => {
     await c.send('Add a multiply(a, b) function to src/math.js.')

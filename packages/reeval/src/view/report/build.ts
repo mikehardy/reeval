@@ -19,7 +19,7 @@ import type { Explanation } from '../explain.ts'
 import { cellIsGated, cellMetrics, trialCostUsd } from '../gate.ts'
 import { gateStatusLine, gateSummary, standing } from '../gate-display.ts'
 import { labeledJudgments } from '../judgments.ts'
-import { isUngatedMiss, trialAnswerRows } from '../model.ts'
+import { isUngatedMiss } from '../model.ts'
 import type { RunRemarks } from '../remarks.ts'
 import { runScope } from '../scope.ts'
 import { type EvalResult, factSegment, messageLine, suiteResult, whatHappenedOf } from '../suite.ts'
@@ -999,25 +999,6 @@ function chooseHeadline(
     }
   }
 
-  const answers = trialAnswerRows(e)
-  const choiceRow = answers.find((r) => r.choices && r.choices.length >= 2)
-  if (choiceRow?.choices) {
-    const options = choiceRow.choices.map((c) => ({ label: c.choice, count: c.n }))
-    const noPick = choiceRow.answers.filter((a) => !a.choice).length
-    return {
-      primary: {
-        kind: 'choice',
-        question: choiceRow.question,
-        options,
-        trials: choiceRow.answers.length,
-        noPick,
-      },
-      fairness: 'clear',
-      foot: `${choiceRow.answers.length} trials, ${noPick} without a pick.`,
-      kicker,
-    }
-  }
-
   const judgeRows = e.trials.flatMap((a) => labeledJudgments(a))
   if (judgeRows.length) {
     const first = judgeRows[0]!
@@ -1064,40 +1045,35 @@ function chooseHeadline(
     }
   }
 
-  const textRow = answers.find((r) => !r.choices)
-  if (textRow) {
-    const answered = textRow.answers.filter((a) => a.text.trim())
-    const leadAnswer = answered[0]
-    let lead: Quote | null = null
-    if (leadAnswer) {
-      const trial = e.trials.find((a) => a.id === leadAnswer.trial)
-      if (trial) {
-        // fillTextLeadCites replaces the citation, or drops the lead when the trial has no id.
-        lead = {
-          text: leadAnswer.text.slice(0, 200),
+  const freeforms = (e.answers ?? []).filter(
+    (a): a is Extract<NonNullable<EvalEntry['answers']>[number], { mode: 'freeform' }> =>
+      a.mode === 'freeform' && Boolean(a.answer.trim()),
+  )
+  const totalFreeform = (e.answers ?? []).filter((a) => a.mode === 'freeform').length
+  if (freeforms.length) {
+    const freeform = freeforms[0]!
+    const citedId = freeform.citations?.[0]?.trialId
+    const trial = (citedId ? e.trials.find((a) => a.id === citedId) : undefined) ?? e.trials[0]
+    const lead: Quote | null = trial
+      ? {
+          text: freeform.answer.slice(0, 200),
           trial: { id: 'A?', key: trial.key, href: '#' },
           harness: cellOf(e, trial.cell)?.harness ?? trial.cell,
           environment: cellOf(e, trial.cell)?.environment ?? null,
           case: trial.case ?? null,
-          input: leadAnswer.input,
+          input: freeform.trace?.path ?? null,
         }
-      }
-    }
-    const leadRole =
-      answered.length > 1 && lead ? 'representative' : answered.length === 1 && lead ? 'sole' : null
+      : null
     return {
       primary: {
         kind: 'text',
-        question: textRow.question,
-        answered: countOf(answered.length, textRow.answers.length),
+        question: freeform.question,
+        answered: countOf(freeforms.length, Math.max(totalFreeform, freeforms.length)),
         lead,
-        leadRole,
+        leadRole: lead ? (freeforms.length > 1 ? 'representative' : 'sole') : null,
       },
       fairness: 'clear',
-      foot:
-        leadRole === 'representative'
-          ? `${answered.length} of ${textRow.answers.length} trials answered. Showing 1 representative answer.`
-          : `${answered.length} of ${textRow.answers.length} trials answered.`,
+      foot: 'Eval-level report-only answer.',
       kicker,
     }
   }
@@ -1398,58 +1374,8 @@ function buildRegression(prior: NonNullable<Ctx['prior']>): RegressionChanges {
   }
 }
 
-function buildChoices(e: EvalEntry): ChoiceBreakdown[] {
-  return trialAnswerRows(e)
-    .filter((r) => r.choices && r.choices.length >= 2)
-    .map((r) => {
-      const options = [...(r.choices ?? [])]
-        .map((c) => ({ label: c.choice, count: c.n }))
-        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-      const noPick = r.answers.filter((a) => !a.choice).length
-      const byKey = new Map<
-        string,
-        {
-          environment: string | null
-          prompt: string | null
-          harness: string
-          counts: Record<string, number>
-          trials: number
-        }
-      >()
-      for (const ans of r.answers) {
-        const trial = e.trials.find((a) => a.id === ans.trial)
-        if (!trial) continue
-        const cell = cellOf(e, trial.cell)
-        const harness = cell?.harness ?? trial.cell
-        const environment = cell?.environment ?? null
-        const key = `${environment ?? ''}\0${harness}`
-        const row = byKey.get(key) ?? {
-          environment,
-          prompt: null,
-          harness,
-          counts: Object.fromEntries(options.map((o) => [o.label, 0])),
-          trials: 0,
-        }
-        row.trials++
-        if (ans.choice && row.counts[ans.choice] !== undefined) row.counts[ans.choice]!++
-        byKey.set(key, row)
-      }
-      const rows = [...byKey.values()].map((row) => ({
-        ...row,
-        text: options.map((o) => `${o.label} ${row.counts[o.label] ?? 0}`).join(', '),
-      }))
-      return {
-        question: r.question,
-        options,
-        noPick,
-        rows,
-        passByPick: options.map((o) => {
-          const picked = r.answers.filter((a) => a.choice === o.label)
-          const passed = picked.filter((a) => a.outcome === 'pass').length
-          return { option: o.label, rate: rateOf(passed, picked.length) }
-        }),
-      }
-    })
+function buildChoices(_e: EvalEntry): ChoiceBreakdown[] {
+  return []
 }
 
 const SKILL_SOURCES = ['placed', 'skill-dir', 'elsewhere'] as const
@@ -1574,39 +1500,19 @@ function buildJudgments(e: EvalEntry): JudgmentBreakdown | null {
           : countOf(values.filter((v) => v >= threshold).length, values.length),
     }
   })
-  // Pairwise from eval.answers: rates only; trial cites need PairVote.trials (newer records).
   const pairwise: JudgmentBreakdown['pairwise'] = []
   for (const ans of e.answers ?? []) {
-    const ties = ans.votes.filter((v) => v.winner === 'tie').length
-    for (const cut of ['within', 'across'] as const) {
-      const rates = ans.rates.filter((r) => r.cut === cut)
-      if (rates.length < 2) {
-        for (const r of rates) {
-          pairwise.push({
-            question: ans.question,
-            cut,
-            a: r.name,
-            b: 'rest',
-            aWins: r.wins,
-            bWins: Math.max(0, r.n - r.wins),
-            ties,
-            pairs: r.n,
-            reasons: [],
-          })
-        }
-        continue
-      }
-      const [a, b] = rates
-      if (!a || !b) continue
+    if (ans.mode !== 'pairwise') continue
+    for (const s of ans.summary) {
       pairwise.push({
         question: ans.question,
-        cut,
-        a: a.name,
-        b: b.name,
-        aWins: a.wins,
-        bWins: b.wins,
-        ties,
-        pairs: Math.max(a.n, b.n),
+        cut: 'within',
+        a: s.variant,
+        b: s.baseline,
+        aWins: s.wins,
+        bWins: s.losses,
+        ties: s.ties,
+        pairs: s.total,
         reasons: [],
       })
     }
@@ -1625,29 +1531,32 @@ function buildQualitative(
   hrefs: Set<string>,
   hrefByKey: Map<string, string>,
 ): QualitativeAnswers[] {
-  return trialAnswerRows(e)
-    .filter((r) => !r.choices)
-    .map((r) => {
+  return (e.answers ?? [])
+    .filter(
+      (a): a is Extract<NonNullable<EvalEntry['answers']>[number], { mode: 'freeform' }> =>
+        a.mode === 'freeform',
+    )
+    .map((ans) => {
       const entries: Quote[] = []
-      for (const ans of r.answers) {
-        if (!ans.text.trim()) continue
-        const trial = e.trials.find((a) => a.id === ans.trial)
-        if (!trial) continue
-        const ref = trialRef(ids, e, trial, linkBase, hrefs, hrefByKey)
-        if (!ref) continue
-        const cell = cellOf(e, trial.cell)
-        entries.push({
-          text: ans.text.slice(0, 400),
-          trial: ref,
-          harness: cell?.harness ?? trial.cell,
-          environment: cell?.environment ?? null,
-          case: trial.case ? caseName(e, { key: trial.case, name: undefined }) : null,
-          input: ans.input ? withBase(linkBase, ans.input) : null,
-        })
+      if (ans.answer.trim()) {
+        const citedId = ans.citations?.[0]?.trialId
+        const trial = (citedId ? e.trials.find((a) => a.id === citedId) : undefined) ?? e.trials[0]
+        const ref = trial ? trialRef(ids, e, trial, linkBase, hrefs, hrefByKey) : null
+        if (trial && ref) {
+          const cell = cellOf(e, trial.cell)
+          entries.push({
+            text: ans.answer.slice(0, 400),
+            trial: ref,
+            harness: cell?.harness ?? trial.cell,
+            environment: cell?.environment ?? null,
+            case: trial.case ? caseName(e, { key: trial.case, name: undefined }) : null,
+            input: ans.trace ? withBase(linkBase, ans.trace.path) : null,
+          })
+        }
       }
       return {
-        question: r.question,
-        answered: countOf(entries.length, r.answers.length),
+        question: ans.question,
+        answered: countOf(entries.length, 1),
         themes: null,
         entries,
       }
@@ -1785,9 +1694,11 @@ function fillTextLeadCites(
   hrefByKey: Map<string, string>,
 ): HeadlinePrimary {
   if (primary.kind !== 'text' || !primary.lead) return primary
-  const answers = trialAnswerRows(e).find((r) => r.question === primary.question)
-  const first = answers?.answers.find((a) => a.text.trim())
-  const trial = first && e.trials.find((a) => a.id === first.trial)
+  const freeform = (e.answers ?? []).find(
+    (a) => a.mode === 'freeform' && a.question === primary.question && a.answer.trim(),
+  )
+  const citedId = freeform?.mode === 'freeform' ? freeform.citations?.[0]?.trialId : undefined
+  const trial = (citedId ? e.trials.find((a) => a.id === citedId) : undefined) ?? e.trials[0]
   const ref = trial && trialRef(ids, e, trial, linkBase, hrefs, hrefByKey)
   // A quote is shown only with a citation it can link to.
   if (!ref) return { ...primary, lead: null, leadRole: null }
@@ -2200,10 +2111,7 @@ function buildTrialIndex(ctx: Ctx): TrialIndexRow[] {
             workspace: a.finalState.files.workspace
               ? withBase(linkBase, a.finalState.files.workspace.path)
               : null,
-            questions: (a.answers ?? [])
-              .map((q) => q.input?.path)
-              .filter((p): p is string => Boolean(p))
-              .map((p) => withBase(linkBase, p)),
+            questions: [],
           },
           artifacts: a.finalState.artifacts.map((art) => ({
             name: art.name,

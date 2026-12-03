@@ -34,17 +34,25 @@ const trial = (cell: string, t: Try, i: number) => ({
   assertions: [],
 })
 
-/** A pair's two votes, one in each order. */
-const vote = (winner: string, i: number) =>
-  [false, true].map((swapped) => ({
-    cut: 'within',
-    harness: 'fake',
-    run: i + 1,
-    a: 'plain',
-    b: 'marked',
-    winner,
-    swapped,
-  }))
+/** One pairwise pair result from a winner label (`marked`, `plain`, or `tie`). */
+const pairResult = (winner: string, i: number) => {
+  const verdict = winner === 'marked' ? 'win' : winner === 'plain' ? 'loss' : 'tie'
+  const abPick = winner === 'marked' ? 'B' : winner === 'plain' ? 'A' : 'tie'
+  const swappedPick = winner === 'marked' ? 'A' : winner === 'plain' ? 'B' : 'tie'
+  return {
+    agentId: 'fake',
+    baseline: 'plain',
+    variant: 'marked',
+    baselineTrialId: `plain#${i + 1}`,
+    variantTrialId: `marked#${i + 1}`,
+    verdict,
+    reasoning: '',
+    orders: {
+      ab: { pick: abPick, reasoning: '', toolCalls: 0, steps: 1 },
+      ba: { pick: swappedPick, reasoning: '', toolCalls: 0, steps: 1 },
+    },
+  }
+}
 
 /** One entry: `marked` (the variant) against `plain`, with each side's tries and a question's winners. */
 function entry(
@@ -60,6 +68,7 @@ function entry(
     { label: 'compiles', pass, fail: n - pass, error: 0, notRun: 0 },
   ]
   const [vPass, cPass] = opts.checks ?? []
+  const pairs = (opts.winners ?? []).map(pairResult)
   return {
     cells: [
       {
@@ -84,10 +93,25 @@ function entry(
     answers: opts.winners
       ? [
           {
+            mode: 'pairwise',
             question: 'Which is clearer?',
             model: 'fake',
-            votes: opts.winners.flatMap(vote),
-            rates: [],
+            pairs,
+            summary: [
+              {
+                agentId: 'fake',
+                baseline: 'plain',
+                variant: 'marked',
+                wins: pairs.filter((p) => p.verdict === 'win').length,
+                losses: pairs.filter((p) => p.verdict === 'loss').length,
+                ties: pairs.filter((p) => p.verdict === 'tie').length,
+                inconsistent: 0,
+                total: pairs.length,
+              },
+            ],
+            toolCalls: 0,
+            tokens: { input: 0, output: 0 },
+            durationMs: 0,
           },
         ]
       : [],

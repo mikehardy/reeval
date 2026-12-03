@@ -4,7 +4,6 @@
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import { pairTallies } from '../compare/pairs.ts'
 import { UsageError } from '../errors.ts'
 import { gatesLabel } from '../gate.ts'
 import { RUN_ID, relativeFile, sha256 } from '../ids.ts'
@@ -22,7 +21,7 @@ import type { ToolClass } from './tool-class.ts'
 import type { CellRecord, RunRecord, TrialRecord } from './types.ts'
 
 /** Bump when the tables or views change: a database from another version is rebuilt. */
-const DB_VERSION = 28
+const DB_VERSION = 29
 /** This build of reeval, like the header cache: another reeval re-derives every row. */
 const BUILD = BUILD_ID
 const PART_KEYS = Object.keys(PART_COLUMNS) as Array<keyof typeof PART_COLUMNS>
@@ -94,12 +93,11 @@ CREATE TABLE case_checks (
   label TEXT NOT NULL, pass INTEGER, fail INTEGER, error INTEGER, not_run INTEGER,
   not_applicable INTEGER
 );
--- Every answer to a question asked of one trial on its own (one without across): the choice it
--- picked when the question has choices, its text, or the error when the call failed.
-CREATE TABLE trial_answers_m (
-  run_id TEXT NOT NULL, eval_key TEXT NOT NULL, cell_key TEXT NOT NULL, trial_key TEXT NOT NULL,
-  trial_id TEXT, outcome TEXT, question TEXT NOT NULL, choice TEXT, text TEXT, error TEXT,
-  model TEXT, resolved_model TEXT, input_path TEXT, case_key TEXT
+-- Every eval-level question answer (freeform or blinded pairwise), one row per question per eval.
+CREATE TABLE eval_answers_m (
+  run_id TEXT NOT NULL, eval_key TEXT NOT NULL, mode TEXT NOT NULL, question TEXT NOT NULL,
+  model TEXT, resolved_model TEXT, answer TEXT, cost_usd REAL, duration_ms INTEGER,
+  input_tokens INTEGER, output_tokens INTEGER, tool_calls INTEGER, error TEXT, trace_path TEXT
 );
 -- Every c.observe(name, value) a trial made, its last value per name: the JSON as text, its
 -- kind, and the value again as num when it's a number and as text when it's a string. A value
@@ -116,19 +114,17 @@ CREATE TABLE failure_meta_m (
   trial_id TEXT, outcome TEXT, key TEXT NOT NULL, value TEXT, kind TEXT, num REAL, text TEXT,
   turn INTEGER, case_key TEXT
 );
--- Every pairwise question's vote: a pair of sides (environments within a harness, harnesses across an environment)
--- on one run, shown in one order (swapped = 1: b first), and the side picked or 'tie'.
-CREATE TABLE votes (
-  run_id TEXT NOT NULL, eval_key TEXT NOT NULL, question TEXT NOT NULL, cut TEXT, held TEXT,
-  pair_run INTEGER, a TEXT, b TEXT, winner TEXT, swapped INTEGER, reason TEXT, case_key TEXT
+-- Every reconciled pair from a blinded pairwise question (swapped A/B + B/A passes).
+CREATE TABLE pairwise_results_m (
+  run_id TEXT NOT NULL, eval_key TEXT NOT NULL, question TEXT NOT NULL, agent_id TEXT NOT NULL,
+  baseline TEXT NOT NULL, variant TEXT NOT NULL, baseline_trial_id TEXT NOT NULL,
+  variant_trial_id TEXT NOT NULL, verdict TEXT NOT NULL, reasoning TEXT, ab_pick TEXT, ba_pick TEXT
 );
--- Each pair of sides' head-to-head per question: a pair decides when both orders agree (or one
--- ties); a split is a pair whose orders picked opposite sides, split_first those that picked
--- the side shown first both times.
+-- Per-(agent, baseline, variant) tally for each blinded pairwise question.
 CREATE TABLE question_pairs_m (
-  run_id TEXT NOT NULL, eval_key TEXT NOT NULL, question TEXT NOT NULL, cut TEXT, held TEXT,
-  a TEXT, b TEXT, pairs INTEGER, a_wins INTEGER, b_wins INTEGER, ties INTEGER, splits INTEGER,
-  splits_first INTEGER, case_key TEXT
+  run_id TEXT NOT NULL, eval_key TEXT NOT NULL, question TEXT NOT NULL, agent_id TEXT NOT NULL,
+  baseline TEXT NOT NULL, variant TEXT NOT NULL, wins INTEGER, losses INTEGER, ties INTEGER,
+  inconsistent INTEGER, total INTEGER
 );
 -- Each variant against its baseline on every measure: one row per measure (pass, check, judge,
 -- question, tools, agentMs, tokens) and label, per eval per run.
@@ -319,12 +315,10 @@ CREATE VIEW effort AS SELECT * FROM effort_m;
 -- tell them apart. A variant against its baseline is here too; gating stays variant vs baseline.
 CREATE VIEW contrasts AS SELECT * FROM contrasts_m;
 
--- Each answer to a question asked of each trial on its own, with the trial's outcome and
--- cell: tally the choices with GROUP BY question, choice, or split them by harness or environment.
-CREATE VIEW trial_answers AS
-  SELECT q.*, c.agent_id AS agent, c.environment, c.role, r.started_at, r.branch
-  FROM trial_answers_m q JOIN runs r USING (run_id)
-  JOIN cells c ON c.run_id = q.run_id AND c.eval_key = q.eval_key AND c.key = q.cell_key;
+-- Every eval-level question answer (freeform or blinded pairwise), with its run timestamp and branch.
+CREATE VIEW eval_answers AS
+  SELECT q.*, r.started_at, r.branch
+  FROM eval_answers_m q JOIN runs r USING (run_id);
 
 -- Each value a trial observed with c.observe, with the trial's outcome and cell: tally text
 -- with GROUP BY name, text, summarize num, or read an array's items with json_each(value).
@@ -341,8 +335,12 @@ CREATE VIEW failure_meta AS
   JOIN trials a ON a.run_id = m.run_id AND a.key = m.trial_key
   JOIN cells c ON c.run_id = m.run_id AND c.eval_key = m.eval_key AND c.key = m.cell_key;
 
--- Each pairwise question's pairs of sides, head to head: wins when both orders agree, and splits
--- when the order decided. The pooled win rate counts a split as a win for each side.
+-- Every reconciled pair from a blinded pairwise question (swapped A/B + B/A passes).
+CREATE VIEW pairwise_results AS
+  SELECT p.*, r.started_at, r.branch
+  FROM pairwise_results_m p JOIN runs r USING (run_id);
+
+-- Per-(agent, baseline, variant) tally for each blinded pairwise question.
 CREATE VIEW question_pairs AS SELECT * FROM question_pairs_m;
 
 -- What a factor (environment, harness, model) did, by evidence tier: controlled (one run),
@@ -492,7 +490,8 @@ export const VIEW_NAMES = [
   'effort',
   'contrasts',
   'question_pairs',
-  'trial_answers',
+  'pairwise_results',
+  'eval_answers',
   'trial_values',
   'failure_meta',
   'factor_effects',
@@ -745,47 +744,56 @@ function insertRun(
         )
       }
     }
-    const answers = [
-      ...(e.answers ?? []).map((answer) => ({ answer, caseKey: null as string | null })),
-      ...(e.cases ?? []).flatMap((k) =>
-        (k.answers ?? []).map((answer) => ({ answer, caseKey: k.key as string | null })),
-      ),
-    ]
-    for (const { answer, caseKey } of answers) {
-      for (const v of answer.votes) {
+    for (const answer of e.answers ?? []) {
+      run(
+        `INSERT INTO eval_answers_m VALUES (${Array(14).fill('?').join(', ')})`,
+        record.runId,
+        e.key,
+        answer.mode,
+        answer.question,
+        answer.model,
+        answer.resolvedModel ?? null,
+        answer.mode === 'freeform' ? answer.answer : null,
+        answer.costUsd,
+        answer.durationMs,
+        answer.tokens.input,
+        answer.tokens.output,
+        answer.toolCalls,
+        answer.error ?? null,
+        answer.trace?.path ?? null,
+      )
+      if (answer.mode !== 'pairwise') continue
+      for (const p of answer.pairs) {
         run(
-          `INSERT INTO votes VALUES (${Array(12).fill('?').join(', ')})`,
+          `INSERT INTO pairwise_results_m VALUES (${Array(12).fill('?').join(', ')})`,
           record.runId,
           e.key,
           answer.question,
-          v.cut,
-          v.harness ?? v.environment ?? null,
-          v.run,
-          v.a,
-          v.b,
-          v.winner,
-          v.swapped ? 1 : 0,
-          v.reason ?? null,
-          caseKey,
+          p.agentId,
+          p.baseline,
+          p.variant,
+          p.baselineTrialId,
+          p.variantTrialId,
+          p.verdict,
+          p.reasoning,
+          p.orders.ab.pick,
+          p.orders.ba.pick,
         )
       }
-      for (const t of pairTallies(answer.votes)) {
+      for (const s of answer.summary) {
         run(
-          `INSERT INTO question_pairs_m VALUES (${Array(14).fill('?').join(', ')})`,
+          `INSERT INTO question_pairs_m VALUES (${Array(11).fill('?').join(', ')})`,
           record.runId,
           e.key,
           answer.question,
-          t.cut,
-          t.held,
-          t.a,
-          t.b,
-          t.pairs,
-          t.aWins,
-          t.bWins,
-          t.ties,
-          t.splits,
-          t.splitsFirst,
-          caseKey,
+          s.agentId,
+          s.baseline,
+          s.variant,
+          s.wins,
+          s.losses,
+          s.ties,
+          s.inconsistent,
+          s.total,
         )
       }
     }
@@ -960,25 +968,6 @@ function insertRun(
           f.path,
         )
       }
-      for (const q of a.answers ?? []) {
-        run(
-          `INSERT INTO trial_answers_m VALUES (${Array(14).fill('?').join(', ')})`,
-          record.runId,
-          e.key,
-          a.cell,
-          a.key,
-          a.id,
-          a.outcome,
-          q.question,
-          q.choice ?? null,
-          q.text,
-          q.error ?? null,
-          q.model,
-          q.resolvedModel ?? null,
-          q.input?.path ?? null,
-          a.case ?? null,
-        )
-      }
       for (const o of a.observations ?? []) {
         run(
           `INSERT INTO trial_values_m VALUES (${Array(14).fill('?').join(', ')})`,
@@ -1151,10 +1140,10 @@ const DATA_TABLES = [
   'cases',
   'case_rates',
   'case_lift_m',
-  'trial_answers_m',
+  'eval_answers_m',
   'trial_values_m',
   'failure_meta_m',
-  'votes',
+  'pairwise_results_m',
   'question_pairs_m',
   'cells',
   'trials',

@@ -1,6 +1,4 @@
 // The run's plan: what it will start, how long that should take, and whether it fits the budget.
-import { acrossOf, type PairTrial, pairFactors, pairsOf, plannedSides } from './compare/pairs.ts'
-import { questionShows, resolveQuestionState } from './compare/state.ts'
 import { type CostedTrial, type PlanCost, planCost } from './cost.ts'
 import type { ExcludedEval, PlannedItem } from './engine/node.ts'
 import { inCI } from './env.ts'
@@ -30,7 +28,6 @@ import type {
   FamilyMeta,
   LocalInput,
   LocalInputKind,
-  PairFactor,
   PlannedEgress,
   PlannedGrader,
   PlannedQuestion,
@@ -60,8 +57,6 @@ export type PlanRow = {
   plan: EvalPlan
   /** Set on each case of an eval with `cases`. */
   family?: FamilyMeta
-  /** Optimistic pair sides for `--dry-run`: every planned trial is assumed to pass checks. */
-  sides: PairTrial[]
 }
 
 export type RunPlan = {
@@ -198,7 +193,6 @@ export async function buildPlan(options: {
       rows.set(id, {
         id,
         plan: trial.plan,
-        sides: [],
         ...(trial.family ? { family: trial.family } : {}),
       })
     }
@@ -256,11 +250,6 @@ export async function buildPlan(options: {
       variants: variants && { run: c.variants.size, of: variants.of },
       totalTrials: c.n,
     }
-    row.sides = plannedSides(
-      planned
-        .filter((p) => p.id === row.id && !p.trial.skip && !p.trial.plan.skip)
-        .map((p) => p.trial),
-    )
   }
   // A lift needs a variant and the baseline on its harness and sandbox in the same run.
   const lifted = (r: PlanRow) => {
@@ -311,74 +300,51 @@ export async function buildPlan(options: {
 }
 
 export type PlanQuestion = {
+  /** 1-based position in the eval's `questions` list. */
+  n: number
   question: string
-  /** Its own model, else the plan's question model; null when there's no language model. */
+  /** Set on a blinded pairwise comparison question. */
+  pairwise?: true
+  /** Effective model that answers it (or null when no language model is configured or skipped). */
   model: string | null
-  /** The factors its pairs vary; unset when it's asked of each trial on its own. */
-  across?: PairFactor[]
-  /** A pairwise question's pairs, assuming every trial passes its checks. */
-  pairs?: number
-  /** A per-trial question's trials, assuming every trial runs to a pass or a fail. */
-  trials?: number
-  /** The answers a per-trial question picks from; unset for a free-text answer. */
-  choices?: string[]
-  /** The parts each side shows: its `state` keys that are on, then `artifacts` when it sends captures. */
-  shows: string[]
+  /** Set when a suite disables comparisons (`suite.compare: false`). */
+  skipped?: string
 }
 
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
-
-/**
- * `environment · 2 pairs` for a pairwise question, `each trial · 4 trials · yes / no` for
- * one asked of each trial on its own.
- */
-export const questionPairLabel = (
-  q: Pick<PlanQuestion, 'across' | 'pairs' | 'trials' | 'choices'>,
-): string => {
-  if (q.across) return `${q.across.join(', ')} · ${count(q.pairs ?? 0, 'pair')}`
-  const choices = q.choices ? ` · ${q.choices.join(' / ')}` : ''
-  return `each trial · ${count(q.trials ?? 0, 'trial')}${choices}`
-}
-
-/** An eval's questions, each with the model that will answer it and how many times it's asked. */
+/** An eval's planned questions, each with its effective model or skip reason. */
 export const planQuestions = (
   questions: PlannedQuestion[] | undefined,
-  sides: PairTrial[],
   questionModel: string | null,
   skip?: string,
 ): PlanQuestion[] =>
-  (skip ? [] : (questions ?? [])).map((q) => {
-    return {
-      question: q.question,
-      model: q.model ?? questionModel,
-      ...(q.across !== undefined
-        ? { across: pairFactors(q.across), pairs: pairsOf(sides, acrossOf(q.across)).length }
-        : { trials: sides.length }),
-      ...(q.choices ? { choices: q.choices } : {}),
-      shows: questionShows(resolveQuestionState(q.state), q.artifacts),
-    }
-  })
+  (skip ? [] : (questions ?? [])).map((q) => ({
+    n: q.n,
+    question: q.question,
+    ...(q.pairwise ? { pairwise: true } : {}),
+    model: q.skipped ? null : (q.model ?? questionModel),
+    ...(q.skipped ? { skipped: q.skipped } : {}),
+  }))
 
 /**
- * `  question 1/2  Which is cleaner? · after the run · … · environment · 4 pairs · …`, or
- * `· after each trial · … · each trial · 4 trials · …` for one asked of each trial.
+ *   questions (after run, report-only):
+ *     1. Why did trials that failed fail? · google/gemini-3.8-flash
+ *     2. Which implementation is easier to maintain? (pairwise) · anthropic/claude-sonnet-5
  */
 function questionLines(members: PlanRow[], questionModel: string | null): string[] {
-  const [first] = members
+  const first = members.find((r) => !r.plan.skip)
   if (!first) return []
-  const asked = members.map((row) =>
-    planQuestions(row.plan.questions, row.sides, questionModel, row.plan.skip),
-  )
-  const questions = (asked[0] ?? []).map((q, i) => ({
-    ...q,
-    ...(q.across
-      ? { pairs: asked.reduce((sum, list) => sum + (list[i]?.pairs ?? 0), 0) }
-      : { trials: asked.reduce((sum, list) => sum + (list[i]?.trials ?? 0), 0) }),
-  }))
-  return questions.map(
-    (q, i) =>
-      `  question ${i + 1}/${questions.length}  ${clip(q.question, 80)} · ${q.across ? 'after the run' : 'after each trial'} · shows ${q.shows.join(', ')} · ${questionPairLabel(q)} · ${q.model ?? 'needs a language model: set explain.model'}`,
-  )
+  const questions = planQuestions(first.plan.questions, questionModel, first.plan.skip)
+  if (!questions.length) return []
+  return [
+    '  questions (after run, report-only):',
+    ...questions.map((q) => {
+      const mode = q.pairwise ? ' (pairwise)' : ''
+      const tail = q.skipped
+        ? `skipped (${q.skipped})`
+        : (q.model ?? 'needs a language model: set explain.model')
+      return `    ${q.n}. ${clip(q.question, 80)}${mode} · ${tail}`
+    }),
+  ]
 }
 
 /** `  grader 1/2  used-skill:http-retries · built-in · weight 2 · required`, for each grader. */
@@ -891,12 +857,7 @@ export function planDocument(
   for (const { id, file, trial } of planned) {
     let e = evals.get(id)
     if (!e) {
-      const questions = planQuestions(
-        trial.plan.questions,
-        plan.rows.find((r) => r.id === id)?.sides ?? [],
-        plan.questionModel,
-        trial.plan.skip,
-      )
+      const questions = planQuestions(trial.plan.questions, plan.questionModel, trial.plan.skip)
       e = {
         id,
         file,

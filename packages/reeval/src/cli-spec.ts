@@ -98,6 +98,7 @@ export const FLAGS = {
   at: { type: 'string' },
   original: { type: 'boolean' },
   regrades: { type: 'boolean' },
+  questions: { type: 'boolean' },
 } as const satisfies Record<string, FlagSpec>
 
 export type FlagName = keyof typeof FLAGS
@@ -564,7 +565,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
   },
   regrade: {
-    flags: ['tag', 'grader', 'since', 'at', 'dry-run', 'yes', 'suite', 'all-branches'],
+    flags: ['tag', 'grader', 'since', 'at', 'questions', 'dry-run', 'yes', 'suite', 'all-branches'],
     positionals: Number.POSITIVE_INFINITY,
     group: 'Results',
     usage: 'regrade [filter...]',
@@ -576,6 +577,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       { flags: '--grader <name>', help: 'Only this grader; repeatable' },
       { flags: '--since <duration>', help: 'Every recorded run in the last duration, e.g. 30d' },
       { flags: '--at <ref>', help: 'The runs at a git ref: a tag, a branch or a SHA' },
+      { flags: '--questions', help: "Re-run the evals' questions against the regraded results" },
       { flags: '--dry-run', help: 'Show the plan without regrading' },
       { flags: '-y, --yes', help: 'Regrade without asking' },
       { flags: '-s, --suite <name>', help: 'Suite whose graders and history to use' },

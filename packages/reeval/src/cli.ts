@@ -14,7 +14,6 @@ import {
   type RunTarget,
   wantsCloud,
 } from './cloud-run.ts'
-import type { EvalQuestions, questionRunner } from './compare/questions.ts'
 import {
   configLabel,
   configPathFor,
@@ -73,6 +72,7 @@ import { checkSuiteAgents, harnessId, plannedSandboxes, plannedSandboxIds } from
 import { asOwnReads } from './own-reads.ts'
 import type { PlanDocument, RunPlan } from './plan.ts'
 import { preflight, type SandboxVersions } from './preflight.ts'
+import type { PlannedEvalQuestionCall } from './questions/runner.ts'
 import { isPlaceholder, redactSecrets, registerSecret, stripCredentials } from './redact.ts'
 import { logInvocation } from './report/invocations.ts'
 import { commandOf, redactArgv } from './report/scrub.ts'
@@ -452,6 +452,7 @@ async function run(argv: string[]): Promise<number> {
       ...(values.since !== undefined ? { since: values.since } : {}),
       ...(values.at !== undefined ? { at: values.at } : {}),
       allBranches: !!values['all-branches'],
+      questions: !!values.questions,
       dryRun: !!values['dry-run'],
       yes: !!values.yes,
       ...(process.stdin.isTTY && process.stdout.isTTY ? { confirm } : {}),
@@ -714,7 +715,7 @@ async function cleanCommand(flags: Flags, configPath: string | undefined): Promi
   return EXIT.ok
 }
 
-type QuestionRunner = ReturnType<typeof questionRunner>
+type PlannedQuestionsMap = Map<string, PlannedEvalQuestionCall[]>
 
 /** `-v` is 1 and `-vv` is 2. */
 function verbosityOf(flags: Flags): 0 | 1 | 2 {
@@ -1675,8 +1676,17 @@ async function runCommand(
     }
     throw error
   }
-  const { engineRun, plan, sandboxVersions, budgetReached, cutShort, live, questions, leftOut } =
-    executed
+  const {
+    engineRun,
+    plan,
+    sandboxVersions,
+    budgetReached,
+    cutShort,
+    live,
+    plannedQuestions,
+    questionAbort,
+    leftOut,
+  } = executed
   const exportDone = async () => {
     const why = await executed.exported
     if (why)
@@ -1704,7 +1714,7 @@ async function runCommand(
     const { retryEnvironmentChanges } = await import('./retry.ts')
     const changes = retryEnvironmentChanges(ctx.previous, ctx.stagingDir, retried)
     if (changes.length) {
-      questions?.cancel()
+      questionAbort.abort()
       live?.remove()
       renderer.close()
       await undoRetry(setup.config.root, ctx)
@@ -1715,20 +1725,7 @@ async function runCommand(
   }
 
   let stopped = cutShort || engineRun.canceled
-  // A canceled run keeps the per-trial answers that came back before it stopped, and asks
-  // no pairwise question.
-  if (stopped) questions?.cancel()
-  let answers = stopped ? await questions?.answered() : await questions?.settle()
-  // A signal once the engine has returned aborts the questions' calls (the signal handler
-  // cancels them), so a run with questions stops there too.
-  if (!stopped && interrupted && questions) {
-    stopped = true
-    answers = await questions?.answered()
-  }
-  // In the same tick as the decision above: once live.json reads `finishing`, a signal is no
-  // longer a cancel.
-  finishing = true
-  live?.phase('finishing')
+  if (stopped) questionAbort.abort()
   const { lockfiles } = await import('./history/state.ts')
   const { writeScratchRun } = await import('./results.ts')
   const run = await writeScratchRun(
@@ -1755,10 +1752,28 @@ async function runCommand(
       leftOut,
       runner: runnerInfo(),
       ...(startedWith ? { invocation: startedWith } : {}),
-      ...(answers && (answers.evals.size || answers.trials.size) ? { answers } : {}),
     },
-    // Until the record lands, the studio shows the run as live.
-    () => live?.stop(),
+    {
+      ...(plannedQuestions.size ? { plannedQuestions } : {}),
+      questionSignal: questionAbort.signal,
+      onQuestionAnswer: (id, answer) => {
+        if (answer.error === undefined) return
+        renderer.onEvent({
+          type: 'notice',
+          at: Date.now(),
+          level: 'warn',
+          text: `question "${clip(answer.question, 80)}" on ${id} failed: ${answer.error}. Outcomes are unchanged.`,
+        })
+      },
+      onQuestionsDone: () => {
+        if (!stopped && interrupted && plannedQuestions.size) stopped = true
+        // Once live.json reads `finishing`, a signal is no longer a cancel.
+        finishing = true
+        live?.phase('finishing')
+      },
+      // Until the record lands, the studio shows the run as live.
+      landed: () => live?.stop(),
+    },
   )
   const { record } = run
   // The studio and `reeval show` read the same outcome from the record.
@@ -2577,7 +2592,8 @@ async function executeRun(
   let kept = new Map<string, LiveKept>()
   let leftOut: LeftOut[] = []
   let retried = new Set<string>()
-  let questions: QuestionRunner | undefined
+  const plannedQuestions: PlannedQuestionsMap = new Map()
+  const questionAbort = new AbortController()
   const onPlan = async (collected: CollectedPlan) => {
     const { planned, excluded, matched, unmatched } = collected
     if (unmatched.length) throw unmatchedFilter(config, unmatched)
@@ -2652,7 +2668,9 @@ async function executeRun(
       continuing && !setup.dryRun
         ? noteRetries(planned, stagingDir, ctx.previous, true).errored
         : errored
-    const asks = skipped.some((p) => !p.trial.plan.skip && p.trial.plan.questions?.length)
+    const asks = skipped.some(
+      (p) => !p.trial.plan.skip && p.trial.plan.questions?.some((q) => !q.skipped),
+    )
     const models = asks ? await import('./explain/model.ts') : undefined
     const judge = runJudgeModel(config)
     const judgeModel = judge === undefined ? null : judgeModelName(judge)
@@ -2765,10 +2783,12 @@ async function executeRun(
       const asking = plan.rows.flatMap((row) =>
         row.plan.skip || !models
           ? []
-          : (row.plan.questions ?? []).flatMap((q) => {
-              const model = q.model ?? models.fallbackModel(config, judge)
-              return typeof model === 'string' ? [{ id: row.id, model }] : []
-            }),
+          : (row.plan.questions ?? [])
+              .filter((q) => !q.skipped)
+              .flatMap((q) => {
+                const model = q.model ?? models.fallbackModel(config, judge)
+                return typeof model === 'string' ? [{ id: row.id, model }] : []
+              }),
       )
       const needed = neededCredentials(config, {
         harnesses: plan.harnessDescriptors,
@@ -2866,30 +2886,30 @@ async function executeRun(
     }
     checkTrialBudget(plan, setup.force, config.file)
     const questionModels = new Set<string>()
-    const asked: EvalQuestions[] = []
     const scope = gatewayScope(config)
     for (const row of plan.rows) {
       if (row.plan.skip || !models) continue
-      const questions = (row.plan.questions ?? []).map((q) => {
-        const model = models.questionModel(config, q, row.id, judge)
-        const gateway = resolveModelGateway(model, undefined, scope, 'the question model')
-        return {
-          n: q.n,
-          question: q.question,
-          model,
-          ...(gateway ? { gateway } : {}),
-          ...(gateway === 'openrouter' && openRouterFallbacks(scope.gateways)
-            ? { fallbacks: true }
-            : {}),
-          ...(gateway === 'vertex' ? { vertex: vertexSettingsIn(scope.gateways) } : {}),
-          ...(q.across !== undefined ? { across: q.across } : {}),
-          ...(q.choices ? { choices: q.choices } : {}),
-          state: q.state,
-          ...(q.artifacts !== undefined ? { artifacts: q.artifacts } : {}),
-        }
-      })
-      for (const q of questions) if (typeof q.model === 'string') questionModels.add(q.model)
-      if (questions.length) asked.push({ row, questions })
+      const evalKey = row.family?.id ?? row.id
+      if (plannedQuestions.has(evalKey)) continue
+      const qs = (row.plan.questions ?? [])
+        .filter((q) => !q.skipped)
+        .map((q): PlannedEvalQuestionCall => {
+          const model = models.questionModel(config, q, row.id, judge)
+          const gateway = resolveModelGateway(model, undefined, scope, 'the question model')
+          return {
+            n: q.n,
+            question: q.question,
+            ...(q.pairwise ? { pairwise: true } : {}),
+            model,
+            ...(gateway ? { gateway } : {}),
+            ...(gateway === 'openrouter' && openRouterFallbacks(scope.gateways)
+              ? { fallbacks: true }
+              : {}),
+            ...(gateway === 'vertex' ? { vertex: vertexSettingsIn(scope.gateways) } : {}),
+          }
+        })
+      for (const q of qs) if (typeof q.model === 'string') questionModels.add(q.model)
+      if (qs.length) plannedQuestions.set(evalKey, qs)
     }
     const judges = new Map<string, PlannedJudge>()
     for (const p of skipped) {
@@ -2919,49 +2939,6 @@ async function executeRun(
       throw new UsageError(
         `Credentials with whitespace or a line break in them: ${malformed.join(', ')}. A key copied from a wrapped terminal line picks these up; set it again as one line.`,
       )
-    }
-    if (asked.length) {
-      const { questionRunner } = await import('./compare/questions.ts')
-      const warned = new Set<string>()
-      questions = questionRunner({
-        evals: asked,
-        stagingDir,
-        resumed: {
-          completed: new Set(run.completed),
-          previous: ctx.previous,
-          artifacts: ctx.previousArtifacts,
-        },
-        maxInputTokens: config.explain.maxInputTokens,
-        maxOutputTokens: config.explain.maxOutputTokens,
-        onAnswer: (id, answer) => {
-          if (answer.error === undefined) return
-          renderer.onEvent({
-            type: 'notice',
-            at: Date.now(),
-            level: 'warn',
-            text: `question "${clip(answer.question, 80)}" on ${id} failed: ${answer.error}. Outcomes are unchanged.`,
-          })
-        },
-        onTrialAnswer: (id, trial, answer) => {
-          const once = `${id}\0${answer.question}`
-          if (answer.error === undefined || warned.has(once)) return
-          warned.add(once)
-          renderer.onEvent({
-            type: 'notice',
-            at: Date.now(),
-            level: 'warn',
-            text: `question "${clip(answer.question, 80)}" on ${trial} failed: ${answer.error}. Outcomes are unchanged; later failures of it on ${id} aren't shown.`,
-          })
-        },
-        onUnshown: (id, error) => {
-          renderer.onEvent({
-            type: 'notice',
-            at: Date.now(),
-            level: 'warn',
-            text: `${error} on ${id}, so each trial's answer is that error. Outcomes are unchanged.`,
-          })
-        },
-      })
     }
     const { prepareWorkspaces, sameTreeEnvironments, workspaceKey } = await import('./workspace.ts')
     const live = skipped.filter((p) => !p.trial.plan.skip)
@@ -3171,7 +3148,6 @@ async function executeRun(
         }
         if (e.type === 'eval-end') {
           live?.end(e.result)
-          questions?.onEvalEnd(e.result)
         }
         // Trials cut short by Ctrl-C are reported from the merged record, in the summary.
         if (interrupted && e.type === 'eval-end' && e.result.state === 'skipped') return
@@ -3228,7 +3204,7 @@ async function executeRun(
           interrupted = true
           first = { signal, at: Date.now(), ...(attach ? { attach } : {}) }
           if (finishing) return
-          questions?.cancel()
+          questionAbort.abort()
           live?.phase('cancelling')
           renderer.onEvent({
             type: 'notice',
@@ -3293,7 +3269,8 @@ async function executeRun(
     budgetReached: () => reached,
     cutShort,
     live,
-    questions,
+    plannedQuestions,
+    questionAbort,
     exported,
     leftOut,
     /** The trials that ran again after an infra error, by key; none on a dry run. */

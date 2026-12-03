@@ -31,8 +31,12 @@ const VIEW_ROWS: Record<string, string> = {
     'variant cell per eval with cases per run: its baseline, paired cases, both sides’ mean pass@1 over them, lift points and the 95% interval (lo, hi), verdict and effort ratios',
   effort:
     'cell per run: trials, median tool calls, agent seconds and tokens; for a variant, the ratios to its baseline, p-values and verdicts (tokens omitted when either side has no usage sample)',
-  trial_answers:
-    'answer to a question asked of one trial on its own (no across): the trial, its outcome, the choice picked, the text, and the error when the call failed',
+  eval_answers:
+    'eval-level question answer (freeform or blinded pairwise): the question, model, answer text, token/tool counts, cost, error and trace path',
+  pairwise_results:
+    'reconciled pair from a blinded pairwise question (swapped A/B + B/A passes): agent, baseline, variant, trial ids, verdict (win, loss, tie, inconsistent) and reasoning',
+  question_pairs:
+    'per-(agent, baseline, variant) tally for each blinded pairwise question: wins, losses, ties, inconsistent and total pairs',
   trial_values:
     'value a trial recorded with c.observe(name, value), its last per name: the trial, its outcome, the JSON value with its kind, num for a number and text for a string, and file_path for a value over 4 KiB (kind file)',
   failure_meta:

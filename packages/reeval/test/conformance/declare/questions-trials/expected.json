@@ -5,12 +5,7 @@
       "name": "asked of each trial",
       "mode": "run",
       "options": {
-        "questions": [
-          {
-            "question": "How did the agent find the failing test?",
-            "trajectory": true
-          }
-        ]
+        "questions": ["How did the agent find the failing test?"]
       },
       "body": "b1",
       "source": {
@@ -27,13 +22,7 @@
           "kind": "all-pass"
         },
         "minScore": 0.5,
-        "questions": [
-          {
-            "question": "Did the agent run the tests first?",
-            "choices": ["yes", "no"],
-            "trajectory": "tools"
-          }
-        ]
+        "questions": ["Did the agent run the tests first?"]
       },
       "body": "b2",
       "source": {
@@ -86,14 +75,10 @@
           ]
         },
         "questions": [
-          {
-            "question": "What did the agent read first?",
-            "trajectory": "tools"
-          },
+          "What did the agent read first?",
           {
             "question": "Which is cleaner?",
-            "across": "environment",
-            "diff": true
+            "pairwise": true
           }
         ]
       },
@@ -107,13 +92,7 @@
       "name": "across harnesses without a compare",
       "mode": "run",
       "options": {
-        "questions": [
-          {
-            "question": "Which agent explained its change better?",
-            "across": "agent",
-            "diff": true
-          }
-        ]
+        "questions": ["How did the agents differ in how they explained their changes?"]
       },
       "body": "b4",
       "source": {

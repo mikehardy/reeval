@@ -29,6 +29,7 @@ import type {
   RecordMode,
   SecretWarning,
 } from './history/types.ts'
+import type { EvalQuerySource, EvalQuestionContext, QuestionCitation } from './questions/types.ts'
 
 export type {
   CostUsd,
@@ -45,6 +46,19 @@ export type {
   WebEventType,
 } from '@reeval/agents'
 export type { HarnessOptions, SharedOption, ToolName } from '@reeval/agents/options'
+export type {
+  EvalQuerySource,
+  EvalQuestionContext,
+  FreeformQuestionAnswer,
+  PairOrderJudgment,
+  PairwisePairResult,
+  PairwiseQuestionAnswer,
+  PairwiseSummaryRow,
+  QuestionAnswer,
+  QuestionCitation,
+  QuestionTokenUsage,
+  QuestionTrace,
+} from './questions/types.ts'
 
 /** More than zero and at most 596h: `90s`, `15m`, `1h`, or a number of milliseconds. */
 export type Duration = number | `${number}${'ms' | 's' | 'm' | 'h'}`
@@ -450,7 +464,7 @@ export type JudgeTrajectory = boolean | 'tools' | 'full' | TrajectoryView
 type OneInput<I, K extends keyof I> = { [P in K]-?: Exclude<I[P], false | undefined> }
 
 /** At least one of `I`'s keys turned on. */
-export type AtLeastOneInput<I> = { [K in keyof I]-?: OneInput<I, K> & Omit<I, K> }[keyof I]
+type AtLeastOneInput<I> = { [K in keyof I]-?: OneInput<I, K> & Omit<I, K> }[keyof I]
 
 /** The inputs one judge call saw, every key set (`false` when off); `artifacts` is recorded apart. */
 export type ResolvedJudgeStateOptions = {
@@ -2016,236 +2030,44 @@ export type CompareOptions<E = Environment> = {
   agents?: Array<string | Agent>
 }
 
-/**
- * A question a language model answers after the trials: its text, or the text and its options.
- * With `across`, it picks between two trials that differ only in that factor, in both orders;
- * without it, it's asked of each trial on its own. Without a model, the cascaded
- * `question.model` answers, else `analysis.model`, else the judge's when it's a language model.
- * It's shown only the inputs it turns on, at least one.
- */
-export type Question = Omit<QuestionFields, keyof QuestionInputs> & AtLeastOneInput<QuestionInputs>
-
-/** A question's options, before the at-least-one-input rule that `Question` adds. */
-export type QuestionFields = QuestionInputs & {
-  question: string
-  /** `'provider/model'` that answers it, over the cascaded `question.model`. */
-  model?: string
-  /**
-   * The factor it varies when pairing, or both: `'environment'` holds the harness,
-   * `'harness'` holds the environment. Unset, it's asked of each trial on its own.
-   */
-  across?: PairFactor | PairFactor[]
-  /** The answers a question asked of each trial picks from, with a short reason. */
-  choices?: string[]
-  /**
-   * `'all'`: every turn under `turns`, each with its task, output and (with `trajectory`)
-   * trajectory; `'last'`: the last turn only. Default `'all'`.
-   */
-  turns?: 'last' | 'all'
-}
+/** A freeform eval-level question (valid on any eval): a plain string or `{ question, model? }`. */
+export type NonCompareQuestion =
+  | string
+  | {
+      question: string
+      /** Forbidden without `compare`: `pairwise: true` requires a `compare` eval. */
+      pairwise?: never
+      /** `'provider/model'` that answers it, over `explain.model` and `judge.model`. */
+      model?: string
+    }
 
 /**
- * What a question is shown of each trial: a judge's inputs but `contents` (the trials'
- * workspaces are gone when questions are asked). Every input is off unless the question turns it
- * on, and a question turns on at least one.
+ * An eval-level question answered once after all trials finish, using read-only tools over the
+ * eval's results. Never gates or changes pass/fail. Plain strings and `{ question, model? }` run
+ * on any eval; `{ question, pairwise: true, model? }` runs blinded order-swapped comparisons
+ * across matched pairs and requires `compare`.
  */
-export type QuestionInputs = {
-  /** The prompts the trial was sent, once for both sides when they match. */
-  task?: boolean
-  /** The final message: the agent's own account of its work. */
-  output?: boolean
-  /** `status path` lines for the changed files, under `diff`'s patterns. */
-  files?: boolean
-  /**
-   * The diff since the eval started. A list is gitignore-style patterns over workspace paths:
-   * the last matching pattern wins and `!` excludes.
-   */
-  diff?: boolean | string[]
-  /**
-   * The trajectory as text lines: `true` is messages and tool calls with tool output clipped,
-   * `'tools'` tool calls only, `'full'` adds reasoning and whole tool output, each subagent's
-   * events under its spawn call; `{ detail, agent, subagents }` picks the detail and whose events
-   * (`TrajectoryView`). It names each harness's tools, so a pair of two harnesses isn't blind.
-   */
-  trajectory?: JudgeTrajectory
-  /** `c.exec` results; a list shows only those commands, as passed to `c.exec`. */
-  checks?: boolean | string[]
-  /** `c.observe()` values, by name; a list shows only those names. */
-  observations?: boolean | string[]
-  /** Each trial's own captures, by name; `true` sends all of them. */
-  artifacts?: true | string[]
-}
+export type Question =
+  | string
+  | {
+      question: string
+      /** Run blinded order-swapped A/B + B/A comparisons across matched pairs. Requires `compare`. */
+      pairwise?: true
+      /** `'provider/model'` that answers it, over `explain.model` and `judge.model`. */
+      model?: string
+    }
 
-/** A planned question's inputs but `artifacts`, and `turns`: what `compare` resolves. */
-export type QuestionStateOptions = Omit<QuestionInputs, 'artifacts'> & Pick<QuestionFields, 'turns'>
-
-/** `QuestionStateOptions` with every key set: what each side of one question showed. */
-export type ResolvedQuestionStateOptions = {
-  task: boolean
-  output: boolean
-  files: boolean
-  diff: boolean | string[]
-  trajectory: JudgeTrajectory
-  turns: 'last' | 'all'
-  checks: boolean | string[]
-  /** Set only when the question turned it on, so never `false` as written. */
-  observations?: boolean | string[]
-}
-
-/** Defaults for every question below it. What a question is shown is its own, never a default. */
-export type QuestionOptions = {
-  /** `'provider/model'` that answers every question below it without its own `model`. */
-  model?: string
-}
-
-/**
- * A question as planned: its text, the model it names itself, if any, the factors it varies when
- * it's pairwise, its choices, and the inputs it's shown of each trial.
- */
+/** A question as planned for an eval. */
 export type PlannedQuestion = {
-  /** Its place in the eval's `questions`, from 1, kept when a profile drops one before it. */
+  /** Its 1-based position in the eval's `questions` list (`<eval>/questions/<n>.json`). */
   n: number
   question: string
+  /** Set on a blinded pairwise comparison question. */
+  pairwise?: true
+  /** Effective `'provider/model'` (or `'fake'`) that answers it; unset when skipped. */
   model?: string
-  /** Set on a pairwise question; unset, it's asked of each trial. */
-  across?: PairFactor | PairFactor[]
-  choices?: string[]
-  /** The inputs it turns on, besides `artifacts`. */
-  state: QuestionStateOptions
-  artifacts?: true | string[]
-}
-
-/** A matrix factor a pairwise question varies; the others are held. */
-export type PairFactor = 'environment' | 'agent'
-
-/** Which pairs a vote is over: two environments on one harness, or two harnesses on one environment. */
-export type CompareCut = 'within' | 'across'
-
-/** One judgment of one pair of trials, in one order. */
-export type PairVote = {
-  question: string
-  cut: CompareCut
-  /** Set on a within-harness pair: the harness both environments ran on. */
-  harness?: string
-  /** Set on a cross-harness pair: the environment both harnesses ran. */
-  environment?: string
-  /** The run number both trials share, from 1. */
-  run: number
-  /** The two sides by name: environments within a harness, harness ids across. */
-  a: string
-  b: string
-  /** `a`, `b` or `'tie'`, mapped back from the blinded labels. */
-  winner: string | 'tie'
-  /** True for the repeat that showed `b` first. */
-  swapped: boolean
-  /** The model's short reason for this pick; omitted when it gave none. Capped. */
-  reason?: string
-  /** The captures each named side showed, by name; set when the question sends `artifacts`. */
-  artifacts?: { a: string[]; b: string[] }
-  /**
-   * `TrialRecord.key` of side `a`, then `b` (stable cite across runs). Optional on older votes.
-   */
-  trials?: [string, string]
-}
-
-/** A pairwise question's answer: every vote, and each side's wins over decided votes per cut. */
-export type CompareAnswer = {
-  question: string
-  /** `'provider/model'`, or `fake` for `fakeExplain()`. */
-  model: string
-  /** The model id the provider says served the calls, when it reports one. */
-  resolvedModel?: string
-  /** The inputs each side showed, every key resolved; unset on answers recorded before reeval wrote it, which showed the task and the diff. */
-  stateOptions?: ResolvedQuestionStateOptions
-  /** The captures it sent of each side, as asked: `true` for all, or their names. */
-  artifacts?: true | string[]
-  votes: PairVote[]
-  /** Wins over decided pairs, per named side, per cut. */
-  rates: Array<{ cut: CompareCut; name: string; wins: number; n: number }>
-  /** Why some or all of its votes are missing: the model call failed. Outcomes never change. */
-  error?: string
-  /** `questions/<n>.json` under the eval's directory: what the model was sent, per pair and order. */
-  input?: FileRef
-}
-
-/** A screenshot a question sent: its label, and the capture it was; refs only, never the bytes. */
-export type QuestionScreenshot =
-  | {
-      label: string
-      /** The named side it came from. */
-      side: string
-      name: string
-      /** The capture under the run directory; unset when the run kept no artifacts for it. */
-      path?: string
-    }
-  | { label: string; missing: true }
-
-/** One order of one pair as the model was asked it. */
-export type QuestionCall = {
-  cut: CompareCut
-  harness?: string
-  environment?: string
-  run: number
-  /** The two sides by name, as on the votes. */
-  a: string
-  b: string
-  /** True for the repeat that showed `b` first. */
-  swapped: boolean
-  /** Which named side the model saw as A and as B. */
-  labels: { A: string; B: string }
-  system: string
-  /** The prompt as sent, secrets masked; screenshots follow it as image parts. */
-  prompt: string
-  screenshots?: QuestionScreenshot[]
-  /** Set when this call failed. */
-  error?: string
-}
-
-/** `questions/<n>.json`: every call one pairwise question made, in pair order. */
-export type QuestionInput = {
-  question: string
-  model: string
-  stateOptions: ResolvedQuestionStateOptions
-  artifacts?: true | string[]
-  calls: QuestionCall[]
-}
-
-/** A question asked of one trial on its own, and the model's answer. Never gates. */
-export type TrialAnswer = {
-  question: string
-  /** `'provider/model'`, or `fake` for `fakeExplain()`. */
-  model: string
-  /** The model id the provider says served the call, when it reports one. */
-  resolvedModel?: string
-  /** What the trial showed, every key resolved. */
-  stateOptions: ResolvedQuestionStateOptions
-  /** The captures it sent, as asked: `true` for all, or their names. */
-  artifacts?: true | string[]
-  /** The answers it picked from; unset on a free-text question. */
-  choices?: string[]
-  /** One of `choices`; unset on a free-text question and when the call failed. */
-  choice?: string
-  /** The model's answer, or its reason for `choice`; capped, and empty when the call failed. */
-  text: string
-  /** Why there's no answer: the model call failed. Outcomes never change. */
-  error?: string
-  /** `questions/<n>.json` under the trial's directory: what the model was sent. */
-  input?: FileRef
-}
-
-/** A trial's `questions/<n>.json`: the call a question asked of it made. */
-export type TrialQuestionInput = {
-  question: string
-  model: string
-  stateOptions: ResolvedQuestionStateOptions
-  artifacts?: true | string[]
-  choices?: string[]
-  system: string
-  /** The prompt as sent, secrets masked; screenshots follow it as image parts. */
-  prompt: string
-  screenshots?: QuestionScreenshot[]
-  /** Set when the call failed. */
-  error?: string
+  /** Set when a suite disables comparisons (`suite.compare: false`) and drops a pairwise question. */
+  skipped?: string
 }
 
 /** An option a suite can narrow, and `pin` can protect. */
@@ -2352,15 +2174,6 @@ type EvalOptionFields<N extends number = number> = {
   judge?: JudgeOptions
   /** Screenshot defaults for `c.capture()`. Shallow-merged; `viewport` and `model` replace the value. */
   capture?: CaptureOptions
-  /** The model every question that names none of its own is answered by, down the cascade. */
-  question?: QuestionOptions
-  /**
-   * What a language model is asked about the trials, always a list; they never change pass,
-   * fail or the exit code. A question with `across` picks between pairs of trials once they all
-   * end; one without is asked of each trial as it ends. Replaces the inherited list, so `[]`
-   * asks none.
-   */
-  questions?: Question[]
   /** Per trial. */
   timeout?: Duration
   /**
@@ -2402,9 +2215,9 @@ export type EvalSource = {
 /**
  * `compare: false` is not an option here: a suite's `compare: false` strips variants.
  * A compare names every environment, so an inherited `environment` is not applied, and the same
- * object can't set both. `minLift()` in `gate` requires `compare`.
+ * object can't set both. `minLift()` in `gate` and `pairwise: true` in `questions` require `compare`.
  */
-type EnvironmentOrCompare<E, Envs> =
+type EnvironmentOrCompare<E, Envs, NoCompareQ = NonCompareQuestion> =
   | {
       /**
        * What this group or eval runs in: one environment, or a list, each its own cell beside
@@ -2417,6 +2230,11 @@ type EnvironmentOrCompare<E, Envs> =
        * or `false` (or omitted) for report-only. `minLift()` requires `compare`.
        */
       gate?: NonCompareGateOption
+      /**
+       * Eval-level report-only questions answered once after all trials finish using read-only
+       * tools. Never gates. `pairwise: true` requires `compare`. Replaces any inherited list.
+       */
+      questions?: NoCompareQ[]
     }
   | {
       /** Forbidden beside `compare`, whose `baseline` names what the eval runs in. */
@@ -2429,6 +2247,12 @@ type EnvironmentOrCompare<E, Envs> =
        * only; `minLift()` checks the 95% Newcombe-Wilson CI lower bound of lift vs baseline.
        */
       gate?: GateOption
+      /**
+       * Eval-level report-only questions answered once after all trials finish using read-only
+       * tools. Never gates. Set `pairwise: true` for blinded order-swapped A/B comparisons across
+       * matched pairs. Replaces any inherited list.
+       */
+      questions?: Question[]
     }
 
 /** `N` is `trials.bestOf` as written, so an even or fractional literal is a type error. */
@@ -2470,7 +2294,7 @@ export type EvalOptionsData = Omit<EvalOptionFields, 'agents' | 'judge'> & {
   agents?: AgentsData
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: ConfigJudgeOptions
-} & EnvironmentOrCompare<EnvironmentData, EnvironmentListData>
+} & EnvironmentOrCompare<EnvironmentData, EnvironmentListData, NonCompareQuestion>
 
 /** An `Environment` as data, as JSON carries it: without `extend`. */
 export type EnvironmentData = Omit<Environment, 'extend' | 'traits'>
@@ -2690,65 +2514,43 @@ export type FakeExplainModel = {
   /** The model's structured answer, or a function of the digest it was given. */
   output?: unknown | ((digest: unknown) => unknown)
   /**
-   * How it answers pairwise questions: a fixed pick, a function of the blinded pair, or
-   * `{ error }` to fail every call. A pick may be `{ winner, reason? }`. Default `'tie'`.
+   * How it answers `pairwise: true` passes: a fixed pick, a function of the blinded pair, or
+   * `{ error }` to fail every call. A pick may be `{ pick, reasoning? }`. Default `'tie'`.
    */
-  vote?: FakePick | ((pair: BlindPair) => FakePick) | { error: string }
+  vote?: FakePick | ((pair: FakePairInput) => FakePick | Promise<FakePick>) | { error: string }
   /**
-   * How it answers questions asked of each trial: a fixed answer, a function of the trial as
-   * the model sees it, or `{ error }` to fail every call. An answer may be `{ choice?, text? }`.
-   * Default the first of the question's `choices`, with the text `fake answer`.
+   * How it answers freeform eval-level questions: a fixed answer, a function of the eval context
+   * and query source, or `{ error }` to fail every call. Default `'fake answer'`.
    */
-  answer?: FakeAnswer | ((trial: BlindTrial) => FakeAnswer) | { error: string }
+  answer?:
+    | FakeAnswer
+    | ((input: FakeQuestionInput) => FakeAnswer | Promise<FakeAnswer>)
+    | { error: string }
 }
 
-/** A blinded label's pick: the trial shown first (`A`), second (`B`), or neither. */
+/** A blinded label's pick: Candidate A, Candidate B, or tie. */
 export type FakeVote = 'A' | 'B' | 'tie'
 
-/** A fake pairwise pick, optionally with a reason. */
-export type FakePick = FakeVote | { winner: FakeVote; reason?: string }
+/** A fake pairwise pick, optionally with concise reasoning. */
+export type FakePick = FakeVote | { pick: FakeVote; reasoning?: string }
 
-/** A fake per-trial answer: its text, or a choice and its reason. */
-export type FakeAnswer = string | { choice?: string; text?: string }
+/** A fake freeform question answer: plain text, or text with trial citations. */
+export type FakeAnswer = string | { answer: string; citations?: QuestionCitation[] }
 
-/** What a pairwise question's model is shown: the prompt, and the two sides in slot order. */
-export type BlindPair = { question: string; prompt: string; a: BlindSide; b: BlindSide }
-
-/** What a per-trial question's model is shown: the prompt, its choices, and the trial. */
-export type BlindTrial = {
+/** Input passed to a fake freeform question handler. */
+export type FakeQuestionInput = {
   question: string
-  prompt: string
-  choices?: string[]
-  trial: BlindSide
+  context: EvalQuestionContext
+  source: EvalQuerySource
 }
 
-/** A turn of one side, with the inputs its question turned on. */
-export type BlindTurn = { task?: string; output?: string; trajectory?: string }
-
-/**
- * One side of a blinded pair, or the trial a per-trial question is asked of: only the inputs
- * its question turned on. With `turns: 'all'`, `task`, `output` and `trajectory` are
- * under `turns`; a task both sides of a pair share is the pair's prompt's, not either side's.
- */
-export type BlindSide = BlindTurn & {
-  turns?: BlindTurn[]
-  files?: string[]
-  /** The diff as the model sees it: dependency and binary noise dropped. */
-  diff?: string
-  /** A command the other side ran and this one didn't is `{ command, notRun: true }`. */
-  checks?: Array<
-    | { command: string; exitCode: number; stdout: string; stderr: string }
-    | {
-        command: string
-        notRun: true
-      }
-  >
-  /** Its `c.observe()` values; a name the question lists that it never observed is `missing`. */
-  observations?: Array<{ name: string; value: JSONValue } | { name: string; missing: true }>
-  /** Its captures, in the order sent, labeled by position; a name it lacks is `missing`. */
-  artifacts?: Array<
-    { label: string; mediaType: 'image/png'; bytes: number } | { label: string; missing: true }
-  >
+/** Input passed to a fake blinded pairwise pass handler. */
+export type FakePairInput = {
+  question: string
+  context: EvalQuestionContext
+  a: { diff: string; files: string[] }
+  b: { diff: string; files: string[] }
+  source: EvalQuerySource
 }
 
 /** `reeval explain`: a language model (not an evaluation model) and what matters in this project. */
@@ -2811,8 +2613,6 @@ export type ReevalConfig = {
    * binary when `c.capture()` runs; it does not change this object.
    */
   capture?: CaptureOptions
-  /** Defaults for every question: the model that answers it and what it's shown of each trial. Merged down the cascade. */
-  question?: QuestionOptions
   /** The decision model `c.decide()` calls when the call names none. */
   decide?: DecideConfig
   /**
@@ -3053,7 +2853,6 @@ export type ResolvedConfig = {
   judge: ConfigJudgeOptions
   timeoutMs: number
   capture: CaptureOptions
-  question: QuestionOptions
   decide: { model?: string; timeoutMs?: number }
   snapshot: ResolvedSnapshot
   /** Plain-data built-in graders from the config; runtime TS graders load via `configPath`. */

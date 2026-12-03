@@ -26,6 +26,81 @@
     "ErrorKind": {
       "enum": ["aborted", "assertion", "infra", "judge", "timeout"]
     },
+    "FileRef": {
+      "description": "`path` is relative to the run's artifact directory; `sha256` is of the bytes on disk.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "number"
+        },
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": ["bytes", "path", "sha256"]
+    },
+    "FreeformQuestionAnswer": {
+      "description": "A freeform eval-level question answer.",
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string"
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuestionCitation"
+          }
+        },
+        "costUsd": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "error": {
+          "description": "Non-gating runtime error; recorded without failing the run.",
+          "type": "string"
+        },
+        "mode": {
+          "const": "freeform"
+        },
+        "model": {
+          "description": "`'provider/model'`, or `'fake'` for `fakeExplain()`.",
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "resolvedModel": {
+          "description": "The model id the provider reported serving, when available.",
+          "type": "string"
+        },
+        "tokens": {
+          "$ref": "#/$defs/QuestionTokenUsage"
+        },
+        "toolCalls": {
+          "type": "number"
+        },
+        "trace": {
+          "description": "`<eval-slug>/questions/<index>.json` (prompt + tool calls), when artifacts are kept.",
+          "$ref": "#/$defs/FileRef"
+        }
+      },
+      "required": [
+        "answer",
+        "costUsd",
+        "durationMs",
+        "mode",
+        "model",
+        "question",
+        "tokens",
+        "toolCalls"
+      ]
+    },
     "GradeFingerprint": {
       "description": "What makes two grades of the same trial comparable: equal digests, the same grade.",
       "type": "object",
@@ -346,6 +421,171 @@
       },
       "required": ["delayMs", "error"]
     },
+    "PairOrderJudgment": {
+      "description": "One blinded order judgment (`A`, `B`, or `tie`) and its concise reasoning.",
+      "type": "object",
+      "properties": {
+        "pick": {
+          "enum": ["A", "B", "tie"]
+        },
+        "reasoning": {
+          "type": "string"
+        }
+      },
+      "required": ["pick", "reasoning"]
+    },
+    "PairwisePairResult": {
+      "description": "One matched `(baseline#i, variant#i)` pair's reconciled verdict and both order passes.",
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "baseline": {
+          "type": "string"
+        },
+        "baselineTrialId": {
+          "type": "string"
+        },
+        "orders": {
+          "type": "object",
+          "properties": {
+            "ab": {
+              "$ref": "#/$defs/PairOrderJudgment"
+            },
+            "ba": {
+              "$ref": "#/$defs/PairOrderJudgment"
+            }
+          },
+          "required": ["ab", "ba"]
+        },
+        "reasoning": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        },
+        "variantTrialId": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": ["inconsistent", "loss", "tie", "win"]
+        }
+      },
+      "required": [
+        "agentId",
+        "baseline",
+        "baselineTrialId",
+        "orders",
+        "reasoning",
+        "variant",
+        "variantTrialId",
+        "verdict"
+      ]
+    },
+    "PairwiseQuestionAnswer": {
+      "description": "A blinded pairwise eval-level question answer.",
+      "type": "object",
+      "properties": {
+        "costUsd": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "error": {
+          "description": "Non-gating runtime error; recorded without failing the run.",
+          "type": "string"
+        },
+        "mode": {
+          "const": "pairwise"
+        },
+        "model": {
+          "description": "`'provider/model'`, or `'fake'` for `fakeExplain()`.",
+          "type": "string"
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PairwisePairResult"
+          }
+        },
+        "question": {
+          "type": "string"
+        },
+        "resolvedModel": {
+          "description": "The model id the provider reported serving, when available.",
+          "type": "string"
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PairwiseSummaryRow"
+          }
+        },
+        "tokens": {
+          "$ref": "#/$defs/QuestionTokenUsage"
+        },
+        "toolCalls": {
+          "type": "number"
+        },
+        "trace": {
+          "description": "`<eval-slug>/questions/<index>.json` (prompt + tool calls), when artifacts are kept.",
+          "$ref": "#/$defs/FileRef"
+        }
+      },
+      "required": [
+        "costUsd",
+        "durationMs",
+        "mode",
+        "model",
+        "pairs",
+        "question",
+        "summary",
+        "tokens",
+        "toolCalls"
+      ]
+    },
+    "PairwiseSummaryRow": {
+      "description": "Aggregated pairwise verdicts for one `(agentId, baseline, variant)` comparison.",
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "baseline": {
+          "type": "string"
+        },
+        "inconsistent": {
+          "type": "number"
+        },
+        "losses": {
+          "type": "number"
+        },
+        "ties": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "variant": {
+          "type": "string"
+        },
+        "wins": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "agentId",
+        "baseline",
+        "inconsistent",
+        "losses",
+        "ties",
+        "total",
+        "variant",
+        "wins"
+      ]
+    },
     "PrepareFailureRecord": {
       "description": "The sandbox a trial needed that couldn't be prepared before the run, on each trial that needed it: its provider's stage (Docker's `image`, `from`, `dockerfile`, `harness` or `install`, or `workspace` for a git workspace, whose `ref` is `repo#ref:path`), what was being made, the class (`config`, `transient` after the retries, or `resource`), a named cause (`enospc`, `oom`), the build log, and the levels that set it.",
       "type": "object",
@@ -414,6 +654,55 @@
         }
       },
       "required": ["cause", "status"]
+    },
+    "QuestionAnswer": {
+      "description": "One persisted answer under `EvalEntry.answers`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FreeformQuestionAnswer"
+        },
+        {
+          "$ref": "#/$defs/PairwiseQuestionAnswer"
+        }
+      ]
+    },
+    "QuestionCitation": {
+      "description": "A grounded citation back to a specific trial, step, or file.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "step": {
+          "type": "number"
+        },
+        "trialId": {
+          "type": "string"
+        }
+      },
+      "required": ["trialId"]
+    },
+    "QuestionTokenUsage": {
+      "description": "Token usage for a question model run.",
+      "type": "object",
+      "properties": {
+        "cacheRead": {
+          "type": "number"
+        },
+        "cacheWrite": {
+          "type": "number"
+        },
+        "input": {
+          "type": "number"
+        },
+        "output": {
+          "type": "number"
+        },
+        "reasoning": {
+          "type": "number"
+        }
+      },
+      "required": ["input", "output"]
     },
     "RegradeAction": {
       "description": "What a regrade did with one grader on one trial: `kept` it (unchanged, or not selected), `rescored` its stored grade (its score, weight or required changed), `recomputed` it (its fingerprint changed: `changed` names the parts), ran a `new` grader, left one the eval no longer has (`not-found`), kept one whose inputs the run didn't keep (`inputs-missing`, with `reason`) or kept one whose grade couldn't be had (`failed`: a judge that errored, a grader sandbox that didn't start, a timeout or an interrupt, with the error as `reason`). A code grader's own throw is `recomputed`, its grade holding the error and scoring 0 as a run's does.",
@@ -485,6 +774,18 @@
       "properties": {
         "at": {
           "type": "string"
+        },
+        "evalAnswers": {
+          "description": "Re-run eval-level question answers by eval id, written when `reeval regrade --questions` ran.",
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/QuestionAnswer"
+            }
+          }
         },
         "git": {
           "description": "The commit the graders were read at; null outside a git repository.",

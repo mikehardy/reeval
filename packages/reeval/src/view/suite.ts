@@ -18,14 +18,14 @@ import type {
   UpstreamCount,
 } from '../history/types.ts'
 import { COMPARE_TRIALS } from '../stats.ts'
-import type { ErrorKind, GateResult, Outcome, TrialFailure } from '../types.ts'
+import type { ErrorKind, GateResult, Outcome, QuestionAnswer, TrialFailure } from '../types.ts'
 import { cellEffort } from './effort.ts'
 import { caseLabel } from './family.ts'
 import { cellIsGated, cellMetrics, targetCells, trialCostUsd } from './gate.ts'
 import { gateShortName } from './gate-display.ts'
 import { checksByLabel, checkTries, labeledJudgments } from './judgments.ts'
 import { cellMeasures, familyMeasures, type Measure } from './measures.ts'
-import { notRunYet, runOutcome, trialAnswerRows } from './model.ts'
+import { notRunYet, runOutcome } from './model.ts'
 import { type ObservedTally, observedTallies } from './observations.ts'
 import { scorePercent } from './report/format.ts'
 
@@ -141,11 +141,8 @@ export type EvalResult = {
   pooled: PooledEnvironment[] | null
   /** A family's `{ passRate }` cells, each gated on its rate over the cases; null on a single eval. */
   rates: PooledRate[] | null
-  /**
-   * Its questions' answers: the pairwise ones, then those asked of each trial. On a family,
-   * each question asked of any case, in first-asked order, summed over the cases that answered it.
-   */
-  questions: Array<QuestionResult | TrialQuestionResult>
+  /** Its eval-level questions' answers (report-only). */
+  questions: QuestionResult[]
   /** Each name its trials observed with `c.observe`, tallied per cell; with cases, over every case. */
   observations: ObservedTally[]
   /** Per-trial passing score threshold. */
@@ -232,31 +229,8 @@ export type LostGrade = {
   error: string | null
 }
 
-/** A pairwise question: each side's wins over the pairs the model decided. Never gates. */
-export type QuestionResult = {
-  kind: 'pairs'
-  question: string
-  /** Pairs voted, each counted once per order it was asked in. */
-  votes: number
-  rates: Array<{ cut: 'within' | 'across'; name: string; wins: number; n: number }>
-  /** Why some or all of its votes are missing: the model call failed. */
-  error: string | null
-}
-
-/** A question asked of each trial on its own: what each one answered. Never gates. */
-export type TrialQuestionResult = {
-  kind: 'trials'
-  question: string
-  /** Trials it was asked of, failed calls included. */
-  asked: number
-  /** How many trials picked each choice, in the question's order; null on a free-text question. */
-  choices: Array<{ choice: string; n: number }> | null
-  /** Each trial's answer, in trial order; failed calls left out. */
-  answers: Array<{ trial: string; choice: string | null; text: string }>
-  /** Calls that failed, and the first one's error. */
-  failed: number
-  error: string | null
-}
+/** An eval-level question answer (freeform or blinded pairwise). Never gates. */
+export type QuestionResult = QuestionAnswer
 
 export type CaseResult = {
   path: string
@@ -670,31 +644,8 @@ function errorsOf(e: EvalEntry, cell: CellRecord): CellError[] {
   return out
 }
 
-function questionsOf(e: EvalEntry): Array<QuestionResult | TrialQuestionResult> {
-  const pairs = (e.answers ?? []).map(
-    (a): QuestionResult => ({
-      kind: 'pairs',
-      question: a.question,
-      votes: a.votes.length,
-      rates: a.rates.map((r) => ({ cut: r.cut, name: r.name, wins: r.wins, n: r.n })),
-      error: a.error ?? null,
-    }),
-  )
-  const each = trialAnswerRows(e).map((row): TrialQuestionResult => {
-    const failed = row.answers.filter((a) => a.error !== null)
-    return {
-      kind: 'trials',
-      question: row.question,
-      asked: row.answers.length,
-      choices: row.choices,
-      answers: row.answers
-        .filter((a) => a.error === null)
-        .map((a) => ({ trial: a.trial, choice: a.choice, text: a.text })),
-      failed: failed.length,
-      error: failed[0]?.error ?? null,
-    }
-  })
-  return [...pairs, ...each]
+function questionsOf(e: EvalEntry): QuestionResult[] {
+  return [...(e.answers ?? [])]
 }
 
 function effortOf(e: EvalEntry, cell: CellRecord): EffortCounters | null {
@@ -1035,48 +986,67 @@ function outcomeOf(e: EvalEntry): ResultOutcome {
 const caseVerdict = (e: EvalEntry): ResultOutcome =>
   e.verdict === 'family' && e.outcome === 'fail' ? 'pass' : outcomeOf(e)
 
-/** Each question any case asked, in first-asked order, with its votes or answers summed over the cases. */
-function familyQuestions(cases: readonly EvalEntry[]): Array<QuestionResult | TrialQuestionResult> {
-  const out = new Map<string, QuestionResult | TrialQuestionResult>()
-  for (const q of cases.flatMap(questionsOf)) {
-    const key = `${q.kind}\0${q.question}`
-    const have = out.get(key)
-    if (!have) {
-      out.set(
-        key,
-        q.kind === 'pairs'
-          ? { ...q, rates: q.rates.map((r) => ({ ...r })) }
-          : {
-              ...q,
-              choices: q.choices?.map((c) => ({ ...c })) ?? null,
-              answers: [...q.answers],
-            },
-      )
-      continue
-    }
-    have.error ??= q.error
-    if (have.kind === 'trials' && q.kind === 'trials') {
-      have.asked += q.asked
-      have.failed += q.failed
-      have.answers.push(...q.answers)
-      for (const c of q.choices ?? []) {
-        const same = have.choices?.find((x) => x.choice === c.choice)
-        if (same) same.n += c.n
+/** Eval-level questions summed across every case in a family that answered them. */
+function familyQuestions(cases: readonly EvalEntry[]): QuestionResult[] {
+  const byKey = new Map<string, QuestionResult>()
+  for (const c of cases) {
+    for (const a of c.answers ?? []) {
+      const key = `${a.mode}\0${a.question}`
+      const existing = byKey.get(key)
+      if (!existing) {
+        byKey.set(
+          key,
+          a.mode === 'pairwise'
+            ? {
+                ...a,
+                pairs: [...a.pairs],
+                summary: a.summary.map((s) => ({ ...s })),
+              }
+            : { ...a },
+        )
+        continue
       }
-      continue
-    }
-    if (have.kind !== 'pairs' || q.kind !== 'pairs') continue
-    have.votes += q.votes
-    for (const r of q.rates) {
-      const same = have.rates.find((x) => x.cut === r.cut && x.name === r.name)
-      if (!same) have.rates.push({ ...r })
-      else {
-        same.wins += r.wins
-        same.n += r.n
+      if (existing.mode === 'pairwise' && a.mode === 'pairwise') {
+        existing.pairs.push(...a.pairs)
+        const bySummary = new Map(
+          existing.summary.map((s) => [`${s.agentId}\0${s.baseline}\0${s.variant}`, s]),
+        )
+        for (const s of a.summary) {
+          const sk = `${s.agentId}\0${s.baseline}\0${s.variant}`
+          const row = bySummary.get(sk)
+          if (row) {
+            row.wins += s.wins
+            row.losses += s.losses
+            row.ties += s.ties
+            row.inconsistent += s.inconsistent
+            row.total += s.total
+          } else {
+            const copy = { ...s }
+            bySummary.set(sk, copy)
+            existing.summary.push(copy)
+          }
+        }
+        existing.toolCalls += a.toolCalls
+        existing.costUsd = Math.round((existing.costUsd + a.costUsd) * 1e6) / 1e6
+        existing.durationMs += a.durationMs
+        existing.tokens = {
+          input: existing.tokens.input + a.tokens.input,
+          output: existing.tokens.output + a.tokens.output,
+          ...(existing.tokens.cacheRead !== undefined || a.tokens.cacheRead !== undefined
+            ? { cacheRead: (existing.tokens.cacheRead ?? 0) + (a.tokens.cacheRead ?? 0) }
+            : {}),
+          ...(existing.tokens.cacheWrite !== undefined || a.tokens.cacheWrite !== undefined
+            ? { cacheWrite: (existing.tokens.cacheWrite ?? 0) + (a.tokens.cacheWrite ?? 0) }
+            : {}),
+          ...(existing.tokens.reasoning !== undefined || a.tokens.reasoning !== undefined
+            ? { reasoning: (existing.tokens.reasoning ?? 0) + (a.tokens.reasoning ?? 0) }
+            : {}),
+        }
+        if (a.error && !existing.error) existing.error = a.error
       }
     }
   }
-  return [...out.values()]
+  return [...byKey.values()]
 }
 
 function familyResult(
