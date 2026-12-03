@@ -5,6 +5,6 @@ every-part    antigravity:gemini-3.8-flash-low/review/docker  baseline  ungated 
               cursor:composer-2.5/review/docker               baseline  ungated  ×1  plugins review (skills, agents, commands, hooks, mcp, rules)
 excluded: —
 image docker · antigravity · 2 evals
-  base  reeval-sandbox:antigravity-0.1.17  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:antigravity-0.1.18  (reeval's image: pulled or built when missing or when its key changed)
 image docker · cursor · 2 evals
   base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
