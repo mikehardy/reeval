@@ -57,15 +57,15 @@
   ],
   "redirects": {
     "/": "/overview",
-    "/reference/matchers": "/evaluations/grading/assertions",
+    "/reference/matchers": "/evaluations/grading/graders",
     "/getting-started/the-space": "/overview",
     "/getting-started/how-you-use-it": "/overview",
     "/getting-started/works-with": "/configuration/agents",
     "/evals/evaluate": "/evaluations/evaluate",
     "/evals/turns": "/evaluations/task/turns",
-    "/evals/checks": "/evaluations/grading/assertions",
-    "/evals/judges": "/evaluations/grading/judgments",
-    "/evals/questions": "/evaluations/grading/questions",
+    "/evals/checks": "/evaluations/grading/graders",
+    "/evals/judges": "/evaluations/grading/graders",
+    "/evals/questions": "/evaluations/grading/graders",
     "/evals/groups": "/evaluations/task/groups",
     "/evals/cases": "/evaluations/task/cases",
     "/evals/servers": "/evaluations/task/apps",
@@ -100,7 +100,7 @@
     "/comparisons/compare": "/results/compare/lift",
     "/comparisons/statistics": "/reference/statistics",
     "/evals/ci": "/evaluations/runs/ci",
-    "/evals/profiles": "/evaluations/runs/profiles",
+    "/evals/profiles": "/evaluations/runs/suites",
     "/evals/running": "/evaluations/runs/running",
     "/history": "/evaluations/runs/recording",
     "/history/queries": "/results/inspection/queries",
@@ -112,7 +112,7 @@
     "/concepts/egress": "/configuration/environments/egress",
     "/concepts/fingerprints": "/results/compare/past-runs",
     "/concepts/insights": "/results/explain",
-    "/concepts/judges": "/evaluations/grading/judgments",
+    "/concepts/judges": "/evaluations/grading/graders",
     "/concepts/lift": "/results/compare/lift",
     "/concepts/matrix": "/reference/glossary",
     "/concepts/options": "/reference/options",
@@ -128,8 +128,8 @@
     "/guide/harnesses": "/configuration/agents",
     "/guide/history": "/evaluations/runs/recording",
     "/guide/multi-turn": "/evaluations/task/turns",
-    "/guide/profiles": "/evaluations/runs/profiles",
-    "/guide/questions": "/evaluations/grading/questions",
+    "/guide/profiles": "/evaluations/runs/suites",
+    "/guide/questions": "/evaluations/grading/graders",
     "/guide/sandboxes": "/configuration/sandboxes",
     "/guide/secrets-and-egress": "/configuration/environments/secrets",
     "/guide/studio": "/results/inspection/studio",
@@ -180,7 +180,7 @@
     "/reference/harness/opencode": "/configuration/agents/opencode",
     "/reference/harness/pi": "/configuration/agents/pi",
     "/reference/helpers": "/reference/environment-helpers",
-    "/reference/judges": "/evaluations/grading/judgments",
+    "/reference/judges": "/evaluations/grading/graders",
     "/reference/sandbox/docker": "/configuration/sandboxes/docker",
     "/reference/sandbox/fake": "/configuration/sandboxes",
     "/reference/sandbox/podman": "/configuration/sandboxes/podman",
@@ -193,11 +193,13 @@
     "/write/cases": "/evaluations/task/cases",
     "/write/groups": "/evaluations/task/groups",
     "/write/apps": "/evaluations/task/apps",
-    "/write/assertions": "/evaluations/grading/assertions",
-    "/write/judgments": "/evaluations/grading/judgments",
-    "/write/questions": "/evaluations/grading/questions",
+    "/write/assertions": "/evaluations/grading/graders",
+    "/write/judgments": "/evaluations/grading/graders",
+    "/write/questions": "/evaluations/grading/graders",
     "/runs/running": "/evaluations/runs/running",
-    "/runs/profiles": "/evaluations/runs/profiles",
+    "/runs/profiles": "/evaluations/runs/suites",
+    "/evaluations/runs/profiles": "/evaluations/runs/suites",
+    "/reference/profiles": "/reference/suites",
     "/runs/recording": "/evaluations/runs/recording",
     "/runs/ci": "/evaluations/runs/ci",
     "/recipes/skill-comparison": "/recipes/measure-a-skill",
@@ -353,6 +355,10 @@
               "href": "/evaluations/task/groups"
             },
             {
+              "title": "Oracles",
+              "href": "/evaluations/task/oracles"
+            },
+            {
               "title": "Apps",
               "href": "/evaluations/task/apps"
             }
@@ -362,16 +368,8 @@
           "group": "Grading",
           "pages": [
             {
-              "title": "Assertions",
-              "href": "/evaluations/grading/assertions"
-            },
-            {
-              "title": "Judgments",
-              "href": "/evaluations/grading/judgments"
-            },
-            {
-              "title": "Questions",
-              "href": "/evaluations/grading/questions"
+              "title": "Graders",
+              "href": "/evaluations/grading/graders"
             }
           ]
         },
@@ -383,12 +381,16 @@
               "href": "/evaluations/runs/running"
             },
             {
+              "title": "Gates",
+              "href": "/evaluations/runs/gates"
+            },
+            {
               "title": "Hosted",
               "href": "/getting-started/cloud"
             },
             {
-              "title": "Profiles",
-              "href": "/evaluations/runs/profiles"
+              "title": "Suites",
+              "href": "/evaluations/runs/suites"
             },
             {
               "title": "Recording",
@@ -522,6 +524,14 @@
             {
               "title": "Boat",
               "href": "/configuration/sandboxes/boat"
+            },
+            {
+              "title": "Daytona",
+              "href": "/configuration/sandboxes/daytona"
+            },
+            {
+              "title": "Vercel",
+              "href": "/configuration/sandboxes/vercel"
             }
           ]
         },
@@ -596,14 +606,14 @@
               "title": "Queries",
               "href": "/results/inspection/queries"
             },
-        {
-          "title": "OpenTelemetry",
-          "href": "/results/inspection/opentelemetry"
-        },
-        {
-          "title": "ATIF",
-          "href": "/results/inspection/atif"
-        }
+            {
+              "title": "OpenTelemetry",
+              "href": "/results/inspection/opentelemetry"
+            },
+            {
+              "title": "ATIF",
+              "href": "/results/inspection/atif"
+            }
           ]
         }
       ]
@@ -637,8 +647,8 @@
           "href": "/reference/configuration"
         },
         {
-          "title": "Profiles",
-          "href": "/reference/profiles"
+          "title": "Suites",
+          "href": "/reference/suites"
         },
         {
           "title": "CLI",
