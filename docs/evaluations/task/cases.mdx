@@ -3,7 +3,7 @@ title: "Evaluate many cases"
 description: "Run the same task over a list of cases and read one result."
 ---
 
-The `cases` option runs one task over a list of inputs. Every case shares the options and the body, which takes the case as its second argument. A task with cases is one task, its cases inside it: under `target: regression()` a failing case fails it. For how cases multiply cells and trials, see [Cell](/reference/glossary#cell).
+The `cases` option runs one task over a list of inputs. Every case shares the options and the body, which takes the case as its second argument. A task with cases is one task, its cases inside it: under `gate: allPass()`, a failing case fails it. For how cases multiply cells and trials, see [Cell](/reference/glossary#cell).
 
 <Info>
 For tasks that pass or fail on their own, give each one its own `*.eval.ts` file instead of `cases`.
@@ -76,8 +76,8 @@ npx reeval run --dry-run
 The task lists its case count in the `notes` column:
 
 ```text
-eval                                                 agents     variants  runs  attempts  notes
-with-cases.eval.ts › adds a function to src/math.js  1          —         1     3         3 cases
+eval                                                 agents  variants  trials  total  gate         notes
+with-cases.eval.ts › adds a function to src/math.js  1       —         1       3      report-only  3 cases
 ```
 
 </Step>
@@ -87,7 +87,7 @@ Run the task. It prints one row; a miss, or `-v` as here, adds a row per case wi
 
 ```text
 with-cases.eval.ts
-└─ · with-cases  mean 100% · 3/3 cases hit 100% (pass@1)  capability(1)
+· with-cases  report-only
      #subtract  100%
      #multiply  100%
      #power     100%
@@ -100,7 +100,7 @@ The rows list only the cases that cost points, at most eight; `-v` lists every c
 
 ## Report the mean over the cases
 
-Under the default target, `capability()`, a failing case fails the task but never the run, and the result prints the mean over the cases:
+With no gate, a failing case only reports: it fails neither the task nor the run, and the result prints the mean over the cases:
 
 ```ts title="evals/rate.eval.ts"
 import { defineEval, defineGrader } from '{{ pkg }}'
@@ -120,15 +120,15 @@ Two of three cases pass, a mean of 67% (shown with `-v`):
 
 ```text
 evals/rate.eval.ts
-└─ · rate  mean 67% · 2/3 cases hit 100% (pass@1)  capability(1)
+· rate  report-only
      #a  100%
      #b  100%
      #c  0%    not-c 0%
 ```
 
-Under `target: regression()`, a failing case fails the run too. A case whose every trial hit an infra error makes the task an infra error, unless another case fails.
+With `gate: allPass()`, a failing case fails the run too. A case whose every trial hit an infra error makes the task an infra error, unless another case fails.
 
-In the record, the cases are rows in the task's `cases`. Case `c` keeps its `fail`, which fails the task. Under a target that blocks, `reeval compare` names a case that regressed inside the task's row, and `--fail-on-regression` reads the task's final state.
+In the record, the cases are rows in the task's `cases`. Case `c` keeps its `fail`, which fails the task. With a gate, `reeval diff` names a case that regressed inside the task's row, and `--fail-on-regression` reads the task's final state.
 
 ## Run a case on some environments
 
@@ -149,7 +149,7 @@ export default defineEval({
 
 The `reeval run --dry-run` notes list each pair left out, such as `where excludes 2 pairs · excluded on vite-app: q002, q004`, the run's case table shows `–` for them, and each case in the record's `cases` keeps its own in `excluded` (`whereExcluded` in `--dry-run --json`). The task's own `excluded` lists every pair, including a case `where` leaves out everywhere, which runs nothing. With `compare`, the baseline's answer holds for every variant. Reading `harness` decides each agent harness on its own. `where` is TypeScript only.
 
-`where` gives the same answer every run. To run only some environments now, filter the cells with [`reeval run --trait stack=next`](/reference/cli#filtering-cells-by-trait) or a profile's [`limit.traits`](/reference/profiles#traits) instead.
+`where` gives the same answer every run. To run only some environments now, filter the cells with [`reeval run --trait stack=next`](/reference/cli#filtering-cells-by-trait) instead.
 
 ## Compare over cases
 
@@ -157,8 +157,8 @@ Cases with `compare` report one effect per variant, paired by case, with the bas
 
 ```text
 with-case-lift.eval.ts
-└─ ✓ with-case-lift  mean 100% · 6/6 runs at 100%  regression(1)
-     arm              pass            vs control
+· with-case-lift  report-only
+     arm              pass            vs baseline
      math             0 of 6
      jsdoc            6 of 6  helped  "JSDoc block" +100 pts
 ```

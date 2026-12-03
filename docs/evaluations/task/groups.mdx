@@ -59,7 +59,7 @@ The billing task spreads `billing` and keeps `shared`'s `plain` environment and 
 
 ## Override an option in one task
 
-An `environment`, `timeout`, `runs`, `target`, or `sandbox` on one `defineEval` call replaces the spread value for that task. The other tasks keep the shared value. In the `evals/shoehorn/build-only-fields.eval.ts` file, give one task a longer timeout:
+An `environment`, `timeout`, `trials`, `gate`, or `sandbox` on one `defineEval` call replaces the spread value for that task. The other tasks keep the shared value. In the `evals/shoehorn/build-only-fields.eval.ts` file, give one task a longer timeout:
 
 ```ts title="evals/shoehorn/build-only-fields.eval.ts"
 export default defineEval({
@@ -87,7 +87,7 @@ The header counts the tasks, cells, and trials, and estimates the time. Each row
 
 ## See how options cascade
 
-Options cascade from the config and profile `defaults` to each eval. For the full order, see [The cascade](/reference/options#the-cascade). Tags on the eval add up with profile tags, so `npx reeval run --tag smoke` runs both tasks above. For more information about filtering by tag, see [Filter tasks](/evaluations/runs/running#filter-tasks).
+Options cascade from the config and suite `defaults` to each eval. For the full order, see [The cascade](/reference/options#the-cascade). Tags on the eval add up with suite tags, so `npx reeval run --tag smoke` runs both tasks above. For more information about filtering by tag, see [Filter tasks](/evaluations/runs/running#filter-tasks).
 
 ## Reference
 

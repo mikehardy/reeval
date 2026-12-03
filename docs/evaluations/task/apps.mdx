@@ -83,9 +83,9 @@ judge('Does the error page keep both fields and show one error message?', {
 }),
 ```
 
-For more information about the judge and its model, see [Judgments](/evaluations/grading/judgments).
+For more information about the judge and its model, see [Graders](/evaluations/grading/graders).
 
-In a comparison, a comparative grader shows each side's own capture when its `artifacts` names the captures, or is `true`, so the model sees the baseline's page beside the variant's. For more information about comparative graders, see [Grade across trials](/evaluations/grading/questions).
+In a comparison, a comparative grader shows each side's own capture when its `artifacts` names the captures, or is `true`, so the model sees the baseline's page beside the variant's. For more information about comparative graders, see [Graders](/evaluations/grading/graders).
 
 ## Set the viewport and browser
 
@@ -99,4 +99,4 @@ The viewport defaults to 1280×720. In the `evals/sign-in.eval.ts` file, set the
 
 ## Reference
 
-For more information about every argument `c.serve` takes, see [`c.serve`](/reference/attempt-context#cserve). For more information about every capture field, see [`c.capture`](/reference/attempt-context#ccapture). For runnable projects, see [`with-capture`](https://github.com/reeval-ai/reeval/tree/main/examples/with-capture) and [`with-capture-journey`](https://github.com/reeval-ai/reeval/tree/main/examples/with-capture-journey).
+For more information about every argument `c.serve` takes, see [`c.serve`](/reference/trial-context#cserve). For more information about every capture field, see [`c.capture`](/reference/trial-context#ccapture). For runnable projects, see [`with-capture`](https://github.com/reeval-ai/reeval/tree/main/examples/with-capture) and [`with-capture-journey`](https://github.com/reeval-ai/reeval/tree/main/examples/with-capture-journey).
