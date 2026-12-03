@@ -32,7 +32,7 @@ import {
   synthesizeFallbackTitle,
 } from '../src/sessions/paths.ts'
 import { buildSessionsReport, formatSessionsReport } from '../src/sessions/report.ts'
-import { snapshotContext } from '../src/sessions/snapshot.ts'
+import { harnessLazyTokens, snapshotContext } from '../src/sessions/snapshot.ts'
 import { classifySessionSlice, evaluateSpec } from '../src/sessions/spec.ts'
 import { generateSessionEval } from '../src/sessions/to-eval.ts'
 import { parseTranscriptJsonl } from '../src/sessions/transcript.ts'
@@ -251,13 +251,124 @@ describe('context snapshotter', () => {
     assert.ok((globRule?.lazyTokens ?? 0) > 0)
 
     const agentsMd = snap.files.find((f) => f.path === 'AGENTS.md')
-    assert.equal(agentsMd?.eagerTokensClaude, 0, 'bare AGENTS.md is not auto-loaded by Claude Code')
+    assert.equal(
+      agentsMd?.eagerTokensClaude,
+      0,
+      'bare AGENTS.md is not auto-loaded by Claude Code when CLAUDE.md exists',
+    )
     assert.ok((agentsMd?.eagerTokensCursor ?? 0) > 0)
 
     // Editing a spec doc changes the deterministic snapshot hash.
     writeFileSync(join(repo, 'okf-bundle/testing/guide.md'), '# Updated guide\n', 'utf8')
     const snap2 = snapshotContext(repo, [spec])
     assert.notEqual(snap2.hash, snap.hash)
+  })
+
+  test('classifies AGENTS.md and .claude/AGENTS.md (plus @-imports) as eager for Claude Code only when no CLAUDE*.md exists', () => {
+    // 1. No CLAUDE.md / .claude/CLAUDE.md / CLAUDE.local.md: AGENTS.md and its @-imports are eager.
+    const repoAgentsOnly = makeTempRepo({
+      'AGENTS.md': '# Repo guide\n@docs/eager-shared.md\nSee [lazy](docs/lazy-link.md).\n',
+      'docs/eager-shared.md': '# Shared eager standards\n'.repeat(15),
+      'docs/lazy-link.md': '# Lazy reference doc\n'.repeat(15),
+    })
+    const snapAgentsOnly = snapshotContext(repoAgentsOnly)
+    const byPath1 = new Map(snapAgentsOnly.files.map((f) => [f.path, f]))
+
+    const agents1 = byPath1.get('AGENTS.md')!
+    assert.ok(agents1.eagerTokensClaude > 0, 'AGENTS.md is eager for Claude Code without CLAUDE.md')
+    assert.ok(agents1.eagerTokensCursor > 0, 'AGENTS.md is eager for Cursor')
+    assert.equal(agents1.lazyTokens, 0)
+    assert.equal(harnessLazyTokens(agents1, 'claude-code'), 0)
+
+    const shared1 = byPath1.get('docs/eager-shared.md')!
+    assert.ok(shared1.eagerTokensClaude > 0, '@-import in AGENTS.md is eager for Claude Code')
+    assert.equal(shared1.eagerTokensCursor, 0)
+    assert.equal(harnessLazyTokens(shared1, 'claude-code'), 0)
+    assert.ok(harnessLazyTokens(shared1, 'cursor') > 0)
+
+    const lazy1 = byPath1.get('docs/lazy-link.md')!
+    assert.equal(lazy1.eagerTokensClaude, 0, 'regular markdown link stays lazy')
+    assert.equal(lazy1.eagerTokensCursor, 0)
+    assert.ok(harnessLazyTokens(lazy1, 'claude-code') > 0)
+
+    // 2. .claude/AGENTS.md without any CLAUDE*.md: eager for Claude Code (and its @-imports), not Cursor.
+    const repoDotClaudeAgents = makeTempRepo({
+      '.claude/AGENTS.md': '# Claude agents guide\n@../docs/claude-imported.md\n',
+      'docs/claude-imported.md': '# Imported from .claude/AGENTS.md\n'.repeat(10),
+    })
+    const snapDotClaudeAgents = snapshotContext(repoDotClaudeAgents)
+    const byPath2 = new Map(snapDotClaudeAgents.files.map((f) => [f.path, f]))
+
+    const dotAgents = byPath2.get('.claude/AGENTS.md')!
+    assert.ok(dotAgents.eagerTokensClaude > 0)
+    assert.equal(dotAgents.eagerTokensCursor, 0)
+    assert.equal(dotAgents.lazyTokens, 0)
+    assert.equal(harnessLazyTokens(dotAgents, 'claude-code'), 0)
+
+    const dotImported = byPath2.get('docs/claude-imported.md')!
+    assert.ok(dotImported.eagerTokensClaude > 0)
+    assert.equal(harnessLazyTokens(dotImported, 'claude-code'), 0)
+
+    // 3. Each CLAUDE*.md variant (CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md) suppresses bare
+    //    AGENTS.md and .claude/AGENTS.md auto-loading unless explicitly @-imported.
+    for (const claudeMdPath of ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md']) {
+      const repoWithClaude = makeTempRepo({
+        [claudeMdPath]: '# Claude rules\n@docs/from-claude.md\n',
+        'AGENTS.md': '# Agents\n@docs/from-agents.md\n',
+        '.claude/AGENTS.md': '# Dot Claude Agents\n@docs/from-dot-agents.md\n',
+        'docs/from-claude.md': '# From Claude\n'.repeat(10),
+        'docs/from-agents.md': '# From Agents\n'.repeat(10),
+        'docs/from-dot-agents.md': '# From Dot Agents\n'.repeat(10),
+      })
+      const snapWithClaude = snapshotContext(repoWithClaude)
+      const byPath3 = new Map(snapWithClaude.files.map((f) => [f.path, f]))
+
+      const claudeFile = byPath3.get(claudeMdPath)!
+      assert.ok(claudeFile.eagerTokensClaude > 0, `${claudeMdPath} is eager for Claude Code`)
+      assert.equal(claudeFile.eagerTokensCursor, 0)
+      assert.equal(claudeFile.lazyTokens, 0)
+
+      assert.ok(
+        (byPath3.get('docs/from-claude.md')?.eagerTokensClaude ?? 0) > 0,
+        `@-import from ${claudeMdPath} is eager for Claude Code`,
+      )
+
+      const bareAgents = byPath3.get('AGENTS.md')!
+      assert.equal(
+        bareAgents.eagerTokensClaude,
+        0,
+        `AGENTS.md is not eager for Claude Code when ${claudeMdPath} exists`,
+      )
+      assert.ok(bareAgents.eagerTokensCursor > 0)
+      assert.ok(bareAgents.lazyTokens > 0)
+      assert.ok(harnessLazyTokens(bareAgents, 'claude-code') > 0)
+      assert.equal(
+        byPath3.get('docs/from-agents.md')?.eagerTokensClaude,
+        0,
+        `@-import inside bare AGENTS.md is not eager when ${claudeMdPath} exists`,
+      )
+
+      const bareDotAgents = byPath3.get('.claude/AGENTS.md')!
+      assert.equal(
+        bareDotAgents.eagerTokensClaude,
+        0,
+        `.claude/AGENTS.md is not eager when ${claudeMdPath} exists`,
+      )
+      assert.ok(bareDotAgents.lazyTokens > 0)
+      assert.equal(byPath3.get('docs/from-dot-agents.md')?.eagerTokensClaude, 0)
+    }
+
+    // 4. When CLAUDE.md explicitly @-imports AGENTS.md, AGENTS.md and its transitive @-imports are eager.
+    const repoImportedAgents = makeTempRepo({
+      'CLAUDE.md': '# Claude\n@AGENTS.md\n',
+      'AGENTS.md': '# Agents\n@docs/transitive.md\n',
+      'docs/transitive.md': '# Transitive\n'.repeat(10),
+    })
+    const snapImported = snapshotContext(repoImportedAgents)
+    const byPath4 = new Map(snapImported.files.map((f) => [f.path, f]))
+    assert.ok((byPath4.get('AGENTS.md')?.eagerTokensClaude ?? 0) > 0)
+    assert.equal(byPath4.get('AGENTS.md')?.lazyTokens, 0)
+    assert.ok((byPath4.get('docs/transitive.md')?.eagerTokensClaude ?? 0) > 0)
   })
 })
 
@@ -1474,6 +1585,8 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
   test('enforces Lazy available vs unread/dead token math invariant and small-sample pluralization', () => {
     const repo = makeTempRepo({
       // ~668 tok AGENTS.md, ~133 tok skill frontmatter + ~1,654 tok skill body, ~200 tok glob rule.
+      // With CLAUDE.md present (not importing AGENTS.md), AGENTS.md is lazy for Claude Code and eager for Cursor.
+      'CLAUDE.md': '# Claude instructions\nUse pnpm.\n',
       'AGENTS.md': 'A'.repeat(Math.round(668 * 3.8)),
       '.agents/skills/ts-js-validation/SKILL.md': `---\nname: ts-js-validation\ndescription: ${'D'.repeat(420)}\n---\n${'B'.repeat(Math.round(1654 * 3.8))}`,
       '.cursor/rules/legacy.mdc': `---\nalwaysApply: false\nglobs: "legacy/**"\n---\n${'R'.repeat(700)}`,

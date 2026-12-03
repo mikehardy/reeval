@@ -33,6 +33,17 @@ const IGNORED_DIRS = new Set([
 const MAX_SCAN_FILES = 1000
 const MAX_LINK_DEPTH = 2
 
+const CLAUDE_MD_FILES = new Set(['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'])
+const CLAUDE_AGENTS_FILES = new Set(['AGENTS.md', '.claude/AGENTS.md'])
+
+function isRegularFile(fullPath: string): boolean {
+  try {
+    return statSync(fullPath).isFile()
+  } catch {
+    return false
+  }
+}
+
 export function estimateTokens(chars: number): number {
   if (chars <= 0) return 0
   return Math.ceil(chars / CHARS_PER_TOKEN)
@@ -47,7 +58,7 @@ export function harnessLazyTokens(
   harness: SessionHarness,
 ): number {
   if (file.kind === 'mcp') return 0
-  if (file.kind === 'rules' || file.kind === 'doc') {
+  if (file.kind === 'rules' || file.kind === 'doc' || file.kind === 'spec_doc') {
     const eager = harness === 'claude-code' ? file.eagerTokensClaude : file.eagerTokensCursor
     if (eager > 0) return 0
   }
@@ -243,6 +254,7 @@ function inspectFile(
   relPath: string,
   kind: ContextFileKind,
   claudeEagerImports: ReadonlySet<string>,
+  hasClaudeMd: boolean,
 ): ContextFileSnapshot | null {
   const full = join(repoRoot, relPath)
   let buf: Buffer
@@ -294,13 +306,14 @@ function inspectFile(
   }
 
   if (kind === 'spec_doc') {
+    const claudeEager = claudeEagerImports.has(relPath)
     return {
       path: relPath,
       kind,
       sha256: fileHash,
       bytes,
       lines,
-      eagerTokensClaude: 0,
+      eagerTokensClaude: claudeEager ? totalTokens : 0,
       eagerTokensCursor: 0,
       lazyTokens: totalTokens,
     }
@@ -320,9 +333,11 @@ function inspectFile(
     }
   }
 
-  // Rules files (`AGENTS.md`, `CLAUDE.md`, `.claude/rules/*`, `.cursor/rules/*`, `.cursorrules`).
+  // Rules files (`AGENTS.md`, `.claude/AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`,
+  // `CLAUDE.local.md`, `.claude/rules/*`, `.cursor/rules/*`, `.cursorrules`).
+  // Claude Code loads `AGENTS.md` (and `.claude/AGENTS.md`) eagerly when no `CLAUDE*.md` exists.
   if (relPath === 'AGENTS.md') {
-    const claudeEager = claudeEagerImports.has(relPath)
+    const claudeEager = !hasClaudeMd || claudeEagerImports.has(relPath)
     return {
       path: relPath,
       kind,
@@ -335,7 +350,21 @@ function inspectFile(
     }
   }
 
-  if (relPath === 'CLAUDE.md' || relPath === '.claude/CLAUDE.md') {
+  if (relPath === '.claude/AGENTS.md') {
+    const claudeEager = !hasClaudeMd || claudeEagerImports.has(relPath)
+    return {
+      path: relPath,
+      kind,
+      sha256: fileHash,
+      bytes,
+      lines,
+      eagerTokensClaude: claudeEager ? totalTokens : 0,
+      eagerTokensCursor: 0,
+      lazyTokens: claudeEager ? 0 : totalTokens,
+    }
+  }
+
+  if (CLAUDE_MD_FILES.has(relPath)) {
     return {
       path: relPath,
       kind,
@@ -427,11 +456,18 @@ export function snapshotContext(
   }
 
   // Standard single-file rules and MCP configs.
-  for (const file of ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md', '.cursorrules']) {
-    if (existsSync(join(repoRoot, file))) add(file, 'rules')
+  for (const file of [
+    'AGENTS.md',
+    '.claude/AGENTS.md',
+    'CLAUDE.md',
+    '.claude/CLAUDE.md',
+    'CLAUDE.local.md',
+    '.cursorrules',
+  ]) {
+    if (isRegularFile(join(repoRoot, file))) add(file, 'rules')
   }
   for (const file of ['.mcp.json', '.cursor/mcp.json']) {
-    if (existsSync(join(repoRoot, file))) add(file, 'mcp')
+    if (isRegularFile(join(repoRoot, file))) add(file, 'mcp')
   }
 
   // Standard rules directories.
@@ -462,9 +498,11 @@ export function snapshotContext(
 
   // Follow local relative `.md`/`.mdx` links and `@path/to/file.md` imports from rules files
   // up to MAX_LINK_DEPTH hops so linked knowledge bundles are discovered with zero config.
+  const hasClaudeMd = [...CLAUDE_MD_FILES].some((f) => found.has(f))
   const claudeEagerImports = new Set<string>()
   const isClaudeEagerRoot = (rel: string, text: string): boolean => {
-    if (rel === 'CLAUDE.md' || rel === '.claude/CLAUDE.md') return true
+    if (CLAUDE_MD_FILES.has(rel)) return true
+    if (!hasClaudeMd && CLAUDE_AGENTS_FILES.has(rel)) return true
     if (rel.startsWith('.claude/rules/')) {
       const { frontmatter } = splitFrontmatter(text)
       return !parseGlobs(frontmatter?.paths ?? frontmatter?.globs)
@@ -478,7 +516,11 @@ export function snapshotContext(
   for (const [rel, kind] of found) {
     if (kind !== 'rules') continue
     let eagerRoot = false
-    if (rel === 'CLAUDE.md' || rel === '.claude/CLAUDE.md' || rel.startsWith('.claude/rules/')) {
+    if (
+      CLAUDE_MD_FILES.has(rel) ||
+      (!hasClaudeMd && CLAUDE_AGENTS_FILES.has(rel)) ||
+      rel.startsWith('.claude/rules/')
+    ) {
       try {
         eagerRoot = isClaudeEagerRoot(rel, readFileSync(join(repoRoot, rel), 'utf8'))
       } catch {}
@@ -531,7 +573,7 @@ export function snapshotContext(
 
   for (const rel of sortedPaths) {
     const kind = found.get(rel) as ContextFileKind
-    const snap = inspectFile(repoRoot, rel, kind, claudeEagerImports)
+    const snap = inspectFile(repoRoot, rel, kind, claudeEagerImports, hasClaudeMd)
     if (!snap) continue
     files.push(snap)
     eagerTokensClaude += snap.eagerTokensClaude

@@ -157,7 +157,7 @@ function effectiveLazyTokens(
   hasCursor: boolean,
 ): number {
   if (file.kind === 'mcp') return 0
-  if (file.kind === 'rules' || file.kind === 'doc') {
+  if (file.kind === 'rules' || file.kind === 'doc' || file.kind === 'spec_doc') {
     if ((file.eagerTokensClaude > 0 && hasClaude) || (file.eagerTokensCursor > 0 && hasCursor)) {
       return 0
     }
