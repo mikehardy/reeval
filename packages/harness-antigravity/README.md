@@ -25,7 +25,7 @@ The CLI has no ACP mode, so this isn't config over `@ai-sdk/harness-acp`.
 - **Stream.** The CLI's NDJSON events (`init`, `step_update`, `result`) become harness stream
   parts: text, provider-executed tool calls and results under common names (`bash`, `read`,
   `write`, `edit`, `grep`, `glob`, `webSearch`), per-step `finish-step` and a `finish` with
-  token usage. The CLI reports usage; Cursor doesn't.
+  token usage.
 - **Reasoning.** The stream has no thoughts, so once the process exits the turn reads them back
   from the stored conversation (`readAntigravityThoughts`, one `node` in the sandbox): each
   step's `thinking` from `brain/<id>/.system_generated/logs/transcript_full.jsonl` and its

@@ -170,9 +170,9 @@ test("a harness's auth is only its own credential, and a missing one fails close
 
 test('run ids sort by start time and differ for runs in the same second', () => {
   const start = new Date('2026-09-24T15:27:00.123Z')
-  const a = newRunId(start, '009763c1234', 'elliot-hesp')
-  const b = newRunId(start, '009763c1234', 'elliot-hesp')
-  assert.match(a, /^20260924T152700Z_009763c_elliot-hesp_[0-9a-z]{4}$/)
+  const a = newRunId(start, '009763c1234', 'alex')
+  const b = newRunId(start, '009763c1234', 'alex')
+  assert.match(a, /^20260924T152700Z_009763c_alex_[0-9a-z]{4}$/)
   assert.match(a, RUN_ID)
   assert.notEqual(a, b, 'same second, commit and author: still two runs')
   assert.equal(newRunId(start, null, 'x', 'abcd'), '20260924T152700Z_nogit_x_abcd')

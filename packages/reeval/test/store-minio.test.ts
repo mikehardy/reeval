@@ -18,7 +18,7 @@ import { dockerRunning, type Minio, startMinio } from './support/minio.ts'
 const requireDocker = process.env.REEVAL_TEST_REQUIRE_DOCKER === '1'
 const skip = !requireDocker && !(await dockerRunning()) && 'needs Docker'
 
-const RUN = '20261105T120000Z_abcdef0_elliot_k3f9'
+const RUN = '20261105T120000Z_abcdef0_alex_k3f9'
 const bytes = (s: string) => new Uint8Array(Buffer.from(s))
 const keyEnv = (s3: Minio) => ({
   AWS_ACCESS_KEY_ID: s3.accessKey,

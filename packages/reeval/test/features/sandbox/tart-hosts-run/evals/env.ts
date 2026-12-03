@@ -6,7 +6,7 @@ import { tart } from 'reeval/sandbox'
 export const mac = defineEnvironment('mac', {
   sandbox: tart({
     image: 'ghcr.io/cirruslabs/macos-sequoia-base:15.6',
-    hosts: ['mac-studio', 'elliot@mac-mini.local'],
+    hosts: ['mac-studio', 'runner@mac-mini.local'],
     maxConcurrent: 1,
   }),
   egress: 'allow-all',

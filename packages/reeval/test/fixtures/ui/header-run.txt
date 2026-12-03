@@ -1,12 +1,12 @@
 REEVAL v0.16.1
 
-  ➜  Run:       20261029T144346Z_77bb468_elliot-hesp_72sn
+  ➜  Run:       20261029T144346Z_77bb468_alex-rivera_72sn
   ➜  Suite:     smoke
   ➜  Agent:     cursor:composer-2.5 (effort: none)
   ➜  Sandbox:   docker
   ➜  Scope:     1 eval file · 1 eval · 4 cells · 4 trials (budget: 15 ✓)
   ➜  Est. Time: ~3m 48s (concurrency: 8) · ~15m 10s (serial)
-  ➜  Record:    .reeval/runs/20261029T144346Z_77bb468_elliot-hesp_72sn.json
+  ➜  Record:    .reeval/runs/20261029T144346Z_77bb468_alex-rivera_72sn.json
 
   ⚠  Warning: skill.git(github:firebase/agent-skills) uses no ref (the default branch): results
               aren't comparable over time. Pin a tag or SHA (the resolved commit is recorded either

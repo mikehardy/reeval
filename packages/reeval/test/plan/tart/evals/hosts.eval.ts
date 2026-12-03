@@ -5,7 +5,7 @@ import { tart } from 'reeval/sandbox'
 const macs = defineEnvironment('macs', {
   sandbox: tart({
     image: 'ghcr.io/cirruslabs/macos-sequoia-base:15.6',
-    hosts: ['mac-studio', { host: 'mac-mini.local', user: 'elliot', vms: 1 }],
+    hosts: ['mac-studio', { host: 'mac-mini.local', user: 'runner', vms: 1 }],
   }),
 })
 

@@ -1572,7 +1572,7 @@ class TartSandboxDescriptor(TypedDict):
     cpus: NotRequired[int]
     # Macs that run the VMs instead of this machine, each one plain `ssh` reaches without a
     # prompt (an `~/.ssh/config` alias, the agent or a key file; no passwords): `'mac-studio'`,
-    # `'elliot@mac-mini.local'`, `'ssh://ci@10.0.0.5:2222'` or `{ host, user?, port?,
+    # `'runner@mac-mini.local'`, `'ssh://ci@10.0.0.5:2222'` or `{ host, user?, port?,
     # identityFile?, vms? }`. reeval runs `tart` on each over SSH and keeps the egress gateway,
     # and every key, here. Each host needs the image; preflight bakes the harness onto it there.
     # This machine when unset.

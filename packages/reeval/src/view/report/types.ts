@@ -501,7 +501,7 @@ export type DiscoveryRate = {
   rows: Array<{ keys: string[]; found: Count }>
   /**
    * For a skill, the trials that found it by where the skill they checked came from, its first
-   * use in the report's `facts`: one source a trial, so the counts sum to at most `found`. An
+   * use in the report's `facts`: one source a trial, so the counts sum to at most `found`. A
    * trial counts in none when it has no facts, when its passing `toHaveCalledSkill` had a label
    * of its own (which doesn't name the skill), when the check that found it was a `not.`, or when
    * the matcher passed on a call the facts leave out (a failed call, or a file under

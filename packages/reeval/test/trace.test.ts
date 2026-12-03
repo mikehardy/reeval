@@ -45,7 +45,7 @@ const slices = (trace: RunTrace, lane: number | 'run') =>
     .filter((e) => e.ph === 'X' && (lane === 'run' ? e.pid === 1 : e.pid === 2 && e.tid === lane))
     .map((e) => `${e.name} ${e.ts / 1e6}+${(e.dur as number) / 1e6}`)
 
-const liveId = '20261102T180000Z_abc1234_elliot_k3f9'
+const liveId = '20261102T180000Z_abc1234_alex_k3f9'
 
 function stageLive(dir: string) {
   const staging = join(dir, '.reeval', 'staging', liveId)

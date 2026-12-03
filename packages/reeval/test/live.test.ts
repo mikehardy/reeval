@@ -24,7 +24,7 @@ import {
 } from '../src/view/index.ts'
 import { baseEnv, fakeConfig, pkgRoot, project, readRun } from './helpers.ts'
 
-const RUN = '20260927T180000Z_abc1234_elliot_k3f9'
+const RUN = '20260927T180000Z_abc1234_alex_k3f9'
 const cli = join(pkgRoot, 'dist/cli.js')
 
 const temps: string[] = []
@@ -405,7 +405,7 @@ function deadPid(): number {
   return Number(r.stdout.trim())
 }
 
-const stamp = (n: number) => `20260927T18000${n}Z_abc1234_elliot_k3f9`
+const stamp = (n: number) => `20260927T18000${n}Z_abc1234_alex_k3f9`
 
 describe('the studio reads live runs', () => {
   test('running, stopped (process gone, or quiet), corrupt and landed runs', async () => {

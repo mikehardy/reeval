@@ -1239,11 +1239,11 @@ describe('harness effort', () => {
     assert.equal(harnessId(fakeAgent({ effort: 'high' })), 'fake[effort=high]')
     assert.equal(harnessId(fakeAgent({ effort: 'high', id: 'fake' })), 'fake')
     assert.throws(
-      () => claudeCode({ model: 'claude-sonnet-5', effort: '' }),
+      () => claudeCode({ model: 'claude-sonnet-5', effort: '' as never }),
       /claudeCode\(\{ effort \}\) is the value that CLI takes/,
     )
     assert.throws(
-      () => claudeCode({ model: 'claude-sonnet-5', effort: 'nope' }),
+      () => claudeCode({ model: 'claude-sonnet-5', effort: 'nope' as never }),
       /claudeCode\(\{ effort \}\) must be low, medium, high, xhigh or max/,
     )
     assert.throws(

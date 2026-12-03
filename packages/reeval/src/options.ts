@@ -2,10 +2,9 @@
 
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { opencodeModelError } from './agent.ts'
 import { compareProblem } from './contract/compare.ts'
 import { sandboxProblem } from './contract/docker.ts'
-import { harnessProblem } from './contract/harness.ts'
+import { harnessProblem, opencodeModelError } from './contract/harness.ts'
 import { judgeProblem } from './contract/judge.ts'
 import { gateProblem, minScoreProblem, snapshotProblem } from './contract/plain.ts'
 import { isEvaluationModel, normalizeQuestion, questionsProblem } from './contract/questions.ts'

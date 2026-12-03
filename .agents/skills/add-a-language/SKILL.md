@@ -212,10 +212,8 @@ Add language-specific overrides in the adapter or `runnerEnv()` when the next SD
 
 ## Prior art: Dart spike
 
-Before the generic `language-runner` layer, branch **`ehesp/experiment-dart-evals-ca15`**
-(`origin/ehesp/experiment-dart-evals-ca15`) proved Dart evals with engine-local hooks and an
-earlier RPC shape. Round 2 notes live on **`ehesp/experiment-dart-evals-r2-ca15`**. A Dart adapter
-on main should:
+An earlier Dart eval spike proved Dart evals with engine-local hooks and a legacy RPC shape before
+the generic `language-runner` layer existed. A Dart adapter on `main` should:
 
 - Reuse `remote.ts` / `protocol.ts` (trial protocol **v2**, not legacy `t.*` trial RPC).
 - Move SDK code to `sdks/dart` (or `packages/reeval-dart`) and delete Dart-only engine forks.

@@ -23,7 +23,7 @@ import type { RunEventLine } from '../src/view/events.ts'
 import { fakeConfig, noSignals, project, runCli, tempDir } from './helpers.ts'
 import { type FakeS3, fakeS3 } from './support/fake-s3.ts'
 
-const RUN = '20261105T120000Z_abcdef0_elliot_k3f9'
+const RUN = '20261105T120000Z_abcdef0_alex_k3f9'
 const bytes = (s: string) => new Uint8Array(Buffer.from(s))
 const keyEnv = (s3: FakeS3) => ({
   AWS_ACCESS_KEY_ID: s3.accessKey,
@@ -92,7 +92,7 @@ describe('s3Store', () => {
       false,
       'files it no longer names go',
     )
-    assert.equal(await store.readRun('20261105T130000Z_abcdef0_elliot_zzzz'), null)
+    assert.equal(await store.readRun('20261105T130000Z_abcdef0_alex_zzzz'), null)
   })
 
   test('refuses a prefix another tool wrote a marker to', async () => {
