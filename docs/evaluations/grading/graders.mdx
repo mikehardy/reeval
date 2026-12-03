@@ -1,0 +1,100 @@
+---
+title: "Graders"
+description: "Score a trial with code, a model, or a comparison of two sides."
+---
+
+You list graders in the task's `graders`. Each reports a score from 0 to 1 on every trial, and the trial's score is their weighted mean. A grader with `required: true` that scores below 1 makes the trial's score 0. For more information about how a grader's score becomes a [grade](/reference/glossary#grade), see [Grader](/reference/glossary#grader).
+
+A [deterministic grader](/reference/glossary#deterministic-grader) verifies code and state, a [model grader](/reference/glossary#model-grader) asks a model, and a [comparative grader](/reference/glossary#comparative-grader) compares two sides.
+
+## Grade files and commands
+
+`hasFile` reads a file in the workspace after the task returns. `succeeded` passes when the last `c.exec` of that command exited 0. In the `evals/camelcase.eval.ts` file, grade the readme and run the tests:
+
+```ts title="evals/camelcase.eval.ts"
+import { defineEval } from '{{ pkg }}'
+import { hasFile, succeeded } from '{{ pkg }}/graders'
+
+export default defineEval({
+  environment: camelcase,
+  graders: [
+    hasFile('readme.md', /separators/, { name: 'readme-documents-it' }),
+    succeeded('node --test'),
+  ],
+  task: async (c) => {
+    await c.send('Add a separators option to camelCase, with tests and docs.')
+    await c.exec('node --test')
+  },
+})
+```
+
+Without a `name`, a row reads `has-file:readme.md`. For more information about `c.exec`, see [Trial context](/reference/trial-context#cexec). For a runnable project, see [`with-existing-codebase`](https://github.com/reeval-ai/reeval/tree/main/examples/with-existing-codebase).
+
+`wrote`, `ran`, `calledTool`, `calledMcp`, `usedSkill`, `inDiff`, `notInDiff` and `withinLimits` read what the agent did:
+
+```ts title="with-trajectory-matchers.eval.ts"
+graders: [
+  wrote('src/math.js'),
+  ran(/node --test|npm (test|t)\b/),
+  withinLimits({ tokens: 20_000, toolCalls: 30 }),
+],
+```
+
+A string or regular expression matches anywhere in the command line. For the `{ program, args }` form, see [`shellCommands()`](/reference/authoring-api#shellcommands). For a runnable project, see [`with-trajectory-matchers`](https://github.com/reeval-ai/reeval/tree/main/examples/with-trajectory-matchers).
+
+## Grade with a model
+
+`judge` asks a model a question about the trial. Its `inputs` choose what the model sees, and reeval refuses a `judge` with none on. In the `evals/recommendation.eval.ts` file, ask whether the agent chose Genkit:
+
+```ts title="evals/recommendation.eval.ts"
+graders: [
+  judge('Is Genkit recommended, or named as a good choice?', {
+    inputs: { output: true },
+  }),
+],
+```
+
+Without `answers`, the question is yes or no. With `answers` and `score`, the model picks one and its score comes from the map you give. For a runnable project, see [`with-recommendation`](https://github.com/reeval-ai/reeval/tree/main/examples/with-recommendation).
+
+In the `reeval.config.ts` file, set `judge.model`. A `model` on the grader overrides it:
+
+```ts title="reeval.config.ts"
+export default defineConfig({
+  judge: { model: 'typesafe-ai/jev-1.14.0' },
+})
+```
+
+Add `TYPESAFE_AI_API_KEY` to the `.env.local` file. For more information about other providers, see [Route models through a gateway](/configuration/gateways). For every key on `judge`, see [the `judge` option](/reference/options#judge).
+
+The model grader reads the last turn. Set `turns: 'all'` for every turn, or add `diff`, `contents`, `trajectory`, `checks` or `artifacts`. For more information about a screenshot, see [Apps](/evaluations/task/apps#judge-a-capture).
+
+## Compare two sides
+
+A question with `pairwise: true` is a comparative grader. On a task with `compare`, reeval shows a model each matched baseline and variant trial, in both orders and unlabeled. In the `with-compare-questions.eval.ts` file:
+
+```ts title="with-compare-questions.eval.ts"
+compare: { baseline: math, variants: [withErrors] },
+questions: [
+  {
+    question: 'Which divide() says more clearly what went wrong when b is 0?',
+    pairwise: true,
+  },
+],
+```
+
+A question never changes pass, fail, or the exit code. A string question without `pairwise` asks about the task as a whole. The model is `explain.model`, then the model grader's language model, and reeval refuses a model that only scores yes-or-no questions. For a runnable project, see [`with-compare-questions`](https://github.com/reeval-ai/reeval/tree/main/examples/with-compare-questions).
+
+Read the answers with `reeval query pairwise_results`, `question_pairs` and `eval_answers`. For more information, see [Query views](/reference/query-views) and [the `questions` option](/reference/options#questions).
+
+## Troubleshooting
+
+| Symptom | Next action |
+|---|---|
+| `has-file:readme.md scored 0.00` | Use the path the prompt names. |
+| `the task ran no c.exec labeled or running "node --test"` | Run the command in the task with `c.exec`, or name its `label`. |
+| `searched can't check this turn: its harness doesn't report web searches` | Grade a file instead, or use an agent harness that reports web searches. |
+| The model grader times out or the provider fails | The trial ends in an infra error, which `--retry-errors` runs again. |
+
+## Reference
+
+For more information about `defineGrader`, see [Authoring API](/reference/authoring-api#definegrader).
