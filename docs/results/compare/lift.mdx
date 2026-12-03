@@ -50,9 +50,9 @@ To print the interval under each variant, pass `-v`:
 
 A gate applies only to the variants, so the baseline never fails a comparison. This task has no gate, so its final state only reports. [Gates](/evaluations/runs/gates) lists the helpers that make it fail.
 
-For when each effect word applies, and when a difference holds, see [Variant final states](/reference/statistics#variant-outcomes).
+For when each effect word applies, and when a difference holds, see [Variant outcomes](/reference/statistics#variant-outcomes).
 
-If the baseline and the variant pass every trial, the agent harness already does what the skill teaches, and this task can't show the change: the `cant-tell-apart` remark asks for a harder task, not more runs, when every other metric is the same too. When effort, a model grader, a check or a comparative grader is better or worse, the line under the variant says so and no remark prints; when one only leans, the `too-few-trials` remark names the runs that would confirm it. If both fail every trial, it asks you to check the eval. See [One comparison over every metric](/reference/statistics#one-comparison-over-every-measure). A baseline that includes the change, such as a rules file or a doc that repeats the skill, gives both cells the same instructions and measures nothing either.
+If the baseline and the variant pass every trial, the agent harness already does what the skill teaches, and this task can't show the change: the `cant-tell-apart` remark asks for a harder task, not more runs, when every other metric is the same too. When effort, a model grader, a check or a comparative grader is better or worse, the line under the variant says so and no remark prints; when one only leans, the `too-few-trials` remark names the runs that would confirm it. If both fail every trial, it asks you to check the eval. See [One comparison over every measure](/reference/statistics#one-comparison-over-every-measure). A baseline that includes the change, such as a rules file or a doc that repeats the skill, gives both cells the same instructions and measures nothing either.
 
 ## Gate on statistical lift
 

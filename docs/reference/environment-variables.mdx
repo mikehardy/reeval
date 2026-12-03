@@ -7,7 +7,7 @@ Where a flag and a variable set the same thing, the flag takes precedence. `REEV
 
 `reeval run` reads `REEVAL_UI`, `REEVAL_LOG_ORDER`, `REEVAL_LOG_PREFIX`, `REEVAL_OUTPUT_LOGS`, and `REEVAL_HEARTBEAT` before the `.env.local` file and the `.env` file load. For the first four, `auto` or no value uses the default, and a value outside its own list stops the command: `plain` or `agent` for `REEVAL_UI`; `stream` or `grouped` for `REEVAL_LOG_ORDER`; `task` or `none` for `REEVAL_LOG_PREFIX`; `full`, `errors-only`, or `none` for `REEVAL_OUTPUT_LOGS`.
 
-Whitespace or a control character in a harness, judge, or `question` credential stops the run. A missing credential for a harness, a judge, or a `question` stops the run. A missing `analysis.model` credential stops `reeval explain`, and a run only when a question falls back to `analysis.model`.
+Whitespace or a control character in a harness, judge, or `question` credential stops the run. A missing credential for a harness, a judge, or a `question` stops the run. A missing `explain.model` credential stops `reeval explain`, and a run only when a question falls back to `explain.model`.
 
 For more information about config keys, see [Options](/reference/options). For more information about harnesses, see [Agents](/configuration/agents).
 
@@ -105,7 +105,7 @@ Each `OTEL_*` variable above with a `REEVAL_` prefix, such as `REEVAL_OTEL_EXPOR
 
 ## `AI_GATEWAY_API_KEY`
 
-`AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN` calls Vercel AI Gateway, or the `https://` gateway with its API at `AI_GATEWAY_BASE_URL`, for `judge.model` and `analysis.model`, and for harness models when `vercel()` is in the `gateway` list. The `provider/model` prefix selects the credential, and every prefix without a direct key set uses the gateway.
+`AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN` calls Vercel AI Gateway, or the `https://` gateway with its API at `AI_GATEWAY_BASE_URL`, for `judge.model` and `explain.model`, and for harness models when `vercel()` is in the `gateway` list. The `provider/model` prefix selects the credential, and every prefix without a direct key set uses the gateway.
 
 ## `OPENROUTER_API_KEY`
 
@@ -117,11 +117,11 @@ Each `OTEL_*` variable above with a `REEVAL_` prefix, such as `REEVAL_OTEL_EXPOR
 
 ## `GOOGLE_GENERATIVE_AI_API_KEY`
 
-`GOOGLE_GENERATIVE_AI_API_KEY` is the credential for the `goose` and `pi` harnesses, and for `opencode` on a `google/` model. A `google/` `judge.model` or `analysis.model` uses it directly when it is set, ahead of `AI_GATEWAY_API_KEY`.
+`GOOGLE_GENERATIVE_AI_API_KEY` is the credential for the `goose` and `pi` harnesses, and for `opencode` on a `google/` model. A `google/` `judge.model` or `explain.model` uses it directly when it is set, ahead of `AI_GATEWAY_API_KEY`.
 
 ## `TYPESAFE_AI_API_KEY`
 
-A `typesafe-ai/` `judge.model` uses `TYPESAFE_AI_API_KEY` directly when it is set, ahead of `AI_GATEWAY_API_KEY`. A `typesafe-ai` id scores a judge only, and `analysis.model` rejects one.
+A `typesafe-ai/` `judge.model` uses `TYPESAFE_AI_API_KEY` directly when it is set, ahead of `AI_GATEWAY_API_KEY`. A `typesafe-ai` id scores a judge only, and `explain.model` rejects one.
 
 ## `CURSOR_API_KEY`
 

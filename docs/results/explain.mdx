@@ -9,7 +9,7 @@ For more information about what an analysis is, see [Analysis](/reference/glossa
 
 ## Set an analysis model
 
-In the `reeval.config.ts` file, set `analysis.model` to a language model. `reeval init` writes this value. reeval refuses an evaluation model, which only scores yes-or-no questions.
+In the `reeval.config.ts` file, set `explain.model` to a language model. `reeval init` writes this value. reeval refuses an evaluation model, which only scores yes-or-no questions.
 
 ```ts title="reeval.config.ts"
 import { defineConfig } from '{{ pkg }}'
@@ -17,7 +17,7 @@ import { claudeCode } from '{{ pkg }}/agent'
 
 export default defineConfig({
   agents: claudeCode({ model: 'claude-sonnet-5' }),
-  analysis: { model: 'google/gemini-3.8-flash' },
+  explain: { model: 'google/gemini-3.8-flash' },
 })
 ```
 
@@ -31,16 +31,16 @@ For more information about other model prefixes, see [`AI_GATEWAY_API_KEY`](/ref
 
 `reeval run` calls the analysis model only for questions and `c.capture()` instructions that have no model of their own, so a run with neither runs without the key. `reeval doctor` warns when the key is missing.
 
-For more information about the other `analysis` fields, see [the `analysis` option](/reference/options#explain).
+For more information about the other `explain` fields, see [the `explain` option](/reference/options#explain).
 
 ## Explain a run
 
 `reeval explain` makes one language model call over a digest of the most recent run's facts. When a recorded run on an ancestor commit exists, the digest includes that run.
 
-1. In the `reeval.config.ts` file, set `analysis.instructions` to the question you want answered:
+1. In the `reeval.config.ts` file, set `explain.instructions` to the question you want answered:
 
    ```ts title="reeval.config.ts"
-   analysis: {
+   explain: {
      model: 'google/gemini-3.8-flash',
      instructions: 'Fewer tool calls count as a win.',
    },
@@ -52,7 +52,7 @@ For more information about the other `analysis` fields, see [the `analysis` opti
    npx reeval explain
    ```
 
-The analysis starts with `analysis` and the run id, then `vs` and the ancestor's run id when the digest includes one. `TL;DR`, `Suggested actions`, and `Confidence` always print. `What happened`, `Results`, `Why`, and `Anomalies` print when the model has something for them. reeval caches each analysis in the `.reeval/analysis` directory, so the same runs, model, and `analysis.instructions` print the cached analysis. To explain another run, pass its id, and to choose the run it compares with, pass `--vs`.
+The analysis starts with `analysis` and the run id, then `vs` and the ancestor's run id when the digest includes one. `TL;DR`, `Suggested actions`, and `Confidence` always print. `What happened`, `Results`, `Why`, and `Anomalies` print when the model has something for them. reeval caches each analysis in the `.reeval/analysis` directory, so the same runs, model, and `explain.instructions` print the cached analysis. To explain another run, pass its id, and to choose the run it compares with, pass `--vs`.
 
 ## Reference
 

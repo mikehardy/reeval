@@ -47,12 +47,12 @@
     {
       "id": "recipes",
       "title": "Recipes",
-      "href": "/recipes"
+      "href": "/recipes/measure-a-skill"
     },
     {
       "id": "reference",
       "title": "Reference",
-      "href": "/reference"
+      "href": "/reference/glossary"
     }
   ],
   "redirects": {

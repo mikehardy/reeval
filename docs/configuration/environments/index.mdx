@@ -93,7 +93,7 @@ In the `reeval.config.ts` file, set `environment` to run every task that sets no
 import { defineConfig } from '{{ pkg }}'
 import { page } from './evals/environments.ts'
 
-export default defineConfig({ environments: page })
+export default defineConfig({ environment: page })
 ```
 
 A suite's or a task's `environment` replaces the config's.

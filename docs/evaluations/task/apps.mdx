@@ -92,7 +92,7 @@ In a comparison, a comparative grader shows each side's own capture when its `ar
 The viewport defaults to 1280×720. In the `evals/sign-in.eval.ts` file, set the capture width and height:
 
 ```ts title="evals/sign-in.eval.ts"
-{ environments: nextApp, capture: { viewport: { width: 390, height: 844 } } },
+{ environment: nextApp, capture: { viewport: { width: 390, height: 844 } } },
 ```
 
 `viewport: 'full-page'` captures the whole page. `browser: false` stops reeval from using its browser on the host, and `c.capture` then throws. For more information about every key, see [the `capture` option](/reference/options#capture).

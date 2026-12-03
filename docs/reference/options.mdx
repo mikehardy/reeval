@@ -805,7 +805,7 @@ For more information about judging, see [Graders](/evaluations/grading/graders).
 </Property>
 
 <Property name="capture.model" type="string" optional>
-  The `'provider/model'` string behind `instructions`, or `analysis.model`, then a judge language model. reeval refuses an evaluation model.
+  The `'provider/model'` string behind `instructions`, or `explain.model`, then a judge language model. reeval refuses an evaluation model.
 </Property>
 
 For more information about screenshots, see [Check an app](/evaluations/task/apps#set-the-viewport-and-browser).
@@ -817,7 +817,7 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
 </Property>
 
 <Property name="decide.model" type="string" optional>
-  A decision model's `'provider/model'`, through the `gateway` list as `<provider>.decisionModel(<id>)`. Unset, `analysis.model`. An AI SDK decision model object goes on the call.
+  A decision model's `'provider/model'`, through the `gateway` list as `<provider>.decisionModel(<id>)`. Unset, `explain.model`. An AI SDK decision model object goes on the call.
 </Property>
 
 <Property name="decide.timeout" type="Duration" optional>
@@ -922,15 +922,15 @@ For more information about brokering a secret, see [Secrets](/configuration/envi
   A `'provider/model'` string; reeval refuses an evaluation model. `reeval explain` and questions fall back to a judge language model.
 </Property>
 
-<Property name="analysis.instructions" type="string" optional>
+<Property name="explain.instructions" type="string" optional>
   Text added to the prompt.
 </Property>
 
-<Property name="analysis.maxInputTokens" type="number" optional>
+<Property name="explain.maxInputTokens" type="number" optional>
   The digest's cap, a whole number of at least 1000. The default is 20000; evidence is dropped to fit.
 </Property>
 
-<Property name="analysis.maxOutputTokens" type="number" optional>
+<Property name="explain.maxOutputTokens" type="number" optional>
   The most tokens in an answer from `reeval explain` or a question, a whole number of at least 500. A reasoning model's reasoning counts against it. The default is 32000; lower it for a model whose output limit is smaller. A `reeval explain` answer cut off at the cap fails with a message to raise it.
 </Property>
 

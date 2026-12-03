@@ -444,22 +444,16 @@ async function blocks() {
 // ---- Files ---------------------------------------------------------------------------------
 
 function mdxFiles(dir = docsDir) {
-  // The local preview server does not follow a redirect. It resolves a tab root
-  // only when a file is there. These symlinks are that file, not a second page.
-  const previewAliases = new Set([
-    join(docsDir, 'index.mdx'),
-    join(docsDir, 'reference/index.mdx'),
-    join(docsDir, 'recipes/index.mdx'),
-  ])
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) =>
-      e.isDirectory()
-        ? mdxFiles(join(dir, e.name))
-        : e.name.endsWith('.mdx')
-          ? [join(dir, e.name)]
-          : [],
-    )
-    .filter((file) => !previewAliases.has(file))
+  // Each tab in docs.json links to a real page, not to a tab root: the local
+  // preview server does not follow a redirect, and docs.page serves a symlinked
+  // index.mdx as the name of its target instead of the page.
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? mdxFiles(join(dir, e.name))
+      : e.name.endsWith('.mdx')
+        ? [join(dir, e.name)]
+        : [],
+  )
 }
 
 const generated = await blocks()
