@@ -1,0 +1,75 @@
+---
+title: "Run on Vercel Sandbox"
+description: "Run each trial in a Vercel Sandbox microVM, or in a container on a pooled VM."
+---
+
+`vercel()` returns a provider that runs each trial's `docker()` sandbox on [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox). reeval starts the sandbox as the trial begins, runs the agent, the setup commands, and the graders in it over an authenticated egress tunnel, and stops it when the trial ends. The sandbox runs a container of the sandbox's image, or of reeval's image for the agent harness when the sandbox has no image recipe.
+
+```ts title="reeval.config.ts"
+import { defineConfig } from '{{ pkg }}'
+import { cursor } from '{{ pkg }}/agent'
+import { vercel } from '{{ pkg }}/provider/vercel'
+
+export default defineConfig({
+  agents: cursor({ model: 'composer-2.5' }),
+  provider: vercel(),
+})
+```
+
+## Requirements
+
+`reeval doctor` reports each requirement when a planned task uses `vercel()`. Before a run, reeval checks the same requirements and exits with code 2 when one fails, naming the fix.
+
+- **The Vercel Sandbox SDK in the project.** `vercel()` loads `@vercel/sandbox`, an optional peer of `{{ pkg }}`: `npm i @vercel/sandbox`.
+- **Node 22.19 or later.** `@vercel/sandbox` needs it, so reeval refuses an older Node before the run.
+- **Vercel credentials on the host.** Set `VERCEL_TOKEN`, with `VERCEL_TEAM_ID` and, optionally, `VERCEL_PROJECT_ID`, in the shell or the `.env.local` file. Without `VERCEL_TOKEN`, reeval uses `@vercel/sandbox`'s own sign-in: `VERCEL_OIDC_TOKEN` or the Vercel CLI. The token stays on the host.
+- **Any egress policy.** Each trial's only way out is the gateway, so every policy is enforced, and the gateway brokers the agent harness's key.
+
+## `vercel()`
+
+`{{ pkg }}/provider/vercel` exports `vercel` and `createVercel`. `vercel()` takes these options, each optional:
+
+```ts title="reeval.config.ts"
+  provider: vercel({ vcpus: 4, region: 'iad1', trialsPerMachine: 4 }),
+```
+
+| Option | What it sets |
+| :--- | :--- |
+| `vcpus` | The vCPU count, from 1 or an even number up to 32, at 2 GB of RAM per vCPU. Defaults to `2` for one trial per machine and `4` for a pooled machine |
+| `region` | The preferred region, such as `'iad1'` or `'sfo1'` |
+| `failoverRegions` | Regions tried in order when `region` fails with a capacity error |
+| `trialsPerMachine` | How many trials run at once on one machine, from 1 to 8. The default `1` gives each trial its own Firecracker microVM. A value above `1` starts a pooled, Docker-enabled VM snapshot and runs each trial in its own container on it |
+| `maxConcurrent` | The most trials reeval runs on Vercel at once across the run: its machines times `trialsPerMachine` |
+| `reuse` | Whether a machine whose trial finished runs the next trial, after reeval resets it, instead of being stopped (`false` by default) |
+
+On `vercel()`, reeval refuses the `docker()` options a Vercel sandbox doesn't have, such as `memory`, `cpus`, and `swap`, and names `vcpus` as the way to size the machine. It takes `image`, `from`, `dockerfile`, and `install` from `docker()`: preflight builds the image once into a Vercel snapshot, which later runs reuse. The cell keeps the `docker()` sandbox's key. The agent runs as the unprivileged `reeval` user, and `root` isn't available yet.
+
+## `createVercel()`
+
+`createVercel()` returns a `vercel()` for another team, project, or name prefix:
+
+```ts title="reeval.config.ts"
+import { defineConfig } from '{{ pkg }}'
+import { createVercel } from '{{ pkg }}/provider/vercel'
+
+export default defineConfig(({ secret }) => {
+  const vercel = createVercel({
+    token: secret.fromEnv('TEAM_VERCEL_TOKEN'),
+    teamId: 'team_abc123',
+    prefix: 'team-evals',
+  })
+  return { provider: vercel({ region: 'iad1' }) }
+})
+```
+
+`token` names the host variable with the token, `VERCEL_TOKEN` by default. A string token is refused, since the token stays on the host. `teamId` and `projectId` override `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID`. Without a project, reeval finds or creates a `reeval-sandbox` project under the team. `prefix` starts every sandbox name reeval gives Vercel, `reeval` by default: lowercase letters, digits, and dashes, at most 32 characters. Each sandbox is named and tagged with its prefix and run, so a canceled run's cleanup stops only its own sandboxes.
+
+## Verify with reeval doctor
+
+To check the SDK, the Node version, and the credentials, run `reeval doctor`. With `--online`, it also asks Vercel whether it takes the credentials:
+
+```bash
+npx reeval doctor --online
+```
+
+For every provider option and its default, see [the `provider` options](/reference/options#provider). For what each egress policy lets through, see [Egress](/configuration/environments/egress).
