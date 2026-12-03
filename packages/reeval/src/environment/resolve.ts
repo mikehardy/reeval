@@ -38,11 +38,11 @@ import { heldSecret } from '../secrets-file.ts'
 import { SECRETS_FILE_VAR } from '../secrets-file-take.ts'
 import { withoutBom } from '../text.ts'
 import type {
+  Agent,
   EgressPolicy,
   EnvironmentRecord,
   EnvVars,
   GitWorkspace,
-  HarnessDescriptor,
   HostFile,
   McpServer,
   PluginPart,
@@ -137,7 +137,7 @@ export type ResolvedPlugin = {
  * it isn't the agent's.
  */
 export type ResolveOptions = {
-  harness?: HarnessDescriptor
+  harness?: Agent
   allowed?: readonly string[] | null
   setupEgress?: EgressPolicy
   /** Whether the sandbox can broker a secret: `false` refuses one `REEVAL_SECRETS_FILE` brokers. */
@@ -291,7 +291,7 @@ function hostValue(
     )
   }
   registerSecret(value)
-  if (secret.to === 'checks') secrets.checks.push(as)
+  if (secret.to === 'graders') secrets.checks.push(as)
   else secrets.names.push(as)
   if (!hosts) {
     secrets.real.push(as)
@@ -303,7 +303,7 @@ function hostValue(
     value,
     hosts,
     secret.in ?? file?.in,
-    secret.to === 'checks' ? 'checks' : 'agent',
+    secret.to === 'graders' ? 'checks' : 'agent',
     from,
     file?.fill,
   )
@@ -844,7 +844,7 @@ export async function resolveEnvironment(
   }
 
   const pluginList = [...plugins.values()]
-  const harness = options.harness ?? { kind: 'fake' }
+  const harness = options.harness ?? { harness: 'fake' }
   const refused = refusedPlugins(
     harness,
     pluginList.map((p) => p.contents),
@@ -928,7 +928,7 @@ export async function resolveEnvironment(
     }
     const resolved = hostValue(name, value, envWhere, secrets, value.hosts)
     if (resolved === undefined) continue
-    if (value.to === 'checks') checkVars[name] = resolved
+    if (value.to === 'graders') checkVars[name] = resolved
     else vars[name] = resolved
   }
   const secretOf = (

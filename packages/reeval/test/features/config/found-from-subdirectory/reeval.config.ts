@@ -1,4 +1,4 @@
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker, fakeSandbox } from 'reeval/sandbox'
 
@@ -11,9 +11,9 @@ const sandbox =
     : fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) })
 
 export default defineConfig(({ file }) => ({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({}),
-  environments: defineEnvironment('found', {
+  environment: defineEnvironment('found', {
     sandbox,
     files: { 'marker.txt': file('marker.txt') },
   }),

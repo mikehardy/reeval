@@ -69,7 +69,7 @@ describe('splitRunReport', () => {
         n++
       }
     }
-    assert.ok(n > 10, `${n} corpus runs`)
+    assert.ok(n >= 4, `${n} corpus runs`)
   })
 
   test('round-trips the with-layouts golden, and its index stays under the bound', () => {

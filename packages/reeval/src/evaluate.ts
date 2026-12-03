@@ -13,6 +13,7 @@ import type {
 import {
   collectingFile,
   declarePlanned,
+  getConfigGraders,
   getRunContext,
   registerGroup,
   registerTest,
@@ -38,16 +39,16 @@ import { checkOptions, matchesTags, refuseIllegalCompare, sandboxProvider } from
 import { type PlannedEval, planEval } from './plan-eval.ts'
 import { maskedVariables, redactSecrets } from './redact.ts'
 import { sandboxKind } from './sandbox/kinds.ts'
+import { suiteMatchesEvalName, suiteMatchesFile } from './suite.ts'
 import { type Grading, runTrial } from './trial/index.ts'
 import type {
-  BuiltinGraderData,
   Case,
   CaseEvalSpec,
   CaseFn,
   CaseOptions,
   Environment,
   EnvironmentData,
-  EnvironmentsData,
+  EnvironmentListData,
   EvalFn,
   EvalOptions,
   EvalOptionsData,
@@ -131,7 +132,7 @@ function splitArgs<F extends (...args: never[]) => unknown>(
 ): [EvalOptions, F] {
   if (typeof a === 'function' && typeof b === 'function') {
     throw new UsageError(
-      `${what}("${name}") got two functions. Options must be a plain object; helpers such as secret are only available in defineConfig and defineEnvironment callbacks. Put the secret in an environment (environments: …) or in the config's env.`,
+      `${what}("${name}") got two functions. Options must be a plain object; helpers such as secret are only available in defineConfig and defineEnvironment callbacks. Put the secret in an environment (environment: …) or in the config's env.`,
     )
   }
   if (typeof a === 'function') return [(b as EvalOptions | undefined) ?? {}, a]
@@ -231,8 +232,25 @@ const defineGroup =
 function registerTodo(given: string) {
   const name = shownName('todo', given)
   declare({ type: 'todo', name })
+  const ctx = getRunContext()
+  const file = collectingFile()
   const tags = [...new Set(groupStack.flatMap((g) => g.options.tags ?? []))]
-  if (matchesTags(tags, getRunContext().tags)) registerTest(name, { mode: 'todo' }, async () => {})
+  const fullName = [...groupStack.map((g) => g.name), name].join(' > ')
+  if (
+    ctx.suite?.files?.length &&
+    file &&
+    !suiteMatchesFile(relativeFile(ctx.config.root, file), ctx.suite.files)
+  ) {
+    return
+  }
+  if (
+    ctx.suite?.evals?.length &&
+    !suiteMatchesEvalName(name, ctx.suite.evals) &&
+    !suiteMatchesEvalName(fullName, ctx.suite.evals)
+  ) {
+    return
+  }
+  if (matchesTags(tags, ctx.tags)) registerTest(name, { mode: 'todo' }, async () => {})
 }
 
 /**
@@ -345,7 +363,7 @@ type Prepared = { planned: PlannedEval; commit: () => void }
 function refuseOffMachineGraders(grading: Grading | undefined, run: RunContext, where: string) {
   const grader = grading?.graders.find((g) => g.run.kind === 'code' && g.run.env)
   if (!grader) return
-  const provider = run.profile?.provider ?? run.config.provider
+  const provider = run.config.provider
   if (!provider && run.placement !== 'cloud') return
   const elsewhere = provider ? `on ${provider.kind}()` : 'in the cloud'
   throw new UsageError(
@@ -411,7 +429,7 @@ function prepare(
   const graders = withDefaultGraders(grading?.graders ?? [], run)
   const graded = graders.length ? { graders, item: grading?.item ?? { key: '' } } : undefined
   refuseOffMachineGraders(
-    grading,
+    graded,
     run,
     named.label ?? `evaluate("${[...groups, name].join(' › ')}")`,
   )
@@ -434,7 +452,7 @@ function prepare(
       ...(run.placement && { target: run.placement }),
     },
   )
-  if (grading && planned.tests) checkJudgeModels(grading, planned.tests, named.label ?? name)
+  if (graded && planned.tests) checkJudgeModels(graded, planned.tests, named.label ?? name)
   if (planned.tests) {
     const note = maskedNote([...groupStack.map((g) => g.given), given])
     if (note) {
@@ -456,7 +474,7 @@ function prepare(
     declarePlanned(planned.harnesses, planned.traits)
     if (!planned.tests) return
     const bestOfCells = new Map<string, ReturnType<typeof bestOfCell>>()
-    const graderSandboxes = [...new Set(grading?.graders.map((g) => g.run))].flatMap((run) =>
+    const graderSandboxes = [...new Set(graded?.graders.map((g) => g.run))].flatMap((run) =>
       run.kind === 'code' && run.env
         ? [{ grader: run.names[0] as string, sandbox: run.env.sandbox }]
         : [],
@@ -487,7 +505,7 @@ function prepare(
         test.gate = gate
         test.ready = async () => {
           const { config, runId } = getRunContext()
-          const cap = await readCap({ harness: spec.harness, root: config.root, runId })
+          const cap = await readCap({ harness: spec.agent, root: config.root, runId })
           const key = `sandbox:${sandboxProvider(spec.sandbox)}`
           if (cap && gate.limits[key]) gate.limits[key] = Math.min(gate.limits[key], cap)
           return before ? before() : true
@@ -504,20 +522,19 @@ function prepare(
 }
 
 /**
- * An eval's graders under the config's and then the profile's: a grader replaces one of the same
+ * An eval's graders under the config's and then the suite's: a grader replaces one of the same
  * name before it.
  */
 export function withDefaultGraders(
   own: readonly GraderDef[],
-  run: Pick<RunContext, 'config' | 'profile'>,
+  run: Pick<RunContext, 'config' | 'suite'>,
 ): GraderDef[] {
-  const data = [
-    ...(run.config.graders ?? []),
-    ...((run.profile?.defaults.graders ?? []) as BuiltinGraderData[]),
-  ]
-  const defaults = data.map(
-    (d) => graderDef(builtinFromData(d, "the config's graders")) as GraderDef,
-  )
+  const live = getConfigGraders()
+  const defaults = live.length
+    ? live.map((g) => graderDef(g)).filter((d): d is GraderDef => d !== undefined)
+    : [...(run.config.graders ?? []), ...(run.suite?.graders ?? [])].map(
+        (d) => graderDef(builtinFromData(d, "the config's graders")) as GraderDef,
+      )
   return [...defaults, ...own].filter(
     (g, i, all) => !all.slice(i + 1).some((h) => h.name === g.name),
   )
@@ -535,7 +552,7 @@ const defineEvaluate =
     const where = `evaluate("${shown}")`
     if (isObjectLike(written) && 'where' in written && !('cases' in written)) {
       throw new UsageError(
-        `${where} sets where without cases. where picks case-and-environment pairs; to drop an environment, leave it out of environments.`,
+        `${where} sets where without cases. where picks case-and-environment pairs; to drop an environment, leave it out of environment.`,
       )
     }
     if (isObjectLike(written) && 'cases' in written) {
@@ -754,7 +771,7 @@ export function declareDefault(file: string, module: unknown): void {
   }
   const options = {
     ...rest,
-    ...(environment !== undefined ? { environments: environment } : {}),
+    ...(environment !== undefined ? { environment } : {}),
   } as EvalOptions
   const mode: DeclaredMode = skip ? 'skip' : 'run'
   const skipReason = typeof skip === 'string' ? skip : undefined
@@ -843,11 +860,11 @@ function declareNodes(
 function optionsFrom(written: EvalOptionsData, where: string, base: string): EvalOptions {
   refuseIllegalCompare(written, where)
   const resolved = withPaths(written as GroupOptions, where, base) as EvalOptionsData
-  const { environments, compare, ...rest } = resolved
+  const { environment, compare, ...rest } = resolved
   const missing = missingIn(where)
   const asEnv = (env: EnvironmentData, field: string) =>
     environmentFrom(environmentPaths(env, base, field, missing) as EnvironmentData)
-  const asEnvs = (value: EnvironmentsData, field: string): EnvironmentsData<Environment> => {
+  const asEnvs = (value: EnvironmentListData, field: string): EnvironmentListData<Environment> => {
     if (Array.isArray(value)) return value.map((e, i) => asEnv(e, `${field}[${i}]`))
     if ('only' in value) return value
     if ('add' in value) {
@@ -855,14 +872,13 @@ function optionsFrom(written: EvalOptionsData, where: string, base: string): Eva
     }
     return asEnv(value, field)
   }
-  const own =
-    environments !== undefined ? { environments: asEnvs(environments, 'environments') } : {}
-  if (compare === undefined) return { ...rest, ...own }
+  const own = environment !== undefined ? { environment: asEnvs(environment, 'environment') } : {}
+  if (compare === undefined) return { ...rest, ...own } as EvalOptions
   const variants = compare.variants.map((v, i) => asEnv(v, `compare.variants[${i}]`))
   return {
     ...rest,
     compare: { ...compare, baseline: asEnv(compare.baseline, 'compare.baseline'), variants },
-  }
+  } as EvalOptions
 }
 
 /**

@@ -142,7 +142,7 @@ export default defineEval({
 `,
   })
   const compareJson = async (dir: string) => {
-    const r = await runCli(dir, ['compare', '--json'])
+    const r = await runCli(dir, ['diff', '--json'])
     assert.equal(r.code, 0, r.stderr)
     return JSON.parse(r.stdout) as {
       rows: Array<{ id: string; status: string; changes?: string[] }>
@@ -190,7 +190,7 @@ export default defineEval({
 
     await write(importing({ revision: 2 }))
     assert.deepEqual(await agentRow(p.dir), ['drift', ['revision 1 → 2']])
-    const text = await runCli(p.dir, ['compare'])
+    const text = await runCli(p.dir, ['diff'])
     assert.match(text.stdout, /^can't compare {4}agent\n {2}changed {10}revision 1 → 2\n/m)
 
     await write(importing({ prompt: "prompt + '!'" }))
@@ -279,7 +279,7 @@ export default defineEval({
     const p = await gitProject('fail-on-regression', { 'evals/flips.eval.ts': flip })
     const broken = { env: { REEVAL_TEST_BREAK: '1' } }
     const compareCode = async (...args: string[]) => {
-      const r = await runCli(p.dir, ['compare', ...args])
+      const r = await runCli(p.dir, ['diff', ...args])
       return { code: r.code, out: r.stdout + r.stderr }
     }
 
@@ -291,7 +291,7 @@ export default defineEval({
       first.out,
       /^No earlier recorded run to compare \S+ with, so every eval is new\.$/m,
     )
-    assert.match(first.out, /^✓ flips {2}mean 100% · 1\/1 trial at 100% {2}regression\(1\)$/m)
+    assert.match(first.out, /^✓ flips {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
     assert.match(first.out, /^1 new eval \(1 on target\)$/m)
     assert.equal((await compareCode('--fail-on-regression')).code, 0)
     assert.equal(JSON.parse((await compareCode('--json')).out).base, null)
@@ -323,11 +323,11 @@ export default defineEval({
     assert.equal(twin.code, 0, twin.out)
   })
 
-  test('reeval compare reads a report-only eval as ran on each side, as reeval history marks it', async () => {
-    const flip = (target: string) => `import assert from 'node:assert/strict'
-import { capability, defineEval, regression } from 'reeval'
+  test('reeval diff reads a report-only eval as ran on each side, as reeval history marks it', async () => {
+    const flip = (gate: string) => `import assert from 'node:assert/strict'
+import { allPass, anyPass, defineEval } from 'reeval'
 export default defineEval({
-  target: ${target},
+  gate: ${gate},
   async task(c) {
     await c.send('write hello.txt')
     assert.equal(process.env.REEVAL_TEST_BREAK ?? 'ok', 'ok')
@@ -335,37 +335,35 @@ export default defineEval({
 })
 `
     const p = await gitProject('report-only-compare', {
-      'evals/reports.eval.ts': flip('capability()'),
-      'evals/blocks.eval.ts': flip('regression()'),
-      'evals/demoted.eval.ts': flip(
-        'process.env.REEVAL_TEST_BREAK ? capability() : capability(1, { blocking: true })',
-      ),
+      'evals/reports.eval.ts': flip('false'),
+      'evals/blocks.eval.ts': flip('allPass()'),
+      'evals/demoted.eval.ts': flip('process.env.REEVAL_TEST_BREAK ? false : anyPass()'),
     })
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
     assert.equal((await runCli(p.dir, ['run'], { env: { REEVAL_TEST_BREAK: '1' } })).code, 1)
-    const flipped = await runCli(p.dir, ['compare'])
-    assert.match(flipped.stdout, /^regressed {8}blocks$/m, 'canary: a regression() miss regresses')
+    const flipped = await runCli(p.dir, ['diff'])
+    assert.match(flipped.stdout, /^regressed {8}blocks$/m, 'canary: an allPass() miss regresses')
     assert.match(
       flipped.stdout,
       /^regressed {8}demoted$/m,
-      'a target that stopped blocking shows its flip',
+      'a gate that stopped blocking shows its flip',
     )
     assert.doesNotMatch(flipped.stdout, /^regressed +reports$/m)
     assert.match(flipped.stdout, /^2 regressed · 1 same$/m, 'a report-only flip is the same')
-    const rows = JSON.parse((await runCli(p.dir, ['compare', '--json'])).stdout).rows
+    const rows = JSON.parse((await runCli(p.dir, ['diff', '--json'])).stdout).rows
     assert.deepEqual(rows.map((r: { id: string; status: string }) => [r.id, r.status]).sort(), [
       ['blocks', 'regressed'],
       ['demoted', 'regressed'],
       ['reports', 'same'],
     ])
-    const md = (await runCli(p.dir, ['compare', '--md'])).stdout
+    const md = (await runCli(p.dir, ['diff', '--md'])).stdout
     assert.match(md, /^\| reports \| outcome .* \| -100 pts \| Report only \|/m)
     assert.match(md, /^\| demoted \| outcome .* \| Worse \|/m)
     assert.doesNotMatch(md, /Unchanged/, "--md doesn't call a report-only flip unchanged")
 
-    await writeFile(join(p.dir, 'evals/added.eval.ts'), flip('capability()'))
+    await writeFile(join(p.dir, 'evals/added.eval.ts'), flip('false'))
     assert.equal((await runCli(p.dir, ['run'], { env: { REEVAL_TEST_BREAK: '1' } })).code, 1)
-    const added = await runCli(p.dir, ['compare'])
+    const added = await runCli(p.dir, ['diff'])
     assert.match(
       added.stdout,
       /^new {14}added\n {2}head {13}\S+ {2}ran$/m,
@@ -387,7 +385,7 @@ export default defineEval({
       'evals/edited.eval.ts': edited('write hello.txt'),
     })
     const compareCode = async (...args: string[]) => {
-      const r = await runCli(p.dir, ['compare', ...args])
+      const r = await runCli(p.dir, ['diff', ...args])
       return { code: r.code, out: r.stdout + r.stderr }
     }
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
@@ -412,8 +410,8 @@ export default defineEval({
   test('reeval compare has one row for an eval with cases, gated on its pooled minLift, and --fail-on-regression fails when it goes from pass to fail', async () => {
     // The baseline passes only with REEVAL_TEST_BASE_OK set: then the cases still pass on their
     // own, but the pooled lift is 0 and falls below minLift.
-    const pooled = (minLift: number) => `import assert from 'node:assert/strict'
-import { defineEnvironment, defineEval } from 'reeval'
+    const pooled = (lift: number) => `import assert from 'node:assert/strict'
+import { defineEnvironment, defineEval, minLift } from 'reeval'
 import { fakeSandbox } from 'reeval/sandbox'
 const sandbox = fakeSandbox()
 const plain = defineEnvironment('plain', { sandbox })
@@ -423,7 +421,8 @@ const skilled = defineEnvironment('skilled', ({ skill }) => ({
 }))
 export default defineEval({
   cases: [{ key: 'ada' }, { key: 'grace' }, { key: 'linus' }, { key: 'margaret' }, { key: 'dennis' }, { key: 'barbara' }],
-  compare: { baseline: plain, variants: [skilled], minLift: ${minLift} },
+  compare: { baseline: plain, variants: [skilled] },
+  gate: minLift(${lift}),
   async task(c) {
     await c.send('go')
     if (c.trial.cell.role === 'baseline' && process.env.REEVAL_TEST_BASE_OK) return
@@ -438,7 +437,7 @@ export default defineEval({
     })
     const baseOk = { env: { REEVAL_TEST_BASE_OK: '1' } }
     const compareCode = async (...args: string[]) => {
-      const r = await runCli(p.dir, ['compare', ...args])
+      const r = await runCli(p.dir, ['diff', ...args])
       return { code: r.code, out: r.stdout + r.stderr }
     }
     const familyRow = async () =>
@@ -481,21 +480,27 @@ export default defineEval({
     assert.equal((await familyRow())?.status, 'same')
 
     // A changed family can't be compared, and fails the check when its gate fails.
-    await writeFile(join(p.dir, 'evals/writes-ok-txt.eval.ts'), pooled(0.3))
+    await writeFile(
+      join(p.dir, 'evals/writes-ok-txt.eval.ts'),
+      pooled(0.2).replace("await c.send('go')", "await c.send('go now')"),
+    )
     assert.equal((await runCli(p.dir, ['run'], baseOk)).code, 1)
     const drift = await compareCode('--fail-on-regression')
     assert.equal(drift.code, 1, drift.out)
     assert.match(drift.out, /^can't compare {4}writes-ok-txt$/m)
-    assert.deepEqual((await familyRow())?.changes, ['options changed'])
+    assert.deepEqual((await familyRow())?.changes, ['body changed'])
     assert.equal((await runCli(p.dir)).code, 0)
     assert.equal((await compareCode('--fail-on-regression')).code, 0, 'canary: passing, it is fine')
   })
 
-  test("reeval compare names a config target change and re-scores base under head's gate", async () => {
-    const config = (target: string) =>
-      fakeConfig({ harness: harness(), extra: `trials: 2, target: ${target},` })
+  test("reeval diff names a config gate change and re-scores base under head's gate", async () => {
+    const config = (gate: string) =>
+      fakeConfig({ harness: harness(), extra: 'trials: 2,' }).replace(
+        'gate: allPass(),',
+        `gate: ${gate},`,
+      )
     const p = await gitProject('compare-gate', {
-      'reeval.config.ts': config('capability(1, { blocking: true })'),
+      'reeval.config.ts': config('anyPass()'),
       'evals/flaky.eval.ts': `import assert from 'node:assert/strict'
 import { defineEval } from 'reeval'
 export default defineEval({
@@ -515,23 +520,23 @@ export default defineEval({
       gate?: { base: string; head: string; rescored: string }
     }
     const compareCode = async () => {
-      const r = await runCli(p.dir, ['compare', '--fail-on-regression'])
+      const r = await runCli(p.dir, ['diff', '--fail-on-regression'])
       return { code: r.code, out: r.stdout + r.stderr }
     }
     const row = async () =>
-      (JSON.parse((await runCli(p.dir, ['compare', '--json'])).stdout).rows as Row[])[0]
+      (JSON.parse((await runCli(p.dir, ['diff', '--json'])).stdout).rows as Row[])[0]
     const setGate = (gate: string) => writeFile(join(p.dir, 'reeval.config.ts'), config(gate))
     const steady = { env: { REEVAL_TEST_STEADY: '1' } }
 
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0, 'one pass in two is enough')
 
-    await setGate('regression()')
+    await setGate('allPass()')
     assert.equal((await runCli(p.dir)).code, 1, 'the stricter gate fails the run')
     const tightened = await compareCode()
     assert.equal(tightened.code, 0, `only the gate explains the flip\n${tightened.out}`)
     assert.match(
       tightened.out,
-      /^gate changed {5}flaky\n {2}gate +any → all {2}base would fail under it\n {2}base +\S+ {2}pass\n {2}head +\S+ {2}fail$/m,
+      /^gate changed {5}flaky\n {2}gate +anyPass\(\) → allPass\(\) {2}base would fail under it\n {2}base +\S+ {2}pass\n {2}head +\S+ {2}fail$/m,
     )
     assert.match(tightened.out, /^1 gate changed$/m)
     const { perCell: _, ...tightenedRow } = (await row()) as Row & { perCell?: unknown }
@@ -541,7 +546,7 @@ export default defineEval({
       base: 'pass',
       head: 'fail',
       changes: ['gate changed'],
-      gate: { base: 'any', head: 'all', rescored: 'fail' },
+      gate: { base: 'anyPass()', head: 'allPass()', rescored: 'fail' },
       scores: {
         base: { meanScore: 0.5, passAtK: 1, passHatK: 0 },
         head: { meanScore: 0.5, passAtK: 1, passHatK: 0 },
@@ -550,42 +555,36 @@ export default defineEval({
 
     // Canary: base would still pass under head's looser gate, so head failing it is a regression.
     assert.equal((await runCli(p.dir, ['run', '--record'], steady)).code, 0)
-    await setGate('capability(1, { blocking: true })')
+    await setGate('anyPass()')
     assert.equal((await runCli(p.dir, ['run'], { env: { REEVAL_TEST_BREAK: '1' } })).code, 1)
     const regressed = await compareCode()
     assert.equal(regressed.code, 1, regressed.out)
-    assert.match(regressed.out, /^ {2}gate +all → any {2}base would still pass under it$/m)
+    assert.match(
+      regressed.out,
+      /^ {2}gate +allPass\(\) → anyPass\(\) {2}base would still pass under it$/m,
+    )
     assert.deepEqual((await row())?.gate?.rescored, 'pass')
     assert.equal((await row())?.status, 'regressed')
 
     // Twin: the same gate as base has no gate change to name.
-    await setGate('regression()')
+    await setGate('allPass()')
     assert.equal((await runCli(p.dir, ['run'], steady)).code, 0)
     assert.equal((await compareCode()).code, 0)
     const same = await row()
     assert.deepEqual([same?.status, same?.changes, same?.gate], ['same', undefined, undefined])
-
-    // A regression() threshold decides each trial's outcome, so runs under another one differ.
-    await setGate('regression(0.7)')
-    assert.equal((await runCli(p.dir, ['run', '--record'])).code, 1)
-    await setGate('regression(0.8)')
-    assert.equal((await runCli(p.dir)).code, 1)
-    const threshold = await row()
-    assert.notEqual(threshold?.status, 'same')
-    assert.ok(threshold?.changes?.includes('target threshold changed'), JSON.stringify(threshold))
   })
 
-  test('a target change leaves an eval with cases comparable, and its real regression still fails', async () => {
-    const config = (target: string) =>
+  test('a gate change leaves an eval with cases comparable, and its real regression still fails', async () => {
+    const config = (gate: string) =>
       fakeConfig({
         harness: "{ withSkill: { files: { 'ok.txt': 'y' } } }",
-        extra: `target: ${target},`,
-      })
+        extra: `suites: [defineSuite('ci', { gate: ${gate} })], defaultSuite: { local: 'ci', ci: 'ci' },`,
+      }).replace('defineConfig', 'defineConfig, defineSuite')
     const p = await gitProject('compare-family-gate-change', {
-      'reeval.config.ts': config('regression()'),
+      'reeval.config.ts': config('allPass()'),
       'skills/s/SKILL.md': '---\nname: s\ndescription: A skill. Use when testing.\n---\nBody.\n',
       'evals/writes-ok-txt.eval.ts': `import assert from 'node:assert/strict'
-import { defineEnvironment, defineEval } from 'reeval'
+import { defineEnvironment, defineEval, minLift } from 'reeval'
 import { fakeSandbox } from 'reeval/sandbox'
 const sandbox = fakeSandbox()
 const plain = defineEnvironment('plain', { sandbox })
@@ -595,7 +594,8 @@ const skilled = defineEnvironment('skilled', ({ skill }) => ({
 }))
 export default defineEval({
   cases: [{ key: 'ada' }, { key: 'grace' }, { key: 'linus' }, { key: 'margaret' }, { key: 'dennis' }, { key: 'barbara' }],
-  compare: { baseline: plain, variants: [skilled], minLift: 0.2 },
+  compare: { baseline: plain, variants: [skilled] },
+  gate: minLift(0.2),
   async task(c) {
     await c.send('go')
     if (c.trial.cell.role === 'baseline' && process.env.REEVAL_TEST_BASE_OK) return
@@ -606,9 +606,9 @@ export default defineEval({
     })
     type Row = { status: string; changes?: string[]; cases?: Row[] }
     const rows = async () =>
-      JSON.parse((await runCli(p.dir, ['compare', '--json'])).stdout).rows as Row[]
+      JSON.parse((await runCli(p.dir, ['diff', '--json'])).stdout).rows as Row[]
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
-    await writeFile(join(p.dir, 'reeval.config.ts'), config('capability(1, { blocking: true })'))
+    await writeFile(join(p.dir, 'reeval.config.ts'), config('anyPass()'))
 
     assert.equal((await runCli(p.dir)).code, 0)
     const [same] = await rows()
@@ -622,11 +622,11 @@ export default defineEval({
       Array(6).fill(['same', 'gate changed']),
       'each case names the gate change and stays comparable',
     )
-    const shown = await runCli(p.dir, ['compare', '--fail-on-regression'])
+    const shown = await runCli(p.dir, ['diff', '--fail-on-regression'])
     assert.equal(shown.code, 0, `nothing regressed\n${shown.stdout}`)
     assert.match(
       shown.stdout,
-      /^ {2}same {13}ada\n {4}gate +all → any {2}base would still pass under it$/m,
+      /^same {13}writes-ok-txt\n {2}gate +minLift\(0\.2\) · allPass\(\) → minLift\(0\.2\) · anyPass\(\) {2}base would still pass under it$/m,
       'a gate change is named even where the outcome held',
     )
 
@@ -634,7 +634,7 @@ export default defineEval({
     assert.equal((await runCli(p.dir, ['run'], { env: { REEVAL_TEST_BASE_OK: '1' } })).code, 1)
     const [family] = await rows()
     assert.equal(family?.status, 'regressed')
-    assert.equal((await runCli(p.dir, ['compare', '--fail-on-regression'])).code, 1)
+    assert.equal((await runCli(p.dir, ['diff', '--fail-on-regression'])).code, 1)
   })
 
   test('reeval compare has one row for an eval with cases without a gate, its cases inside it', async () => {
@@ -652,7 +652,7 @@ export default defineEval({
     })
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
     assert.equal((await runCli(p.dir, ['run'], { env: { REEVAL_TEST_BREAK: '1' } })).code, 1)
-    const r = await runCli(p.dir, ['compare', '--json'])
+    const r = await runCli(p.dir, ['diff', '--json'])
     const rows = JSON.parse(r.stdout).rows as Array<{
       status: string
       cases?: Array<{ id: string; status: string }>
@@ -688,14 +688,14 @@ export default defineEval({
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
     const head = async (env: Record<string, string>) => {
       await runCli(p.dir, ['run'], { env })
-      const json = await runCli(p.dir, ['compare', '--json'])
+      const json = await runCli(p.dir, ['diff', '--json'])
       const [row] = JSON.parse(json.stdout).rows as Array<{
         status: string
         head: string
         changes?: string[]
         caseScope?: { added: string[]; removed: string[] }
       }>
-      const gate = await runCli(p.dir, ['compare', '--fail-on-regression'])
+      const gate = await runCli(p.dir, ['diff', '--fail-on-regression'])
       return { row, code: gate.code, out: gate.stdout }
     }
 
@@ -742,7 +742,7 @@ export default defineEval({
     for (const bv of ['1', '2', '3']) {
       await runCli(p.dir, ['run', '--record'], { env: { REEVAL_TEST_BV: bv } })
     }
-    const r = await runCli(p.dir, ['compare', '--json'])
+    const r = await runCli(p.dir, ['diff', '--json'])
     const [row] = JSON.parse(r.stdout).rows as Array<{
       status: string
       cases: Array<{ id: string; status: string }>
@@ -809,7 +809,7 @@ export default defineEval({
     sh(p.dir, 'commit', '-q', '-m', 'evals')
     assert.equal((await runCli(p.dir, ['run', '--record'])).code, 0)
     const compareCode = async (...args: string[]) => {
-      const r = await runCli(p.dir, ['compare', ...args])
+      const r = await runCli(p.dir, ['diff', ...args])
       return { code: r.code, out: r.stdout + r.stderr }
     }
     // One trial at a time, so `flips` has finished by the time `slow` starts waiting.
@@ -863,7 +863,7 @@ export default defineEval({
     const text = e?.trial.turns[0]?.text ?? ''
     assert.ok(text.startsWith('x'.repeat(8 * 1024)) && !text.startsWith('x'.repeat(8 * 1024 + 1)))
     assert.match(text, /\[reeval: truncated 20000 characters;/)
-    assert.ok(e?.read(e.trial.files.trajectory?.path ?? '').includes(long))
+    assert.ok(e?.read(e.trial.finalState.files.trajectory?.path ?? '').includes(long))
   })
 
   test('cells join environments by digest, not name; trials have keys', async () => {
@@ -913,7 +913,10 @@ export default defineEval({
     assert.equal(cell('uses-none')?.environment, 'fake')
     assert.ok(cell('uses-none')?.environmentDigest)
     assert.notEqual(cell('uses-none')?.environmentDigest, cell('uses-one')?.environmentDigest)
-    assert.deepEqual([cell('uses-one')?.harnessKind, cell('uses-one')?.model], ['fake', null])
+    assert.deepEqual(
+      [cell('uses-one')?.agent.harness, cell('uses-one')?.agent.model],
+      ['fake', null],
+    )
 
     const trials = run.evals.flatMap((e) => e.trials)
     assert.deepEqual(
@@ -985,7 +988,7 @@ export default defineEval({ async task() { assert.equal('this config', 'never ru
       ['agent'],
     )
     assert.equal(JSON.parse((await ok(['show', 'latest', '--json'])).stdout).kind, 'reeval-run')
-    assert.match((await ok(['compare'])).stdout, /same/i)
+    assert.match((await ok(['diff'])).stdout, /same/i)
     assert.deepEqual(JSON.parse((await ok(['query', 'failing_trials', '--json'])).stdout), [])
     assert.ok(existsSync(join(p.dir, '.reeval/history.db')))
     await ok(['explain', '--context'])
@@ -1025,7 +1028,7 @@ export default defineEval({ async task() { assert.equal('this config', 'never ru
     // Twin: the parent's config, found from its own tree or named with --config, runs its eval.
     const parent = await runCli(join(p.dir, 'evals'))
     assert.equal(parent.code, 1, parent.stdout + parent.stderr)
-    assert.match(parent.stdout, /^└─ ✗ parent {2}mean 0% · 0\/1 trial at 100% {2}regression\(1\)$/m)
+    assert.match(parent.stdout, /^└─ ✗ parent {2}mean 0% · 0\/1 trial at 100% {2}allPass\(\)$/m)
     const named = await runCli(lib, ['run', '--config', '../../../../reeval.config.ts'])
     assert.equal(named.code, 1, named.stdout + named.stderr)
     assert.deepEqual(
@@ -1035,67 +1038,7 @@ export default defineEval({ async task() { assert.equal('this config', 'never ru
   })
 })
 
-describe('records from before a field existed', () => {
-  const OLD = BEFORE_100
-  const oldRun = '20260927T151935Z_facb81b_cursor-agent_07sv'
-  const raw = (): RunRecord =>
-    JSON.parse(readFileSync(join(testDir, OLD, HISTORY, `${oldRun}.json`), 'utf8'))
-
-  test('the fixture predates plan.sandboxWarnings, harnesses[].resolvedModels and evals[].todo', () => {
-    const r = raw()
-    assert.equal('sandboxWarnings' in r.plan, false)
-    assert.equal(
-      r.stack.harnesses.some((h) => 'resolvedModels' in h),
-      false,
-    )
-    assert.equal(
-      r.evals.some((e) => 'todo' in e),
-      false,
-    )
-  })
-
-  test('plan.sandboxWarnings: a record without it reads as none, and summary.md renders', () => {
-    const r = raw()
-    assert.deepEqual(readableRecord(r).plan.sandboxWarnings, [])
-    assert.doesNotMatch(renderSummary(readableRecord(raw())), /running as root/)
-  })
-
-  test('stack.harnesses[].effort: a record without it reads as unset, and Fast is not served effort', () => {
-    const r = readableRecord(raw())
-    assert.deepEqual(
-      r.stack.harnesses.map((h) => [h.effort, h.resolvedEffort]),
-      [[null, []]],
-    )
-    assert.deepEqual(
-      r.evals[0]?.cells.map((c) => c.effort),
-      r.evals[0]?.cells.map(() => null),
-    )
-    assert.deepEqual(
-      r.evals[0]?.trials.map((a) => [a.effort, a.servedEffort]),
-      r.evals[0]?.trials.map(() => [null, null]),
-    )
-  })
-
-  test('stack.harnesses[].resolvedModels: a record without it reads as none, and the harness label renders', () => {
-    const r = readableRecord(raw())
-    assert.deepEqual(
-      r.stack.harnesses.map((h) => h.resolvedModels),
-      [[]],
-    )
-    assert.equal(
-      harnessLabel(r.stack.harnesses[0] as RunRecord['stack']['harnesses'][number]),
-      'fake',
-    )
-  })
-
-  test('stack.runtime and stack.language: a record without them ran on Node, and names no language', () => {
-    const r = readableRecord(raw())
-    assert.equal('runtime' in r.stack || 'language' in r.stack, false)
-    assert.equal(runtimeLabel(r.stack), `node ${r.stack.node}`)
-    assert.equal(languageLabel(r.stack), null)
-    assert.match(renderSummary(r), new RegExp(`\\| reeval \\| \\S+ · node ${r.stack.node} · \\w+/`))
-  })
-
+describe('runtime and language labels', () => {
   test('the runtime and language labels', () => {
     const bun = { node: '26.3.0', runtime: { name: 'bun', version: '1.4.2' } }
     assert.equal(runtimeLabel(bun), 'bun 1.4.2 (node 26.3.0)')
@@ -1110,62 +1053,30 @@ describe('records from before a field existed', () => {
     )
   })
 
-  test('evals[].todo: a record without it reads as not todo, and summary.md renders', () => {
-    const r = readableRecord(raw())
-    assert.deepEqual(
-      r.evals.map((e) => e.todo),
-      [false, false],
-    )
-    assert.match(renderSummary(r), /writes greet\.js/)
-  })
-
-  test('a newer record keeps what it has', () => {
-    const r = raw()
-    r.plan.sandboxWarnings = [
-      { kind: 'root', level: 'config', where: 'reeval.config.ts', file: null, message: 'm' },
-    ]
-    r.evals[1] = { ...(r.evals[1] as RunRecord['evals'][number]), todo: true }
-    const read = readableRecord(r)
-    assert.equal(read.plan.sandboxWarnings.length, 1)
-    assert.equal(read.evals[1]?.todo, true)
-  })
-
-  test('reeval show, show --md, history, query and compare read it next to a new run', async () => {
-    const p = await fixture(OLD)
-    await portBefore100(p.dir)
-    const ok = async (args: string[]) => {
-      const r = await runCli(p.dir, args)
-      assert.equal(r.code, 0, `reeval ${args.join(' ')}\n${r.stdout}${r.stderr}`)
-      return r.stdout
+  test("a template's name drops its placeholders and the separators at its ends", () => {
+    for (const [template, name] of [
+      ['discovery: %s', 'discovery'],
+      ['greets %s', 'greets'],
+      ['picks a database for $id', 'picks a database for'],
+      ['%# – %s works', 'works'],
+      ['fixes ($id)', 'fixes'],
+      ['no placeholder', 'no placeholder'],
+      ['%s', '%s'],
+    ]) {
+      assert.equal(templateName(template as string), name, template)
     }
-    assert.match(await ok(['show', oldRun]), /writes greet\.js/)
-    assert.match(await ok(['show', oldRun, '--md']), /^# Run 20260927T151935Z_/m)
-    assert.match(await ok(['show', oldRun, '--json']), /"sandboxWarnings": \[\]/)
-    await ok(['run', '--record', '--ui', 'plain'])
-    const runs = recordedRuns(p.dir)
-    assert.equal(runs.length, 2)
-    assert.match(await ok(['history']), /writes greet\.js/)
-    assert.match(await ok(['query', 'select count(*) as n from evals']), /^n\n4$/m)
-    assert.match(await ok(['query', 'eval_trend']), /writes greet\.js/)
-    assert.match(
-      await ok(['compare', oldRun, runs[1] as string]),
-      /^(\d+ (regressed|fixed|can't compare|infra error|new|removed|same)( · )?)+$/m,
-    )
   })
 })
 
 describe('records from a newer reeval', () => {
-  const OLD = BEFORE_100
-  const oldRun = '20260927T151935Z_facb81b_cursor-agent_07sv'
-  const newRun = '20270101T000000Z_facb81b_cursor-agent_zz01'
+  const OLD = 'fixtures/records/baseline'
+  const oldRun = '20261202T162039Z_1ce8dd0_cursor-agent_gyyc'
+  const newRun = '20270101T000000Z_1ce8dd0_cursor-agent_zz01'
 
-  /** Writes a copy of the old run, at this reeval's version, as `newRun`, changed by `edit`, with its artifacts. */
+  /** Writes a copy of the baseline run, as `newRun`, changed by `edit`, with its artifacts. */
   async function future(dir: string, edit: (r: Record<string, unknown>) => void) {
     const history = join(dir, HISTORY)
-    let r = JSON.parse(readFileSync(join(history, `${oldRun}.json`), 'utf8'))
-    for (const [from, migrate] of Object.entries(MIGRATIONS['run-record'] ?? {})) {
-      if (r.schemaVersion === Number(from)) r = (migrate as (v: unknown) => typeof r)(r)
-    }
+    const r = JSON.parse(readFileSync(join(history, `${oldRun}.json`), 'utf8'))
     r.runId = newRun
     edit(r)
     await writeFile(join(history, `${newRun}.json`), JSON.stringify(r, null, 2))
@@ -1174,12 +1085,11 @@ describe('records from a newer reeval', () => {
 
   test('a newer schemaVersion: reeval show says to upgrade reeval, and the other readers skip it with a warning', async () => {
     const p = await fixture(OLD)
-    await portBefore100(p.dir)
     await future(p.dir, (r) => {
-      r.schemaVersion = 4
+      r.schemaVersion = 5
     })
     const upgrade =
-      /written by a newer reeval \(schemaVersion 4; this reeval reads up to 3\)\. Upgrade reeval to read it\./
+      /written by a newer reeval \(schemaVersion 5; this reeval reads up to 4\)\. Upgrade reeval to read it\./
     const shown = await runCli(p.dir, ['show', newRun])
     assert.notEqual(shown.code, 0, shown.stdout + shown.stderr)
     assert.match(shown.stderr, upgrade)
@@ -1193,14 +1103,13 @@ describe('records from a newer reeval', () => {
       (await runCli(p.dir, ['query', 'select count(*) as n from runs'])).stdout,
       /^n\n1$/m,
     )
-    const compared = await runCli(p.dir, ['compare', oldRun, newRun])
+    const compared = await runCli(p.dir, ['diff', oldRun, newRun])
     assert.notEqual(compared.code, 0)
     assert.match(compared.stderr, upgrade)
   })
 
   test('fields, values and trajectory events a newer reeval added are ignored by every reader', async () => {
     const p = await fixture(OLD)
-    await portBefore100(p.dir)
     const schema = JSON.parse(
       readFileSync(join(testDir, '../schema/run-record.schema.json'), 'utf8'),
     )
@@ -1218,11 +1127,12 @@ describe('records from a newer reeval', () => {
     })
     const trajectories = execFileSync(
       'find',
-      [join(p.dir, HISTORY, newRun), '-name', 'transcript.jsonl'],
+      [join(p.dir, HISTORY, newRun), '-name', 'trajectory.jsonl'],
       { encoding: 'utf8' },
     )
       .trim()
       .split('\n')
+      .filter(Boolean)
     for (const t of trajectories) {
       await appendFile(
         t,
@@ -1237,11 +1147,11 @@ describe('records from a newer reeval', () => {
       ['history', '--json'],
       ['query', 'eval_trend'],
       ['query', 'select count(*) as n from tool_calls'],
-      ['compare', oldRun, newRun],
+      ['diff', oldRun, newRun],
     ]) {
       const r = await runCli(p.dir, args)
       assert.ok(
-        r.code === 0 || (args[0] === 'compare' && r.code === 1),
+        r.code === 0 || (args[0] === 'diff' && r.code === 1),
         `reeval ${args.join(' ')}\n${r.stdout}${r.stderr}`,
       )
       assert.doesNotMatch(
@@ -1259,8 +1169,7 @@ describe('records from a newer reeval', () => {
 
 describe('caches another reeval wrote', () => {
   test('.reeval/history-cache.json from another reeval version is rebuilt, even at the same mtime', async () => {
-    const p = await fixture(BEFORE_100)
-    await portBefore100(p.dir)
+    const p = await fixture('fixtures/records/baseline')
     assert.equal((await runCli(p.dir, ['history'])).code, 0)
     const file = join(p.dir, '.reeval/history-cache.json')
     const cache = JSON.parse(readFileSync(file, 'utf8'))
@@ -1275,165 +1184,5 @@ describe('caches another reeval wrote', () => {
     const r = await runCli(p.dir, ['history', '--json'])
     assert.equal(r.code, 0, r.stderr)
     assert.doesNotMatch(r.stdout, /from-a-stale-cache/)
-  })
-})
-
-describe('history recorded with evaluate.each by reeval 0.18', () => {
-  const OLD = 'fixtures/records/before-plural-keys'
-  const oldRun = '20261103T125317Z_8cab9fc_cursor-agent_cpnp'
-  const raw = (): RunRecord =>
-    JSON.parse(readFileSync(join(testDir, OLD, HISTORY, `${oldRun}.json`), 'utf8'))
-  const plain = defineEnvironment('plain', { sandbox: fakeSandbox() })
-  const withSkill = defineEnvironment('with-skill', { sandbox: fakeSandbox() })
-  const app = defineEnvironment('app', { sandbox: fakeSandbox() })
-
-  test('the fixture names its family from a template, and a case key holds a slash', () => {
-    const r = raw()
-    assert.deepEqual(
-      r.evals.map((e) => [e.name, e.family?.name]),
-      [
-        ['discovery: add user authentication', 'discovery: %s'],
-        ['discovery: add social login and email/password auth', 'discovery: %s'],
-        ['writes greet.js', undefined],
-      ],
-    )
-  })
-
-  test('a template family reads under its file and the name its template drops placeholders from', () => {
-    const [family] = readableRecord(raw()).evals
-    assert.deepEqual(
-      [family?.id, family?.name, family?.cases?.map((c) => c.key)],
-      [
-        'evals/discovery.eval.ts › discovery',
-        'discovery: %s',
-        ['add user authentication', 'add social login and email/password auth'],
-      ],
-    )
-    // Twin: the trials keep the case they ran as, under the eval's new name.
-    assert.deepEqual(
-      [...new Set(family?.trials.map((a) => a.case))],
-      ['add user authentication', 'add social login and email/password auth'],
-    )
-  })
-
-  test("a template's name drops its placeholders and the separators at its ends", () => {
-    for (const [template, name] of [
-      ['discovery: %s', 'discovery'],
-      ['greets %s', 'greets'],
-      ['picks a database for $id', 'picks a database for'],
-      ['%# – %s works', 'works'],
-      ['fixes ($id)', 'fixes'],
-      ['no placeholder', 'no placeholder'],
-      ['%s', '%s'],
-    ]) {
-      assert.equal(templateName(template as string), name, template)
-    }
-  })
-
-  test('a template family keeps its template when another eval in the record has the new name', () => {
-    const r = raw()
-    const other = r.evals[2] as RunRecord['evals'][number]
-    r.evals.push({ ...other, id: 'evals/discovery.eval.ts › discovery', name: 'discovery' })
-    const names = readableRecord(r).evals.map((e) => e.id)
-    assert.deepEqual(names, [
-      'evals/discovery.eval.ts › discovery: %s',
-      'evals/options.eval.ts › renamed options › writes greet.js',
-      'evals/discovery.eval.ts › discovery',
-    ])
-  })
-
-  test("the port's options hash as 0.18 hashed its singular keys and compare.baseline", () => {
-    const [discovery, , options] = raw().evals
-    assert.equal(
-      optionsHash([{ compare: { baseline: plain, variants: [withSkill] } }]),
-      discovery?.source?.options,
-    )
-    assert.equal(
-      optionsHash([{ agents: fakeAgent(), pin: ['agents'] }, { environments: [app] }]),
-      options?.source?.options,
-    )
-    // Canary: an option that really changed still changes the hash.
-    assert.notEqual(
-      optionsHash([{ compare: { baseline: plain, variants: [withSkill], minLift: 0.2 } }]),
-      discovery?.source?.options,
-    )
-  })
-
-  test('reeval compare reads a one-eval-file port as new evals beside the 0.18 run', async () => {
-    const CASES = ['add user authentication', 'add social login and email/password auth']
-    const p = await fixture(OLD)
-    await writeFile(join(p.dir, 'reeval.config.ts'), fakeConfig())
-    await writeFile(
-      join(p.dir, 'evals/discovery.eval.ts'),
-      `import assert from 'node:assert/strict'
-import { defineEnvironment, defineEval } from 'reeval'
-import { fakeSandbox } from 'reeval/sandbox'
-
-const plain = defineEnvironment('plain', { sandbox: fakeSandbox() })
-const withSkill = defineEnvironment('with-skill', { sandbox: fakeSandbox() })
-
-export default defineEval({
-  cases: [{ key: 'add user authentication' }, { key: 'add social login and email/password auth' }],
-  compare: { baseline: plain, variants: [withSkill] },
-  async task(c, { key: prompt }) {
-    await c.send(prompt)
-    assert.notEqual(await c.readFile('greet.js'), null)
-  },
-})
-`,
-    )
-    await writeFile(
-      join(p.dir, 'evals/options.eval.ts'),
-      `import assert from 'node:assert/strict'
-import { defineEnvironment, defineEval } from 'reeval'
-import { fakeAgent } from 'reeval/agent'
-import { fakeSandbox } from 'reeval/sandbox'
-
-const app = defineEnvironment('app', { sandbox: fakeSandbox() })
-
-export default defineEval({
-  agents: fakeAgent(),
-  pin: ['agents'],
-  environment: app,
-  async task(c) {
-    await c.send('Write greet.js.')
-    assert.notEqual(await c.readFile('greet.js'), null)
-  },
-})
-`,
-    )
-    await writeFile(join(p.dir, '.gitignore'), '.reeval/\nnode_modules/\n')
-    sh(p.dir, 'init', '-q', '-b', 'main')
-    sh(p.dir, 'add', '-A')
-    sh(p.dir, 'commit', '-q', '-m', 'port to cases')
-    const rows = async (env: Record<string, string> = {}) => {
-      const run = await runCli(p.dir, ['run', '--record'], { env })
-      assert.equal(run.code, 1, run.stdout + run.stderr)
-      const [head] = recordedRuns(p.dir)
-        .filter((id) => id !== oldRun)
-        .slice(-1)
-      const r = await runCli(p.dir, ['compare', oldRun, head as string, '--json'])
-      assert.equal(r.code, 0, r.stdout + r.stderr)
-      return (
-        JSON.parse(r.stdout).rows as Array<{
-          id: string
-          status: string
-          changes?: string[]
-          cases?: Array<{ id: string; status: string }>
-        }>
-      ).map((x) => [x.id, x.status, x.changes, x.cases?.map((k) => k.id)])
-    }
-    // A one-eval file's id is its path, so the port's evals are new and the 0.18 run's keep their ids.
-    assert.deepEqual(await rows(), [
-      ['discovery', 'added', undefined, CASES],
-      ['options', 'added', undefined, undefined],
-      ['evals/discovery.eval.ts › discovery', 'removed', undefined, CASES],
-      [
-        'evals/options.eval.ts › renamed options › writes greet.js',
-        'removed',
-        undefined,
-        undefined,
-      ],
-    ])
   })
 })

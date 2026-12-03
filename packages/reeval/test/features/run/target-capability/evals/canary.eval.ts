@@ -1,9 +1,9 @@
-import { capability, defineEval } from 'reeval'
+import { anyPass, defineEval } from 'reeval'
 import { observed } from 'reeval/graders'
 
-// Must fail: no trial passes, and the target blocks.
+// Must fail: no trial passes, and the gate blocks.
 export default defineEval({
-  target: capability(1, { blocking: true }),
+  gate: anyPass(),
   graders: [observed('trial', (n) => n === 3)],
   task: async (c) => {
     c.observe('trial', c.trial.n)

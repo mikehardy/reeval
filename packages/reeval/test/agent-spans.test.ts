@@ -111,7 +111,7 @@ const trial = (r: EvalRecord = record) => ({
   key: 'k1',
   cell: 'claude-code',
   n: 1,
-  harness: { kind: 'claude-code', model: 'claude-x', effort: 'high' } as HarnessDescriptor,
+  harness: { harness: 'claude-code', model: 'claude-x', effort: 'high' } as HarnessDescriptor,
   record: r,
   trialSpanId: 'f'.repeat(16),
 })
@@ -169,7 +169,7 @@ test('one call that records several events gives each its own span id', () => {
     key: 'k1',
     cell: 'opencode',
     n: 1,
-    harness: { kind: 'opencode' } as HarnessDescriptor,
+    harness: { harness: 'opencode' } as HarnessDescriptor,
     record: {
       ...record,
       turns: [{ ...turn, trajectory: [edit('a.ts', 10), edit('b.ts', 20)] }],
@@ -240,7 +240,7 @@ test('one record gives the same ids each time, and a retry of the trial another 
     key: 'k1',
     cell: 'claude-code',
     n: 1,
-    harness: { kind: 'claude-code' } as HarnessDescriptor,
+    harness: { harness: 'claude-code' } as HarnessDescriptor,
     record: { ...record, startedAt: at(60_000) },
   })
   assert.notEqual(retried[0]?.traceId, build()[0]?.traceId)

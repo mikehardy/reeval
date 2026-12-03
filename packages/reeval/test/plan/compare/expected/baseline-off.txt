@@ -1,6 +1,6 @@
-profile off (--profile) · 1 evals · 2 cells · 2 trials
-baseline  a/base/docker  baseline  gated any  ×1  compare off (profile off)
-          b/base/docker  baseline  gated any  ×1
+suite off (--suite) · 1 evals · 2 cells · 2 trials
+baseline  a/base/docker  baseline  ungated  ×1  compare off (suite off)
+          b/base/docker  baseline  ungated  ×1
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

@@ -76,7 +76,7 @@ export function vmImageTargets(uses: ImageUse[]): VmImageTarget[] {
     if (!isVm(sandbox.kind)) continue
     const s = sandbox as VmSandbox
     const recipe = machineRecipeOf(s)
-    const baked = harnessBake(harness)?.label ?? harness.kind
+    const baked = harnessBake(harness)?.label ?? harness.harness
     const size = s.kind === 'daytona' ? (s.size ?? 'medium') : null
     const key = JSON.stringify([s.kind, s.apiKey.from, s.prefix, size, recipe, baked, plugins])
     const target = targets.get(key) ?? {

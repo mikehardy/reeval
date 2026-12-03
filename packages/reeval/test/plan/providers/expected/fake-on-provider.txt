@@ -1,3 +1,3 @@
-no profile · 1 evals · 1 cells · 1 trials
-fake  fake/-/fake  baseline  gated any  ×1  sandbox: fake runs on this machine; boat() takes docker() sandboxes · egress "allow-all"
+no suite · 1 evals · 1 cells · 1 trials
+fake  fake/-/fake  baseline  ungated  ×1  sandbox: fake runs on this machine; boat() takes docker() sandboxes · egress "allow-all"
 excluded: —

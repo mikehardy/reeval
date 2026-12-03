@@ -953,7 +953,7 @@ export function savedFilters(root: string, filters: readonly string[], cwd = pro
 /** The `reeval run` flags and filters that shape a run's plan, as the command line gives them. */
 export type RunSettings = {
   trials?: string
-  profile?: string
+  suite?: string
   concurrency?: string
   tag?: string[]
   trait?: string[]
@@ -990,11 +990,11 @@ export function resumeSettings(
       '--trials',
     )
   }
-  const profile = given.profile ?? (env.REEVAL_PROFILE || undefined)
-  if (profile !== undefined && profile !== saved.profile) {
+  const suite = given.suite ?? (env.REEVAL_SUITE || undefined)
+  if (suite !== undefined && suite !== saved.suite) {
     throw refuse(
-      saved.profile === undefined ? 'without a profile' : `with profile ${saved.profile}`,
-      '--profile and REEVAL_PROFILE',
+      saved.suite === undefined ? 'without a suite' : `with suite ${saved.suite}`,
+      '--suite and REEVAL_SUITE',
     )
   }
   const notes: string[] = []
@@ -1014,7 +1014,7 @@ export function resumeSettings(
   }
   if (given.trials === undefined && saved.trials !== undefined)
     settings.trials = String(saved.trials)
-  if (profile === undefined && saved.profile !== undefined) settings.profile = saved.profile
+  if (suite === undefined && saved.suite !== undefined) settings.suite = saved.suite
   if (concurrency === undefined && saved.concurrency !== undefined) {
     settings.concurrency = String(saved.concurrency)
   }

@@ -93,20 +93,20 @@ export type EffortContrast = {
 }
 
 export const effortSample = (
-  a: Pick<TrialRecord, 'activity' | 'timings' | 'usage' | 'changedFiles' | 'timeSplit' | 'cost'>,
+  a: Pick<TrialRecord, 'activity' | 'timings' | 'usage' | 'finalState' | 'timeSplit' | 'cost'>,
 ): EffortSample => ({
   tools: a.activity.tools,
   ...(a.activity.llmCalls != null ? { llmCalls: a.activity.llmCalls } : {}),
   agentMs: a.timings.agentMs,
   fileEdits: a.activity.fileEdits,
-  filesChanged: filesChanged(a.changedFiles),
+  filesChanged: filesChanged(a.finalState.changedFiles),
   ...(a.usage ? { tokens: totalTokens(a.usage) } : {}),
   ...(a.timeSplit ? { split: a.timeSplit } : {}),
   ...(a.cost ? { usd: a.cost.usd } : {}),
 })
 
 /** The files the workspace diff changed, a collapsed directory counting each of its files. */
-export const filesChanged = (files: TrialRecord['changedFiles']) =>
+export const filesChanged = (files: TrialRecord['finalState']['changedFiles']) =>
   files.reduce((n, f) => n + (f.count ?? 1), 0)
 
 const counted = (a: Pick<TrialRecord, 'outcome'>) => a.outcome === 'pass' || a.outcome === 'fail'

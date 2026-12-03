@@ -225,11 +225,7 @@ const phased = <T extends { phase?: string }>(entry: T): T & { phase?: 'setup' |
  */
 export function recordEgress(a: Trial, sandbox: Sandbox | undefined): void {
   const traffic = sandbox?.traffic?.()
-  const expected = expectedBlockedFor(
-    a.spec.harness,
-    (a.env?.plugins.length ?? 0) > 0,
-    a.spec.vertex,
-  )
+  const expected = expectedBlockedFor(a.spec.agent, (a.env?.plugins.length ?? 0) > 0, a.spec.vertex)
   const refused = traffic?.blocked ?? []
   // The harness runs only in the agent phase, so a refusal setup met is never its own.
   const isExpected = (h: { host: string; phase?: string }) =>

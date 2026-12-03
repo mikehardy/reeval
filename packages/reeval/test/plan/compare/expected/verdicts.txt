@@ -1,35 +1,35 @@
-no profile · 5 evals · 20 cells · 104 trials
+no suite · 5 evals · 20 cells · 104 trials
 hint: 2 compares run 1 or 3 times per cell; below 4 trials a side their lift shows only a direction and their effort can't be tested (trials: 4)
 hint: verdicts/three-cases has 3 cases; its lift needs 6 to hold, so it shows only a direction whatever the trials (add cases)
-verdicts/four-runs    a/base/docker     baseline         ungated    ×4
-                      a/skilled/docker  variant skilled  gated any  ×4
-                      b/base/docker     baseline         ungated    ×4
-                      b/skilled/docker  variant skilled  gated any  ×4
-verdicts/one-run      a/base/docker     baseline         ungated    ×1
-                      a/skilled/docker  variant skilled  gated any  ×1
-                      b/base/docker     baseline         ungated    ×1
-                      b/skilled/docker  variant skilled  gated any  ×1
-verdicts/six-cases    a/base/docker     baseline         ungated    ×6   6 cases · trials 1 a case (compare with cases: the lift pairs cases)
-                      a/skilled/docker  variant skilled  gated any  ×6
-                      b/base/docker     baseline         ungated    ×6
-                      b/skilled/docker  variant skilled  gated any  ×6
+verdicts/four-runs    a/base/docker     baseline         ungated  ×4
+                      a/skilled/docker  variant skilled  ungated  ×4
+                      b/base/docker     baseline         ungated  ×4
+                      b/skilled/docker  variant skilled  ungated  ×4
+verdicts/one-run      a/base/docker     baseline         ungated  ×1
+                      a/skilled/docker  variant skilled  ungated  ×1
+                      b/base/docker     baseline         ungated  ×1
+                      b/skilled/docker  variant skilled  ungated  ×1
+verdicts/six-cases    a/base/docker     baseline         ungated  ×6   6 cases · trials 1 a case (compare with cases: the lift pairs cases)
+                      a/skilled/docker  variant skilled  ungated  ×6
+                      b/base/docker     baseline         ungated  ×6
+                      b/skilled/docker  variant skilled  ungated  ×6
                       case a            a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
                       case b            a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
                       case c            a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
                       case d            a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
                       case e            a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
                       case f            a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
-verdicts/three-cases  a/base/docker     baseline         ungated    ×12  3 cases
-                      a/skilled/docker  variant skilled  gated any  ×12
-                      b/base/docker     baseline         ungated    ×12
-                      b/skilled/docker  variant skilled  gated any  ×12
+verdicts/three-cases  a/base/docker     baseline         ungated  ×12  3 cases
+                      a/skilled/docker  variant skilled  ungated  ×12
+                      b/base/docker     baseline         ungated  ×12
+                      b/skilled/docker  variant skilled  ungated  ×12
                       case ada          a/base/docker ×4, a/skilled/docker ×4, b/base/docker ×4, b/skilled/docker ×4
                       case grace        a/base/docker ×4, a/skilled/docker ×4, b/base/docker ×4, b/skilled/docker ×4
                       case linus        a/base/docker ×4, a/skilled/docker ×4, b/base/docker ×4, b/skilled/docker ×4
-verdicts/three-runs   a/base/docker     baseline         ungated    ×3
-                      a/skilled/docker  variant skilled  gated any  ×3
-                      b/base/docker     baseline         ungated    ×3
-                      b/skilled/docker  variant skilled  gated any  ×3
+verdicts/three-runs   a/base/docker     baseline         ungated  ×3
+                      a/skilled/docker  variant skilled  ungated  ×3
+                      b/base/docker     baseline         ungated  ×3
+                      b/skilled/docker  variant skilled  ungated  ×3
 excluded: —
 image docker · cursor · 5 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

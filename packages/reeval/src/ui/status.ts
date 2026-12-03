@@ -27,8 +27,8 @@
 // cell of a study.
 
 import stringWidth from 'string-width'
+import { gatesLabel } from '../gate.ts'
 import type { RunRecord } from '../history/types.ts'
-import { targetLabel } from '../target.ts'
 import { clip, formatDuration, plural } from '../text.ts'
 import type { ErrorKind } from '../types.ts'
 import { formatCost, runCost } from '../view/cost.ts'
@@ -157,7 +157,7 @@ const LINE_MAX = 160
 function harnessLabel(record: RunRecord, cell: CellResult): string {
   const model = record.evals
     .flatMap((e) => e.cells)
-    .find((c) => c.key === cell.key && c.harness === cell.harness)?.model
+    .find((c) => c.key === cell.key && c.harness === cell.harness)?.agent.model
   return model && model !== cell.harness ? `${cell.harness} (${model})` : cell.harness
 }
 
@@ -465,7 +465,7 @@ export function evalRow(
     name: nameOf(e),
     icon: iconOf(e),
     summary: targetNumber(e),
-    ...(judged ? { target: targetLabel(e.target) } : {}),
+    ...(judged ? { target: gatesLabel(e.gates) || 'ungated' } : {}),
     ...(!compare && expands(e, false) ? { missed: true } : {}),
     detail,
     remarks: remarks.length + notes.length,

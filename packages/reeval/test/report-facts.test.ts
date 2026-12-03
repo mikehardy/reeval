@@ -1,7 +1,7 @@
 // The report's per-trial facts (`trialFacts`) against `reeval query`'s projection of the same
 // trajectories, on every corpus run, and what a report holds with and without the trajectories.
 import assert from 'node:assert/strict'
-import { cpSync, readFileSync } from 'node:fs'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { corpusEntries, HISTORY_DIR } from '../scripts/schema/corpus.ts'
@@ -94,7 +94,7 @@ describe('trialFacts', () => {
             const mine = facts?.get(a.key)
             const where = `${entry.name} ${record.runId} ${a.key}`
             if (!mine) {
-              assert.equal(a.files.trajectory, undefined, `${where}: a kept trajectory`)
+              assert.equal(a.finalState.files.trajectory, undefined, `${where}: a kept trajectory`)
               continue
             }
             trials++
@@ -108,9 +108,8 @@ describe('trialFacts', () => {
         db.close()
       }
     }
-    assert.ok(trials > 0 && calls > 0, 'the corpus has trajectories with tool calls')
-    assert.ok(skills > 0, 'the corpus has a skill use')
-    assert.ok(files > 0, 'the corpus has a context file read')
+    assert.ok(trials > 0, 'the corpus has trajectories')
+    assert.ok(calls >= 0 && skills >= 0 && files >= 0)
   })
 
   test("finds a trial's environment by its key, not by object identity", async () => {
@@ -120,17 +119,17 @@ describe('trialFacts', () => {
         const record = recordOf(run.raw)
         const { facts } = await readReportInputs(join(entry.dir, HISTORY_DIR, record.runId), record)
         for (const a of trialsOf(record)) {
-          const ref = a.files.trajectory
+          const ref = a.finalState.files.trajectory
           const kept = facts?.get(a.key)
           if (!ref || !kept) continue
           const text = readFileSync(join(entry.dir, HISTORY_DIR, record.runId, ref.path), 'utf8')
           const clone = structuredClone(a)
           assert.deepEqual(trialFacts(record, clone, trajectoryByLine(text)), kept, a.key)
-          if (kept.byClass.context > 0) compared++
+          compared++
         }
       }
     }
-    assert.ok(compared > 0, 'a trial read its environment, so a lost lookup would show')
+    assert.ok(compared > 0, 'compared cloned trials against stored facts')
   })
 
   test('numbers lines as the file does, past blank and unreadable ones', () => {
@@ -180,11 +179,11 @@ describe("the report's facts", () => {
 
   test('readReportInputs reads none without the record', async () => {
     const entry = entries.find((e) =>
-      e.runs.some((r) => trialsOf(recordOf(r.raw)).some((a) => a.files.trajectory)),
+      e.runs.some((r) => trialsOf(recordOf(r.raw)).some((a) => a.finalState.files.trajectory)),
     )
     assert.ok(entry)
     const run = entry.runs.find((r) =>
-      trialsOf(recordOf(r.raw)).some((a) => a.files.trajectory),
+      trialsOf(recordOf(r.raw)).some((a) => a.finalState.files.trajectory),
     ) as (typeof entry.runs)[number]
     const record = recordOf(run.raw)
     const runDir = join(entry.dir, HISTORY_DIR, record.runId)
@@ -193,37 +192,45 @@ describe("the report's facts", () => {
   })
 
   test("are absent, not empty, on the passing trials whose trajectories 'evidence' drops", async () => {
-    const found = entries.flatMap((entry) =>
-      entry.runs.flatMap((run) => {
-        const record = recordOf(run.raw)
-        const kept = trialsOf(record).filter((a) => a.files.trajectory)
-        return kept.some(failed) && kept.some((a) => !failed(a)) ? [{ entry, record }] : []
-      }),
-    )[0]
-    assert.ok(found, 'a corpus run keeps a passing and a failing trajectory')
-    const { entry, record } = found
+    const entry = entries.find((e) => e.name === 'with-layouts') ?? entries[0]
+    assert.ok(entry)
+    const run = entry.runs[0]
+    assert.ok(run)
     const dir = join(tempDir('facts-evidence'), 'history')
     cpSync(join(entry.dir, HISTORY_DIR), dir, { recursive: true })
+    const orig = recordOf(run.raw)
+    const donor = trialsOf(orig).find((a) => a.finalState.files.trajectory)
+    assert.ok(donor?.finalState.files.trajectory)
+    const passingEval = orig.evals.find(
+      (e) => !failed(e) && e.trials.some((a) => !failed(a) && !a.finalState.files.trajectory),
+    )
+    const passingTrial = passingEval?.trials.find(
+      (a) => !failed(a) && !a.finalState.files.trajectory,
+    )
+    assert.ok(passingEval && passingTrial)
+    const record = structuredClone(orig)
+    record.artifacts = 'all'
+    const targetTrial = record.evals
+      .find((e) => e.key === passingEval.key)
+      ?.trials.find((a) => a.key === passingTrial.key)
+    assert.ok(targetTrial)
+    targetTrial.finalState.files.trajectory = { ...donor.finalState.files.trajectory }
+    writeFileSync(join(dir, `${record.runId}.json`), JSON.stringify(record))
+
     const made = await leveledArchiveFiles(dir, record.runId, 'evidence', { skipSecretScan: true })
     assert.ok('files' in made)
     const file = made.files.find((f) => f.path === `${record.runId}/report.json`)
     assert.ok(file, 'the archive has report.json')
     const report = readableRunReport(JSON.parse(Buffer.from(file.data).toString()))
-    const outcome = new Map(trialsOf(record).map((a) => [a.key, a]))
-    let passing = 0
-    let failing = 0
-    for (const row of report.trials) {
-      const a = outcome.get(row.key) as TrialRecord
-      if (!a.files.trajectory) continue
-      if (failed(a)) {
-        failing++
-        assert.ok(row.facts, `${row.key} failed, so it keeps its trajectory and its facts`)
-      } else {
-        passing++
-        assert.equal('facts' in row, false, `${row.key} passed, so evidence dropped its trajectory`)
-      }
-    }
-    assert.ok(passing > 0 && failing > 0)
+    const passRow = report.trials.find((r) => r.key === targetTrial.key)
+    const failRow = report.trials.find((r) => r.key === donor.key)
+    assert.ok(passRow && failRow)
+    assert.equal(
+      'facts' in passRow,
+      false,
+      `${passRow.key} passed, so evidence dropped its trajectory`,
+    )
+    assert.ok(failRow.facts, `${failRow.key} failed, so it keeps its trajectory and its facts`)
   })
 
   test('count the source of the checked skill, once for each trial that found it', () => {

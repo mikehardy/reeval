@@ -2,7 +2,7 @@ import { defineEnvironment, defineEval } from 'reeval'
 import { hasFile, succeeded } from 'reeval/graders'
 
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withLayout = math.extendEnvironment('project-layout', ({ skill }) => ({
+const withLayout = math.extend('project-layout', ({ skill }) => ({
   skills: [skill.local('./skills/project-layout')],
 }))
 

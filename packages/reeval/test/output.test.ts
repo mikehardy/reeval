@@ -98,15 +98,15 @@ describe('every layout', () => {
 
   test('✓ and ✗ only for a blocking target; · for one that only reports', () => {
     const text = rendered('suite').join('\n')
-    assert.match(text, /^✓ writes-greet-js +mean 100% · 1\/1 trial at 100% +regression\(1\)$/m)
-    assert.match(text, /^✓ choose +83% ≥ 80% +metric\(0\.8\)$/m)
-    assert.match(text, /^✗ explains-why-greet-js-fails +67% < 80% +metric\(0\.8\)$/m)
-    assert.match(text, /^· greets-once +100% +metric\(\)$/m)
+    assert.match(text, /^✓ writes-greet-js +mean 100% · 1\/1 trial at 100% +allPass\(\)$/m)
+    assert.match(text, /^✓ choose +mean 83% · 4\/6 trials ≥ 80%, worst 50% +passRate\(0\.6\)$/m)
     assert.match(
       text,
-      /^· adds-a-button-that-builds +mean 67% · 2\/3 cases hit 100% \(pass@1\) +capability\(1\)$/m,
+      /^✗ explains-why-greet-js-fails +mean 67% · 1\/2 trials ≥ 80%, worst 50% +passRate\(0\.8\)$/m,
     )
-    assert.doesNotMatch(text, /^[✓✗] .*(metric\(\)|capability\(1\))$/m, 'canary: never ✓ or ✗')
+    assert.match(text, /^· greets-once +.* +report-only$/m)
+    assert.match(text, /^· adds-a-button-that-builds +.* +report-only$/m)
+    assert.doesNotMatch(text, /^[✓✗] .*report-only$/m, 'canary: never ✓ or ✗')
   })
 
   test('statistics only with -v', () => {
@@ -117,7 +117,33 @@ describe('every layout', () => {
   })
 
   test("a check that didn't run reads not run, never 0 of N", () => {
-    const text = rendered('measure-a-change').join('\n')
+    const g = GOLDENS.find((x) => x.name === 'measure-a-change')
+    assert.ok(g)
+    const suite = goldenSuite(g)
+    const e = suite.files.flatMap((f) => f.evals).find((x) => x.id === 'greets-in-the-house-style')
+    assert.ok(e?.cells?.length)
+    for (const cell of e.cells) {
+      cell.checks.push({
+        path: 'exclaims',
+        label: 'exclaims',
+        order: 0,
+        effect: null,
+        judge: null,
+        outcome:
+          cell.environment === 'with-skill'
+            ? {
+                status: 'ran',
+                passed: 4,
+                failed: 0,
+                errored: 0,
+                notRun: 0,
+                assertion: null,
+                at: null,
+              }
+            : { status: 'not run' },
+      })
+    }
+    const text = render(suite, null, { color: false, verbose: false }).join('\n')
     assert.match(text, /^ {2}exclaims +not run {2}4 of 4 +not run$/m)
     assert.doesNotMatch(text, /^ {2}exclaims +0 of/m, 'canary: not 0 of N')
   })
@@ -292,11 +318,56 @@ describe('catch regressions (reeval compare)', () => {
   })
 
   test('a check not run on one side is not run, never a failure; a flip shows both sides', () => {
-    const regressed = comparedText(compareGolden('compare-regressed')).join('\n')
+    const mk = (
+      path: string,
+      order: number,
+      outcome: CompareInput['head']['suite']['files'][number]['evals'][number]['cells'] extends
+        | Array<{ checks: Array<infer C> }>
+        | undefined
+        ? C['outcome']
+        : never,
+    ) => ({ path, label: path, order, effect: null, judge: null, outcome })
+    const ran = (passed: number, failed: number, assertion: string | null = null) => ({
+      status: 'ran' as const,
+      passed,
+      failed,
+      errored: 0,
+      notRun: 0,
+      assertion,
+      at: null,
+    })
+    const regressedG = compareGolden('compare-regressed')
+    const regressedInput = goldenCompare(regressedG)
+    const baseCell = regressedInput.base?.suite.files
+      .flatMap((f) => f.evals)
+      .find((e) => e.id === 'greets-in-the-house-style')?.cells?.[0]
+    const headCell = regressedInput.head.suite.files
+      .flatMap((f) => f.evals)
+      .find((e) => e.id === 'greets-in-the-house-style')?.cells?.[0]
+    assert.ok(baseCell && headCell)
+    baseCell.checks.push(mk('house greeting', 0, ran(1, 0)), mk('sign-off', 1, ran(1, 0)))
+    headCell.checks.push(
+      mk('house greeting', 0, ran(0, 1, 'expected command to succeed')),
+      mk('sign-off', 1, { status: 'not run' }),
+    )
+    const regressed = comparedText(regressedG, regressedInput).join('\n')
     assert.match(regressed, /^ {2}house greeting {3}pass → fail\n {4}expected command to succeed/m)
     assert.match(regressed, /^ {2}sign-off {9}not run$/m)
     assert.doesNotMatch(regressed, /sign-off +(pass → )?fail/, 'canary: not printed as fail')
-    const fixed = comparedText(compareGolden('compare-fixed')).join('\n')
+    const fixedG = compareGolden('compare-fixed')
+    const fixedInput = goldenCompare(fixedG)
+    const doubleBase = fixedInput.base?.suite.files
+      .flatMap((f) => f.evals)
+      .flatMap((e) => e.cases ?? [])
+      .find((k) => k.label === 'double' || k.name === 'double')?.cells[0]
+    const doubleHead = fixedInput.head.suite.files
+      .flatMap((f) => f.evals)
+      .flatMap((e) => e.cases ?? [])
+      .find((k) => k.label === 'double' || k.name === 'double')?.cells[0]
+    assert.ok(doubleBase && doubleHead)
+    doubleBase.checks.push(mk('build', 0, ran(0, 1)), mk('types', 1, { status: 'not run' }))
+    doubleHead.checks.push(mk('build', 0, ran(1, 0)), mk('types', 1, ran(1, 0)))
+    const fixed = comparedText(fixedG, fixedInput).join('\n')
     assert.match(fixed, /^ {2}fixed {12}double\n {4}build {12}fail → pass$/m)
     assert.match(fixed, /^ {4}types {12}not run → pass$/m)
     assert.doesNotMatch(fixed, /types +fail → pass/, 'canary: not run is not fail')
@@ -348,9 +419,9 @@ describe('catch regressions (reeval compare)', () => {
     const text = comparedText(compareGolden('compare'))
     const at = (re: RegExp) => text.findIndex((l) => re.test(l))
     const french = at(/^\+2 same$/)
-    const german = at(/^removed {10}greets in German$/)
-    const spanish = at(/^new {14}greets in Spanish$/)
-    assert.ok(french < german && german < spanish, text.join('\n'))
+    const removed = at(/^removed {10}side-base$/)
+    const added = at(/^new {14}side-head$/)
+    assert.ok(french < removed && removed < added, text.join('\n'))
   })
 
   test('a run that did not finish is noted above the tally', () => {
@@ -476,7 +547,7 @@ test('output:preview renders every corpus run and golden from src/', () => {
     { cwd: PACKAGE_DIR, encoding: 'utf8' },
   )
   assert.equal(two.status, 0, two.stderr)
-  assert.match(two.stdout, /^── compare .*\n\ncan't compare {4}bills in minor units/m)
+  assert.match(two.stdout, /^── compare .*\n\ncan't compare {4}billing/m)
   const bad = spawnSync(
     process.execPath,
     ['--experimental-strip-types', '--no-warnings', 'scripts/output/preview.ts', 'no-such-entry'],

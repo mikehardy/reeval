@@ -130,7 +130,7 @@ export function keptFacts(
   const facts = new Map<string, TrialFacts>()
   for (const e of record.evals) {
     for (const a of e.trials) {
-      const bytes = a.files.trajectory && files.get(a.files.trajectory.path)
+      const bytes = a.finalState.files.trajectory && files.get(a.finalState.files.trajectory.path)
       if (!bytes) continue
       facts.set(a.key, trialFacts(record, a, trajectoryByLine(Buffer.from(bytes).toString())))
     }

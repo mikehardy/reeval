@@ -49,7 +49,7 @@ export default defineEval({ async task() {} })
       ['run', '--dry-run'],
       ['show'],
       ['history'],
-      ['compare'],
+      ['diff'],
       ['query', 'select eval_key, key from trials'],
       ['query', 'failing_trials'],
     ] as const) {

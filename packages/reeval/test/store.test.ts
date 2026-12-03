@@ -176,12 +176,12 @@ describe('recording to s3()', () => {
   before(async () => {
     s3 = await fakeS3()
     const p = await project('store-s3', {
-      'reeval.config.ts': fakeConfig({
+      'reeval.config.ts': `import { defineSuite } from 'reeval'\n${fakeConfig({
         extra: `record: 'manual',
-  profiles: {
-    ci: { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'ci' } } },
-  },`,
-      }),
+  suites: [
+    defineSuite('ci', { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'ci' } } }),
+  ],`,
+      })}`,
       'evals/a.eval.ts':
         "import { defineEval } from 'reeval'\nexport default defineEval({ async task() {} })\n",
     })
@@ -210,7 +210,7 @@ describe('recording to s3()', () => {
   test('a recorded run uploads to the bucket, and nothing lands in the history folder', async () => {
     const r = await runCli(
       dir,
-      ['run', '--profile', 'ci', '--record', '--events-file', 'uploaded.ndjson'],
+      ['run', '--suite', 'ci', '--record', '--events-file', 'uploaded.ndjson'],
       { env: env() },
     )
     assert.equal(r.code, 0, r.stdout + r.stderr)
@@ -229,7 +229,7 @@ describe('recording to s3()', () => {
     const record = JSON.parse(String(s3.objects.get(key as string)?.bytes)) as RunRecord
     const copy = readFileSync(join(storeDir(), 'history', `${record.runId}.json`))
     assert.ok(copy.equals(encodeRecord(record)), 'the bucket holds the copy byte for byte')
-    const again = await runCli(dir, ['record', '--profile', 'ci', record.runId], { env: env() })
+    const again = await runCli(dir, ['record', '--suite', 'ci', record.runId], { env: env() })
     assert.equal(again.code, 0, again.stdout + again.stderr)
     assert.match(again.stdout, /is already recorded in s3:\/\/reeval-runs\/ci/)
   })
@@ -246,7 +246,7 @@ describe('recording to s3()', () => {
     const files = [...s3.objects.keys()].filter((k) => k.startsWith(`${key?.slice(0, -5)}/`))
     assert.ok(files.length > 0)
     for (const file of files) s3.objects.set(file, { bytes: Buffer.from('stored'), etag: 'stored' })
-    const refused = await runCli(dir, ['record', '--profile', 'ci', record.runId], { env: env() })
+    const refused = await runCli(dir, ['record', '--suite', 'ci', record.runId], { env: env() })
     assert.equal(refused.code, 3, refused.stdout + refused.stderr)
     for (const file of files) {
       assert.equal(String(s3.objects.get(file)?.bytes), 'stored', `${file} isn't overwritten`)
@@ -259,7 +259,7 @@ describe('recording to s3()', () => {
     )
     assert.doesNotMatch(refused.stderr, /reeval report/, 'a store that refused is no bug of reeval')
     swap({ ...record, status: 'interrupted' })
-    const replaced = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const replaced = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(replaced.code, 0, replaced.stdout + replaced.stderr)
     assert.ok(s3.objects.get(key as string)?.bytes.equals(encodeRecord(record)))
   })
@@ -269,7 +269,7 @@ describe('recording to s3()', () => {
     s3.failNext(100)
     const r = await runCli(
       dir,
-      ['run', '--profile', 'ci', '--record', '--events-file', 'pending.ndjson'],
+      ['run', '--suite', 'ci', '--record', '--events-file', 'pending.ndjson'],
       { env: { ...env(), GITHUB_ACTIONS: 'true' } },
     )
     s3.failNext(0)
@@ -286,17 +286,17 @@ describe('recording to s3()', () => {
     assert.equal(remoteRecords().length, before)
     const [pending] = readdirSync(join(storeDir(), 'pending'))
     assert.ok(pending)
-    const synced = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const synced = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(synced.code, 0, synced.stdout + synced.stderr)
     assert.match(synced.stdout, new RegExp(`uploaded to s3://reeval-runs/ci: ${pending}`))
     assert.equal(remoteRecords().length, before + 1)
     assert.deepEqual(readdirSync(join(storeDir(), 'pending')), [])
-    const idle = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const idle = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.match(idle.stdout, /nothing to upload, pulled 0 run\(s\) from s3:\/\/reeval-runs\/ci/)
   })
 
   test('a refused key, 403 or R2 401, names the variables and is not retried', async () => {
-    const wrong = await runCli(dir, ['run', '--profile', 'ci', '--record'], {
+    const wrong = await runCli(dir, ['run', '--suite', 'ci', '--record'], {
       env: { ...env(), AWS_ACCESS_KEY_ID: 'AKIAWRONG' },
     })
     assert.equal(wrong.code, 3, wrong.stdout + wrong.stderr)
@@ -306,25 +306,25 @@ describe('recording to s3()', () => {
     )
     const requests = s3.requests.length
     s3.failNext(100, 401)
-    const r2 = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const r2 = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     s3.failNext(0)
     assert.equal(r2.code, 3, r2.stdout + r2.stderr)
     assert.match(r2.stderr, /Unauthorized \(401 Unauthorized\): check that AWS_ACCESS_KEY_ID and /)
     assert.equal(s3.requests.length - requests, 1, 'a 401 is not retried')
-    const synced = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const synced = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(synced.code, 0, synced.stdout + synced.stderr)
   })
 
   test('a stale marker whose run never reached the copy is dropped, and a bug is not retried', async () => {
     const orphan = join(storeDir(), 'pending', RUN)
     writeFileSync(orphan, '')
-    const young = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const young = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(young.code, 0, young.stdout + young.stderr)
     assert.match(young.stdout, /nothing to upload/)
     assert.ok(existsSync(orphan), "a fresh marker can be another process's recording, so it stays")
     const old = new Date(Date.now() - 11 * 60_000)
     utimesSync(orphan, old, old)
-    const sync = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const sync = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(sync.code, 0, sync.stdout + sync.stderr)
     assert.match(sync.stdout, /nothing to upload/)
     assert.equal(existsSync(orphan), false)
@@ -332,12 +332,12 @@ describe('recording to s3()', () => {
     const marker = s3.objects.get('ci/reeval-store.json') as { bytes: Buffer; etag: string }
     s3.objects.set('ci/reeval-store.json', { bytes: Buffer.from('not json'), etag: 'x' })
     const requests = s3.requests.length
-    const r = await runCli(dir, ['run', '--profile', 'ci', '--record'], { env: env() })
+    const r = await runCli(dir, ['run', '--suite', 'ci', '--record'], { env: env() })
     s3.objects.set('ci/reeval-store.json', marker)
     assert.equal(r.code, 3, r.stdout + r.stderr)
     const reads = s3.requests.slice(requests).filter((q) => q.key === 'ci/reeval-store.json')
     assert.equal(reads.length, 1, 'a marker that is not JSON is read once, not retried')
-    const synced = await runCli(dir, ['sync', '--profile', 'ci'], { env: env() })
+    const synced = await runCli(dir, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(synced.code, 0, synced.stdout + synced.stderr)
   })
 
@@ -346,10 +346,10 @@ describe('recording to s3()', () => {
       join(dir, '.env.local'),
       `AWS_ACCESS_KEY_ID=${s3.accessKey}\nAWS_SECRET_ACCESS_KEY=${s3.secretKey}\n`,
     )
-    const sync = await runCli(dir, ['sync', '--profile', 'ci'], { env: { CI: 'false' } })
+    const sync = await runCli(dir, ['sync', '--suite', 'ci'], { env: { CI: 'false' } })
     rmSync(join(dir, '.env.local'))
     assert.equal(sync.code, 0, sync.stdout + sync.stderr)
-    const save = await runCli(dir, ['explain', '--profile', 'ci', '--save'], { env: env() })
+    const save = await runCli(dir, ['explain', '--suite', 'ci', '--save'], { env: env() })
     assert.equal(save.code, 2, save.stdout + save.stderr)
     assert.match(
       save.stderr,
@@ -358,10 +358,10 @@ describe('recording to s3()', () => {
   })
 
   test('sync --push-only uploads and checks the store without listing it', async () => {
-    const recorded = await runCli(dir, ['run', '--profile', 'ci', '--record'], { env: env() })
+    const recorded = await runCli(dir, ['run', '--suite', 'ci', '--record'], { env: env() })
     assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr)
     const requests = s3.requests.length
-    const r = await runCli(dir, ['sync', '--profile', 'ci', '--push-only'], { env: env() })
+    const r = await runCli(dir, ['sync', '--suite', 'ci', '--push-only'], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(
       r.stdout,
@@ -374,10 +374,10 @@ describe('recording to s3()', () => {
       made.map((q) => `${q.method} ${q.key}`).join(', '),
     )
     s3.failNext(3, 503)
-    const down = await runCli(dir, ['sync', '--profile', 'ci', '--push-only'], { env: env() })
+    const down = await runCli(dir, ['sync', '--suite', 'ci', '--push-only'], { env: env() })
     assert.equal(down.code, 3, down.stdout + down.stderr)
     assert.match(down.stderr, /couldn't read s3:\/\/reeval-runs\/ci: /)
-    const both = await runCli(dir, ['sync', '--profile', 'ci', '--push-only', '--debug'], {
+    const both = await runCli(dir, ['sync', '--suite', 'ci', '--push-only', '--debug'], {
       env: env(),
     })
     assert.equal(both.code, 2, both.stdout + both.stderr)
@@ -387,13 +387,13 @@ describe('recording to s3()', () => {
   test('one failed try is retried', async () => {
     const before = remoteRecords().length
     s3.failNext(1)
-    const r = await runCli(dir, ['run', '--profile', 'ci', '--record'], { env: env() })
+    const r = await runCli(dir, ['run', '--suite', 'ci', '--record'], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.equal(remoteRecords().length, before + 1)
   })
 
   test('a run that would record without the keys stops before it runs', async () => {
-    const r = await runCli(dir, ['run', '--profile', 'ci', '--record'], {
+    const r = await runCli(dir, ['run', '--suite', 'ci', '--record'], {
       env: { CI: 'false', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '' },
     })
     assert.equal(r.code, 2, r.stdout + r.stderr)
@@ -402,14 +402,14 @@ describe('recording to s3()', () => {
       /^reeval: s3:\/\/reeval-runs\/ci needs an access key: set AWS_ACCESS_KEY_ID in the environment/m,
     )
     assert.doesNotMatch(r.stdout, /passed|failed/)
-    const plan = await runCli(dir, ['run', '--profile', 'ci', '--record', '--dry-run'], {
+    const plan = await runCli(dir, ['run', '--suite', 'ci', '--record', '--dry-run'], {
       env: { CI: 'false', AWS_ACCESS_KEY_ID: '' },
     })
     assert.equal(plan.code, 0, plan.stdout + plan.stderr)
   })
 
   test('the studio refuses a remote store; sync on local() has nothing to do', async () => {
-    const studio = await runCli(dir, ['studio', '--no-open', '--profile', 'ci'], { env: env() })
+    const studio = await runCli(dir, ['studio', '--no-open', '--suite', 'ci'], { env: env() })
     assert.equal(studio.code, 2, studio.stdout + studio.stderr)
     assert.match(
       studio.stderr,
@@ -463,12 +463,12 @@ describe('reading from s3()', () => {
     writeFileSync(join(cwd, `${name}.txt`), name)
     git(cwd, 'add', '-A')
     git(cwd, 'commit', '-qm', name)
-    const r = await runCli(cwd, ['run', '--profile', 'ci', '--record'], { env: env() })
+    const r = await runCli(cwd, ['run', '--suite', 'ci', '--record'], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     ids[name] = /^recorded (\S+) in /m.exec(r.stdout)?.[1] as string
   }
   const listed = async (cwd: string, ...flags: string[]) => {
-    const r = await runCli(cwd, ['history', '--profile', 'ci', '--json', ...flags], { env: env() })
+    const r = await runCli(cwd, ['history', '--suite', 'ci', '--json', ...flags], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     const view = JSON.parse(r.stdout) as { runs: Array<{ runId: string }>; orphaned: string[] }
     return { ids: view.runs.map((run) => run.runId), orphaned: view.orphaned, stderr: r.stderr }
@@ -487,12 +487,12 @@ describe('reading from s3()', () => {
     s3 = await fakeS3()
     const p = await project('store-read', {
       '.gitignore': 'node_modules\n.reeval\nsandboxes\n',
-      'reeval.config.ts': fakeConfig({
+      'reeval.config.ts': `import { defineSuite } from 'reeval'\n${fakeConfig({
         extra: `record: 'manual',
-  profiles: {
-    ci: { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}' } } },
-  },`,
-      }),
+  suites: [
+    defineSuite('ci', { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}' } } }),
+  ],`,
+      })}`,
       'evals/a.eval.ts':
         "import { defineEval } from 'reeval'\nexport default defineEval({ async task() {} })\n",
     })
@@ -518,18 +518,18 @@ describe('reading from s3()', () => {
     assert.deepEqual(shown.orphaned, [], 'a remote store lists no runs as rebased away')
     const all = await listed(b, '--all-branches', '--offline')
     assert.deepEqual(all.ids, [ids.main, ids.feature, ids.later])
-    const one = await runCli(b, ['show', '--profile', 'ci', '--json', ids.feature as string], {
+    const one = await runCli(b, ['show', '--suite', 'ci', '--json', ids.feature as string], {
       env: env(),
     })
     assert.equal(one.code, 0, one.stdout + one.stderr)
     assert.equal(JSON.parse(one.stdout).runId, ids.feature, 'a run id finds any branch')
-    const own = await runCli(a, ['sync', '--profile', 'ci'], { env: env() })
+    const own = await runCli(a, ['sync', '--suite', 'ci'], { env: env() })
     assert.match(own.stdout, /nothing to upload, pulled 0 run\(s\)/, 'its own uploads are known')
   })
 
   test('checkout fetches a commit the clone lacks', async () => {
     const target = join(b, '.reeval/checkouts/later')
-    const r = await runCli(b, ['checkout', '--profile', 'ci', ids.later as string, target], {
+    const r = await runCli(b, ['checkout', '--suite', 'ci', ids.later as string, target], {
       env: env(),
     })
     assert.equal(r.code, 0, r.stdout + r.stderr)
@@ -551,11 +551,11 @@ describe('reading from s3()', () => {
     git(a, 'clone', '-q', a, fresh)
     symlinkSync(join(a, 'node_modules'), join(fresh, 'node_modules'), 'dir')
     s3.failNext(100)
-    const none = await runCli(fresh, ['history', '--profile', 'ci'], { env: env() })
+    const none = await runCli(fresh, ['history', '--suite', 'ci'], { env: env() })
     s3.failNext(0)
     assert.equal(none.code, 3, none.stdout + none.stderr)
     assert.match(none.stderr, /couldn't read s3:\/\/reeval-runs: /)
-    const offline = await runCli(fresh, ['history', '--profile', 'ci', '--offline'], { env: env() })
+    const offline = await runCli(fresh, ['history', '--suite', 'ci', '--offline'], { env: env() })
     assert.equal(offline.code, 0, offline.stdout + offline.stderr)
     assert.match(offline.stdout, /No recorded runs yet/)
   })
@@ -569,7 +569,7 @@ describe('reading from s3()', () => {
     const bad = encodeRecord({ ...run, git: { ...run.git, worktreePatch: wrong } } as RunRecord)
     s3.objects.set(`${base}.json`, { bytes: bad, etag: 'tampered' })
     s3.objects.set(`${base}/a/../evil.txt`, { bytes: Buffer.from('evil'), etag: 'evil' })
-    const skipped = await runCli(b, ['sync', '--profile', 'ci'], { env: env() })
+    const skipped = await runCli(b, ['sync', '--suite', 'ci'], { env: env() })
     assert.equal(skipped.code, 0, skipped.stdout + skipped.stderr)
     assert.match(skipped.stdout, /pulled 0 run\(s\)/)
     assert.match(
@@ -585,7 +585,7 @@ describe('reading from s3()', () => {
     const copy = readFileSync(join(storeDir(b), 'history', `${runId}.json`))
     assert.ok(copy.equals(record.bytes), 'the copy keeps what it had')
     s3.objects.set(`${base}.json`, { ...record, etag: 'next' })
-    const pulled = await runCli(b, ['sync', '--profile', 'ci'], { env: env() })
+    const pulled = await runCli(b, ['sync', '--suite', 'ci'], { env: env() })
     s3.objects.delete(`${base}/a/../evil.txt`)
     assert.equal(pulled.code, 0, pulled.stdout + pulled.stderr)
     assert.match(pulled.stdout, /pulled 1 run\(s\)/)
@@ -603,10 +603,10 @@ describe('debug data to s3()', () => {
   before(async () => {
     s3 = await fakeS3()
     const p = await project('store-debug', {
-      'reeval.config.ts': fakeConfig({
+      'reeval.config.ts': `import { defineSuite } from 'reeval'\n${fakeConfig({
         extra: `record: 'manual',
-  profiles: { requests: ${store('requests')}, all: ${store('all')} },`,
-      }),
+  suites: [defineSuite('requests', ${store('requests')}), defineSuite('all', ${store('all')})],`,
+      })}`,
       'evals/a.eval.ts':
         "import { defineEval } from 'reeval'\nexport default defineEval({ async task() {} })\n",
     })
@@ -647,7 +647,7 @@ describe('debug data to s3()', () => {
     writeFileSync(join(debugDir(), runId, trial, 'requests.ndjson'), clean)
     mkdirSync(join(debugDir(), runId, 'a/other/2'), { recursive: true })
     writeFileSync(join(debugDir(), runId, 'a/other/2/requests.ndjson'), `{"key":"${key}"}\n`)
-    const r = await runCli(dir, ['record', '--profile', 'requests', runId], { env: env() })
+    const r = await runCli(dir, ['record', '--suite', 'requests', runId], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.match(
       r.stdout,
@@ -681,7 +681,7 @@ describe('debug data to s3()', () => {
   test('--skip-secret-scan still scans the debug data', async () => {
     const { runId, trial } = await runOnce()
     writeFileSync(join(debugDir(), runId, trial, 'requests.ndjson'), `{"key":"${key}"}\n`)
-    const r = await runCli(dir, ['record', '--profile', 'requests', '--skip-secret-scan', runId], {
+    const r = await runCli(dir, ['record', '--suite', 'requests', '--skip-secret-scan', runId], {
       env: env(),
     })
     assert.equal(r.code, 0, r.stdout + r.stderr)
@@ -693,10 +693,10 @@ describe('debug data to s3()', () => {
   test('re-recording a run whose debug folder was pruned says so', async () => {
     const { runId, trial } = await runOnce()
     writeFileSync(join(debugDir(), runId, trial, 'requests.ndjson'), '{"method":"GET"}\n')
-    const first = await runCli(dir, ['record', '--profile', 'requests', runId], { env: env() })
+    const first = await runCli(dir, ['record', '--suite', 'requests', runId], { env: env() })
     assert.equal(first.code, 0, first.stdout + first.stderr)
     rmSync(join(debugDir(), runId), { recursive: true, force: true })
-    const again = await runCli(dir, ['record', '--profile', 'requests', runId], { env: env() })
+    const again = await runCli(dir, ['record', '--suite', 'requests', runId], { env: env() })
     assert.equal(again.code, 2, again.stdout + again.stderr)
     assert.match(
       again.stderr,
@@ -709,7 +709,7 @@ describe('debug data to s3()', () => {
 
   test("'all' uploads debug.log too", async () => {
     const { runId, trial } = await runOnce()
-    const r = await runCli(dir, ['record', '--profile', 'all', runId], { env: env() })
+    const r = await runCli(dir, ['record', '--suite', 'all', runId], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.ok(uploaded(runId).includes(`${trial}/debug.log`), uploaded(runId).join(', '))
     assert.equal(recordIn(runId).debug?.level, 'all')
@@ -719,14 +719,14 @@ describe('debug data to s3()', () => {
     const { runId, trial } = await runOnce()
     const lines = '{"method":"POST","url":"https://api.example.com/v1/responses"}\n'
     writeFileSync(join(debugDir(), runId, trial, 'requests.ndjson'), lines)
-    const r = await runCli(dir, ['record', '--profile', 'requests', runId], { env: env() })
+    const r = await runCli(dir, ['record', '--suite', 'requests', runId], { env: env() })
     assert.equal(r.code, 0, r.stdout + r.stderr)
     const other = await project('store-debug-other', {
       'reeval.config.ts': readFileSync(join(dir, 'reeval.config.ts'), 'utf8'),
     })
     const local = join(other.dir, '.reeval/debug', runId, trial, 'requests.ndjson')
     const sync = (...args: string[]) =>
-      runCli(other.dir, ['sync', '--profile', 'requests', ...args], { env: env() })
+      runCli(other.dir, ['sync', '--suite', 'requests', ...args], { env: env() })
     const pulled = await sync()
     assert.equal(pulled.code, 0, pulled.stdout + pulled.stderr)
     assert.equal(existsSync(join(other.dir, '.reeval/debug')), false, 'a pull downloads none')
@@ -760,7 +760,7 @@ describe('debug data to s3()', () => {
     assert.equal(existsSync(local), false)
 
     const unrecorded = await runOnce()
-    const here = await runCli(dir, ['sync', '--profile', 'requests', '--debug', unrecorded.runId], {
+    const here = await runCli(dir, ['sync', '--suite', 'requests', '--debug', unrecorded.runId], {
       env: env(),
     })
     assert.equal(here.code, 0, here.stdout + here.stderr)
@@ -777,11 +777,11 @@ describe('debug data to s3()', () => {
     const { runId, trial } = await runOnce()
     writeFileSync(join(debugDir(), runId, trial, 'requests.ndjson'), '{"n":1}\n')
     s3.failNext(100)
-    const r = await runCli(dir, ['record', '--profile', 'requests', runId], { env: env() })
+    const r = await runCli(dir, ['record', '--suite', 'requests', runId], { env: env() })
     s3.failNext(0)
     assert.equal(r.code, 3, r.stdout + r.stderr)
     rmSync(join(debugDir(), runId), { recursive: true })
-    const synced = await runCli(dir, ['sync', '--profile', 'requests'], { env: env() })
+    const synced = await runCli(dir, ['sync', '--suite', 'requests'], { env: env() })
     assert.equal(synced.code, 0, synced.stdout + synced.stderr)
     assert.deepEqual(uploaded(runId), [`${trial}/requests.ndjson`])
     assert.equal(existsSync(join(storeDir(), 'debug', runId)), false)
@@ -825,11 +825,11 @@ describe('a canceled run with --record', { skip: noSignals }, () => {
     s3 = await fakeS3()
     started = join(tempDir('store-signal-flag'), 'started')
     const p = await project('store-signal', {
-      'reeval.config.ts': fakeConfig({
-        extra: `profiles: {
-    ci: { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}' } } },
-  },`,
-      }),
+      'reeval.config.ts': `import { defineSuite } from 'reeval'\n${fakeConfig({
+        extra: `suites: [
+    defineSuite('ci', { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}' } } }),
+  ],`,
+      })}`,
       'evals/slow.eval.ts': `import { writeFileSync } from 'node:fs'
 import { defineEval } from 'reeval'
 export default defineEval({
@@ -852,7 +852,7 @@ export default defineEval({
       rmSync(started, { force: true })
       s3.failNext(100, 503)
       let pid = 0
-      const run = runCli(dir, ['run', '--profile', 'ci', '--record'], {
+      const run = runCli(dir, ['run', '--suite', 'ci', '--record'], {
         env: { ...keyEnv(s3), CI: 'false', GITHUB_ACTIONS: 'false' },
         onOutput: (_, id) => {
           pid = id
@@ -921,8 +921,8 @@ describe('kept workspaces in s3()', () => {
     assert.ok(isRemote(history))
     const record = JSON.parse(readFileSync(join(history.dir, `${runId}.json`), 'utf8')) as RunRecord
     const trial = record.evals[0]?.trials[0]
-    assert.ok(trial?.files.workspace)
-    const archive = join(history.dir, runId, ...trial.files.workspace.path.split('/'))
+    assert.ok(trial?.finalState.files.workspace)
+    const archive = join(history.dir, runId, ...trial.finalState.files.workspace.path.split('/'))
     rmSync(archive)
     const runDir = join(history.dir, runId)
     assert.equal(

@@ -16,8 +16,12 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
+# The agent a trial runs: a real harness, or the fake one.
+Agent: TypeAlias = "FakeAgent | CursorAgent | ClaudeCodeAgent | AntigravityAgent | OpenCodeAgent | GooseAgent | PiAgent | CodexAgent | FxAgent | GrokBuildAgent"
+
+
 # The Antigravity CLI through `@reeval/harness-antigravity`, made by `antigravity()`.
-class AntigravityHarnessDescriptor(TypedDict):
+class AntigravityAgent(TypedDict):
     # Reasoning effort passed as `agy --effort`, e.g. `low`, `medium`, `high` or `max`. The
     # slug's `-low`/`-medium`/`-high` suffix is the same knob baked into `model`.
     effort: NotRequired[str]
@@ -25,13 +29,13 @@ class AntigravityHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["antigravity"]
     # Cell id; defaults to `antigravity:<model>`, or `antigravity:<model>[effort=<value>]` when
     # `effort` is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["antigravity"]
     # The most Antigravity trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # A model slug `agy models` lists for a Gemini API key, e.g. `gemini-3.8-flash-medium`.
@@ -194,7 +198,7 @@ CellRole: TypeAlias = "Literal[\"baseline\", \"variant\"]"
 
 
 # Claude Code through `@ai-sdk/harness-claude-code`, made by `claudeCode()`.
-class ClaudeCodeHarnessDescriptor(TypedDict):
+class ClaudeCodeAgent(TypedDict):
     # The shell commands the agent may run, as prefixes: a command runs when it is one of them
     # or starts with one and a space, and the harness refuses every other. A prefix has no shell
     # operators: Claude Code and pi refuse any command with one, and OpenCode runs a chained
@@ -208,13 +212,13 @@ class ClaudeCodeHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["claude-code"]
     # Cell id; defaults to `claude-code:<model>`, or `claude-code:<model>[effort=<value>]` when
     # `effort` is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["claude-code"]
     # The most Claude Code trials at once, across the run, e.g. for the account's rate limits.
     maxConcurrent: NotRequired[float]
     # A model id or alias the `claude` CLI accepts, e.g. `claude-sonnet-5` or `sonnet`.
@@ -257,7 +261,7 @@ CloudSandboxDescriptor = TypedDict(
 
 # OpenAI's Codex CLI through `@reeval/harness-codex` (`codex exec --json`), made by `codex()`.
 # It runs OpenAI models on an OpenAI API key and reports each turn's tokens, reasoning included.
-class CodexHarnessDescriptor(TypedDict):
+class CodexAgent(TypedDict):
     # Reasoning effort as Codex's `model_reasoning_effort`, e.g. `low`, `medium`, `high`,
     # `xhigh`, `max` or `ultra`.
     effort: NotRequired[str]
@@ -265,13 +269,13 @@ class CodexHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["codex"]
     # Cell id; defaults to `codex:<model>`, or `codex:<model>[effort=<value>]` when `effort` is
     # set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["codex"]
     # The most Codex trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # An OpenAI model id Codex runs on the Responses API, e.g. `gpt-5.6-luna`.
@@ -299,7 +303,7 @@ class ConfigJudgeOptions(TypedDict):
 
 # Cursor's agent through the Cursor TypeScript SDK's local runtime
 # (`@reeval/harness-cursor-sdk`), made by `cursor()`. It reports each turn's tokens.
-class CursorHarnessDescriptor(TypedDict):
+class CursorAgent(TypedDict):
     # Reasoning effort, mapped onto the catalog param `Cursor.models.list()` names for this
     # model (`reasoning_effort`, `effort`, …). Not Fast: that stays `params.fast`.
     effort: NotRequired[str]
@@ -307,13 +311,13 @@ class CursorHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["cursor"]
     # Cell id; defaults to `cursor:<model>`, or `cursor:<model>[effort=<value>]` when `effort`
     # is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["cursor"]
     # The most Cursor trials at once, across the run, e.g. for the account's rate limits.
     maxConcurrent: NotRequired[float]
     # A model id `Cursor.models.list()` returns for the key, e.g. `composer-2.5`.
@@ -530,7 +534,7 @@ EnvValue: TypeAlias = "str | Secret"
 EnvVars: TypeAlias = "dict[str, EnvValue]"
 
 
-# An `Environment` as data, as JSON carries it: without `extend` / `extendEnvironment`.
+# An `Environment` as data, as JSON carries it: without `extend`.
 class EnvironmentData(TypedDict):
     kind: Literal["environment"]
     # Its `extend` chain, root first.
@@ -590,7 +594,7 @@ class EnvironmentSpec(TypedDict):
 
 
 class EvalOptionsDataCompareAgentsAdd(TypedDict):
-    add: AntigravityHarnessDescriptor | ClaudeCodeHarnessDescriptor | CodexHarnessDescriptor | CursorHarnessDescriptor | FakeHarnessDescriptor | FxHarnessDescriptor | GooseHarnessDescriptor | GrokBuildHarnessDescriptor | OpenCodeHarnessDescriptor | PiHarnessDescriptor | list[HarnessDescriptor]
+    add: AntigravityAgent | ClaudeCodeAgent | CodexAgent | CursorAgent | FakeAgent | FxAgent | GooseAgent | GrokBuildAgent | OpenCodeAgent | PiAgent | list[Agent]
 
 
 class EvalOptionsDataCompareAgentsOnly(TypedDict):
@@ -600,13 +604,10 @@ class EvalOptionsDataCompareAgentsOnly(TypedDict):
 # Environments to run side by side; `baseline` is what each variant is measured against.
 class EvalOptionsDataCompareCompare(TypedDict):
     # Agents (ids or descriptors) to compare on; the others run the baseline only.
-    agents: NotRequired[list[AntigravityHarnessDescriptor | ClaudeCodeHarnessDescriptor | CodexHarnessDescriptor | CursorHarnessDescriptor | FakeHarnessDescriptor | FxHarnessDescriptor | GooseHarnessDescriptor | GrokBuildHarnessDescriptor | OpenCodeHarnessDescriptor | PiHarnessDescriptor | str]]
+    agents: NotRequired[list[AntigravityAgent | ClaudeCodeAgent | CodexAgent | CursorAgent | FakeAgent | FxAgent | GooseAgent | GrokBuildAgent | OpenCodeAgent | PiAgent | str]]
     # The environment each variant is measured against. Not layered under the variants, and it
-    # replaces any `environments` the eval inherits.
+    # replaces any `environment` the eval inherits.
     baseline: EnvironmentData
-    # Lift in points from -1 to 1, over the mean score; a variant cell below it fails. Needs a
-    # blocking `target`.
-    minLift: NotRequired[float]
     # Other environments, each planned and run as itself.
     variants: list[EnvironmentData]
 
@@ -615,18 +616,18 @@ class EvalOptionsDataCompareEgressAllow(TypedDict):
     allow: list[str]
 
 
-class EvalOptionsDataCompareTargetCapability(TypedDict):
-    # Whether a miss fails the run.
-    blocking: bool
-    kind: Literal["capability"]
-    # The score, from 0 to 1, one trial must reach.
-    threshold: float
+class EvalOptionsDataCompareGateAllPass(TypedDict):
+    kind: Literal["all-pass"]
 
 
-class EvalOptionsDataCompareTargetRegression(TypedDict):
-    kind: Literal["regression"]
-    # The score, from 0 to 1, every trial must reach.
-    threshold: float
+class EvalOptionsDataCompareGateAnyPass(TypedDict):
+    kind: Literal["any-pass"]
+
+
+class EvalOptionsDataCompareGatePassRate(TypedDict):
+    kind: Literal["pass-rate"]
+    # Minimum pass rate (`pass / counted`), from 0 to 1.
+    rate: float
 
 
 class EvalOptionsDataCompareTrialsBestOf(TypedDict):
@@ -635,20 +636,27 @@ class EvalOptionsDataCompareTrialsBestOf(TypedDict):
 
 class EvalOptionsDataCompare(TypedDict):
     # Which agents run the eval; each is its own cell.
-    agents: NotRequired[AntigravityHarnessDescriptor | ClaudeCodeHarnessDescriptor | CodexHarnessDescriptor | CursorHarnessDescriptor | FakeHarnessDescriptor | FxHarnessDescriptor | GooseHarnessDescriptor | GrokBuildHarnessDescriptor | OpenCodeHarnessDescriptor | PiHarnessDescriptor | list[HarnessDescriptor] | EvalOptionsDataCompareAgentsAdd | EvalOptionsDataCompareAgentsOnly]
+    agents: NotRequired[AntigravityAgent | ClaudeCodeAgent | CodexAgent | CursorAgent | FakeAgent | FxAgent | GooseAgent | GrokBuildAgent | OpenCodeAgent | PiAgent | list[Agent] | EvalOptionsDataCompareAgentsAdd | EvalOptionsDataCompareAgentsOnly]
     # Screenshot defaults for `c.capture()`. Shallow-merged; `viewport` and `model` replace the
     # value.
     capture: NotRequired[CaptureOptions]
     # Environments to run side by side; `baseline` is what each variant is measured against.
     compare: EvalOptionsDataCompareCompare
-    # Where the sandbox may connect. Replaces the inherited policy, per phase: config, profile
-    # defaults, the environment, then groups and the eval.
+    # Where the sandbox may connect. Replaces the inherited policy, per phase: config, the
+    # environment, then groups and the eval.
     egress: NotRequired[PhasedEgress | Literal["allow-all", "deny-all", "proxy"] | EvalOptionsDataCompareEgressAllow]
     # Variables and secrets for the sandbox, merged by name down the cascade.
     env: NotRequired[EnvVars]
+    # Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, `minLift(min)`,
+    # a list of them, or `false` (or omitted) for report-only. Pass gates apply to variant cells
+    # only; `minLift()` checks the 95% Newcombe-Wilson CI lower bound of lift vs baseline.
+    gate: NotRequired[LiftGate | Literal[False] | list[Gate] | EvalOptionsDataCompareGateAllPass | EvalOptionsDataCompareGateAnyPass | EvalOptionsDataCompareGatePassRate]
     # Defaults for judge graders, merged field by field down the cascade.
     judge: NotRequired[ConfigJudgeOptions]
-    # Keys a profile's `limit` may not narrow for this group or eval.
+    # Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >=
+    # minScore`. Shared by `trial.outcome`, `metrics` and every gate.
+    minScore: NotRequired[float]
+    # Keys a suite may not narrow for this group or eval.
     pin: NotRequired[list[PinnableKey]]
     # The model every question that names none of its own is answered by, down the cascade.
     question: NotRequired[QuestionOptions]
@@ -665,25 +673,21 @@ class EvalOptionsDataCompare(TypedDict):
     # Not an environment: it does not invent skills, files or a name.
     sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | TartSandboxDescriptor]
     # When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
-    # the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.
+    # the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
     snapshot: NotRequired[SnapshotOptions | Literal["turns"] | bool]
-    # Labels for `--tag` and profiles to select by; a group's are added to its evals'.
+    # Labels for `--tag` and suites to select by; a group's are added to its evals'.
     tags: NotRequired[list[str]]
-    # Whether the eval passes and can fail the run, over its trials' scores: `regression()` or
-    # `capability()`; default `capability()`, which only reports. On a compare it applies to the
-    # variants, and the baseline only reports.
-    target: NotRequired[EvalOptionsDataCompareTargetCapability | EvalOptionsDataCompareTargetRegression]
     # Per trial.
     timeout: NotRequired[float | str]
     # Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once
-    # a majority of its `n` trials agree and gates it on that majority; not on a compared eval.
-    # Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can
-    # reach a verdict, and anything else runs once, a case of an eval with `cases` included.
+    # a majority of its `n` trials agree; not on a compared eval. Unset at every level, a
+    # compare with variants runs 4 a side, the fewest whose lift can reach a verdict, and
+    # anything else runs once, a case of an eval with `cases` included.
     trials: NotRequired[float | EvalOptionsDataCompareTrialsBestOf]
 
 
 class EvalOptionsData2AgentsAdd(TypedDict):
-    add: AntigravityHarnessDescriptor | ClaudeCodeHarnessDescriptor | CodexHarnessDescriptor | CursorHarnessDescriptor | FakeHarnessDescriptor | FxHarnessDescriptor | GooseHarnessDescriptor | GrokBuildHarnessDescriptor | OpenCodeHarnessDescriptor | PiHarnessDescriptor | list[HarnessDescriptor]
+    add: AntigravityAgent | ClaudeCodeAgent | CodexAgent | CursorAgent | FakeAgent | FxAgent | GooseAgent | GrokBuildAgent | OpenCodeAgent | PiAgent | list[Agent]
 
 
 class EvalOptionsData2AgentsOnly(TypedDict):
@@ -694,26 +698,26 @@ class EvalOptionsData2EgressAllow(TypedDict):
     allow: list[str]
 
 
-class EvalOptionsData2EnvironmentsAdd(TypedDict):
+class EvalOptionsData2EnvironmentAdd(TypedDict):
     add: EnvironmentData | list[EnvironmentData]
 
 
-class EvalOptionsData2EnvironmentsOnly(TypedDict):
+class EvalOptionsData2EnvironmentOnly(TypedDict):
     only: list[str] | str
 
 
-class EvalOptionsData2TargetCapability(TypedDict):
-    # Whether a miss fails the run.
-    blocking: bool
-    kind: Literal["capability"]
-    # The score, from 0 to 1, one trial must reach.
-    threshold: float
+class EvalOptionsData2GateAllPass(TypedDict):
+    kind: Literal["all-pass"]
 
 
-class EvalOptionsData2TargetRegression(TypedDict):
-    kind: Literal["regression"]
-    # The score, from 0 to 1, every trial must reach.
-    threshold: float
+class EvalOptionsData2GateAnyPass(TypedDict):
+    kind: Literal["any-pass"]
+
+
+class EvalOptionsData2GatePassRate(TypedDict):
+    kind: Literal["pass-rate"]
+    # Minimum pass rate (`pass / counted`), from 0 to 1.
+    rate: float
 
 
 class EvalOptionsData2TrialsBestOf(TypedDict):
@@ -722,21 +726,27 @@ class EvalOptionsData2TrialsBestOf(TypedDict):
 
 class EvalOptionsData2(TypedDict):
     # Which agents run the eval; each is its own cell.
-    agents: NotRequired[AntigravityHarnessDescriptor | ClaudeCodeHarnessDescriptor | CodexHarnessDescriptor | CursorHarnessDescriptor | FakeHarnessDescriptor | FxHarnessDescriptor | GooseHarnessDescriptor | GrokBuildHarnessDescriptor | OpenCodeHarnessDescriptor | PiHarnessDescriptor | list[HarnessDescriptor] | EvalOptionsData2AgentsAdd | EvalOptionsData2AgentsOnly]
+    agents: NotRequired[AntigravityAgent | ClaudeCodeAgent | CodexAgent | CursorAgent | FakeAgent | FxAgent | GooseAgent | GrokBuildAgent | OpenCodeAgent | PiAgent | list[Agent] | EvalOptionsData2AgentsAdd | EvalOptionsData2AgentsOnly]
     # Screenshot defaults for `c.capture()`. Shallow-merged; `viewport` and `model` replace the
     # value.
     capture: NotRequired[CaptureOptions]
-    # Where the sandbox may connect. Replaces the inherited policy, per phase: config, profile
-    # defaults, the environment, then groups and the eval.
+    # Where the sandbox may connect. Replaces the inherited policy, per phase: config, the
+    # environment, then groups and the eval.
     egress: NotRequired[PhasedEgress | Literal["allow-all", "deny-all", "proxy"] | EvalOptionsData2EgressAllow]
     # Variables and secrets for the sandbox, merged by name down the cascade.
     env: NotRequired[EnvVars]
     # What this group or eval runs in: one environment, or a list, each its own cell beside each
-    # harness. `{ add }` and `{ only }` edit the inherited list.
-    environments: NotRequired[EnvironmentData | list[EnvironmentData] | EvalOptionsData2EnvironmentsAdd | EvalOptionsData2EnvironmentsOnly]
+    # agent. `{ add }` and `{ only }` edit the inherited list.
+    environment: NotRequired[EnvironmentData | list[EnvironmentData] | EvalOptionsData2EnvironmentAdd | EvalOptionsData2EnvironmentOnly]
+    # Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, a list of them,
+    # or `false` (or omitted) for report-only. `minLift()` requires `compare`.
+    gate: NotRequired[Literal[False] | list[NonCompareGate] | EvalOptionsData2GateAllPass | EvalOptionsData2GateAnyPass | EvalOptionsData2GatePassRate]
     # Defaults for judge graders, merged field by field down the cascade.
     judge: NotRequired[ConfigJudgeOptions]
-    # Keys a profile's `limit` may not narrow for this group or eval.
+    # Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >=
+    # minScore`. Shared by `trial.outcome`, `metrics` and every gate.
+    minScore: NotRequired[float]
+    # Keys a suite may not narrow for this group or eval.
     pin: NotRequired[list[PinnableKey]]
     # The model every question that names none of its own is answered by, down the cascade.
     question: NotRequired[QuestionOptions]
@@ -753,26 +763,22 @@ class EvalOptionsData2(TypedDict):
     # Not an environment: it does not invent skills, files or a name.
     sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | TartSandboxDescriptor]
     # When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
-    # the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.
+    # the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
     snapshot: NotRequired[SnapshotOptions | Literal["turns"] | bool]
-    # Labels for `--tag` and profiles to select by; a group's are added to its evals'.
+    # Labels for `--tag` and suites to select by; a group's are added to its evals'.
     tags: NotRequired[list[str]]
-    # Whether the eval passes and can fail the run, over its trials' scores: `regression()` or
-    # `capability()`; default `capability()`, which only reports. On a compare it applies to the
-    # variants, and the baseline only reports.
-    target: NotRequired[EvalOptionsData2TargetCapability | EvalOptionsData2TargetRegression]
     # Per trial.
     timeout: NotRequired[float | str]
     # Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once
-    # a majority of its `n` trials agree and gates it on that majority; not on a compared eval.
-    # Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can
-    # reach a verdict, and anything else runs once, a case of an eval with `cases` included.
+    # a majority of its `n` trials agree; not on a compared eval. Unset at every level, a
+    # compare with variants runs 4 a side, the fewest whose lift can reach a verdict, and
+    # anything else runs once, a case of an eval with `cases` included.
     trials: NotRequired[float | EvalOptionsData2TrialsBestOf]
 
 
-# `EvalOptions` in their data forms, as JSON carries them: the harness as data, the judge's
-# model by name or a fake judge, and environments without `extend`. The same `environment` /
-# compare object split as `EvalOptions`.
+# `EvalOptions` in their data forms, as JSON carries them: the agent as data, the judge's model
+# by name or a fake judge, and environments without `extend`. The same `environment` / compare
+# object split as `EvalOptions`.
 EvalOptionsData: TypeAlias = "EvalOptionsDataCompare | EvalOptionsData2"
 
 
@@ -789,22 +795,22 @@ class ExecResult(TypedDict):
     stdout: str
 
 
-class FakeHarnessDescriptorSubagentsItemUsage(TypedDict):
+class FakeAgentSubagentsItemUsage(TypedDict):
     input: float
     output: float
 
 
-class FakeHarnessDescriptorSubagentsItem(TypedDict):
+class FakeAgentSubagentsItem(TypedDict):
     agent: NotRequired[str]
     events: NotRequired[Literal["streamed", "none"]]
     files: NotRequired[dict[str, str]]
     prompt: str
     status: NotRequired[Literal["completed", "failed", "canceled"] | None]
     text: NotRequired[str]
-    usage: NotRequired[FakeHarnessDescriptorSubagentsItemUsage]
+    usage: NotRequired[FakeAgentSubagentsItemUsage]
 
 
-class FakeHarnessDescriptorToolsItem(TypedDict):
+class FakeAgentToolsItem(TypedDict):
     durationMs: NotRequired[float | None]
     input: Any
     ok: NotRequired[bool | None]
@@ -813,7 +819,7 @@ class FakeHarnessDescriptorToolsItem(TypedDict):
 
 
 # Tokens the fake agent reports for every turn, as `turn.usage`; without it, null.
-class FakeHarnessDescriptorUsage(TypedDict):
+class FakeAgentUsage(TypedDict):
     cacheRead: float
     cacheWrite: float
     input: float
@@ -822,13 +828,13 @@ class FakeHarnessDescriptorUsage(TypedDict):
 
 
 # Files and message used instead when the environment gives the agent a skill.
-class FakeHarnessDescriptorWithSkill(TypedDict):
+class FakeAgentWithSkill(TypedDict):
     files: NotRequired[dict[str, str]]
     text: NotRequired[str]
 
 
 # A canned agent for tests and dry runs, made by `fakeAgent()` in `reeval/agent`.
-class FakeHarnessDescriptor(TypedDict):
+class FakeAgent(TypedDict):
     # A shell command the fake agent runs as its session starts, once per sandbox, as a real
     # adapter's bootstrap installs its CLI: `tart()` bakes it into the image it clones, as it
     # does a real harness's, so a trial there finds it done.
@@ -861,11 +867,11 @@ class FakeHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["fake"]
     # Cell id; defaults to `fake`.
     id: NotRequired[str]
     # Sits out `delayMs` even after an abort, like an agent that doesn't stop when it's told to.
     ignoreAbort: NotRequired[bool]
-    kind: Literal["fake"]
     # Behave like this agent: its image, and where it reads rules and skills (`CLAUDE.md` and
     # `.claude/skills` for `claude-code`, `~/.gemini/config/skills` for `antigravity`,
     # `~/.config/opencode/skills` for `opencode`, Goose's private home for `goose`,
@@ -895,20 +901,20 @@ class FakeHarnessDescriptor(TypedDict):
     # to the turn's, as a harness that reports its agent's own usage only has it added; one
     # without `usage` has none it can read. `status` defaults to `completed`; null is a subagent
     # still running when the turn ended.
-    subagents: NotRequired[list[FakeHarnessDescriptorSubagentsItem]]
+    subagents: NotRequired[list[FakeAgentSubagentsItem]]
     # The fake agent's final message on every turn; default `Done.`.
     text: NotRequired[str]
     # Tool calls the fake agent reports on every turn, before writing files. `ok` defaults to
     # true; null reports a call whose result never came. `durationMs` defaults to 0; null
     # reports a call whose end the harness never said.
-    tools: NotRequired[list[FakeHarnessDescriptorToolsItem]]
+    tools: NotRequired[list[FakeAgentToolsItem]]
     # Each turn's recorded agent time, exactly, whatever the wall clock says: a test can compare
     # agent time without scheduling jitter, which four trials a side can tell apart.
     turnMs: NotRequired[float]
     # Tokens the fake agent reports for every turn, as `turn.usage`; without it, null.
-    usage: NotRequired[FakeHarnessDescriptorUsage]
+    usage: NotRequired[FakeAgentUsage]
     # Files and message used instead when the environment gives the agent a skill.
-    withSkill: NotRequired[FakeHarnessDescriptorWithSkill]
+    withSkill: NotRequired[FakeAgentWithSkill]
 
 
 # A canned judge for tests and dry runs; see `fakeJudge()` in `reeval/judge`. `score` as a
@@ -974,7 +980,7 @@ class FileChange(TypedDict):
 
 # fx through `@reeval/harness-fx` (`fx acp`), made by `fx()`. It runs on Vercel AI Gateway or
 # OpenAI's API by the model id, or on OpenRouter or Vertex AI, and reports each turn's tokens.
-class FxHarnessDescriptor(TypedDict):
+class FxAgent(TypedDict):
     # Reasoning effort, sent as `reasoning_effort` on each model call; only on `vertex()`, since
     # fx sends none itself. Values are what the model takes there, e.g. `low`, `medium` or
     # `high`.
@@ -983,12 +989,12 @@ class FxHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["fx"]
     # Cell id; defaults to `fx:<model>`, or `fx:<model>[effort=<value>]` when `effort` is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["fx"]
     # The most fx trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # A Vercel AI Gateway model id, `<provider>/<model>`, run on fx's `gateway` provider with
@@ -1001,6 +1007,24 @@ class FxHarnessDescriptor(TypedDict):
     # How long the harness's session may take to become ready (its bootstrap and first session)
     # before the trial is an infra error, after one retry; default 90s.
     startTimeout: NotRequired[Duration]
+
+
+class GateAllPass(TypedDict):
+    kind: Literal["all-pass"]
+
+
+class GateAnyPass(TypedDict):
+    kind: Literal["any-pass"]
+
+
+class GatePassRate(TypedDict):
+    kind: Literal["pass-rate"]
+    # Minimum pass rate (`pass / counted`), from 0 to 1.
+    rate: float
+
+
+# One CI pass/fail gate: `allPass()`, `anyPass()`, `passRate(rate)` or `minLift(min)`.
+Gate: TypeAlias = "GateAllPass | GateAnyPass | GatePassRate | LiftGate"
 
 
 # A gateway the config lists by name: `direct` is each provider's own key, as without `gateway`;
@@ -1030,20 +1054,20 @@ class GitWorkspace(TypedDict):
 # Goose through `@reeval/harness-goose` (`goose acp`), made by `goose()`. It runs a model on its
 # provider's key, and reads each turn's usage from Goose's `usage_ledger` (its ACP server counts
 # one call).
-class GooseHarnessDescriptor(TypedDict):
+class GooseAgent(TypedDict):
     # Reasoning effort as `GOOSE_THINKING_EFFORT`, e.g. `off`, `low`, `medium`, `high` or `max`.
     effort: NotRequired[str]
     # The gateway this harness's model calls go through, by name. It skips the config's
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["goose"]
     # Cell id; defaults to `goose:<model>`, or `goose:<model>[effort=<value>]` when `effort` is
     # set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["goose"]
     # The most Goose trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # `<provider>/<model>`: Goose's `google`, `anthropic`, `openai` or `xai` provider on its own
@@ -1056,7 +1080,7 @@ class GooseHarnessDescriptor(TypedDict):
 
 # xAI's Grok Build through `@reeval/harness-grok-build` (`grok agent stdio`), made by
 # `grokBuild()`. It runs xAI models on an xAI API key and reports each turn's tokens.
-class GrokBuildHarnessDescriptor(TypedDict):
+class GrokBuildAgent(TypedDict):
     # Reasoning effort as Grok's `default_reasoning_effort`, e.g. `low`, `medium` or `high`, for
     # a model that takes one.
     effort: NotRequired[str]
@@ -1064,13 +1088,13 @@ class GrokBuildHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["grok-build"]
     # Cell id; defaults to `grok-build:<model>`, or `grok-build:<model>[effort=<value>]` when
     # `effort` is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["grok-build"]
     # The most Grok Build trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # An xAI model id Grok Build runs on the xAI API, e.g. `grok-4.6`.
@@ -1078,10 +1102,6 @@ class GrokBuildHarnessDescriptor(TypedDict):
     # How long the harness's session may take to become ready (its bootstrap and first session)
     # before the trial is an infra error, after one retry; default 90s.
     startTimeout: NotRequired[Duration]
-
-
-# The agent a trial runs: a real harness, or the fake one.
-HarnessDescriptor: TypeAlias = "FakeHarnessDescriptor | CursorHarnessDescriptor | ClaudeCodeHarnessDescriptor | AntigravityHarnessDescriptor | OpenCodeHarnessDescriptor | GooseHarnessDescriptor | PiHarnessDescriptor | CodexHarnessDescriptor | FxHarnessDescriptor | GrokBuildHarnessDescriptor"
 
 
 # A file on the host, read when a trial starts. Made by the `file` helper.
@@ -1103,6 +1123,14 @@ InstallStep: TypeAlias = "str | InstallStepRun"
 
 # Any JSON value.
 JSONValue: TypeAlias = "list[JSONValue] | bool | None | float | dict[str, JSONValue] | str"
+
+
+# A lift gate, valid only on `compare` evals.
+class LiftGate(TypedDict):
+    kind: Literal["min-lift"]
+    # Minimum lift in points (from 0 to 1) the 95% Newcombe-Wilson CI lower bound must reach:
+    # `low > 0` when `0`, `low >= min` when `> 0`.
+    min: float
 
 
 class McpServerMcp(TypedDict):
@@ -1128,10 +1156,28 @@ class McpServerMcp2(TypedDict):
 McpServer: TypeAlias = "McpServerMcp | McpServerMcp2"
 
 
+class NonCompareGateAllPass(TypedDict):
+    kind: Literal["all-pass"]
+
+
+class NonCompareGateAnyPass(TypedDict):
+    kind: Literal["any-pass"]
+
+
+class NonCompareGatePassRate(TypedDict):
+    kind: Literal["pass-rate"]
+    # Minimum pass rate (`pass / counted`), from 0 to 1.
+    rate: float
+
+
+# A gate valid on any eval (with or without `compare`).
+NonCompareGate: TypeAlias = "NonCompareGateAllPass | NonCompareGateAnyPass | NonCompareGatePassRate"
+
+
 # OpenCode through `@reeval/harness-opencode` (`opencode acp`), made by `opencode()`. It runs on
 # any provider whose key OpenCode sends in a header on known hosts, with that provider's key,
 # and reports no usage (its ACP server counts one call).
-class OpenCodeHarnessDescriptor(TypedDict):
+class OpenCodeAgent(TypedDict):
     # The shell commands the agent may run, as prefixes: a command runs when it is one of them
     # or starts with one and a space, and the harness refuses every other. A prefix has no shell
     # operators: Claude Code and pi refuse any command with one, and OpenCode runs a chained
@@ -1145,13 +1191,13 @@ class OpenCodeHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["opencode"]
     # Cell id; defaults to `opencode:<model>`, or `opencode:<model>[effort=<value>]` when
     # `effort` is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["opencode"]
     # The most OpenCode trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # OpenCode's model id, `<provider>/<model>`, e.g. `google/gemini-3.8-flash` or
@@ -1195,7 +1241,7 @@ class PhasedEgress(TypedDict):
 # pi through `@reeval/harness-pi` (`pi --mode json` in the sandbox), made by `pi()`. It runs a
 # model on its provider's key and reports each model call's tokens. It takes stdio and HTTP MCP
 # servers, not SSE ones.
-class PiHarnessDescriptor(TypedDict):
+class PiAgent(TypedDict):
     # The shell commands the agent may run, as prefixes: a command runs when it is one of them
     # or starts with one and a space, and the harness refuses every other. A prefix has no shell
     # operators: Claude Code and pi refuse any command with one, and OpenCode runs a chained
@@ -1209,12 +1255,12 @@ class PiHarnessDescriptor(TypedDict):
     # `gateway` fallback: the plan refuses a gateway that isn't listed or can't serve this
     # harness.
     gateway: NotRequired[GatewayName]
+    harness: Literal["pi"]
     # Cell id; defaults to `pi:<model>`, or `pi:<model>[effort=<value>]` when `effort` is set.
     id: NotRequired[str]
     # Added to the harness's own system prompt, or, on a harness that has no way to add to it,
     # to its global rules or to each prompt.
     instructions: NotRequired[str]
-    kind: Literal["pi"]
     # The most pi trials at once, across the run, e.g. for the key's rate limits.
     maxConcurrent: NotRequired[float]
     # `<provider>/<model>`: one of pi's providers whose key it sends in a header on a fixed
@@ -1233,7 +1279,7 @@ class PiHarnessDescriptor(TypedDict):
     tools: NotRequired[list[Literal["read", "write", "edit", "bash", "grep", "glob"]]]
 
 
-# An option a profile's `limit` can narrow, and `pin` can protect.
+# An option a suite can narrow, and `pin` can protect.
 PinnableKey: TypeAlias = "Literal[\"agents\", \"compare\", \"trials\"]"
 
 
@@ -1411,7 +1457,7 @@ Secret = TypedDict(
         "in": "NotRequired[list[SubstituteIn]]",
         "kind": "Literal[\"secret\"]",
         "optional": "NotRequired[bool]",
-        "to": "NotRequired[Literal[\"agent\", \"checks\"]]",
+        "to": "NotRequired[Literal[\"agent\", \"graders\"]]",
     },
 )
 
@@ -2198,7 +2244,7 @@ CAMEL_KEYS: frozenset[str] = frozenset(
         "ignoreAbort",
         "inputTokens",
         "maxConcurrent",
-        "minLift",
+        "minScore",
         "modelId",
         "outputTokens",
         "outputTruncated",

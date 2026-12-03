@@ -14,7 +14,7 @@ import { retryAtOf } from '@reeval/vm-api'
 import type { Check } from '../doctor.ts'
 import { redactSecrets, registerSecret } from '../redact.ts'
 import { hostEnv } from '../secrets-file.ts'
-import type { DaytonaSandboxDescriptor, DaytonaSize, HarnessDescriptor } from '../types.ts'
+import type { Agent, DaytonaSandboxDescriptor, DaytonaSize } from '../types.ts'
 import { runLabels } from './boat.ts'
 import { daytonaImage } from './daytona-image.ts'
 import type { SandboxOptions } from './index.ts'
@@ -433,7 +433,7 @@ export async function warmImage(
  */
 export async function prepareDaytona(
   sandbox: DaytonaSandboxDescriptor,
-  harness: HarnessDescriptor,
+  harness: Agent,
   ctx: PrepareContext,
   waits?: typeof SNAPSHOT_WAITS,
 ): Promise<PreparedHandle> {

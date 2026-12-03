@@ -1,7 +1,7 @@
 {
   "name": "reeval",
   "version": "0.31.0",
-  "description": "Evaluation runner for SDKs, CLIs, MCP servers, and docs.",
+  "description": "Evaluation harness for SDKs, CLIs, MCP servers, and docs.",
   "license": "Apache-2.0",
   "author": "Invertase <oss@invertase.io>",
   "repository": {

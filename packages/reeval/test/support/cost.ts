@@ -28,13 +28,25 @@ export function writePastCostRuns(root: string): void {
   for (const [runId, trials] of runs) {
     const record = {
       kind: 'reeval-run',
-      schemaVersion: 1,
+      schemaVersion: 4,
       runId,
       status: 'complete',
       evals: [
         {
           id: 'greets',
-          cells: [{ key: cell, harness: 'cursor:composer-2.5', model: 'composer-2.5' }],
+          cells: [
+            {
+              key: cell,
+              agent: {
+                id: 'cursor:composer-2.5',
+                harness: 'cursor',
+                model: 'composer-2.5',
+                effort: null,
+                servedModel: null,
+                gateway: null,
+              },
+            },
+          ],
           trials,
         },
       ],

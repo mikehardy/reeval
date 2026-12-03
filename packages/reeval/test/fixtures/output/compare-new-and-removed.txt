@@ -1,9 +1,8 @@
-removed          greets in German
-  base             20261020T230147Z_958e309_cursor-agent_aamj  fail
+removed          side-base
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe  fail
 
-new              greets in Spanish
-  head             20261020T230148Z_958e309_cursor-agent_qghb  fail
-    #1  0%  "spanish greeting" failed
-      expected command to succeed, exit code 1
+new              side-head
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
+    #1  0%  succeeded:spanish greeting 0%
 
 1 new · 1 removed

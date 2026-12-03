@@ -90,7 +90,7 @@ export async function readRef(runDir: string, ref: FileRef): Promise<Buffer> {
 
 /** The trial's `execs.jsonl`, line by line. */
 export async function readExecs(runDir: string, trial: TrialRecord): Promise<ExecLine[]> {
-  const ref = trial.files.execs
+  const ref = trial.finalState.files.execs
   if (!ref) return []
   return (await readRef(runDir, ref))
     .toString('utf8')
@@ -151,7 +151,7 @@ async function fromArchive(archive: string, path: string): Promise<Buffer | null
 
 /** The trial's `decisions.jsonl`, line by line. */
 export async function readDecisions(runDir: string, trial: TrialRecord): Promise<DecisionRecord[]> {
-  const ref = trial.files.decisions
+  const ref = trial.finalState.files.decisions
   if (!ref) return []
   return (await readRef(runDir, ref))
     .toString('utf8')
@@ -166,7 +166,7 @@ export async function readKeptFiles(
   trial: TrialRecord,
   options: ReadKeptOptions = {},
 ): Promise<KeptFiles | null> {
-  const { workspace, workspaceManifest } = trial.files
+  const { workspace, workspaceManifest } = trial.finalState.files
   if (!workspace || !workspaceManifest) return null
   const manifest = readableWorkspaceManifest(
     JSON.parse((await readRef(runDir, workspaceManifest)).toString('utf8')),
@@ -237,7 +237,7 @@ export async function readStoredTrial(
   trial: TrialRecord,
   options: ReadKeptOptions = {},
 ): Promise<StoredTrial> {
-  const artifacts = trial.files.artifacts ?? []
+  const artifacts = trial.finalState.artifacts
   return {
     execs: await readExecs(runDir, trial),
     observations: await observedValues(runDir, trial),
@@ -248,14 +248,18 @@ export async function readStoredTrial(
       return ref ? readRef(runDir, ref) : null
     },
     workspace: await readKeptFiles(runDir, trial, options),
-    changedFiles: (trial.changedFiles ?? []).map(({ path, status }) => ({ path, status })),
+    changedFiles: trial.finalState.changedFiles.map(({ path, status }) => ({ path, status })),
     diff: {
-      patch: trial.files.diff ? (await readRef(runDir, trial.files.diff)).toString('utf8') : '',
-      files: diffFiles(trial.changedFiles ?? []),
+      patch: trial.finalState.files.diff
+        ? (await readRef(runDir, trial.finalState.files.diff)).toString('utf8')
+        : '',
+      files: diffFiles(trial.finalState.changedFiles),
     },
   }
 }
 
 /** The changed files as a grader's judge sees them, a dependency directory with its count. */
-export const diffFiles = (changed: TrialRecord['changedFiles']): StoredTrial['diff']['files'] =>
+export const diffFiles = (
+  changed: TrialRecord['finalState']['changedFiles'],
+): StoredTrial['diff']['files'] =>
   changed.map(({ path, status, count }) => ({ path, status, ...(count ? { count } : {}) }))

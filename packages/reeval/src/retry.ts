@@ -56,10 +56,10 @@ export async function retryChanges(
     const { trial } = p
     const current: Partial<FingerprintParts> = {
       sources: sourcesPart(trial.source, trial.revision, files.get(p.file) ?? []),
-      harness: harnessPart(trial.harness),
+      harness: harnessPart(trial.agent),
       ...gatewayPart(trial.gateway),
-      ...gatePart(trial.gate),
-      ...thresholdPart(trial.target),
+      ...gatePart(trial.gates),
+      ...thresholdPart(trial.minScore),
       judge: judge.part,
     }
     for (const [part, name] of PARTS) {

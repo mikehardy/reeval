@@ -140,7 +140,7 @@ const base = defineEnvironment('base', ({ git }) => ({
   sandbox: fakeSandbox(),
   workspace: git('../repo', { ref: process.env.BASE_REF }),
 }))
-const head = base.extendEnvironment('head', ({ git }) => ({
+const head = base.extend('head', ({ git }) => ({
   workspace: git('../repo', { ref: process.env.HEAD_REF }),
 }))
 export default defineEval({
@@ -363,7 +363,7 @@ const base = defineEnvironment('base', ({ git }) => ({
   sandbox: fakeSandbox(),
   workspace: git('../repo', { ref: 'v1' }),
 }))
-const sub = base.extendEnvironment('sub', ({ git }) => ({ workspace: git('../repo', { ref: 'v1', path: 'app' }) }))
+const sub = base.extend('sub', ({ git }) => ({ workspace: git('../repo', { ref: 'v1', path: 'app' }) }))
 export default defineEval({
   environment: sub,
   async task(c) {

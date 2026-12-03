@@ -6,8 +6,10 @@ export type BundleArgs = {
   argv: string[]
   /** Its filters, a path one relative to the project directory. */
   filters: string[]
-  /** The profile the plan ran under, which `--profile`, `REEVAL_PROFILE` or `defaultProfile` picked. */
-  profile?: string
+  /** The suite the plan ran under, which `--suite`, `REEVAL_SUITE` or `defaultSuite` picked. */
+  suite?: string
+  /** Set when `--no-suite` turned off `defaultSuite` so replaying in CI keeps no suite. */
+  noSuite?: boolean
   tags: string[]
   traits: string[]
   trials?: string
@@ -59,7 +61,7 @@ export type BundleGit = {
 }
 
 export type BundleManifest = {
-  schemaVersion: 2
+  schemaVersion: 3
   /** The reeval that wrote it. */
   reeval: string
   createdAt: string

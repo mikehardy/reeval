@@ -10,7 +10,7 @@ import {
 } from '../contract/harness.ts'
 import { effortRefusedOn } from '../gateway/resolve.ts'
 import { harnessId } from '../options.ts'
-import type { CursorEfforts, HarnessDescriptor } from '../types.ts'
+import type { Agent, CursorEfforts } from '../types.ts'
 import { harnessEffort } from './effort.ts'
 
 /** The effort every harness that takes one runs at when its factory sets none. */
@@ -21,10 +21,10 @@ export const DEFAULT_EFFORT = 'medium'
  * takes {@link DEFAULT_EFFORT}. Cursor's answer needs its catalog: without it, `unchecked`.
  */
 export function noDefaultEffort(
-  h: HarnessDescriptor,
+  h: Agent,
   cursor?: CursorEfforts,
 ): string | 'unchecked' | undefined {
-  switch (h.kind) {
+  switch (h.harness) {
     case 'fake':
       return 'the fake harness calls no model'
     case 'cursor': {
@@ -78,7 +78,7 @@ export function uncheckedCursorIds(notes: readonly string[]): string[] {
  * Cursor model's catalog wasn't read.
  */
 export function effortNotes(
-  harnesses: readonly HarnessDescriptor[],
+  harnesses: readonly Agent[],
   cursor: CursorEfforts | undefined,
   unchecked: string,
 ): string[] {
@@ -86,7 +86,7 @@ export function effortNotes(
   const notes: string[] = []
   for (const h of harnesses) {
     const id = harnessId(h)
-    if (h.kind === 'fake' || efforts.has(id)) continue
+    if (h.harness === 'fake' || efforts.has(id)) continue
     const effort = harnessEffort(h)
     if (effort !== undefined) {
       efforts.set(id, effort)
@@ -116,9 +116,9 @@ export function effortNotes(
  * `h` with the effort it runs at: its own, else {@link DEFAULT_EFFORT} where it takes one. A
  * defaulted harness keeps its cell id, which names an effort only when the factory set one.
  */
-export function withDefaultEffort(h: HarnessDescriptor, cursor?: CursorEfforts): HarnessDescriptor {
+export function withDefaultEffort(h: Agent, cursor?: CursorEfforts): Agent {
   if (harnessEffort(h) !== undefined) return h
-  if (h.kind === 'cursor' && cursor && Object.hasOwn(cursor, h.model)) {
+  if (h.harness === 'cursor' && cursor && Object.hasOwn(cursor, h.model)) {
     const known = cursor[h.model]
     const set = known && h.params?.[known.param]
     if (set) return { ...h, id: harnessId(h), effort: set }

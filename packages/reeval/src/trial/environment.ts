@@ -30,11 +30,11 @@ export async function prepareEnvironment(
     spec.env,
     root,
     where,
-    layoutOf(spec.harness).rulesFile,
+    layoutOf(spec.agent).rulesFile,
     spec.egress.policy,
     (w) => preparedWorkspace(root, runId, w),
     {
-      harness: spec.harness,
+      harness: spec.agent,
       allowed: allowedHosts(spec.egress),
       brokers: capabilitiesOf(spec.sandbox).brokers,
       ...(spec.egress.setup ? { setupEgress: spec.egress.setup.policy } : {}),
@@ -56,7 +56,7 @@ export async function prepareEnvironment(
     const provider = createProviders()[kind.provider(spec.sandbox)]
     const builds = builtPlugins(spec.environment.layers)
     const prepared =
-      provider && preparedFor(root, runId, provider, spec.sandbox, spec.harness, builds)
+      provider && preparedFor(root, runId, provider, spec.sandbox, spec.agent, builds)
     if (!prepared) {
       throw new InfraError(`The sandbox image for ${where} wasn't prepared before the run started`)
     }
@@ -79,7 +79,7 @@ export async function prepareEnvironment(
       '../sandbox/providers.ts'
     )
     const provider = createProviders()[kind.provider(spec.sandbox)]
-    const prepared = provider && preparedFor(root, runId, provider, spec.sandbox, spec.harness)
+    const prepared = provider && preparedFor(root, runId, provider, spec.sandbox, spec.agent)
     const vm = prepared ? vmImage(prepared) : null
     if (vm) record.vmImage = vm
     const baked = prepared ? bakedImage(prepared) : null

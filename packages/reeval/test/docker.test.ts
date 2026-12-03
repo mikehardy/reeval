@@ -49,10 +49,10 @@ const liveContainers = (runId: string) =>
   }).trim()
 
 const config = (harness: string) => `
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeJudge } from 'reeval/judge'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: fakeAgent(${harness}),
   judge: { model: fakeJudge() },
 })
@@ -210,7 +210,7 @@ const tools = defineEnvironment('tools', ({ secret }) => ({
   files: { '~/.config/reeval/hint.txt': 'from home' },
   env: {
     DB_URL: secret.fromEnv('REEVAL_TEST_DB_URL'),
-    CHECK_ONLY: secret.fromEnv('REEVAL_TEST_DB_URL', { to: 'checks' }),
+    CHECK_ONLY: secret.fromEnv('REEVAL_TEST_DB_URL', { to: 'graders' }),
   },
   setup: [{ run: 'sleep 6 && printf %s "$CHECK_ONLY" > /tmp/check-only', timeout: '30s' }],
 }))
@@ -257,7 +257,7 @@ export default defineEval({
         [image?.ref],
       )
       assert.equal('image' in (a.run.environments[0] ?? {}), false)
-      assert.ok(a.evals[0]?.trial.files.setupLog, 'setup.log is kept')
+      assert.ok(a.evals[0]?.trial.finalState.files.setupLog, 'setup.log is kept')
       assert.doesNotMatch(JSON.stringify(a.run), /pw-long-enough/, 'declared secrets are redacted')
       const second = await runCli(p.dir, ['run'], { env, ...slow })
       assert.equal(second.code, 0, second.stdout + second.stderr)
@@ -652,13 +652,13 @@ export default defineEval({
     docker,
     async () => {
       const p = await project('docker-prepare-config', {
-        'reeval.config.ts': `import { defineConfig, defineEnvironment, regression } from 'reeval'
+        'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: fakeAgent({}),
-  environments: defineEnvironment('broken', { sandbox: docker({ install: ['echo config && exit 6'] }) }),
+  environment: defineEnvironment('broken', { sandbox: docker({ install: ['echo config && exit 6'] }) }),
   judge: { model: fakeJudge() },
 })
 `,
@@ -689,13 +689,13 @@ export default defineEval({
 
       writeFileSync(
         join(p.dir, 'reeval.config.ts'),
-        `import { defineConfig, defineEnvironment, regression } from 'reeval'
+        `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: fakeAgent({}),
-  environments: defineEnvironment('broken', { sandbox: docker({ image: 'reeval-missing-image:nope' }) }),
+  environment: defineEnvironment('broken', { sandbox: docker({ image: 'reeval-missing-image:nope' }) }),
   judge: { model: fakeJudge() },
 })
 `,
@@ -1208,10 +1208,10 @@ export default defineEval({
     const nonce = `${Date.now()}-${process.pid}`
     const p = await project('docker-dockerfile-claude', {
       'reeval.config.ts': `
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { claudeCode } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(), agents: claudeCode({ model: 'claude-sonnet-5' }) })
+export default defineConfig({ gate: allPass(), agents: claudeCode({ model: 'claude-sonnet-5' }) })
 `,
       'evals/tools/Dockerfile': `ARG REEVAL_BASE\nFROM \${REEVAL_BASE}\nRUN echo ${nonce} > /opt/nonce\n`,
       'evals/deb.Dockerfile': `FROM debian:bookworm-slim\nRUN echo ${nonce} > /opt/deb\n`,
@@ -1419,14 +1419,14 @@ export default defineEval({
   }, async () => {
     const p = await project('docker-sigkill-grading', {
       'reeval.config.ts': config('{}'),
-      'evals/g.eval.ts': `import { defineEval, defineGrader } from 'reeval'
+      'evals/g.eval.ts': `import { defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { docker, fakeSandbox } from 'reeval/sandbox'
 const waits = defineGrader('waits', {
   env: docker(),
   timeout: '10m',
   grade: async (c) => (await c.sandbox.exec('sleep ' + (process.env.GRADE_SLEEP ?? '120'))).exitCode === 0,
 })
-export default defineEval({ sandbox: fakeSandbox(), graders: [waits], async task(c) { await c.send('go') } })`,
+export default defineEval({ environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), graders: [waits], async task(c) { await c.send('go') } })`,
     })
     const r = await runCli(p.dir, ['run', '-v'], {
       ...slow,
@@ -1458,16 +1458,16 @@ export default defineEval({ sandbox: fakeSandbox(), graders: [waits], async task
       const p = await project('docker-grader-image-fails', {
         'reeval.config.ts': config('{}'),
         'Bad.Dockerfile': 'ARG REEVAL_BASE\nFROM ${REEVAL_BASE}\nRUN exit 7\n',
-        'evals/graded.eval.ts': `import { defineEval, defineGrader } from 'reeval'
+        'evals/graded.eval.ts': `import { defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { docker, fakeSandbox } from 'reeval/sandbox'
 const bad = defineGrader('bad', {
   env: docker({ dockerfile: new URL('../Bad.Dockerfile', import.meta.url).pathname }),
   grade: () => true,
 })
-export default defineEval({ sandbox: fakeSandbox(), graders: [bad], async task(c) { await c.send('go') } })`,
-        'evals/plain.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({ environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), graders: [bad], async task(c) { await c.send('go') } })`,
+        'evals/plain.eval.ts': `import { defineEnvironment, defineEval } from 'reeval'
 import { fakeSandbox } from 'reeval/sandbox'
-export default defineEval({ sandbox: fakeSandbox(), async task(c) { await c.send('go') } })`,
+export default defineEval({ environment: defineEnvironment('fake', { sandbox: fakeSandbox() }), async task(c) { await c.send('go') } })`,
       })
       const r = await runCli(p.dir, ['run', '--ui', 'plain'], slow)
       assert.equal(r.code, 3, r.stdout + r.stderr)
@@ -1528,12 +1528,12 @@ export default defineEval({
     docker,
     async () => {
       const cursorConfig = (sandbox: string) => `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { cursor } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: cursor({ model: 'composer-2.5' }),
-  environments: defineEnvironment('box', { sandbox: ${sandbox} }),
+  environment: defineEnvironment('box', { sandbox: ${sandbox} }),
   timeout: '60s',
 })
 `
@@ -1696,7 +1696,7 @@ export default defineEval({
         return readRun(p.dir).run
       }
       const compareRows = async (base: string, head: string) => {
-        const r = await runCli(p.dir, ['compare', base, head, '--json'])
+        const r = await runCli(p.dir, ['diff', base, head, '--json'])
         assert.equal(r.code, 0, r.stderr)
         return (JSON.parse(r.stdout) as { rows: Array<{ status: string; changes?: string[] }> })
           .rows
@@ -1769,10 +1769,10 @@ export default defineEval({
         'true',
       ].join('; ')
       const p = await project('docker-expected-blocked', {
-        'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+        'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: fakeAgent({ layout: 'antigravity', script: [[{ exec: ${JSON.stringify(curl)} }]] }),
   egress: 'deny-all',
 })
@@ -1821,11 +1821,11 @@ export default defineEval({
         'curl -s -o /dev/null -w "%{http_code}" http://blocked.invalid/',
       ].join('; ')
       const p = await project('docker-verbose', {
-        'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+        'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
-export default defineConfig(({ secret }) => ({ target: regression(),
+export default defineConfig(({ secret }) => ({ gate: allPass(),
   agents: fakeAgent({ script: [[{ exec: ${JSON.stringify(curl)} }]] }),
   egress: { allow: ['example.com'] },
   env: { API_KEY: secret.fromEnv('REEVAL_DOCKER_TOKEN', { hosts: ['example.com'] }) },
@@ -1925,10 +1925,10 @@ export default defineEval({
     gooseImage,
     async () => {
       const p = await project('docker-goose-endpoints', {
-        'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+        'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { goose } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(), agents: goose({ model: 'google/gemini-3.8-flash' }), timeout: '90s' })
+export default defineConfig({ gate: allPass(), agents: goose({ model: 'google/gemini-3.8-flash' }), timeout: '90s' })
 `,
         'evals/d.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
@@ -1986,14 +1986,14 @@ export default defineEval({
       try {
         const { port } = metadata.address() as AddressInfo
         const p = await project('docker-goose-vertex', {
-          'reeval.config.ts': `import { defineConfig, defineEnvironment, regression } from 'reeval'
+          'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { vertex } from 'reeval/gateway'
 import { goose } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: goose({ model: 'google/gemini-3.8-flash' }),
   gateway: [vertex({ project: 'reeval-test-project', location: 'global' })],
-  environments: defineEnvironment('box', {
+  environment: defineEnvironment('box', {
     sandbox: docker(),
     egress: 'deny-all',
     env: { GCP_PROJECT_ID: 'eval-project', GCP_LOCATION: 'eval-location' },
@@ -2078,10 +2078,10 @@ export default defineEval({
       harnessImage(harness),
       async () => {
         const p = await project(`docker-${factory}-refused-key`, {
-          'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+          'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { ${factory} } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(), agents: ${factory}({ model: '${model}' }), timeout: '90s' })
+export default defineConfig({ gate: allPass(), agents: ${factory}({ model: '${model}' }), timeout: '90s' })
 `,
           'evals/d.eval.ts': `import { defineEval } from 'reeval'
 export default defineEval({
@@ -2112,10 +2112,10 @@ export default defineEval({
     harnessImage('codex'),
     async () => {
       const p = await project('docker-codex-refused-key', {
-        'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+        'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { codex } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(), agents: codex({ model: 'gpt-5.4-mini' }), timeout: '3m' })
+export default defineConfig({ gate: allPass(), agents: codex({ model: 'gpt-5.4-mini' }), timeout: '3m' })
 `,
         'evals/d.eval.ts': `import assert from 'node:assert/strict'
 import { defineEval } from 'reeval'
@@ -2177,10 +2177,10 @@ export default defineEval({
       const { port } = server.address() as AddressInfo
       try {
         const p = await project('docker-codex-gateway-base-url', {
-          'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+          'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { vercel } from 'reeval/gateway'
 import { codex } from 'reeval/agent'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: codex({ model: 'gpt-5.4-mini' }),
   gateway: [vercel()],
   egress: 'deny-all',
@@ -2240,10 +2240,10 @@ export default defineEval({
     harnessImage('grok-build'),
     async () => {
       const p = await project('docker-grok-build-refused-key', {
-        'reeval.config.ts': `import { defineConfig, regression } from 'reeval'
+        'reeval.config.ts': `import { allPass, defineConfig } from 'reeval'
 import { grokBuild } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(), agents: grokBuild({ model: 'grok-4.6' }), timeout: '3m' })
+export default defineConfig({ gate: allPass(), agents: grokBuild({ model: 'grok-4.6' }), timeout: '3m' })
 `,
         'evals/d.eval.ts': `import assert from 'node:assert/strict'
 import { defineEval } from 'reeval'
@@ -2293,12 +2293,12 @@ export default defineEval({
     claudeImage,
     async () => {
       const claudeConfig = (sandbox: string) => `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { claudeCode } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: claudeCode({ model: 'claude-sonnet-5' }),
-  environments: defineEnvironment('box', { sandbox: ${sandbox} }),
+  environment: defineEnvironment('box', { sandbox: ${sandbox} }),
   timeout: '90s',
 })
 `
@@ -2390,12 +2390,12 @@ export default defineEval({
       // Cursor's image has no claude CLI, and deny-all leaves the install no way out.
       const p = await project('docker-install-fails', {
         'reeval.config.ts': `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { claudeCode } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: claudeCode({ model: 'claude-sonnet-5' }),
-  environments: defineEnvironment('box', { sandbox: docker({ image: '${DEFAULT_IMAGE}' }) }),
+  environment: defineEnvironment('box', { sandbox: docker({ image: '${DEFAULT_IMAGE}' }) }),
   egress: 'deny-all',
   timeout: '120s',
 })
@@ -2424,12 +2424,12 @@ export default defineEval({
     async () => {
       const p = await project('docker-claude-oauth', {
         'reeval.config.ts': `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { claudeCode } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({ gate: allPass(),
   agents: claudeCode({ model: 'claude-sonnet-5' }),
-  environments: defineEnvironment('box', { sandbox: docker() }),
+  environment: defineEnvironment('box', { sandbox: docker() }),
   timeout: '90s',
 })
 `,

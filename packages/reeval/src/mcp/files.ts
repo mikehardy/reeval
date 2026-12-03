@@ -44,7 +44,7 @@ export async function trajectoryLines(
   run: RunRecord,
   trial: TrialRecord,
 ): Promise<TrajectoryLine[] | null> {
-  const file = await runFile(config, run, trial.files.trajectory?.path)
+  const file = await runFile(config, run, trial.finalState.files.trajectory?.path)
   if (!file) return null
   const lines: TrajectoryLine[] = []
   for (const line of (await readFile(file, 'utf8')).split('\n')) {

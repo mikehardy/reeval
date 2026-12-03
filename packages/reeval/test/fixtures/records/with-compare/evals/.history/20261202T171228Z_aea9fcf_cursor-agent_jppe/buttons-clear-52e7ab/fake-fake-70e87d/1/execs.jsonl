@@ -1,0 +1,2 @@
+{"command":"test clear != double","label":"build","exitCode":0,"stdout":"","stderr":"","durationMs":2,"turn":1}
+{"command":"true","label":"types","exitCode":0,"stdout":"","stderr":"","durationMs":4,"turn":1}

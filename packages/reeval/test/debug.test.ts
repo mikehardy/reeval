@@ -83,7 +83,7 @@ describe('verbosity', () => {
     // What each phase says: the plan's sources, the files and setup placed, tool calls, the check.
     assert.match(
       r.stdout,
-      / plan {6}config reeval\.config\.ts · no profile · run \S+ · trial fake\/traced\/fake#1$/m,
+      / plan {6}config reeval\.config\.ts · no suite · run \S+ · trial fake\/traced\/fake#1$/m,
     )
     assert.match(r.stdout, / plan {6}environment traced \(evals\/traces\.eval\.ts\)$/m)
     assert.match(r.stdout, / env {7}file notes\.md \(6 bytes\)$/m)

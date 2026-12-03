@@ -20,21 +20,58 @@ import * as zlib from 'node:zlib'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import type { ShapeSchema } from '../scripts/schema/generate.ts'
 import { validate } from '../scripts/schema/validate.ts'
-import { analysisProblem } from '../src/analysis/push.ts'
 import { MANIFEST_FILE, openArchive } from '../src/archive/index.ts'
 import { bufferSource, ZipWriter } from '../src/archive/zip.ts'
 import { scanPush } from '../src/cloud-push-scan.ts'
-import { readableAnalysis } from '../src/view/record.ts'
+import { analysisProblem } from '../src/explain/push.ts'
+import { readableExplanation } from '../src/view/record.ts'
 import { baseEnv, fakeConfig, project, runCli, tempDir } from './helpers.ts'
 import { type FakeS3, fakeS3 } from './support/fake-s3.ts'
 
 type Doc = Record<string, unknown>
 const RECORDS = join(import.meta.dirname, 'fixtures', 'records')
-const CORPUS_ANALYSIS = join(
-  RECORDS,
-  'with-observations/evals/.history/20261030T183503Z_7e9208f_cursor-agent_c479/analysis/20261030T183514Z_cursor-agent_6ffd5e1e.json',
-)
 const ANALYSIS_NAME = '20261112T000000Z_test_0123abcd.json'
+
+function sampleExplanation(of: string): Doc {
+  return {
+    kind: 'reeval-explain',
+    schemaVersion: 3,
+    scope: { kind: 'run', head: of, base: null, evals: null },
+    anchor: of,
+    inputs: {
+      records: [{ runId: of, sha256: '0'.repeat(64) }],
+      digestVersion: 16,
+      digestHash: 'a'.repeat(64),
+    },
+    promptVersion: 'explain-v15',
+    model: 'fake',
+    resolvedModel: null,
+    route: 'fake',
+    usage: { inputTokens: 100, outputTokens: 20 },
+    latencyMs: 5,
+    createdAt: '2026-10-30T18:35:14.000Z',
+    author: 'test',
+    validation: {
+      citations: 0,
+      invalid: [],
+      dropped: 0,
+      commands: 0,
+      invalidCommands: [],
+      unverifiedNumbers: 0,
+    },
+    explain: {
+      tldr: 'The agent wrote hello.txt.',
+      whatHappened: [],
+      results: [],
+      why: [],
+      anomalies: [],
+      actions: [],
+      confidence: { overall: 'high', why: 'All checks passed.' },
+    },
+    trials: {},
+    cited: {},
+  }
+}
 
 const TOKEN = 'cli-session-token-0123'
 const HISTORY = 'evals/.history'
@@ -583,17 +620,15 @@ describe('reeval cloud push', () => {
     }
   })
 
-  /** A saved analysis of `of` (default the run), from the corpus, with `change` applied. */
+  /** A saved explanation of `of` (default the run), with `change` applied. */
   const analysisOf = (change: (doc: Doc) => void = () => {}, of = runId) => {
-    const doc = JSON.parse(readFileSync(CORPUS_ANALYSIS, 'utf8')) as Doc
-    doc.anchor = of
-    ;(doc.scope as Doc).head = of
+    const doc = sampleExplanation(of)
     change(doc)
     return `${JSON.stringify(doc, null, 2)}\n`
   }
   const withAnalysis = (data: string, fn: () => Promise<void>) => {
-    mkdirSync(join(dir, HISTORY, runId, 'analysis'), { recursive: true })
-    return withFile(`analysis/${ANALYSIS_NAME}`, data, fn)
+    mkdirSync(join(dir, HISTORY, runId, 'explain'), { recursive: true })
+    return withFile(`explain/${ANALYSIS_NAME}`, data, fn)
   }
 
   test("carries the run's saved analyses, which its history archive leaves out, without their Markdown", async () => {
@@ -601,7 +636,7 @@ describe('reeval cloud push', () => {
     try {
       await withAnalysis(analysisOf(), () =>
         withFile(
-          `analysis/${ANALYSIS_NAME.replace(/\.json$/, '.md')}`,
+          `explain/${ANALYSIS_NAME.replace(/\.json$/, '.md')}`,
           '# The analysis\n',
           async () => {
             const r = await runCli(dir, ['cloud', 'push', runId, '--no-wait'], {
@@ -609,12 +644,12 @@ describe('reeval cloud push', () => {
             })
             assert.equal(r.code, 0, r.stdout + r.stderr)
             const archive = await openArchive(bufferSource((p.seen[0] as Seen).body))
-            const path = `${runId}/analysis/${ANALYSIS_NAME}`
+            const path = `${runId}/explain/${ANALYSIS_NAME}`
             const paths = archive.manifest.files.map((f) => f.path)
             assert.ok(archive.has(path), paths.join('\n'))
             assert.equal(JSON.parse((await archive.read(path)).toString()).anchor, runId)
             assert.deepEqual(
-              paths.filter((f) => f.includes('/analysis/')),
+              paths.filter((f) => f.includes('/explain/')),
               [path],
               'only the analysis documents, not their Markdown',
             )
@@ -636,7 +671,7 @@ describe('reeval cloud push', () => {
       })
       assert.equal(r.code, 0, r.stdout + r.stderr)
       const archive = await openArchive(bufferSource(readFileSync(out)))
-      assert.ok(archive.has(`${runId}/analysis/${ANALYSIS_NAME}`))
+      assert.ok(archive.has(`${runId}/explain/${ANALYSIS_NAME}`))
       await archive.close()
     })
   })
@@ -645,10 +680,10 @@ describe('reeval cloud push', () => {
     const p = await platform({ status: 'ready' })
     const outside = join(dir, 'outside.json')
     writeFileSync(outside, analysisOf())
-    const link = join(dir, HISTORY, runId, 'analysis', 'linked.json')
+    const link = join(dir, HISTORY, runId, 'explain', 'linked.json')
     try {
       await withAnalysis(analysisOf(), () =>
-        withFile('analysis/notes.json', '{"kind": "my-notes"}', async () => {
+        withFile('explain/notes.json', '{"kind": "my-notes"}', async () => {
           symlinkSync(outside, link)
           const r = await runCli(dir, ['cloud', 'push', runId, '--no-wait'], {
             env: envFor(p.base),
@@ -657,19 +692,19 @@ describe('reeval cloud push', () => {
           assert.match(
             r.stderr,
             new RegExp(
-              `Leaving ${runId}/analysis/notes\\.json out of the push: it isn't a reeval analysis`,
+              `Leaving ${runId}/explain/notes\\.json out of the push: it isn't a reeval explanation`,
             ),
           )
           assert.match(
             r.stderr,
             new RegExp(
-              `Leaving ${runId}/analysis/linked\\.json out of the push: it links outside the run's folder`,
+              `Leaving ${runId}/explain/linked\\.json out of the push: it links outside the run's folder`,
             ),
           )
           const archive = await openArchive(bufferSource((p.seen[0] as Seen).body))
           assert.deepEqual(
-            archive.manifest.files.map((f) => f.path).filter((f) => f.includes('/analysis/')),
-            [`${runId}/analysis/${ANALYSIS_NAME}`],
+            archive.manifest.files.map((f) => f.path).filter((f) => f.includes('/explain/')),
+            [`${runId}/explain/${ANALYSIS_NAME}`],
           )
           await archive.close()
         }),
@@ -682,7 +717,7 @@ describe('reeval cloud push', () => {
   })
 
   test('a saved analysis past the size cap, failing its schema or of another run is refused with nothing sent', async () => {
-    const path = `${runId}/analysis/${ANALYSIS_NAME}`
+    const path = `${runId}/explain/${ANALYSIS_NAME}`
     const cases: Array<[string, RegExp]> = [
       [
         analysisOf((d) => {
@@ -692,9 +727,9 @@ describe('reeval cloud push', () => {
       ],
       [
         analysisOf((d) => {
-          ;(d.analysis as Doc).tldr = 42
+          ;(d.explain as Doc).tldr = 42
         }),
-        new RegExp(`${path}'s analysis\\.tldr`),
+        new RegExp(`${path}'s explain\\.tldr`),
       ],
       [
         analysisOf((d) => {
@@ -708,20 +743,22 @@ describe('reeval cloud push', () => {
         }),
         new RegExp(`${path} was written by a newer reeval \\(schemaVersion 99`),
       ],
-      ['{"kind": "reeval-analysis", ', new RegExp(`${path} isn't JSON`)],
+      ['{"kind": "reeval-explain", ', new RegExp(`${path} isn't JSON`)],
       [
-        '{"kind": "reeval-analysis"}',
-        new RegExp(`${path} has no schemaVersion, which every reeval analysis has`),
+        '{"kind": "reeval-explain"}',
+        new RegExp(`${path} has no schemaVersion, which every reeval explanation has`),
       ],
       [
         analysisOf((d) => {
-          d.analysis = {}
+          d.explain = {}
         }),
-        new RegExp(`${path}'s analysis\\.tldr`),
+        new RegExp(`${path}'s explain\\.tldr`),
       ],
       [
         analysisOf(() => {}, '20260101T000000Z_0000000_ci_aaaa'),
-        new RegExp(`${path} is an analysis of run 20260101T000000Z_0000000_ci_aaaa, not ${runId}`),
+        new RegExp(
+          `${path} is an explanation of run 20260101T000000Z_0000000_ci_aaaa, not ${runId}`,
+        ),
       ],
     ]
     for (const [data, said] of cases) {
@@ -795,9 +832,7 @@ describe('reeval cloud push from a remote history store', () => {
     s3 = await fakeS3()
     dir = await linkedProject(
       'cloud-push-store',
-      `profiles: {
-    ci: { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'ci' } } },
-  },`,
+      `history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'ci' } },`,
     )
   })
   after(() => s3.close())
@@ -809,17 +844,17 @@ describe('reeval cloud push from a remote history store', () => {
       CI: 'false',
       GITHUB_ACTIONS: 'false',
     }
-    const run = await runCli(dir, ['run', '--profile', 'ci', '--record'], { env: keys })
+    const run = await runCli(dir, ['run', '--record'], { env: keys })
     assert.equal(run.code, 0, run.stdout + run.stderr)
     rmSync(join(dir, '.reeval/store'), { recursive: true, force: true })
     rmSync(join(dir, '.reeval/runs'), { recursive: true, force: true })
     const p = await platform({ status: 'ready' })
     try {
       const env = { ...envFor(p.base), ...keys }
-      const offline = await runCli(dir, ['cloud', 'push', '--profile', 'ci', '--offline'], { env })
+      const offline = await runCli(dir, ['cloud', 'push', '--offline'], { env })
       assert.equal(offline.code, 2, offline.stdout + offline.stderr)
       assert.deepEqual(p.seen, [])
-      const r = await runCli(dir, ['cloud', 'push', '--profile', 'ci', '--no-wait'], { env })
+      const r = await runCli(dir, ['cloud', 'push', '--no-wait'], { env })
       assert.equal(r.code, 0, r.stdout + r.stderr)
       assert.match(r.stdout, /^Pushing \S+: \d+ files/m)
       assert.deepEqual(
@@ -1006,36 +1041,38 @@ describe('the analyses a push carries', () => {
   const corpusAnalyses = () =>
     (readdirSync(RECORDS, { recursive: true }) as string[])
       .map((f) => f.replaceAll(sep, '/'))
-      .filter((f) => /\/analysis\/[^/]+\.json$/.test(f))
+      .filter((f) => /\/explain\/[^/]+\.json$/.test(f))
 
-  test('every saved analysis in the corpus passes, as it fits the analysis schema', () => {
-    const files = corpusAnalyses()
-    assert.ok(files.length >= 3, files.join('\n'))
-    const schema = shapeSchema('analysis')
-    for (const file of files) {
+  test('every saved explanation in the corpus (and a sample one) passes, as it fits the explain schema', () => {
+    const schema = shapeSchema('explain')
+    const sampleId = '20261030T183503Z_7e9208f_cursor-agent_c479'
+    const sampleBytes = Buffer.from(JSON.stringify(sampleExplanation(sampleId)))
+    assert.deepEqual(validate(schema, readableExplanation(JSON.parse(sampleBytes.toString()))), [])
+    assert.equal(analysisProblem(sampleBytes, 'sample.json', sampleId), undefined)
+    for (const file of corpusAnalyses()) {
       const bytes = readFileSync(join(RECORDS, file))
       const runId = file.split('/').at(-3) as string
-      const doc = readableAnalysis(JSON.parse(bytes.toString()))
+      const doc = readableExplanation(JSON.parse(bytes.toString()))
       assert.deepEqual(validate(schema, doc), [], file)
       assert.equal(analysisProblem(bytes, file, runId), undefined, file)
     }
   })
 
   test('a field the schema refuses is refused, and one a newer reeval added passes', () => {
-    const bytes = readFileSync(CORPUS_ANALYSIS)
     const runId = '20261030T183503Z_7e9208f_cursor-agent_c479'
+    const bytes = Buffer.from(JSON.stringify(sampleExplanation(runId)))
     const changed = (change: (doc: Doc) => void) => {
       const doc = JSON.parse(bytes.toString()) as Doc
       change(doc)
       return Buffer.from(JSON.stringify(doc))
     }
-    const schema = shapeSchema('analysis')
+    const schema = shapeSchema('explain')
     for (const change of [
       (d: Doc) => {
         d.route = 'carrier-pigeon'
       },
       (d: Doc) => {
-        ;((d.analysis as Doc).actions as Doc[]).push({ title: 'no target' })
+        ;((d.explain as Doc).actions as Doc[]).push({ title: 'no target' })
       },
       (d: Doc) => {
         ;(d.usage as Doc).inputTokens = 'many'
@@ -1047,15 +1084,15 @@ describe('the analyses a push carries', () => {
     }
     const newer = changed((d) => {
       d.addedLater = { by: 'a newer reeval' }
-      ;(d.analysis as Doc).addedLater = 1
+      ;(d.explain as Doc).addedLater = 1
     })
     assert.equal(analysisProblem(newer, 'a.json', runId), undefined)
   })
 })
 
 /** A canned analysis, no citations to check; \`TEST_TLDR_BYTES\` pads its TL;DR to that size. */
-const ANALYZE = `analysis: {
-    model: fakeAnalysis({
+const ANALYZE = `explain: {
+    model: fakeExplain({
       output: () => ({
         tldr: process.env.TEST_TLDR_BYTES
           ? 'x'.repeat(Number(process.env.TEST_TLDR_BYTES))
@@ -1074,12 +1111,12 @@ describe('reeval explain --save --push', () => {
   let dir = ''
   let runId = ''
   const saved = () =>
-    readdirSync(join(dir, HISTORY, runId, 'analysis')).filter((f) => f.endsWith('.json'))
+    readdirSync(join(dir, HISTORY, runId, 'explain')).filter((f) => f.endsWith('.json'))
   before(async () => {
     dir = await linkedProject(
       'explain-push',
       ANALYZE,
-      "import { fakeAnalysis } from 'reeval/judge'\n",
+      "import { fakeExplain } from 'reeval/judge'\n",
     )
     const run = await runCli(dir, ['run', '--record'])
     assert.equal(run.code, 0, run.stdout + run.stderr)
@@ -1088,8 +1125,7 @@ describe('reeval explain --save --push', () => {
       '',
     )
   })
-  const fresh = () =>
-    rmSync(join(dir, HISTORY, runId, 'analysis'), { recursive: true, force: true })
+  const fresh = () => rmSync(join(dir, HISTORY, runId, 'explain'), { recursive: true, force: true })
 
   test('saves the analysis, then sends it as it was saved to PUT /api/v1/runs/:runId/analysis', async () => {
     fresh()
@@ -1108,7 +1144,7 @@ describe('reeval explain --save --push', () => {
       assert.equal(put.type, 'application/json')
       const [name] = saved()
       assert.ok(name)
-      assert.deepEqual(put.body, readFileSync(join(dir, HISTORY, runId, 'analysis', name)))
+      assert.deepEqual(put.body, readFileSync(join(dir, HISTORY, runId, 'explain', name)))
       assert.equal(JSON.parse(put.body.toString()).anchor, runId)
       assert.match(
         r.stderr,
@@ -1141,7 +1177,7 @@ describe('reeval explain --save --push', () => {
       const push = await runCli(dir, ['cloud', 'push', runId, '--no-wait'], { env: envFor(p.base) })
       assert.equal(push.code, 0, push.stdout + push.stderr)
       const archive = await openArchive(bufferSource((p.seen.at(-1) as Seen).body))
-      assert.ok(archive.has(`${runId}/analysis/${saved()[0]}`))
+      assert.ok(archive.has(`${runId}/explain/${saved()[0]}`))
       await archive.close()
     } finally {
       await p.close()
@@ -1222,7 +1258,7 @@ describe('reeval explain --save --push', () => {
       assert.equal(r.code, 2, r.stdout + r.stderr)
       assert.match(
         r.stderr,
-        /Refusing to push the analysis: \S+\.json is \d{7} bytes, and an analysis may be at most 1048576 \(1 MiB\)/,
+        /Refusing to push the explanation: \S+\.json is \d{7} bytes, and an analysis may be at most 1048576 \(1 MiB\)/,
       )
       assert.deepEqual(p.seen, [], 'nothing is sent')
       assert.equal(saved().length, 1)

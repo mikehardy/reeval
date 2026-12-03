@@ -8,10 +8,10 @@
         "trials": {
           "bestOf": 3
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
-        }
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.8
       },
       "body": "b1",
       "source": {
@@ -24,11 +24,7 @@
       "mode": "run",
       "options": {
         "trials": 3,
-        "target": {
-          "kind": "capability",
-          "threshold": 0.5,
-          "blocking": false
-        }
+        "minScore": 0.5
       },
       "body": "b2",
       "source": {
@@ -41,10 +37,8 @@
       "mode": "run",
       "options": {
         "trials": 3,
-        "target": {
-          "kind": "capability",
-          "threshold": 1,
-          "blocking": true
+        "gate": {
+          "kind": "any-pass"
         }
       },
       "body": "b3",
@@ -57,10 +51,10 @@
       "name": "cases regression [chat]",
       "mode": "run",
       "options": {
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
-        }
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.8
       },
       "body": "b4",
       "source": {
@@ -78,10 +72,10 @@
       "name": "cases regression [rag]",
       "mode": "run",
       "options": {
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
-        }
+        "gate": {
+          "kind": "all-pass"
+        },
+        "minScore": 0.8
       },
       "body": "b5",
       "source": {
@@ -139,10 +133,10 @@
             }
           ]
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 0.8
+        "gate": {
+          "kind": "all-pass"
         },
+        "minScore": 0.8,
         "trials": 2
       },
       "body": "b6",
@@ -194,11 +188,6 @@
               ]
             }
           ]
-        },
-        "target": {
-          "kind": "capability",
-          "threshold": 1,
-          "blocking": false
         },
         "trials": 4
       },

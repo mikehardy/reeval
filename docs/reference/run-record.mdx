@@ -80,8 +80,8 @@ For more information about the keys on `stack.judge.state`, see [Judgments](/eva
   Each environment the run applied, fingerprinted; secret values are never included.
 </Property>
 
-<Property name="profile" type="{name: string; reason: string; defaults: {harness?: string[]; environment?: string; sandbox?: string; trials?: number; bestOf?: number; timeout?: string | number; env?: string[]}; limit: {trials?: number; compare?: false | {maxVariants: number}; harness?: string[]; traits?: Record<string, string | string[]>}} | null">
-  The profile the run was sized with, and why it was chosen.
+<Property name="suite" type="string | null" optional>
+  The suite name this run executed under, or null when no suite was active.
 </Property>
 
 <Property name="invocation" type="RunInvocation" optional>
@@ -254,16 +254,16 @@ A `SandboxWarning` describes a sandbox with more privilege than the default `ree
 
 <Property name="kind" type="'root' | 'capabilities' | 'devices'"></Property>
 
-<Property name="level" type="'config' | 'profile' | 'group' | 'eval'">
+<Property name="level" type="'config' | 'group' | 'eval'">
   Which level set the sandbox.
 </Property>
 
 <Property name="where" type="string">
-  The value is the level as reeval names it: the `reeval.config.ts` file, `profiles.pr.defaults`, or the eval file, such as `evals/installs-deps.eval.ts`.
+  The value is the level as reeval names it: the `reeval.config.ts` file, or the eval file, such as `evals/installs-deps.eval.ts`.
 </Property>
 
 <Property name="file" type="string | null">
-  The evaluation file that sets it, for a group or evaluation; null for the config or a profile.
+  The evaluation file that sets it, for a group or evaluation; null for the config.
 </Property>
 
 <Property name="capabilities" type="string[]" optional>
@@ -356,12 +356,20 @@ The tokens the run used, as the harnesses count them, and what they cost.
   A placeholder (Python's `evaluate.todo` or `group.todo`): it never runs, and its outcome is `skipped`.
 </Property>
 
-<Property name="target" type="RecordedTarget" optional>
-  What decides `outcome`; in records from before targets, read from the cells' gates (`all` is `regression()`, `{ passRate }` or none is a mean-score `metric`).
+<Property name="minScore" type="number">
+  Minimum composite score for a trial to pass.
+</Property>
+
+<Property name="gated" type="boolean">
+  Whether any gate can fail the run for this evaluation.
+</Property>
+
+<Property name="gates" type="GateResult[]">
+  Evaluated gate results for this evaluation, with provenance (`eval` or `suite`).
 </Property>
 
 <Property name="scores" type="ScoreSummary" optional>
-  Over the target's cells; filled from `pass` and `fail` in records from before it.
+  Over the gated cells; filled from `pass` and `fail`.
 </Property>
 
 <Property name="skip" type="true" optional>
@@ -402,7 +410,7 @@ The tokens the run used, as the harnesses count them, and what they cost.
 
 ### `CellRecord`
 
-One harness and environment of an evaluation, and how its trials went.
+One agent and environment of an evaluation, and how its trials went.
 
 Also has every field of `Cell`.
 
@@ -416,22 +424,16 @@ Also has every field of `Cell`.
   The environment's digest; null for none. With `environment`, the key into `RunRecord.environments`: environments with the same contents share a digest.
 </Property>
 
-<Property name="harnessKind" type="string"></Property>
-
-<Property name="gateway" type="string" optional>
-  The gateway in the config's `gateway` list its harness resolved to (`direct` is each provider's own key); unset when no config, profile or pin named one.
+<Property name="agent" type="CellAgent">
+  Structured agent identity for this cell (`id`, `harness`, `model`).
 </Property>
 
-<Property name="model" type="string | null">
-  The configured harness model, when it has one.
+<Property name="gateway" type="string" optional>
+  The gateway in the config's `gateway` list its agent resolved to (`direct` is each provider's own key); unset when no config or pin named one.
 </Property>
 
 <Property name="effort" type="string | null">
-  The reasoning effort reeval asked the harness for: the factory's, or `medium` where it set none and the harness and model take one; null when reeval asked for none, leaving the CLI's own default. Fast is not this.
-</Property>
-
-<Property name="gate" type="CellGate">
-  How the trials decide the cell's outcome; `'none'` when they don't fail the run.
+  The reasoning effort reeval asked the agent for: the factory's, or `medium` where it set none and the harness and model take one; null when reeval asked for none, leaving the CLI's own default. Fast is not this.
 </Property>
 
 <Property name="overrides" type="string[]">
@@ -460,12 +462,16 @@ Also has every field of `Cell`.
   pass@1: pass / (pass + fail); infra errors and skips excluded.
 </Property>
 
+<Property name="metrics" type="CellMetrics">
+  Per-cell pass, pass@k, pass^k, and passing/all-trial effort & cost metrics.
+</Property>
+
 <Property name="scores" type="ScoreSummary" optional>
-  Filled from `pass` and `fail` in records from before it.
+  Filled from `pass` and `fail`.
 </Property>
 
 <Property name="outcome" type="Outcome">
-  By `gate`. `'all'` (pass^k: every counted trial passes) matches `{ passRate: 1 }`, `'any'` is pass@k, and `{ passRate }` a mean score threshold (a pass@1 one under `bestOf`). Infra only when nothing counted; `'none'` reports the worst outcome. A variant below its `minLift` fails too.
+  Outcome of this cell under the evaluation's resolved gates (or its trial summary when ungated).
 </Property>
 
 <Property name="lift" type="Lift" optional>
@@ -473,11 +479,11 @@ Also has every field of `Cell`.
 </Property>
 
 <Property name="rate" type="CellRate" optional>
-  On an eval with several `cases`: the cell's mean score over them. A `{ passRate }` gate gates `rate.rate`, the mean of the cases' mean scores, and sets `rate.outcome`.
+  On an eval with several `cases`: the cell's mean score over them.
 </Property>
 
 <Property name="checks" type="CellCheck[]" optional>
-  Each assertion, by label, seen in any trial of the evaluation, over this cell's counted trials; on a variant cell, the baseline's beside it. Unset when no trial recorded any.
+  Each assertion/grader, by label, seen in any trial of the evaluation, over this cell's counted trials; on a variant cell, the baseline's beside it. Unset when no trial recorded any.
 </Property>
 
 <Property name="prompts" type="Array<{sha256: string; at?: string}>" optional>
@@ -894,11 +900,9 @@ Each input of a cell fingerprint, hashed on its own, so a change can be named.
   An older reeval's `expect` and `expect.require` matcher calls that settled, in call order; unset with none.
 </Property>
 
-<Property name="changedFiles" type="ChangedFile[]">
-  Files under a dependency directory, such as the `node_modules/` directory or `.venv/` directory, collapse to one entry with `count`. Optional `added` / `removed` come from the uncapped patch at record time; `lockfile` marks dependency lockfiles excluded from line totals.
+<Property name="finalState" type="FinalState">
+  Final workspace state, sidecar files, and captured artifacts for this trial.
 </Property>
-
-<Property name="files" type="TrialFiles"></Property>
 
 <Property name="answers" type="TrialAnswer[]" optional>
   The eval's questions asked of this trial on its own (those without `across`), in question order; unset without any. They annotate: `outcome` never depends on them. Asked once the trial ends, when it ran to a pass or a fail. Each answer's `input` is `questions/<n>.json` in the trial's directory, `<n>` the question's place in the eval's `questions`.
@@ -938,10 +942,6 @@ Each input of a cell fingerprint, hashed on its own, so a change can be named.
 
 <Property name="atif" type="FileRef" optional>
   The trial as a Harbor ATIF trajectory, with the config's `exports: ['atif']`.
-</Property>
-
-<Property name="artifacts" type="ArtifactRef[]" optional>
-  PNGs from `c.capture()`, under the `artifacts/<name>.png` path, then the page as each of its instructions ended, `artifacts/<name>.step-<n>.png`, kept when the capture fails too.
 </Property>
 
 <Property name="execs" type="FileRef" optional>
@@ -1143,7 +1143,7 @@ An environment as it was applied, without secret values.
 </Property>
 
 <Property name="parent" type="string | null">
-  The previous `extendEnvironment` layer's name, else null.
+  The previous `extend` layer's name, else null.
 </Property>
 
 <Property name="overrides" type="string[]">

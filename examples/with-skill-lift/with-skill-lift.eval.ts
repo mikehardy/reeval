@@ -3,7 +3,7 @@ import { hasFile, succeeded } from 'reeval/graders'
 
 // The baseline is the small package in ./project; the variant adds the changelog skill.
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withSkill = math.extendEnvironment('changelog', ({ skill }) => ({
+const withSkill = math.extend('changelog', ({ skill }) => ({
   skills: [skill.local('./skills/changelog')],
 }))
 

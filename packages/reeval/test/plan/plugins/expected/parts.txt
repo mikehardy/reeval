@@ -1,7 +1,7 @@
-no profile · 3 evals · 3 cells · 3 trials
-child-replaces-the-review-plugin  fake/lite/docker:node:22-bookworm      baseline  gated any  ×1  plugins review (skills)
-every-part-2                      fake/review/docker:node:22-bookworm    baseline  gated any  ×1  plugins review (skills, agents, commands, hooks, mcp, rules)
-only-skills-and-mcp               fake/narrowed/docker:node:22-bookworm  baseline  gated any  ×1  plugins review (skills, mcp)
+no suite · 3 evals · 3 cells · 3 trials
+child-replaces-the-review-plugin  fake/lite/docker:node:22-bookworm      baseline  ungated  ×1  plugins review (skills)
+every-part-2                      fake/review/docker:node:22-bookworm    baseline  ungated  ×1  plugins review (skills, agents, commands, hooks, mcp, rules)
+only-skills-and-mcp               fake/narrowed/docker:node:22-bookworm  baseline  ungated  ×1  plugins review (skills, mcp)
 excluded: —
 image docker:node:22-bookworm · cursor · 3 evals
   from node:22-bookworm  reeval-sandbox:cursor-0.1.9-node-22-bookworm-5a0b0fc6  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)

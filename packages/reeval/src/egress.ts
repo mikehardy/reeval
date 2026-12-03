@@ -13,11 +13,11 @@ import type { VertexSettings } from './gateway/vertex.ts'
 import { agentFor, isAgentKind } from './harness/agents.ts'
 import { capabilitiesOf, SANDBOX_KINDS, suggestedSandbox } from './sandbox/kinds.ts'
 import type {
+  Agent,
   Egress,
   EgressPolicy,
   EnvironmentLayer,
   EnvVars,
-  HarnessDescriptor,
   PhasedEgress,
   PlannedEgress,
   PlannedPhaseEgress,
@@ -99,11 +99,11 @@ export const isDirect = (policy: EgressPolicy) => policy === 'allow-all'
  * and pi), or
  * a fake agent's with `layout` (it behaves like that agent). A plain fake agent talks to nothing.
  */
-function harnessHosts(harness: HarnessDescriptor, vertex?: VertexSettings): readonly string[] {
-  if (harness.kind !== 'fake' && isAgentKind(harness.kind)) {
-    return agentFor(harness, vertex).hosts ?? HARNESS_HOSTS[harness.kind]
+function harnessHosts(harness: Agent, vertex?: VertexSettings): readonly string[] {
+  if (harness.harness !== 'fake' && isAgentKind(harness.harness)) {
+    return agentFor(harness, vertex).hosts ?? HARNESS_HOSTS[harness.harness]
   }
-  return harness.kind === 'fake' && harness.layout ? HARNESS_HOSTS[harness.layout] : []
+  return harness.harness === 'fake' && harness.layout ? HARNESS_HOSTS[harness.layout] : []
 }
 
 /** MCP `http`/`sse` servers' hosts, local plugins' included: the agent connects to them from the sandbox. */
@@ -129,7 +129,7 @@ function mcpServerHosts(layers: readonly EnvironmentLayer[]): string[] {
  */
 export function plannedEgress(
   egress: { inherited?: Egress; own?: Egress },
-  harness: HarnessDescriptor,
+  harness: Agent,
   env: EnvVars,
   layers: readonly EnvironmentLayer[],
   vertex?: VertexSettings,

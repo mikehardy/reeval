@@ -138,7 +138,7 @@ async function trialBody(
     key,
     cell: spec.cell.key,
     n: spec.n,
-    harness: spec.harness,
+    harness: spec.agent,
     record: a.record,
     ...(trialSpan() && { trialSpanId: trialSpan()?.spanId }),
   })

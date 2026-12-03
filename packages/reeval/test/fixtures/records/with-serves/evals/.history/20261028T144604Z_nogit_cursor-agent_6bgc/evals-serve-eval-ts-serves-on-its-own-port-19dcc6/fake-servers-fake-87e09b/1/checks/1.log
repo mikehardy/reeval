@@ -1,5 +1,0 @@
-$ curl -s -g '[::1]:35675'
-exit 0
---- stdout
-own
---- stderr

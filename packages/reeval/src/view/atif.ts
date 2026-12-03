@@ -50,7 +50,7 @@ export function toAtif(run: RunRecord, trial: TrialRecord, lines: TrajectoryLine
     .find((e) => e.trials.some((a) => a.key === trial.key))
     ?.cells.find((c) => c.key === trial.cell)
   const version = run.stack.images.find((i) => i.id === trial.imageId)?.agentCli ?? 'unknown'
-  const name = cell?.harnessKind ?? 'unknown'
+  const name = cell?.agent.harness ?? 'unknown'
   const records = new Map((trial.subagents ?? []).map((s) => [s.id, s]))
   const parentOf = (id: string) => records.get(id)?.parent
   // A subagent that streamed nothing itself still holds the trajectories of those it spawned.
@@ -228,7 +228,11 @@ export function toAtif(run: RunRecord, trial: TrialRecord, lines: TrajectoryLine
     return defined({
       schema_version: ATIF_VERSION,
       trajectory_id: id,
-      agent: defined({ name, version, model_name: record?.model ?? cell?.model ?? undefined }),
+      agent: defined({
+        name,
+        version,
+        model_name: record?.model ?? cell?.agent.model ?? undefined,
+      }),
       steps,
       final_metrics: record?.usage
         ? defined({ ...totals(record.usage), total_steps: steps.length })
@@ -245,7 +249,7 @@ export function toAtif(run: RunRecord, trial: TrialRecord, lines: TrajectoryLine
     schema_version: ATIF_VERSION,
     session_id: run.runId,
     trajectory_id: trial.key,
-    agent: defined({ name, version, model_name: cell?.model ?? undefined }),
+    agent: defined({ name, version, model_name: cell?.agent.model ?? undefined }),
     steps,
     final_metrics: defined({
       ...sum,

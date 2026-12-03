@@ -76,13 +76,25 @@ Results print the evaluation's id as a heading and a row per case key. reeval re
 
 For more information about the `all cases` row, see [`compare`](/reference/options#compare).
 
-## `regression()`
+## `allPass()`
 
-`regression(threshold = 1)` passes a cell when every counted trial scores at least `threshold` (pass^k); a miss fails the run.
+`allPass()` passes a cell when every counted trial passes (pass^k); a miss fails the run.
 
-## `capability()`
+## `anyPass()`
 
-`capability(threshold = 1, { blocking?: false })` is the default target. It passes a cell when one trial scores at least `threshold` (pass@k); a miss fails the run only with `blocking: true`. reeval refuses, with exit code 2, `compare.minLift` beside a target that can't fail the run. For more information, see [`target`](/reference/options#target).
+`anyPass()` passes a cell when at least one counted trial passes (pass@k); a miss fails the run.
+
+## `passRate()`
+
+`passRate(rate)` passes a cell when its pass rate reaches `rate` (from 0 to 1); a miss fails the run.
+
+## `minLift()`
+
+`minLift(min = 0)` requires the 95% Newcombe-Wilson CI lower bound of lift over baseline to clear `min` on a `compare` evaluation. For more information, see [`gate`](/reference/options#gate).
+
+## `defineSuite()`
+
+`defineSuite(name, spec)` defines a named suite for `defineConfig({ suites: [...] })`, holding selection (`files`, `tags`, `evals`) and strictness (`trials`, `maxTrials`, `compare`, `agents`, `budget`, `record`, `history`, `graders`, `gate`).
 
 ## `EvalFn`
 

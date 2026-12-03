@@ -2,9 +2,9 @@
 // `top_p` and `top_k` on newer models. Each call here goes through Vercel AI Gateway.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
-import { callAnalysisModel, type ResolvedAnalysisModel } from '../src/analysis/model.ts'
 import type { PairTrial } from '../src/compare/pairs.ts'
 import { answerQuestion } from '../src/compare/questions.ts'
+import { callAnalysisModel, type ResolvedAnalysisModel } from '../src/explain/model.ts'
 import { decideWithModel } from '../src/judge/model.ts'
 
 const MODEL = 'anthropic/claude-sonnet-5.5'

@@ -5,12 +5,12 @@
 import type { ReevalEvent } from '../ui/events.ts'
 import { fillDefaults, MIGRATIONS, NewerSchemaError, SCHEMA_VERSIONS } from './record.ts'
 
-export const EVENTS_SCHEMA_VERSION = 3
+export const EVENTS_SCHEMA_VERSION = 4
 
 /** The first line a `reeval run` writes to the stream: what the renderers need to draw it. */
 export type RunEventsHeader = {
   type: 'header'
-  schemaVersion: 3
+  schemaVersion: 4
   /** The reeval that wrote the stream. */
   reeval: string
   runId: string

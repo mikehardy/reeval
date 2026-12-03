@@ -1,18 +1,18 @@
-no profile · 3 evals · 8 cells · 15 trials
+no suite · 3 evals · 8 cells · 15 trials
 hint: with-skill runs 2 of its 3 cases; its lift needs 6 to hold, so it shows only a direction whatever the trials (add cases)
-per-harness      a/next-app/docker      baseline              gated any  ×2  2 cases · --trait auth=clerk, --trait stack=next leave out vite-app · where excludes 2 pairs · excluded on next-app for b: y · excluded on vite-app for b: y · traits {"stack":"next","auth":["clerk","none"]}
-                 b/next-app/docker      baseline              gated any  ×1  traits {"stack":"next","auth":["clerk","none"]}
+per-harness      a/next-app/docker      baseline              ungated  ×2  2 cases · --trait auth=clerk, --trait stack=next leave out vite-app · where excludes 2 pairs · excluded on next-app for b: y · excluded on vite-app for b: y · traits {"stack":"next","auth":["clerk","none"]}
+                 b/next-app/docker      baseline              ungated  ×1  traits {"stack":"next","auth":["clerk","none"]}
                  case x                 a/next-app/docker ×1, b/next-app/docker ×1
                  case y                 a/next-app/docker ×1  where excludes next-app/b, vite-app/b
-stack-questions  a/next-app/docker      baseline              gated any  ×2  3 cases · --trait auth=clerk, --trait stack=next leave out vite-app · where excludes 2 pairs · excluded on vite-app: q2 · excluded on next-app: q3 · traits {"stack":"next","auth":["clerk","none"]}
-                 b/next-app/docker      baseline              gated any  ×2  traits {"stack":"next","auth":["clerk","none"]}
+stack-questions  a/next-app/docker      baseline              ungated  ×2  3 cases · --trait auth=clerk, --trait stack=next leave out vite-app · where excludes 2 pairs · excluded on vite-app: q2 · excluded on next-app: q3 · traits {"stack":"next","auth":["clerk","none"]}
+                 b/next-app/docker      baseline              ungated  ×2  traits {"stack":"next","auth":["clerk","none"]}
                  case q1                a/next-app/docker ×1, b/next-app/docker ×1
                  case q2                a/next-app/docker ×1, b/next-app/docker ×1  where excludes vite-app
                  case q3                skipped: no cell left: --trait auth=clerk, --trait stack=next leave out vite-app  where excludes next-app
-with-skill       a/next-app/docker      baseline              ungated    ×2  2 of 3 cases · trials 1 a case (compare with cases: the lift pairs cases) · where excludes 2 pairs · excluded on next-app: q3 · excluded on next-skilled: q3 · traits {"stack":"next","auth":["clerk","none"]}
-                 a/next-skilled/docker  variant next-skilled  gated any  ×2  traits {"stack":"next","auth":["clerk","none"]}
-                 b/next-app/docker      baseline              ungated    ×2  traits {"stack":"next","auth":["clerk","none"]}
-                 b/next-skilled/docker  variant next-skilled  gated any  ×2  traits {"stack":"next","auth":["clerk","none"]}
+with-skill       a/next-app/docker      baseline              ungated  ×2  2 of 3 cases · trials 1 a case (compare with cases: the lift pairs cases) · where excludes 2 pairs · excluded on next-app: q3 · excluded on next-skilled: q3 · traits {"stack":"next","auth":["clerk","none"]}
+                 a/next-skilled/docker  variant next-skilled  ungated  ×2  traits {"stack":"next","auth":["clerk","none"]}
+                 b/next-app/docker      baseline              ungated  ×2  traits {"stack":"next","auth":["clerk","none"]}
+                 b/next-skilled/docker  variant next-skilled  ungated  ×2  traits {"stack":"next","auth":["clerk","none"]}
                  case q1                a/next-app/docker ×1, a/next-skilled/docker ×1, b/next-app/docker ×1, b/next-skilled/docker ×1
                  case q2                a/next-app/docker ×1, a/next-skilled/docker ×1, b/next-app/docker ×1, b/next-skilled/docker ×1
 excluded: —

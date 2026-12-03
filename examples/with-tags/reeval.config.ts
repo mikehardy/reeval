@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
@@ -19,10 +19,6 @@ export default defineConfig({
     text: 'I added the function to src/math.js and a test for it.',
   }),
   sandbox: fakeSandbox(),
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: {
-    ...profiles,
-    smoke: { tags: ['smoke'] },
-  },
+  suites: [defineSuite('smoke', { tags: ['smoke'] })],
+  ...realAgent(),
 })

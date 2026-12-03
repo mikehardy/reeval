@@ -1,4 +1,4 @@
-import { defineEnvironment, defineEval, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval } from 'reeval'
 import { judge, notInDiff } from 'reeval/graders'
 
 // The agent starts from ./project, where page() has an off-by-one.
@@ -6,7 +6,7 @@ const app = defineEnvironment('search', ({ directory }) => ({ files: directory('
 
 export default defineEval({
   environment: app,
-  target: regression(1),
+  gate: allPass(),
   graders: [
     // A review edits nothing: a trial that fixes the bug instead scores 0.
     notInDiff('**', { required: true }),

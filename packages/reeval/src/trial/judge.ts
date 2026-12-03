@@ -46,8 +46,8 @@ export function routedJudge<T>(
   signal: AbortSignal,
 ): Promise<T> {
   const { maxConcurrent, ...judgeOptions } = options
-  const { config, profile } = getRunContext()
-  const scope = gatewayScope(config, profile)
+  const { config } = getRunContext()
+  const scope = gatewayScope(config)
   const gateway = resolveModelGateway(options.model, judgeOptions.gateway, scope, 'judge model')
   const { gateway: _pin, ...unpinned } = judgeOptions
   // The list's entry, so the judge gets its settings (OpenRouter's fallbacks,

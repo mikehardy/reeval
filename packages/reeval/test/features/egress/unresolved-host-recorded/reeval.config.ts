@@ -1,9 +1,9 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 // Docker only: the fake sandbox can't record egress.
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   // As the agent: a name that never resolves (`.invalid`, RFC 6761), as a CLI probing GCP's
   // metadata server outside GCP does, then the link-local metadata address the policy refuses.
   // Plain HTTP, so each refusal's body is the output.

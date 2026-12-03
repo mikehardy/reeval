@@ -67,7 +67,7 @@ export function configLine(b: ReportBundle): string {
     `${c.file}: keys ${c.optionKeys.join(', ') || 'none'}`,
     `harness ${c.harnesses.join(', ')}`,
     `sandbox ${c.sandboxes.join(', ')}`,
-    c.profiles.length ? `profiles ${c.profiles.map((p) => p.name).join(', ')}` : 'no profiles',
+    c.suites.length ? `suites ${c.suites.map((s) => s.name).join(', ')}` : 'no suites',
   ].join('; ')
 }
 
@@ -176,10 +176,10 @@ export function renderMarkdown(b: ReportBundle, attachedFiles: string[]): string
     )
   } else out.push('', doctorLine(b))
   out.push('', '## Config', '', configLine(b))
-  if (b.config?.profiles.length) {
-    out.push('', '| Profile | Keys | Defaults |', '|---|---|---|')
-    for (const p of b.config.profiles) {
-      out.push(`| ${p.name} | ${p.keys.join(', ')} | ${p.defaults.join(', ') || '-'} |`)
+  if (b.config?.suites.length) {
+    out.push('', '| Suite | Keys |', '|---|---|')
+    for (const s of b.config.suites) {
+      out.push(`| ${s.name} | ${s.keys.join(', ') || '-'} |`)
     }
   }
   if (attachedFiles.length) {

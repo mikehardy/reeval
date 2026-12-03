@@ -9,7 +9,7 @@ import type { RunRecord } from './history/types.ts'
 import type { ModelsDev, Price, Prices, Tier } from './prices.ts'
 import { quantile } from './stats.ts'
 import { plural } from './text.ts'
-import type { Cell, HarnessDescriptor, TokenUsage } from './types.ts'
+import type { Agent, Cell, TokenUsage } from './types.ts'
 import { totalTokens } from './usage.ts'
 
 export type Range = { low: number; high: number }
@@ -159,15 +159,15 @@ export function pricerOf(prices: Prices): Pricer | null {
 const tokensOf = (t: Tokens) => totalTokens({ reasoning: null, ...t })
 
 /** The model a harness's trials are billed as; null for the fake agent, which costs nothing. */
-export function harnessModel(h: HarnessDescriptor): string | null {
-  if (h.kind === 'fake') return null
-  if (h.kind === 'cursor' && h.params?.fast === 'true') return `${h.model}-fast`
+export function harnessModel(h: Agent): string | null {
+  if (h.harness === 'fake') return null
+  if (h.harness === 'cursor' && h.params?.fast === 'true') return `${h.model}-fast`
   return h.model
 }
 
 /** Whether the plan has anything to price: a real agent, or a judge that isn't the fake one. */
-export const needsPrices = (harnesses: HarnessDescriptor[], judgeModel: string | null) =>
-  harnesses.some((h) => h.kind !== 'fake') || (judgeModel !== null && judgeModel !== 'fake')
+export const needsPrices = (harnesses: Agent[], judgeModel: string | null) =>
+  harnesses.some((h) => h.harness !== 'fake') || (judgeModel !== null && judgeModel !== 'fake')
 
 type Sample = {
   usage: TokenUsage
@@ -204,7 +204,7 @@ function indexHistory(records: RunRecord[]) {
         const sample: Sample = {
           usage: a.usage,
           calls: a.turns?.flatMap((t) => t.callUsage ?? []) ?? [],
-          model: cell?.model ?? undefined,
+          model: cell?.agent.model ?? undefined,
           reported: a.cost?.basis === 'reported' ? a.cost.usd : a.reportedCostUsd || undefined,
           estimated: a.cost?.basis === 'estimated' ? a.cost.usd : undefined,
           key: a.key,
@@ -252,7 +252,7 @@ const mostCommon = (values: string[]) => {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
 }
 
-export type CostedTrial = { id: string; cell: Cell; harness: HarnessDescriptor }
+export type CostedTrial = { id: string; cell: Cell; harness: Agent }
 
 /**
  * The plan's cost. `judgeModel` is the run's judge (`fake` for a fake judge, null for none): an
@@ -314,7 +314,7 @@ export function planCost(
         const usds = samples.map((s) => {
           const id = `${s.runId}\0${s.key}`
           used.set(id, s.runId)
-          const same = harness.kind !== 'fake' && s.model === harness.model
+          const same = harness.harness !== 'fake' && s.model === harness.model
           const reported = same ? s.reported : undefined
           const listed = price ? tieredUsd(s.usage, price, listing?.tiers, s.calls) : undefined
           const estimated = same ? s.estimated : undefined

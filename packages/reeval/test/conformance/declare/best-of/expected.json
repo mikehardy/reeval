@@ -22,9 +22,8 @@
         "trials": {
           "bestOf": 5
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 1
+        "gate": {
+          "kind": "all-pass"
         }
       },
       "body": "b2",

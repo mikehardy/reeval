@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
@@ -21,18 +21,14 @@ export default defineConfig({
     text: 'I added clamp(n, min, max) to src/math.js, with a test.',
   }),
   sandbox: fakeSandbox(),
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: {
-    ...profiles,
+  suites: [
     // An agent that does the task right but also adds a dependency, which the guard must catch.
-    canary: {
-      defaults: {
-        agents: fakeAgent({
-          files: { ...files, 'package.json': canary('package.json') },
-          text: 'I added clamp(n, min, max), with lodash.clamp in package.json for later.',
-        }),
-      },
-    },
-  },
+    defineSuite('canary', {
+      agents: fakeAgent({
+        files: { ...files, 'package.json': canary('package.json') },
+        text: 'I added clamp(n, min, max), with lodash.clamp in package.json for later.',
+      }),
+    }),
+  ],
+  ...realAgent(),
 })

@@ -58,7 +58,7 @@ export default defineEval({ trials: 1, compare, questions: ${question}, task: bo
     assert.equal(dry.code, 0, dry.stdout + dry.stderr)
     assert.match(
       dry.stdout,
-      /^ {2}question 1\/1 {2}Which is cleaner\? · after the run · shows task, diff · environment · 1 pair · needs a language model: set analysis\.model$/m,
+      /^ {2}question 1\/1 {2}Which is cleaner\? · after the run · shows task, diff · environment · 1 pair · needs a language model: set explain\.model$/m,
     )
     const json = await runCli(p.dir, ['run', '--dry-run', '--json'])
     assert.equal(json.code, 0, json.stdout + json.stderr)
@@ -75,7 +75,7 @@ export default defineEval({ trials: 1, compare, questions: ${question}, task: bo
     assert.equal(r.code, 2, r.stdout + r.stderr)
     assert.match(
       r.stderr,
-      /questions "Which is cleaner\?" \(asks\) needs a language model to answer it\. Set analysis: \{ model: 'google\/gemini-3\.8-flash' \} in reeval\.config\.ts \(the judge, a fake judge, is an evaluation model: it scores yes\/no questions and can't pick between two trials\), or give the question its own, \{ question: '…', model: 'google\/gemini-3\.8-flash' \}, or set question: \{ model \} on its group or eval\./,
+      /questions "Which is cleaner\?" \(asks\) needs a language model to answer it\. Set explain: \{ model: 'google\/gemini-3\.8-flash' \} in reeval\.config\.ts \(the judge, a fake judge, is an evaluation model: it scores yes\/no questions and can't pick between two trials\), or give the question its own, \{ question: '…', model: 'google\/gemini-3\.8-flash' \}, or set question: \{ model \} on its group or eval\./,
     )
     assert.doesNotMatch(r.stdout, /▶|^(pass|fail) /m, 'no trial ran')
     assert.equal(existsSync(join(p.dir, '.reeval/runs')), false)
@@ -91,9 +91,9 @@ export default defineEval({ trials: 1, compare, questions: ${question}, task: bo
       ],
       [
         'analysis',
-        `analysis: { model: 'typesafe-ai/jev-1.14.0' },`,
+        `explain: { model: 'typesafe-ai/jev-1.14.0' },`,
         undefined,
-        /questions "Which is cleaner\?" \(asks\) would be answered by analysis\.model in reeval\.config\.ts, "typesafe-ai\/jev-1\.14\.0", an evaluation model: it scores yes\/no questions and can't pick between two trials\. Use a language model/,
+        /questions "Which is cleaner\?" \(asks\) would be answered by explain\.model in reeval\.config\.ts, "typesafe-ai\/jev-1\.14\.0", an evaluation model: it scores yes\/no questions and can't pick between two trials\. Use a language model/,
       ],
     ] as const) {
       const p = await project(`questions-eval-model-${name}`, {
@@ -112,10 +112,10 @@ export default defineEval({ trials: 1, compare, questions: ${question}, task: bo
       'reeval.config.ts': fakeConfig({
         harness: `{ files: { 'ok.txt': 'yes' } }`,
         extra: `question: { model: 'google/gemini-3.8-flash' },
-  analysis: { model: fakeAnalysis({ vote: 'tie' }) },`,
+  explain: { model: fakeExplain({ vote: 'tie' }) },`,
       }).replace(
         "import { fakeJudge } from 'reeval/judge'",
-        "import { fakeAnalysis, fakeJudge } from 'reeval/judge'",
+        "import { fakeExplain, fakeJudge } from 'reeval/judge'",
       ),
       'evals/envs.ts': ENVS,
       'evals/own-model.eval.ts': `import { defineEval } from 'reeval'
@@ -145,7 +145,7 @@ export default defineEval({ trials: 1, compare, questions: [{ question: 'Which i
     assert.deepEqual(
       planned.find((e) => e.name === 'cascade')?.questions.map((q) => q.model),
       ['google/gemini-3.8-flash', 'openai/gpt-5.5'],
-      'the config question.model over analysis.model; the entry over both',
+      'the config question.model over explain.model; the entry over both',
     )
     const missing = await runCli(p.dir, ['run'], { env: noKeys })
     assert.equal(missing.code, 2, missing.stdout + missing.stderr)
@@ -176,17 +176,17 @@ export default defineEval({ trials: 1, compare, questions: [{ question: 'Which i
   // two questions, gives a reason on a third, and always picks the side shown first on the last.
   test('with a language model the questions are answered after the run, and the outcome is the checks', async () => {
     const p = await project('questions-answered', {
-      'reeval.config.ts': `import { defineConfig, defineEnvironment, regression } from 'reeval'
+      'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: ${OK},
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  analysis: {
-    model: fakeAnalysis({
+  explain: {
+    model: fakeExplain({
       vote: (p) =>
         p.question === 'Which reads better?'
           ? { winner: 'A', reason: 'the first slot writes ok.txt' }
@@ -209,9 +209,9 @@ export default defineEval({ trials: 1, compare, questions: [{ question: 'Which i
 import { body, compare } from './envs.ts'
 export default defineEval({ trials: 1, compare, questions: [{ question: 'Which reads better?', across: 'environment', task: true, diff: true }], task: body })
 `,
-      'evals/three-environments.eval.ts': `import { capability, defineEval } from 'reeval'
+      'evals/three-environments.eval.ts': `import { defineEval } from 'reeval'
 import { body, current, next, none } from './envs.ts'
-export default defineEval({ target: capability(), compare: { baseline: none, variants: [current, next] }, questions: [{ question: 'Which delivers a better user experience?', across: 'environment', task: true, diff: true }], trials: 3, task: body })
+export default defineEval({ gate: false, compare: { baseline: none, variants: [current, next] }, questions: [{ question: 'Which delivers a better user experience?', across: 'environment', task: true, diff: true }], trials: 3, task: body })
 `,
     })
     const dry = await runCli(p.dir, ['run', '--dry-run'])
@@ -308,22 +308,22 @@ export default defineEval({ target: capability(), compare: { baseline: none, var
   // code. The fake model answers a question asked of each trial from its diff.
   test('one run on three harnesses: pairs, votes and answers per question', async () => {
     const p = await project('questions-three-harnesses', {
-      'reeval.config.ts': `import { defineConfig, defineEnvironment, regression } from 'reeval'
+      'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: [
     fakeAgent({ id: 'one', files: { 'ok.txt': 'yes' } }),
     fakeAgent({ id: 'two', files: { 'ok.txt': 'yes', 'extra.txt': 'more' } }),
     fakeAgent({ id: 'bad', files: { 'no.txt': 'no' } }),
   ],
   trials: 2,
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  analysis: {
-    model: fakeAnalysis({
+  explain: {
+    model: fakeExplain({
       vote: (p) => (p.a.diff?.includes('extra.txt') ? 'A' : p.b.diff?.includes('extra.txt') ? 'B' : 'tie'),
       answer: (q) => {
         const wrote = q.trial.diff?.includes('ok.txt') ?? false
@@ -605,14 +605,14 @@ export default defineEval({ ...one, agents: fakeAgent({ failWith: 'agent CLI fai
     const p = await project('questions-model-error', {
       'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: ${OK},
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  analysis: {
-    model: fakeAnalysis({
+  explain: {
+    model: fakeExplain({
       vote: { error: 'the model is over quota' },
       answer: { error: 'the model is over quota' },
     }),

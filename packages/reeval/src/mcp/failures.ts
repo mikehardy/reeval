@@ -15,7 +15,7 @@ import type {
 } from '../history/types.ts'
 import { resolveRun } from '../history/views.ts'
 import type { ResolvedConfig } from '../types.ts'
-import { gateLabel } from '../view/gate.ts'
+import { cellIsGated } from '../view/gate.ts'
 import type { TrajectoryLine } from '../view/model.ts'
 import { fileTail, trajectoryLines } from './files.ts'
 
@@ -76,13 +76,12 @@ function trajectoryTail(lines: TrajectoryLine[], tail: number) {
 
 const failedHere = (c: Pick<HistoryCell, 'fail' | 'infraError'>) => c.fail > 0 || c.infraError > 0
 
-/** The parts that differ; the gate from the cells, since a record from before it was a part has none. */
-const changedParts = (a: Pick<HistoryCell, 'gate' | 'fingerprintParts'>, b: typeof a) => {
+/** The parts that differ. */
+const changedParts = (a: Pick<HistoryCell, 'fingerprintParts'>, b: typeof a) => {
   const { fingerprintParts: x } = a
   const { fingerprintParts: y } = b
   const keys = [...new Set([...Object.keys(x), ...Object.keys(y)])] as Array<keyof FingerprintParts>
-  const parts = keys.filter((k) => k !== 'gate' && x[k] !== y[k])
-  return gateLabel(a.gate) === gateLabel(b.gate) ? parts : [...parts, 'gate' as const]
+  return keys.filter((k) => x[k] !== y[k])
 }
 
 function changedSources(
@@ -184,7 +183,7 @@ async function describeTrial(
     harness: cell?.harness ?? null,
     environment: cell?.environment ?? null,
     outcome: a.outcome,
-    gated: cell ? cell.gate !== 'none' : true,
+    gated: cell ? cellIsGated(e.cells, cell, e.gated) : e.gated,
     error: a.error
       ? { kind: a.error.kind, message: repeated ? null : clip(a.error.message, 1500) }
       : null,
@@ -206,21 +205,22 @@ async function describeTrial(
     turnErrors: a.turns.flatMap((t, i) => (t.error ? [{ turn: i + 1, error: t.error }] : [])),
     setupLogTail:
       a.outcome === 'infra_error'
-        ? await fileTail(config, run, a.files.setupLog?.path, 1500)
+        ? await fileTail(config, run, a.finalState.files.setupLog?.path, 1500)
         : null,
-    changedFiles: a.changedFiles.slice(0, 30).map((f) => `${f.status} ${f.path}`),
+    changedFiles: a.finalState.changedFiles.slice(0, 30).map((f) => `${f.status} ${f.path}`),
     finalMessage: finalText ? clip(finalText, 800) : null,
     trajectory: lines ? trajectoryTail(lines, tail) : null,
     files: {
-      trajectory: a.files.trajectory?.path ?? null,
-      diff: a.files.diff?.path ?? null,
-      setupLog: a.files.setupLog?.path ?? null,
+      trajectory: a.finalState.files.trajectory?.path ?? null,
+      diff: a.finalState.files.diff?.path ?? null,
+      setupLog: a.finalState.files.setupLog?.path ?? null,
     },
   }
 }
 
 const rank = (e: EvalEntry, a: TrialRecord) => {
-  const gated = e.cells.find((c) => c.key === a.cell)?.gate !== 'none'
+  const cell = e.cells.find((c) => c.key === a.cell)
+  const gated = cell ? cellIsGated(e.cells, cell, e.gated) : e.gated
   return (a.outcome === 'fail' ? 0 : 1) + (gated ? 0 : 2)
 }
 

@@ -14,8 +14,8 @@ import { statementCount } from '../query.ts'
 import { redactJson, redactSecrets } from '../redact.ts'
 import { resolveFile } from '../studio/source.ts'
 import type { ResolvedConfig } from '../types.ts'
-import { sortAnalyses } from '../view/analysis.ts'
 import { RUN_ID } from '../view/api.ts'
+import { sortExplanations } from '../view/explain.ts'
 import { DEFAULT_FAILURES, DEFAULT_TAIL, failuresView } from './failures.ts'
 import { readTrajectory, source } from './files.ts'
 
@@ -285,9 +285,9 @@ export async function serverFactory(config: ResolvedConfig, version: string) {
       },
       guard(async ({ run }) => {
         const entry = resolveRun(await allRuns(config), run)
-        const { listAnalyses } = await import('../analysis/files.ts')
-        const entries = await listAnalyses(config.root, [config.history.dir], entry.runId, true)
-        return { runId: entry.runId, entries: sortAnalyses(entries) }
+        const { listExplanations } = await import('../explain/files.ts')
+        const entries = await listExplanations(config.root, [config.history.dir], entry.runId, true)
+        return { runId: entry.runId, entries: sortExplanations(entries) }
       }),
     )
 

@@ -1,10 +1,10 @@
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
-import { readAnalysisText } from '../analysis/files.ts'
+import { readExplainText } from '../explain/files.ts'
 import type { CapturePageFile } from '../types.ts'
-import type { AnalysisDoc } from '../view/analysis.ts'
-import { type AnalysisEntry, pinnedAnalysis, sortAnalyses } from '../view/analysis.ts'
 import { type TrialFacts, trialFacts } from '../view/classify.ts'
+import type { Explanation } from '../view/explain.ts'
+import { type ExplainEntry, pinnedExplanation, sortExplanations } from '../view/explain.ts'
 import { trajectoryByLine } from '../view/model.ts'
 import { readableCapturePage, readableRemarks } from '../view/record.ts'
 import { REMARKS_FILE, type RunRemarks } from '../view/remarks.ts'
@@ -13,7 +13,7 @@ import type { RunRecord } from './types.ts'
 
 /**
  * Sidecars beside a recorded run directory for `buildRunReport`: remarks, the
- * pinned analysis, `.capture.json` page facts keyed by path and, given the run's record, each
+ * pinned explanation, `.capture.json` page facts keyed by path and, given the run's record, each
  * trial's facts from the trajectory it kept. Only files whose real path is inside the run
  * directory count: a symlinked run directory has none, and a symlink inside it is skipped, as the
  * studio's artifacts route refuses both.
@@ -23,18 +23,18 @@ export async function readReportInputs(
   record?: RunRecord,
 ): Promise<RunReportOptions> {
   const root = await realRunDir(runDir)
-  if (!root) return { remarks: null, analysis: null }
+  if (!root) return { remarks: null, explanation: null }
   const read = async (path: string) => {
     const real = await realpath(path).catch(() => null)
     return real?.startsWith(root + sep) ? readFile(real, 'utf8').catch(() => null) : null
   }
   const remarks = await loadRemarks(read, join(runDir, REMARKS_FILE))
-  const analysis = await loadPinnedAnalysis(read, join(runDir, 'analysis'))
+  const explanation = await loadPinnedExplanation(read, join(runDir, 'explain'))
   const pages = await loadCapturePages(read, runDir)
   const facts = record ? await loadFacts(read, runDir, record) : undefined
   return {
     remarks,
-    analysis,
+    explanation,
     pages: pages.size > 0 ? pages : undefined,
     ...(facts?.size ? { facts } : {}),
   }
@@ -52,7 +52,7 @@ async function loadFacts(
   const facts = new Map<string, TrialFacts>()
   for (const e of record.evals) {
     for (const a of e.trials) {
-      const ref = a.files.trajectory
+      const ref = a.finalState.files.trajectory
       if (!ref) continue
       const text = await read(join(runDir, ...ref.path.split('/')))
       if (text !== null) facts.set(a.key, trialFacts(record, a, trajectoryByLine(text)))
@@ -87,20 +87,20 @@ async function loadRemarks(read: Read, file: string): Promise<RunRemarks | null>
   }
 }
 
-async function loadPinnedAnalysis(read: Read, dir: string): Promise<AnalysisDoc | null> {
+async function loadPinnedExplanation(read: Read, dir: string): Promise<Explanation | null> {
   const names = await readdir(dir).catch((): string[] => [])
-  const entries: AnalysisEntry[] = []
+  const entries: ExplainEntry[] = []
   for (const name of names
     .filter((n) => n.endsWith('.json'))
     .sort()
     .reverse()) {
     const text = await read(join(dir, name))
     if (text === null) continue
-    const doc = readAnalysisText(text, join(dir, name))
+    const doc = readExplainText(text, join(dir, name))
     if (doc) entries.push({ file: name, source: 'saved', doc })
   }
   if (entries.length === 0) return null
-  return pinnedAnalysis(sortAnalyses(entries))?.doc ?? entries[0]?.doc ?? null
+  return pinnedExplanation(sortExplanations(entries))?.doc ?? entries[0]?.doc ?? null
 }
 
 async function loadCapturePages(read: Read, runDir: string): Promise<Map<string, CapturePageFile>> {

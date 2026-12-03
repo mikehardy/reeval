@@ -349,3 +349,34 @@ export function normalCdf(z: number): number {
   const erf = 1 - poly * Math.exp(-(z * z) / 2)
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2
 }
+
+/** Standard sample-size thresholds reported in `metrics.passAtK` whenever `k <= n`. */
+export const STANDARD_PASS_AT_K = [1, 3, 5, 10] as const
+
+/**
+ * Unbiased estimator of pass@k: `1 - C(n - c, k) / C(n, k)` for `c` passing trials out of `n`.
+ * Undefined when `k <= 0` or `k > n`.
+ */
+export function unbiasedPassAtK(n: number, c: number, k: number): number | undefined {
+  if (n <= 0 || k <= 0 || k > n) return undefined
+  if (c <= 0) return 0
+  if (n - c < k) return 1
+  let prod = 1
+  for (let i = 0; i < k; i++) prod *= (n - c - i) / (n - i)
+  return 1 - prod
+}
+
+/**
+ * Unbiased pass@k across the standard `k` grid (`1, 3, 5, 10` for `k <= n`) plus `n` itself.
+ * Empty when `n === 0`.
+ */
+export function passAtKMap(n: number, c: number): Record<string, number> {
+  if (n <= 0) return {}
+  const ks = [...new Set([...STANDARD_PASS_AT_K.filter((k) => k <= n), n])].sort((a, b) => a - b)
+  const out: Record<string, number> = {}
+  for (const k of ks) {
+    const v = unbiasedPassAtK(n, c, k)
+    if (v !== undefined) out[String(k)] = round3(v)
+  }
+  return out
+}

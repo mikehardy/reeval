@@ -33,13 +33,13 @@ export function corpusEntries(): CorpusEntry[] {
         .sort()
         .map((n) => {
           const runId = n.slice(0, -5)
-          const analysis = join(history, runId, 'analysis')
+          const explain = join(history, runId, 'explain')
           return {
             runId,
             file: join(history, n),
             raw: JSON.parse(readFileSync(join(history, n), 'utf8')),
-            analyses: existsSync(analysis)
-              ? readdirSync(analysis).filter((f) => f.endsWith('.json')).length
+            analyses: existsSync(explain)
+              ? readdirSync(explain).filter((f) => f.endsWith('.json')).length
               : 0,
           }
         })
@@ -85,7 +85,7 @@ export function corpus(): {
         reports.push({ file: path, value: JSON.parse(readFileSync(path, 'utf8')) })
       } else if (e.name.endsWith('.capture.json')) {
         capturePages.push({ file: path, value: JSON.parse(readFileSync(path, 'utf8')) })
-      } else if (e.name.endsWith('.json') && basename(dir) === 'analysis') {
+      } else if (e.name.endsWith('.json') && basename(dir) === 'explain') {
         analyses.push({ file: path, value: JSON.parse(readFileSync(path, 'utf8')) })
       } else if (e.name.endsWith('.json') && basename(dir) === 'regrades') {
         regrades.push({ file: path, value: JSON.parse(readFileSync(path, 'utf8')) })

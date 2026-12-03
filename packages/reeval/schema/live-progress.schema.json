@@ -68,7 +68,7 @@
           "type": "string"
         },
         "schemaVersion": {
-          "const": 2
+          "const": 3
         },
         "startedAt": {
           "type": "string"
@@ -182,12 +182,12 @@
             "type": "string"
           }
         },
-        "profile": {
-          "description": "The profile the run was sized with; unset when it had none.",
+        "suite": {
+          "description": "The suite the run was selected with; unset when it had none.",
           "type": "string"
         },
         "tags": {
-          "description": "`--tag`, without the profile's own tags.",
+          "description": "`--tag`, without the suite's own tags.",
           "type": "array",
           "items": {
             "type": "string"
@@ -208,5 +208,5 @@
       "required": ["filters", "tags"]
     }
   },
-  "x-schemaVersion": 2
+  "x-schemaVersion": 3
 }

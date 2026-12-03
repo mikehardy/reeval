@@ -51,15 +51,12 @@ function project(dir, name) {
     recursive: true,
     filter: (src) => !/[/\\](node_modules|\.reeval)([/\\]|$)/.test(src.slice(dir.length)),
   })
-  // An example imports the shared ../profiles.ts; a copy takes its own, as the README says.
-  const profiles = join(dir, '../profiles.ts')
-  if (existsSync(profiles)) {
-    cpSync(profiles, join(copy, 'profiles.ts'))
+  // An example imports the shared ../agents.ts; a copy takes its own, as the README says.
+  const agents = join(dir, '../agents.ts')
+  if (existsSync(agents)) {
+    cpSync(agents, join(copy, 'agents.ts'))
     const config = join(copy, 'reeval.config.ts')
-    writeFileSync(
-      config,
-      readFileSync(config, 'utf8').replace("'../profiles.ts'", "'./profiles.ts'"),
-    )
+    writeFileSync(config, readFileSync(config, 'utf8').replace("'../agents.ts'", "'./agents.ts'"))
   }
   return copy
 }
@@ -189,13 +186,13 @@ function bunInstall() {
       'apps/evals/package.json': json({ name: 'evals', version: '1.0.0', private: true }),
       '.gitignore': 'node_modules\n.reeval\nsandboxes\n',
       'apps/evals/reeval.config.ts': [
-        "import { defineConfig, regression } from 'reeval'",
+        "import { allPass, defineConfig, defineEnvironment } from 'reeval'",
         "import { fakeAgent } from 'reeval/agent'",
         "import { fakeSandbox } from 'reeval/sandbox'",
         'export default defineConfig({',
-        '  target: regression(),',
+        '  gate: allPass(),',
         "  agents: fakeAgent({ script: [[{ reply: 'hi' }]] }),",
-        "  sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }),",
+        "  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),",
         '})',
         '',
       ].join('\n'),

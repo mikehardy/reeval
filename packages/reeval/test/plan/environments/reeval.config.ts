@@ -10,5 +10,5 @@ export const node22 = defineEnvironment('node22', {
 export default defineConfig({
   agents: fakeAgent(),
   sandbox: docker({ from: 'node:24-bookworm' }),
-  environments: node22,
+  environment: node22,
 })

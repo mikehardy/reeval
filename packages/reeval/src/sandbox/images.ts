@@ -27,8 +27,8 @@ import { buildSteps, pluginBuildId, pluginBuildsLabel, pluginCall } from '../env
 import { placedSandbox } from '../environment.ts'
 import { sandboxId, sandboxProvider } from '../options.ts'
 import type {
+  Agent,
   DockerSandboxDescriptor,
-  HarnessDescriptor,
   PlannedEgress,
   PluginBuild,
   PluginSource,
@@ -70,7 +70,7 @@ export type ImageTarget = {
 export type ImageUse = {
   /** The eval it plans for: an eval with cases is one. */
   id: string
-  harness: HarnessDescriptor
+  harness: Agent
   sandbox: SandboxDescriptor
   plugins?: readonly PluginSource[]
   /** Its environment's name and the egress it runs under, when the evals planned it. */
@@ -86,7 +86,7 @@ export type ImageUse = {
 export async function plannedImageUses(
   run: Pick<
     RunContext,
-    'runId' | 'stagingDir' | 'config' | 'trials' | 'tags' | 'concurrency' | 'profile'
+    'runId' | 'stagingDir' | 'config' | 'trials' | 'tags' | 'concurrency' | 'suite'
   >,
   filters: string[] = [],
   unmatched?: (parts: string[]) => Error,
@@ -105,16 +105,16 @@ export async function plannedImageUses(
   return planned.length
     ? planned.map((p) => ({
         id: p.trial.family?.id ?? p.id,
-        harness: p.trial.harness,
+        harness: p.trial.agent,
         sandbox: p.trial.sandbox,
         plugins: p.trial.pluginBuilds ?? [],
         environment: p.trial.cell.environment,
         egress: p.trial.egress,
       }))
-    : run.config.harness.map((harness) => ({
+    : run.config.agents.map((harness) => ({
         id: '',
         harness,
-        sandbox: placedSandbox(run.config.sandbox, run.config, run.profile),
+        sandbox: placedSandbox(run.config.sandbox, run.config),
       }))
 }
 
@@ -529,7 +529,7 @@ export async function buildImages(
 export type TartTarget = {
   id: string
   sandbox: TartSandboxDescriptor
-  harness: HarnessDescriptor
+  harness: Agent
   bake: HarnessBake | null
   evals: number
   /** The evals that use it. */
@@ -668,4 +668,4 @@ export async function pullTartImages(
 }
 
 /** A harness descriptor for a baked harness: the fake one in its layout. */
-const harnessFor = (harness: BakedHarness): HarnessDescriptor => ({ kind: 'fake', layout: harness })
+const harnessFor = (harness: BakedHarness): Agent => ({ harness: 'fake', layout: harness })

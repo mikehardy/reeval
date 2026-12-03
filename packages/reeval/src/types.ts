@@ -632,7 +632,7 @@ export type Traits = Readonly<Record<string, string | readonly string[]>>
 export type TraitFilter = {
   key: string
   values: string[]
-  /** As the plan and refusals name it: `--trait lang=ts`, `profiles.ci.limit.traits.lang`. */
+  /** As the plan and refusals name it: `--trait lang=ts`. */
   by: string
 }
 
@@ -658,8 +658,8 @@ export type ExcludedPair = {
 }
 
 /** A canned agent for tests and dry runs, made by `fakeAgent()` in `reeval/agent`. */
-export type FakeHarnessDescriptor = {
-  kind: 'fake'
+export type FakeAgent = {
+  harness: 'fake'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -808,8 +808,8 @@ export type FakeScriptStep =
  * Cursor's agent through the Cursor TypeScript SDK's local runtime
  * (`@reeval/harness-cursor-sdk`), made by `cursor()`. It reports each turn's tokens.
  */
-export type CursorHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'cursor'
+export type CursorAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'cursor'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -841,11 +841,11 @@ export type CursorHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
 export type ClaudeCodeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** Claude Code through `@ai-sdk/harness-claude-code`, made by `claudeCode()`. */
-export type ClaudeCodeHarnessDescriptor = Pick<
+export type ClaudeCodeAgent = Pick<
   HarnessOptions,
   'instructions' | 'systemPrompt' | 'tools' | 'commands'
 > & {
-  kind: 'claude-code'
+  harness: 'claude-code'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -869,8 +869,8 @@ export type ClaudeCodeHarnessDescriptor = Pick<
   startTimeout?: Duration
 }
 /** The Antigravity CLI through `@reeval/harness-antigravity`, made by `antigravity()`. */
-export type AntigravityHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'antigravity'
+export type AntigravityAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'antigravity'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -898,11 +898,11 @@ export type AntigravityHarnessDescriptor = Pick<HarnessOptions, 'instructions'> 
  * on any provider whose key OpenCode sends in a header on known hosts, with that provider's key,
  * and reports no usage (its ACP server counts one call).
  */
-export type OpenCodeHarnessDescriptor = Pick<
+export type OpenCodeAgent = Pick<
   HarnessOptions,
   'instructions' | 'systemPrompt' | 'tools' | 'commands'
 > & {
-  kind: 'opencode'
+  harness: 'opencode'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -933,8 +933,8 @@ export type OpenCodeHarnessDescriptor = Pick<
  * provider's key, and reads each turn's usage from Goose's `usage_ledger` (its ACP server counts
  * one call).
  */
-export type GooseHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'goose'
+export type GooseAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'goose'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -964,11 +964,11 @@ export type GooseHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
  * model on its provider's key and reports each model call's tokens. It takes stdio and
  * HTTP MCP servers, not SSE ones.
  */
-export type PiHarnessDescriptor = Pick<
+export type PiAgent = Pick<
   HarnessOptions<Exclude<ToolName, 'webSearch'>>,
   'instructions' | 'systemPrompt' | 'tools' | 'commands'
 > & {
-  kind: 'pi'
+  harness: 'pi'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -998,8 +998,8 @@ export type PiHarnessDescriptor = Pick<
  * OpenAI's Codex CLI through `@reeval/harness-codex` (`codex exec --json`), made by `codex()`.
  * It runs OpenAI models on an OpenAI API key and reports each turn's tokens, reasoning included.
  */
-export type CodexHarnessDescriptor = Pick<HarnessOptions, 'instructions' | 'systemPrompt'> & {
-  kind: 'codex'
+export type CodexAgent = Pick<HarnessOptions, 'instructions' | 'systemPrompt'> & {
+  harness: 'codex'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -1026,8 +1026,8 @@ export type CodexHarnessDescriptor = Pick<HarnessOptions, 'instructions' | 'syst
  * fx through `@reeval/harness-fx` (`fx acp`), made by `fx()`. It runs on Vercel AI Gateway or
  * OpenAI's API by the model id, or on OpenRouter or Vertex AI, and reports each turn's tokens.
  */
-export type FxHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'fx'
+export type FxAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'fx'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -1061,8 +1061,8 @@ export type FxHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
  * xAI's Grok Build through `@reeval/harness-grok-build` (`grok agent stdio`), made by
  * `grokBuild()`. It runs xAI models on an xAI API key and reports each turn's tokens.
  */
-export type GrokBuildHarnessDescriptor = Pick<HarnessOptions, 'instructions'> & {
-  kind: 'grok-build'
+export type GrokBuildAgent = Pick<HarnessOptions, 'instructions'> & {
+  harness: 'grok-build'
   /**
    * The gateway this harness's model calls go through, by name. It skips the config's `gateway`
    * fallback: the plan refuses a gateway that isn't listed or can't serve this harness.
@@ -1162,18 +1162,18 @@ export type GatewayEntryData =
   | GatewayDescriptor
 
 /** A real coding agent, driven through its AI SDK harness adapter. */
-export type AgentHarnessDescriptor =
-  | CursorHarnessDescriptor
-  | ClaudeCodeHarnessDescriptor
-  | AntigravityHarnessDescriptor
-  | OpenCodeHarnessDescriptor
-  | GooseHarnessDescriptor
-  | PiHarnessDescriptor
-  | CodexHarnessDescriptor
-  | FxHarnessDescriptor
-  | GrokBuildHarnessDescriptor
+export type RealAgent =
+  | CursorAgent
+  | ClaudeCodeAgent
+  | AntigravityAgent
+  | OpenCodeAgent
+  | GooseAgent
+  | PiAgent
+  | CodexAgent
+  | FxAgent
+  | GrokBuildAgent
 /** The agent a trial runs: a real harness, or the fake one. */
-export type HarnessDescriptor = FakeHarnessDescriptor | AgentHarnessDescriptor
+export type Agent = FakeAgent | RealAgent
 
 /** A temp directory on the host instead of a container, made by `fakeSandbox()`. */
 export type FakeSandboxDescriptor = {
@@ -1537,8 +1537,8 @@ export type Secret = {
   from?: string
   /** When the host variable is unset, skip it (the record says so) instead of failing. */
   optional?: boolean
-  /** `agent` (default): the container's environment. `checks`: only `c.exec` and `setup` steps. */
-  to?: 'agent' | 'checks'
+  /** `agent` (default): the container's environment. `graders`: only `c.exec`, graders and `setup` steps. */
+  to?: 'agent' | 'graders'
   /**
    * Brokers the secret: the sandbox gets a per-trial placeholder, and the Docker egress gateway
    * swaps in the real value only on HTTPS requests to these hosts (`*.example.com` for subdomains).
@@ -1551,7 +1551,7 @@ export type Secret = {
 export type SubstituteIn = 'header' | 'query' | 'body'
 export type SecretOptions = {
   optional?: boolean
-  to?: 'agent' | 'checks'
+  to?: 'agent' | 'graders'
   hosts?: readonly string[]
   in?: readonly SubstituteIn[]
 }
@@ -1882,7 +1882,7 @@ export type EnvironmentLayer = {
 
 /**
  * What an eval runs in: the sandbox, skills, MCP servers, files, rules, variables, secrets and
- * setup. Plain data (`layers` root first), plus non-enumerable `extend` / `extendEnvironment`.
+ * setup. Plain data (`layers` root first), plus non-enumerable `extend`.
  */
 export type Environment = {
   readonly kind: 'environment'
@@ -1898,8 +1898,6 @@ export type Environment = {
    * parent's sandbox is kept. This is how two `compare` environments share setup: `compare` itself
    * never layers.
    */
-  extendEnvironment(name: string, spec: EnvironmentInput): Environment
-  /** Alias of `extendEnvironment`. */
   extend(name: string, spec: EnvironmentInput): Environment
 }
 
@@ -1976,20 +1974,16 @@ export type McpHelper = {
 export type EnvironmentInput = EnvironmentSpec | ((helpers: EnvironmentHelpers) => EnvironmentSpec)
 
 /**
- * An edit of the inherited harness list, as data: `add` appends harnesses, `only` keeps the
+ * An edit of the inherited agent list, as data: `add` appends agents, `only` keeps the
  * inherited ones with these ids, in their order.
  */
-export type HarnessEdit =
-  | { add: HarnessDescriptor | HarnessDescriptor[] }
-  | { only: string | string[] }
+export type AgentEdit = { add: Agent | Agent[] } | { only: string | string[] }
 
 /** One value, a list (each is its own cell), or an edit of the inherited list, as data. */
-export type HarnessData = HarnessDescriptor | HarnessDescriptor[] | HarnessEdit
+export type AgentsData = Agent | Agent[] | AgentEdit
 
-/** `HarnessData`, or a function that edits the inherited list (TypeScript only). */
-export type HarnessOption =
-  | HarnessData
-  | ((inherited: HarnessDescriptor[]) => HarnessDescriptor | HarnessDescriptor[])
+/** `AgentsData`, or a function that edits the inherited list (TypeScript only). */
+export type AgentsOption = AgentsData | ((inherited: Agent[]) => Agent | Agent[])
 
 /**
  * An edit of the inherited environment list: `add` appends environments, `only` keeps the
@@ -1998,33 +1992,28 @@ export type HarnessOption =
 export type EnvironmentEdit<E = Environment> = { add: E | E[] } | { only: string | string[] }
 
 /** One environment, a list (each is its own cell), or an edit of the inherited list, as data. */
-export type EnvironmentsData<E = EnvironmentData> = E | E[] | EnvironmentEdit<E>
+export type EnvironmentListData<E = EnvironmentData> = E | E[] | EnvironmentEdit<E>
 
-/** `EnvironmentsData`, or a function that edits the inherited list (TypeScript only). */
-export type EnvironmentsOption =
-  | EnvironmentsData<Environment>
+/** `EnvironmentListData`, or a function that edits the inherited list (TypeScript only). */
+export type EnvironmentOption =
+  | EnvironmentListData<Environment>
   | ((inherited: Environment[]) => Environment | Environment[])
 
 /**
- * The baseline and each variant run as their own environments, with the same prompt and checks.
- * `compare` does not layer them. Share setup first with `environment.extend` / `extendEnvironment`.
- * `false` is not a value here: a profile turns compare off with `limit.compare`.
+ * The baseline and each variant run as their own environments, with the same prompt and graders.
+ * `compare` does not layer them. Share setup first with `environment.extend()`.
+ * `false` is not a value here: a suite turns compare off with `compare: false`.
  */
 export type CompareOptions<E = Environment> = {
   /**
    * The environment each variant is measured against. Not layered under the variants, and it
-   * replaces any `environments` the eval inherits.
+   * replaces any `environment` the eval inherits.
    */
   baseline: E
   /** Other environments, each planned and run as itself. */
   variants: E[]
-  /**
-   * Lift in points from -1 to 1, over the mean score; a variant cell below it fails. Needs a
-   * blocking `target`.
-   */
-  minLift?: number
   /** Agents (ids or descriptors) to compare on; the others run the baseline only. */
-  agents?: Array<string | HarnessDescriptor>
+  agents?: Array<string | Agent>
 }
 
 /**
@@ -2162,7 +2151,7 @@ export type PairVote = {
 /** A pairwise question's answer: every vote, and each side's wins over decided votes per cut. */
 export type CompareAnswer = {
   question: string
-  /** `'provider/model'`, or `fake` for `fakeAnalysis()`. */
+  /** `'provider/model'`, or `fake` for `fakeExplain()`. */
   model: string
   /** The model id the provider says served the calls, when it reports one. */
   resolvedModel?: string
@@ -2224,7 +2213,7 @@ export type QuestionInput = {
 /** A question asked of one trial on its own, and the model's answer. Never gates. */
 export type TrialAnswer = {
   question: string
-  /** `'provider/model'`, or `fake` for `fakeAnalysis()`. */
+  /** `'provider/model'`, or `fake` for `fakeExplain()`. */
   model: string
   /** The model id the provider says served the call, when it reports one. */
   resolvedModel?: string
@@ -2259,49 +2248,54 @@ export type TrialQuestionInput = {
   error?: string
 }
 
-/** An option a profile's `limit` can narrow, and `pin` can protect. */
+/** An option a suite can narrow, and `pin` can protect. */
 export type PinnableKey = 'agents' | 'trials' | 'compare'
 
-/**
- * The eval's rule over its trials' scores: whether it passes, and whether it can fail the run.
- * `regression` passes when every trial scores at least `threshold` (pass^k); `capability` when
- * one does (pass@k), and fails the run only with `blocking`. Made by `regression()` and
- * `capability()`; a trial passes when its score is at least the threshold.
- */
-export type Target =
+/** A gate valid on any eval (with or without `compare`). */
+export type NonCompareGate =
+  | { kind: 'all-pass' }
+  | { kind: 'any-pass' }
   | {
-      kind: 'regression'
-      /** The score, from 0 to 1, every trial must reach. */
-      threshold: number
-    }
-  | {
-      kind: 'capability'
-      /** The score, from 0 to 1, one trial must reach. */
-      threshold: number
-      /** Whether a miss fails the run. */
-      blocking: boolean
+      kind: 'pass-rate'
+      /** Minimum pass rate (`pass / counted`), from 0 to 1. */
+      rate: number
     }
 
-/**
- * A target as a record holds it: a `Target`, or in records an older reeval wrote, `metric`, which
- * passed when the mean score reached `threshold` and with none only reported.
- */
-export type RecordedTarget =
-  | Target
-  | {
-      kind: 'metric'
-      /** The mean score, from 0 to 1, the trials had to reach; unset only reported. */
-      threshold?: number
-    }
+/** A lift gate, valid only on `compare` evals. */
+export type LiftGate = {
+  kind: 'min-lift'
+  /**
+   * Minimum lift in points (from 0 to 1) the 95% Newcombe-Wilson CI lower bound must reach:
+   * `low > 0` when `0`, `low >= min` when `> 0`.
+   */
+  min: number
+}
 
-/**
- * A cell's gate: `'all'` when every counted trial must pass, `'any'` when one must,
- * `{ passRate }` when its pass share must reach that (a `trials: { bestOf }` cell; in an
- * older record, its mean score), or `'none'` when its failures don't decide the eval (a compare's
- * baseline, or in an older record a cell whose target couldn't block). Whether a failed cell
- * fails the run is its target's.
- */
-export type CellGate = 'all' | 'any' | 'none' | { passRate: number }
+/** One CI pass/fail gate: `allPass()`, `anyPass()`, `passRate(rate)` or `minLift(min)`. */
+export type Gate = NonCompareGate | LiftGate
+
+/** One gate, a list of gates (all must pass), or `false` for report-only. */
+export type GateOption = Gate | Gate[] | false
+
+/** One non-compare gate, a list of them, or `false` for report-only. */
+export type NonCompareGateOption = NonCompareGate | NonCompareGate[] | false
+
+/** Where a resolved gate came from. */
+export type GateSource = 'eval' | 'suite'
+
+/** A gate after combining eval and suite gates, with its provenance. */
+export type ResolvedGate = Gate & {
+  /** Whether the eval (or config) or the active suite contributed this gate. */
+  source: GateSource
+}
+
+/** One resolved gate evaluated against an eval's results. */
+export type GateResult = ResolvedGate & {
+  /** Whether this gate passed, failed, or could not be evaluated (`skipped`). */
+  outcome: 'pass' | 'fail' | 'skipped'
+  /** The measured value (pass rate or lift CI lower bound) when applicable. */
+  actual?: number | null
+}
 
 /** A compare object: `baseline` and `variants`. Same as `CompareOptions`. */
 export type CompareSpec<E = Environment> = CompareOptions<E>
@@ -2326,10 +2320,10 @@ export type OddAtLeast3<N extends number> = number extends N
  */
 export type Trials<N extends number = number> = number | { bestOf: OddAtLeast3<N> }
 
-/** Options other than `environments` and `compare`, which are exclusive of each other. */
+/** Options other than `environment`, `compare` and `gate`, which couple together. */
 type EvalOptionFields<N extends number = number> = {
   /** Which agents run the eval; each is its own cell. */
-  agents?: HarnessOption
+  agents?: AgentsOption
   /**
    * The default machine when the resolved environment omits `sandbox`. Cascades like `agents`.
    * Not an environment: it does not invent skills, files or a name.
@@ -2337,22 +2331,21 @@ type EvalOptionFields<N extends number = number> = {
   sandbox?: DeclaredSandbox
   /**
    * Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more), which stops each cell once
-   * a majority of its `n` trials agree and gates it on that majority; not on a compared eval.
+   * a majority of its `n` trials agree; not on a compared eval.
    * Unset at every level, a compare with variants runs 4 a side, the fewest whose lift can reach
    * a verdict, and anything else runs once, a case of an eval with `cases` included.
    */
   trials?: Trials<N>
   /**
-   * Whether the eval passes and can fail the run, over its trials' scores: `regression()` or
-   * `capability()`; default `capability()`, which only reports. On a compare it
-   * applies to the variants, and the baseline only reports.
+   * Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >= minScore`.
+   * Shared by `trial.outcome`, `metrics` and every gate.
    */
-  target?: Target
+  minScore?: number
   /** Variables and secrets for the sandbox, merged by name down the cascade. */
   env?: EnvVars
   /**
-   * Where the sandbox may connect. Replaces the inherited policy, per phase: config, profile
-   * defaults, the environment, then groups and the eval.
+   * Where the sandbox may connect. Replaces the inherited policy, per phase: config, the
+   * environment, then groups and the eval.
    */
   egress?: Egress
   /** Defaults for judge graders, merged field by field down the cascade. */
@@ -2372,10 +2365,10 @@ type EvalOptionFields<N extends number = number> = {
   timeout?: Duration
   /**
    * When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
-   * the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.
+   * the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
    */
   snapshot?: SnapshotOption
-  /** Labels for `--tag` and profiles to select by; a group's are added to its evals'. */
+  /** Labels for `--tag` and suites to select by; a group's are added to its evals'. */
   tags?: string[]
   /**
    * The eval's version, part of its fingerprint: bump it when a change the eval file doesn't show
@@ -2383,7 +2376,7 @@ type EvalOptionFields<N extends number = number> = {
    * inside it that set none.
    */
   revision?: Revision
-  /** Keys a profile's `limit` may not narrow for this group or eval. */
+  /** Keys a suite may not narrow for this group or eval. */
   pin?: PinnableKey[]
 }
 
@@ -2392,7 +2385,7 @@ export type Revision = number | string
 
 /**
  * An eval's own source as hashes: its body and case data as declared, and its options and its
- * enclosing groups' in canonical form (`tags`, `revision` and `target` aside).
+ * enclosing groups' in canonical form (`tags`, `revision` and `gate` aside).
  */
 export type EvalSource = {
   /** sha256 of the body function's source text. */
@@ -2407,48 +2400,45 @@ export type EvalSource = {
 }
 
 /**
- * `compare: false` is not an option here: a profile's `limit.compare: false` strips variants.
- * A compare names every environment, so an inherited `environments` is not applied, and the same object
- * can't set both.
+ * `compare: false` is not an option here: a suite's `compare: false` strips variants.
+ * A compare names every environment, so an inherited `environment` is not applied, and the same
+ * object can't set both. `minLift()` in `gate` requires `compare`.
  */
 type EnvironmentOrCompare<E, Envs> =
   | {
       /**
        * What this group or eval runs in: one environment, or a list, each its own cell beside
-       * each harness. `{ add }` and `{ only }` edit the inherited list.
+       * each agent. `{ add }` and `{ only }` edit the inherited list.
        */
-      environments?: Envs
+      environment?: Envs
       compare?: never
-    }
-  | {
-      /** Forbidden beside `compare`, whose `baseline` names what the eval runs in. */
-      environments?: never
-      /** Environments to run side by side; `baseline` is what each variant is measured against. */
-      compare: CompareSpec<E>
-    }
-
-/** `N` is `runs.bestOf` as written, so an even or fractional literal is a type error. */
-export type EvalOptions<N extends number = number> = EvalOptionFields<N> &
-  EnvironmentOrCompare<Environment, EnvironmentsOption>
-export type GroupOptions<N extends number = number> = EvalOptions<N>
-
-/** What a `defineEval` eval runs in: `environment` or a `compare`, not both. */
-type SpecEnvironment =
-  | {
-      /** What the eval runs in: one environment, or a list, each its own cell beside each agent. */
-      environment?: EnvironmentsOption
-      compare?: never
+      /**
+       * Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, a list of them,
+       * or `false` (or omitted) for report-only. `minLift()` requires `compare`.
+       */
+      gate?: NonCompareGateOption
     }
   | {
       /** Forbidden beside `compare`, whose `baseline` names what the eval runs in. */
       environment?: never
       /** Environments to run side by side; `baseline` is what each variant is measured against. */
-      compare: CompareSpec
+      compare: CompareSpec<E>
+      /**
+       * Eval-level CI pass/fail rule: `allPass()`, `anyPass()`, `passRate(rate)`, `minLift(min)`,
+       * a list of them, or `false` (or omitted) for report-only. Pass gates apply to variant cells
+       * only; `minLift()` checks the 95% Newcombe-Wilson CI lower bound of lift vs baseline.
+       */
+      gate?: GateOption
     }
+
+/** `N` is `trials.bestOf` as written, so an even or fractional literal is a type error. */
+export type EvalOptions<N extends number = number> = EvalOptionFields<N> &
+  EnvironmentOrCompare<Environment, EnvironmentOption>
+export type GroupOptions<N extends number = number> = EvalOptions<N>
 
 /** `defineEval`'s fields besides the task and the cases. */
 type SpecFields<N extends number> = EvalOptionFields<N> &
-  SpecEnvironment & {
+  EnvironmentOrCompare<Environment, EnvironmentOption> & {
     /** Skips the eval, listed and counted as skipped: `true`, or why. */
     skip?: boolean | string
   }
@@ -2471,19 +2461,19 @@ export type CaseEvalSpec<T, N extends number = number> = SpecFields<N> &
   }
 
 /**
- * `EvalOptions` in their data forms, as JSON carries them: the harness as data, the judge's model
+ * `EvalOptions` in their data forms, as JSON carries them: the agent as data, the judge's model
  * by name or a fake judge, and environments without `extend`. The same `environment` / compare
  * object split as `EvalOptions`.
  */
 export type EvalOptionsData = Omit<EvalOptionFields, 'agents' | 'judge'> & {
   /** Which agents run the eval; each is its own cell. */
-  agents?: HarnessData
+  agents?: AgentsData
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: ConfigJudgeOptions
-} & EnvironmentOrCompare<EnvironmentData, EnvironmentsData>
+} & EnvironmentOrCompare<EnvironmentData, EnvironmentListData>
 
-/** An `Environment` as data, as JSON carries it: without `extend` / `extendEnvironment`. */
-export type EnvironmentData = Omit<Environment, 'extendEnvironment' | 'extend' | 'traits'>
+/** An `Environment` as data, as JSON carries it: without `extend`. */
+export type EnvironmentData = Omit<Environment, 'extend' | 'traits'>
 
 /** The config file is plain data sent to workers, so its judge model can't be an object. */
 export type ConfigJudgeOptions = Omit<JudgeOptions, 'model'> & {
@@ -2647,85 +2637,56 @@ export type Budget = {
   duration?: Duration
 }
 
-/** What evals get when they don't say otherwise: under groups and evals. */
-export type ProfileDefaults = {
-  /** The agents every eval runs on, in place of the eval's own unless it pins them. */
-  agents?: HarnessDescriptor | HarnessDescriptor[]
-  /** The default machine when the resolved environment omits `sandbox`. */
-  sandbox?: DeclaredSandbox
-  /** What every eval runs in when it names no environment: one, or a list (a cell each). */
-  environments?: Environment | Environment[]
-  /** Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more). */
+/** A suite's options: selection (`files`, `tags`, `evals`) and run sizing / gating. */
+export type SuiteSpec = {
+  /** Glob patterns of eval files to include (combined with `tags` and `evals`). */
+  files?: string[]
+  /** Tag filters (`'!slow'` excludes; combined with `files` and `evals`). */
+  tags?: string[]
+  /** Eval names, globs, or regular expressions to include (combined with `files` and `tags`). */
+  evals?: Array<string | RegExp>
+  /** Default trials per cell when an eval sets none. */
   trials?: Trials
-  /** Whether each eval passes and can fail the run, over its trials' scores. */
-  target?: Target
-  /** Variables and secrets for the sandbox, merged by name over the config's. */
-  env?: EnvVars
-  /** Where the sandbox may connect; replaces the config's policy, per phase. */
-  egress?: Egress
-  /** Defaults for judge graders, merged field by field over the config's. */
-  judge?: ConfigJudgeOptions
-  /** Per trial. */
-  timeout?: Duration
-  /** Screenshot defaults for `c.capture()`, shallow-merged over the config's. */
-  capture?: CaptureOptions
-  /** Defaults for every question, merged over the config's. */
-  question?: QuestionOptions
-  /** When each trial's workspace is copied; merged over the config's. */
-  snapshot?: SnapshotOption
-  /**
-   * `reeval/graders`' built-ins every eval grades with, their options data: merged by name over
-   * the config's, and under each eval's own.
-   */
-  graders?: ReadonlyArray<Grader | BuiltinGraderData>
-}
-
-/** Over every eval, and it can only narrow; `pin` on a group or eval skips it. */
-export type ProfileLimit = {
-  /** The most trials per cell. */
-  trials?: number
-  /** `false` runs the baseline only; `{ maxVariants }` keeps the first n variants. */
-  compare?: false | { maxVariants: number }
-  /** Agent ids to allow; evals left with none are skipped. */
-  agents?: string[]
-  /**
-   * Cells to run, by their environment's traits (with `compare`, the baseline's): each key's trait
-   * must equal the value, or one of a list's, or for a list trait contain it. Evals left with no
-   * cell are skipped.
-   */
-  traits?: Record<string, string | string[]>
-}
-
-/** How a run is sized: chosen with `--profile`, `REEVAL_PROFILE` or `defaultProfile`. */
-export type Profile = {
-  /** What evals get when they don't say otherwise: under groups and evals. */
-  defaults?: ProfileDefaults
-  /** Caps over every eval, which only narrow; `pin` on a group or eval skips them. */
-  limit?: ProfileLimit
-  /** Judge settings for this profile, the same as `defaults.judge`, which wins field by field. */
-  judge?: ConfigJudgeOptions
+  /** Hard ceiling on trials per cell (`min(resolved, maxTrials)`); `pin: ['trials']` skips it. */
+  maxTrials?: number
+  /** `false` strips variants from `compare` evals; `pin: ['compare']` skips it. */
+  compare?: false
+  /** Agent ids or descriptors to run this suite on; `pin: ['agents']` skips it. */
+  agents?: Agent | Agent[] | string[]
   /** Merged over the config's `budget`. */
   budget?: Budget
-  /** When this profile's runs are copied into the history folder. */
+  /** When this suite's runs are copied into the history folder. */
   record?: RecordMode
   /**
-   * The history this profile records to and every history command reads with `--profile`, merged
-   * over the config's `history` key by key.
+   * The history this suite records to and every history command reads with `--suite`: merged over
+   * the config's `history` key by key, or `false` to disable recording/history for this suite.
    */
-  history?: HistoryConfig
-  /** Tag filters for this profile, like `--tag` (`'!slow'` excludes). */
-  tags?: string[]
-  /** Replaces the config's `gateway` list for this profile's runs. */
-  gateway?: GatewayDescriptor[]
-  /** Replaces the config's `cloud` for this profile's runs. */
-  cloud?: boolean
-  /** Replaces the config's `provider` for this profile's runs. */
-  provider?: ProviderDescriptor
+  history?: HistoryConfig | false
+  /**
+   * Graders of any kind (built-ins, `judge()`, `defineGrader()`) run on every eval in this suite:
+   * merged additively by name over the config's graders and under each eval's own.
+   */
+  graders?: ReadonlyArray<Grader | BuiltinGraderData>
+  /**
+   * Eval-level CI gate override/addition: `false` disables all gates on selected evals; omitted
+   * defers to each eval's own `gate`; set appends to each eval's `gate` (AND semantics).
+   */
+  gate?: GateOption
 }
 
-/** A canned analysis for tests; see `fakeAnalysis()` in `reeval/judge`. */
-export type FakeAnalysisModel = {
-  kind: 'fake-analysis'
+/** A named suite created by `defineSuite(name, spec)`. */
+export type Suite = SuiteSpec & {
+  readonly kind: 'suite'
+  /** The suite's name, chosen with `--suite` / `-s`, `REEVAL_SUITE` or `defaultSuite`. */
+  readonly name: string
+}
+
+/** The default suite when neither `--suite`, `--no-suite` nor `REEVAL_SUITE` is given. */
+export type DefaultSuite = string | { ci?: string; local?: string; cloud?: string }
+
+/** A canned explanation model for tests; see `fakeExplain()` in `reeval/judge`. */
+export type FakeExplainModel = {
+  kind: 'fake-explain'
   /** The model's structured answer, or a function of the digest it was given. */
   output?: unknown | ((digest: unknown) => unknown)
   /**
@@ -2791,12 +2752,12 @@ export type BlindSide = BlindTurn & {
 }
 
 /** `reeval explain`: a language model (not an evaluation model) and what matters in this project. */
-export type AnalysisConfig = {
+export type ExplainConfig = {
   /**
    * `'provider/model'`, e.g. `'google/gemini-3.8-flash'`. Unset, `reeval explain` and questions
    * fall back to the judge's when it's a language model.
    */
-  model?: string | FakeAnalysisModel
+  model?: string | FakeExplainModel
   /** Added to the prompt, e.g. "Fewer tool calls count as a win. The skill under test is reeval-good." */
   instructions?: string
   /** The digest's cap; evidence is dropped, lowest priority first, to fit (default 20000). */
@@ -2809,7 +2770,7 @@ export type ReevalConfig = {
   /** Globs of eval files, relative to the config's directory; default every `.eval.ts` under `evals`. */
   include?: string[]
   /** The agents every eval runs on, unless the eval names its own; default Cursor. */
-  agents?: HarnessDescriptor | HarnessDescriptor[]
+  agents?: Agent | Agent[]
   /**
    * The default machine when the resolved environment omits `sandbox`. Not an environment:
    * it does not invent skills, files or a name. Implicit `docker()` when nobody sets one.
@@ -2819,17 +2780,19 @@ export type ReevalConfig = {
    * What every eval runs in when it names no environment and has no compare: one, or a list (a
    * cell each).
    */
-  environments?: Environment | Environment[]
+  environment?: Environment | Environment[]
   /**
    * Trials per cell: a number, or `{ bestOf: n }` (odd, 3 or more); unset, a compare with
    * variants runs 4 a side and anything else once.
    */
   trials?: Trials
+  /** Per-trial score threshold from 0 to 1 (default `1`): a trial passes when `score >= minScore`. */
+  minScore?: number
   /**
-   * Whether each eval passes and can fail the run, over its trials' scores; default
-   * `capability()`, which only reports.
+   * Default eval-level CI pass/fail rule when an eval sets none: `allPass()`, `anyPass()`,
+   * `passRate(rate)`, `minLift(min)`, a list of them, or `false` (default, report-only).
    */
-  target?: Target
+  gate?: GateOption
   /** Variables and secrets for the sandbox, merged by name down the cascade. */
   env?: EnvVars
   /** Where the sandbox may connect; default `'proxy'` in both phases. */
@@ -2839,8 +2802,8 @@ export type ReevalConfig = {
   /** Per trial; default `'15m'`. */
   timeout?: Duration
   /**
-   * `reeval/graders`' built-ins every eval grades with, their options data, under each eval's
-   * own: an eval's grader of the same name replaces one.
+   * Graders of any kind (built-ins, `judge()`, `defineGrader()`) run on every eval, under each
+   * suite's and eval's own: a later grader of the same name replaces an earlier one.
    */
   graders?: ReadonlyArray<Grader | BuiltinGraderData>
   /**
@@ -2854,7 +2817,7 @@ export type ReevalConfig = {
   decide?: DecideConfig
   /**
    * When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
-   * the checks, `'turns'` after each `c.send` too, `false` never. Default `true`.
+   * the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
    */
   snapshot?: SnapshotOption
   /** How many trials run at once. `--concurrency` and `REEVAL_CONCURRENCY` override it. */
@@ -2869,15 +2832,15 @@ export type ReevalConfig = {
   exports?: ExportFormat[]
   /** Where recorded runs are kept, and which trials keep their artifacts there. */
   history?: HistoryConfig
-  /** Caps on a run; a profile's `budget` is merged over it. */
+  /** Caps on a run; a suite's `budget` is merged over it. */
   budget?: Budget
-  /** Named presets of `defaults`, `limit`, `judge`, `budget`, `record` and `tags`. */
-  profiles?: Record<string, Profile>
+  /** Named suites defined with `defineSuite(name, spec)`. */
+  suites?: Suite[]
   /**
-   * The profile when neither `--profile` nor `REEVAL_PROFILE` names one: `cloud` for a run `--cloud`
-   * or the config's `cloud` sends to the cloud, else `ci` when `CI` is set, else `local`.
+   * The suite when neither `--suite`, `--no-suite` nor `REEVAL_SUITE` names one: a suite name,
+   * or `{ local?, ci?, cloud? }` by environment.
    */
-  defaultProfile?: { ci?: string; local?: string; cloud?: string }
+  defaultSuite?: DefaultSuite
   /** `unbrokered: 'error'` refuses Docker secrets without `hosts`, and credential-like MCP headers and `env` values written as plain strings, instead of warning (default `'warn'`). */
   secrets?: { unbrokered?: 'warn' | 'error' }
   /**
@@ -2886,7 +2849,7 @@ export type ReevalConfig = {
    */
   debug?: { keep?: number; traceBufferMb?: number }
   /** `reeval explain`, and questions without a model of their own. */
-  analysis?: AnalysisConfig
+  explain?: ExplainConfig
   /**
    * The gateways model calls may go through, in the order you prefer them: each harness takes
    * the first that can serve it. `direct()`, each provider's own key, ends the list unless it's listed
@@ -2895,12 +2858,12 @@ export type ReevalConfig = {
   gateway?: GatewayDescriptor[]
   /**
    * `reeval run` runs in the cloud at `REEVAL_CLOUD_URL` instead of this machine.
-   * `--cloud` and `--local` override it, and a profile's `cloud` replaces it. Default `false`.
+   * `--cloud` and `--local` override it. Default `false`.
    */
   cloud?: boolean
   /**
    * The machines every trial's sandbox runs on: `boat()` or `daytona()`, a container of the
-   * sandbox's image on each. This machine when unset. A profile's `provider` replaces it.
+   * sandbox's image on each. This machine when unset.
    */
   provider?: ProviderDescriptor
 }
@@ -2913,7 +2876,7 @@ export type DecideConfig = {
   /**
    * The decision model's `'provider/model'`, e.g. `'typesafe-ai/jev'`, which resolves through the
    * config's `gateway` list as `<provider>.decisionModel(<id>)`. Unset, `c.decide()` asks
-   * `analysis.model`. An AI SDK decision model object goes on the call.
+   * `explain.model`. An AI SDK decision model object goes on the call.
    */
   model?: string
   /** How long one call may take, its AI SDK retries included. Unset, no limit but the eval's. */
@@ -2933,9 +2896,9 @@ export type ConfigJudgeData = Omit<ConfigJudgeOptions, 'model'> & {
   model?: string | FakeJudgeData
 }
 
-/** `fakeAnalysis()` as data: canned answers, without the functions of the digest or pair. */
-export type FakeAnalysisData = {
-  kind: 'fake-analysis'
+/** `fakeExplain()` as data: canned answers, without the functions of the digest or pair. */
+export type FakeExplainData = {
+  kind: 'fake-explain'
   /** The model's structured answer. */
   output?: unknown
   /** How it answers pairwise questions: a fixed pick, or `{ error }` to fail every call. */
@@ -2944,48 +2907,33 @@ export type FakeAnalysisData = {
   answer?: FakeAnswer | { error: string }
 }
 
-/** `AnalysisConfig` as data: the model by name, or a fake analysis. */
-export type AnalysisConfigData = Omit<AnalysisConfig, 'model'> & {
+/** `ExplainConfig` as data: the model by name, or a fake explain model. */
+export type ExplainConfigData = Omit<ExplainConfig, 'model'> & {
   /**
    * `'provider/model'`, e.g. `'google/gemini-3.8-flash'`. Unset, `reeval explain` and questions
    * fall back to the judge's when it's a language model.
    */
-  model?: string | FakeAnalysisData
+  model?: string | FakeExplainData
 }
 
-/** `ProfileDefaults` as data: the environment without `extend`, and the judge as data. */
-export type ProfileDefaultsData = Omit<ProfileDefaults, 'environments' | 'judge' | 'graders'> & {
+/** `Suite` as plain data, as `reeval.yaml` carries it. */
+export type SuiteData = Omit<Suite, 'evals' | 'graders' | 'history'> & {
+  /** Eval names or globs to include (combined with `files` and `tags`). */
+  evals?: string[]
   /** `reeval/graders`' built-ins as data, merged by name over the config's. */
   graders?: BuiltinGraderData[]
-  /** What every eval runs in when it names no environment: one, or a list (a cell each). */
-  environments?: EnvironmentData | EnvironmentData[]
-  /** Defaults for judge graders, merged field by field over the config's. */
-  judge?: ConfigJudgeData
-}
-
-/** `Profile` as data: its defaults and judge as data. */
-export type ProfileData = Omit<Profile, 'defaults' | 'judge' | 'gateway' | 'history'> & {
-  /** What evals get when they don't say otherwise: under groups and evals. */
-  defaults?: ProfileDefaultsData
-  /** Judge settings for this profile, the same as `defaults.judge`, which wins field by field. */
-  judge?: ConfigJudgeData
-  /** Replaces the config's `gateway` list for this profile's runs. */
-  gateway?: GatewayEntryData[]
-  /**
-   * The history this profile records to and every history command reads with `--profile`, merged
-   * over the config's `history` key by key.
-   */
-  history?: HistoryConfigData
+  /** The history this suite records to, or `false` to disable history. */
+  history?: HistoryConfigData | false
 }
 
 /**
  * `ReevalConfig` in its data forms, as `reeval.yaml` or another language carries it: the
- * environment without `extend`, judge and analysis models by name or as fakes with fixed answers,
- * and profiles the same way. AI SDK model objects and fake score functions are TypeScript only.
+ * environment without `extend`, judge and explain models by name or as fakes with fixed answers,
+ * and suites the same way. AI SDK model objects and fake score functions are TypeScript only.
  */
 export type ReevalConfigData = Omit<
   ReevalConfig,
-  'environments' | 'judge' | 'profiles' | 'analysis' | 'gateway' | 'history' | 'graders'
+  'environment' | 'judge' | 'suites' | 'explain' | 'gateway' | 'history' | 'graders'
 > & {
   /** `reeval/graders`' built-ins as data, which every eval grades with under its own. */
   graders?: BuiltinGraderData[]
@@ -2995,13 +2943,13 @@ export type ReevalConfigData = Omit<
    * What every eval runs in when it names no environment and has no compare: one, or a list (a
    * cell each).
    */
-  environments?: EnvironmentData | EnvironmentData[]
+  environment?: EnvironmentData | EnvironmentData[]
   /** Defaults for judge graders, merged field by field down the cascade. */
   judge?: ConfigJudgeData
-  /** Named presets of `defaults`, `limit`, `judge`, `budget`, `record` and `tags`. */
-  profiles?: Record<string, ProfileData>
+  /** Named suites defined with `defineSuite(name, spec)`. */
+  suites?: SuiteData[]
   /** `reeval explain`, and questions without a model of their own. */
-  analysis?: AnalysisConfigData
+  explain?: ExplainConfigData
   /**
    * The gateways model calls may go through, in the order you prefer them: each harness takes
    * the first that can serve it. `direct`, each provider's own key, ends the list unless it's listed
@@ -3018,29 +2966,37 @@ export type ConfigHelpers = EnvironmentHelpers & {
   command: string
   /** `process.env`. */
   hostEnv: NodeJS.ProcessEnv
-  /** The profile named by `--profile` or `REEVAL_PROFILE` (not `defaultProfile`), else undefined. */
-  profile: string | undefined
+  /** The suite named by `--suite` or `REEVAL_SUITE` (not `defaultSuite`), else undefined. */
+  suite: string | undefined
 }
 
-/** A profile as the run uses it, with why it was chosen. */
-export type ResolvedProfile = {
+/** A suite's `evals` filter in IPC-serializable form (`RegExp` serialized as `{ regexp, flags }`). */
+export type SerializedEvalMatcher = string | { regexp: string; flags: string }
+
+/** A suite as the run uses it, with why it was chosen. */
+export type ResolvedSuite = {
   name: string
-  /** `--profile`, `REEVAL_PROFILE`, `auto: CI is set` or `default`. */
+  /** `--suite`, `REEVAL_SUITE`, `auto: CI is set` or `default`. */
   reason: string
-  defaults: ProfileDefaults
-  limit: ProfileLimit
-  judge: ConfigJudgeOptions
+  files?: string[]
   tags: string[]
+  evals?: SerializedEvalMatcher[]
+  trials?: Trials
+  maxTrials?: number
+  compare?: false
+  /** Agent descriptors (replacing defaults) or agent id allowlist. */
+  agents?: { kind: 'descriptors'; agents: Agent[] } | { kind: 'ids'; ids: string[] }
   budget: Budget
   record?: RecordMode
-  /** The profile's own `gateway` list, which replaces the config's. */
-  gateway?: GatewayDescriptor[]
-  /** The profile's own `cloud`, which replaces the config's. */
-  cloud?: boolean
-  /** The profile's own `provider`, which replaces the config's. */
-  provider?: ProviderDescriptor
-  /** The profile's `history` merged over the config's, when it sets one. */
-  history?: ResolvedHistory
+  /** `false` disables history for this suite; `ResolvedHistory` overrides config's; undefined inherits. */
+  history?: ResolvedHistory | false
+  /** Plain-data built-in graders from this suite; runtime TS graders load via `RunContext.configPath`. */
+  graders?: BuiltinGraderData[]
+  /** Planned grader metadata for `--dry-run` / remote runners (includes runtime TS graders). */
+  plannedGraders?: PlannedGrader[]
+  /** Whether this suite defines runtime TS graders that forked workers must load from `configPath`. */
+  hasRuntimeGraders?: boolean
+  gate?: GateOption
 }
 
 /** Where a resolved history's runs are kept. */
@@ -3073,22 +3029,25 @@ export type ResolvedConfig = {
   root: string
   /** The config file as typed from the current directory, or `reeval.config.ts` without one. */
   file: string
+  /** Absolute path to the loaded TS/JS config file when present, for workers loading runtime graders. */
+  configPath?: string
   /** The keys the config sets, for `reeval report`'s config shape. */
   optionKeys?: string[]
   include: string[]
-  harness: HarnessDescriptor[]
+  agents: Agent[]
   /**
    * The default machine when the resolved environment omits `sandbox`. `defineConfig({ sandbox })`
-   * sets it; profile defaults, groups and evals cascade over it. Implicit `docker()` when nobody
-   * sets one.
+   * sets it; groups and evals cascade over it. Implicit `docker()` when nobody sets one.
    */
   sandbox: SandboxDescriptor
   /** Empty when the config names none. */
-  environments: Environment[]
+  environment: Environment[]
   /** Unset leaves each eval its default: 4 for a compare with variants, otherwise 1. */
   trials: Trials | undefined
-  /** Unset means `capability()`. */
-  target: Target | undefined
+  /** Per-trial score threshold (default `1`). */
+  minScore?: number
+  /** Default eval-level CI gate when an eval sets none; unset means report-only. */
+  gate?: GateOption
   env: EnvVars
   egress?: Egress
   judge: ConfigJudgeOptions
@@ -3097,24 +3056,28 @@ export type ResolvedConfig = {
   question: QuestionOptions
   decide: { model?: string; timeoutMs?: number }
   snapshot: ResolvedSnapshot
-  /** The config's `graders` as data; unset when it sets none. */
+  /** Plain-data built-in graders from the config; runtime TS graders load via `configPath`. */
   graders?: BuiltinGraderData[]
+  /** Planned grader metadata for `--dry-run` / remote runners (includes runtime TS graders). */
+  plannedGraders?: PlannedGrader[]
+  /** Whether the config defines runtime TS graders that forked workers must load from `configPath`. */
+  hasRuntimeGraders?: boolean
   /** The config's own `concurrency`; see `resolveConcurrency` for the run's. */
   concurrency: number | undefined
   record: RecordMode
   exports: ExportFormat[]
   history: ResolvedHistory
   /**
-   * Each profile's `history` resolved over the config's, for the profiles that set one; their
-   * `profiles` entries leave it out.
+   * Each suite's `history` resolved over the config's (`false` disables history), for suites that
+   * set one.
    */
-  profileHistory: Record<string, ResolvedHistory>
+  suiteHistory: Record<string, ResolvedHistory | false>
   budget: Budget
-  profiles: Record<string, Omit<Profile, 'history'>>
-  defaultProfile: { ci?: string; local?: string; cloud?: string }
+  suites: Record<string, Omit<ResolvedSuite, 'reason'>>
+  defaultSuite: { ci?: string; local?: string; cloud?: string }
   secrets: { unbrokered: 'warn' | 'error' }
   debug: { keep: number; traceBufferBytes: number }
-  analysis: AnalysisConfig & {
+  explain: ExplainConfig & {
     maxInputTokens: number
     maxOutputTokens: number
   }
@@ -3320,7 +3283,7 @@ export type EnvironmentRecord = {
   label?: string
   /** Report description from the environment spec; unset when none was given. */
   description?: string
-  /** The previous `extendEnvironment` layer's name, else null. */
+  /** The previous `extend` layer's name, else null. */
   parent: string | null
   /** Keys a later layer replaced, for example `env.KEY`, `skills.typescript`, `mcp.docs`, or `rules`. */
   overrides: string[]
@@ -3621,13 +3584,13 @@ export type StartRetry = {
 }
 
 /**
- * A process the setup steps left running in a Docker sandbox with a `to: 'checks'` secret without
+ * A process the setup steps left running in a Docker sandbox with a `to: 'graders'` secret without
  * `hosts` in its environment: it holds the real value while the agent works.
  */
 export type SetupProcess = {
   /** Its command line, cut at 200 characters. */
   command: string
-  /** The `to: 'checks'` secrets without `hosts` in its environment, by name. */
+  /** The `to: 'graders'` secrets without `hosts` in its environment, by name. */
   secrets: string[]
 }
 
@@ -4175,23 +4138,25 @@ export type EvalCompareMeta = {
   from?: 'environment' | 'empty'
 }
 
-/** How an eval was sized for the plan: what it asked for, and what a profile changed. */
+/** How an eval was sized for the plan: what it asked for, and what a suite changed. */
 export type EvalPlan = {
   harnesses: number
   /** Variants run, of those the eval compares; null without `compare`. */
   variants: { run: number; of: number } | null
   /** Set when the eval compares variant cells. */
   compare?: EvalCompareMeta
-  /** The eval's questions, answered after its trials; unset without any, or when a profile dropped them all. */
+  /** The eval's questions, answered after its trials; unset without any, or when a suite dropped them all. */
   questions?: PlannedQuestion[]
   /** Trials per cell; with `bestOf`, the most a cell runs. */
   trials: number
   /** Set by `trials: { bestOf }`: each cell stops once a majority of this many trials agree. */
   bestOf?: number
-  /** The eval's target, the default `capability()` included; unset in records from before targets. */
-  target?: RecordedTarget
-  /** In records from before targets, the eval's gate when it set one. Never written now. */
-  gate?: 'all' | 'observe' | { passRate: number }
+  /** Per-trial score threshold (0 to 1, default `1`). */
+  minScore: number
+  /** Whether this eval's gates can fail the run (`false` when report-only or `suite.gate: false`). */
+  gated: boolean
+  /** Resolved CI gates with provenance (`source: 'eval' | 'suite'`). Empty when report-only. */
+  gates: ResolvedGate[]
   totalTrials: number
   /** The case and environment pairs `where` left out of this case; unset when none. */
   excluded?: ExcludedPair[]
@@ -4200,10 +4165,10 @@ export type EvalPlan = {
    * keeps a case it left out everywhere; unset when none.
    */
   familyExcluded?: ExcludedPair[]
-  /** The environments `--trait` or a profile's `limit.traits` left out; unset when none. */
+  /** The environments `--trait` left out; unset when none. */
   traitExcluded?: string[]
   notes: string[]
-  /** Why the eval doesn't run at all, e.g. a profile's harness limit left none. */
+  /** Why the eval doesn't run at all, e.g. a suite's agent filter left none. */
   skip?: string
   /** Warnings about the eval's setup, e.g. a moving git ref. */
   warnings: string[]
@@ -4211,13 +4176,13 @@ export type EvalPlan = {
   sandboxWarnings: SandboxWarning[]
   /** Secrets any of its trials brokers, as `NAME → host, host`. */
   brokered: string[]
-  /** Each distinct egress policy its trials run under, by environment and harness. */
+  /** Each distinct egress policy its trials run under, by environment and agent. */
   egress: PlanEgress[]
   /** Each distinct git workspace its trials start from, as `repo#ref:path`. */
   workspaces: string[]
   /** Resolved camera defaults when any field is set. */
   capture?: CaptureOptions
-  /** The eval's graders, the config's and profile's included; unset without any. */
+  /** The eval's graders, the config's and suite's included; unset without any. */
   graders?: PlannedGrader[]
 }
 
@@ -4229,13 +4194,13 @@ export type EvalPlan = {
 export type SandboxWarning = {
   kind: 'root' | 'capabilities' | 'devices'
   /** Which level set the sandbox. */
-  level: 'config' | 'profile' | 'group' | 'eval'
+  level: 'config' | 'group' | 'eval'
   /**
-   * The value is the level as reeval names it: the `reeval.config.ts` file, `profiles.pr.defaults`,
-   * or the eval file, such as `evals/installs-deps.eval.ts`.
+   * The value is the level as reeval names it: the `reeval.config.ts` file, or the eval file,
+   * such as `evals/installs-deps.eval.ts`.
    */
   where: string
-  /** The evaluation file that sets it, for a group or evaluation; null for the config or a profile. */
+  /** The evaluation file that sets it, for a group or evaluation; null for the config. */
   file: string | null
   /** The capabilities added back, for `capabilities`. */
   capabilities?: string[]
@@ -4274,21 +4239,18 @@ export type TrialMeta = {
   source: EvalSource
   cell: Cell
   n: number
-  /** The harness, then the role (with `compare`), plus `#n` when it has several runs. */
+  /** The agent, then the role (with `compare`), plus `#n` when it has several trials. */
   label: string
-  harness: HarnessDescriptor
+  agent: Agent
   sandbox: SandboxDescriptor
-  /** The levels that set its sandbox and harness: `reeval.config.ts`, `profiles.pr.defaults`, `group("net")` or `evaluate("x")`; with `pluginBuilds`, the environment its plugin builds come from (`environment review in evals/review.eval.ts`). */
-  setBy: { sandbox: string; harness: string; pluginBuilds?: string }
-  /** How its cell's trials decide the cell's outcome; `'none'` when they don't fail the run. */
-  gate: CellGate
-  /**
-   * The eval's target, which its trials pass at the threshold of; unset in records from before
-   * targets.
-   */
-  target?: RecordedTarget
-  /** Set on variant trials whose compare has a `minLift`. */
-  minLift?: number
+  /** The levels that set its sandbox and agent: `reeval.config.ts`, `suites.pr`, `group("net")` or `defineEval`; with `pluginBuilds`, the environment its plugin builds come from (`environment review in evals/review.eval.ts`). */
+  setBy: { sandbox: string; agent: string; pluginBuilds?: string }
+  /** Per-trial score threshold (0 to 1, default `1`). */
+  minScore: number
+  /** Whether this eval's gates can fail the run. */
+  gated: boolean
+  /** Resolved CI gates with provenance (`source: 'eval' | 'suite'`). Empty when report-only. */
+  gates: ResolvedGate[]
   /**
    * Set by `trials: { bestOf }`: past the majority's first trials, this one runs only when the
    * cell's earlier trials haven't reached a majority.
@@ -4379,7 +4341,9 @@ export type RunContext = {
   cells?: string[]
   /** How many trials run at once, across the run. */
   concurrency: number
-  profile: ResolvedProfile | null
+  suite: ResolvedSuite | null
+  /** Absolute path to the loaded TS/JS config file, for workers loading runtime config/suite graders. */
+  configPath?: string
   /** `-v` (1) or `-vv` (2) streams the trials' debug lines; 0 only writes debug.log. */
   verbosity?: 0 | 1 | 2
   /** The config file, relative to the current directory, for the debug trace; unset without one. */

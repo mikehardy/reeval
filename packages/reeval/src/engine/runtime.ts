@@ -1,6 +1,7 @@
 // What `evaluate`, `group` and a trial use of the engine, whichever engine runs the file:
 // the worker's engine installs itself here before it loads an eval file.
 import { UsageError } from '../errors.ts'
+import type { Grader } from '../grade/types.ts'
 import type { Limits, Rank } from '../scheduler/core.ts'
 import type { EvalMeta, RunContext, TrialMeta } from '../types.ts'
 import type { Progress } from '../ui/events.ts'
@@ -58,10 +59,21 @@ export type Engine = {
 }
 
 let engine: Engine | undefined
+let configGraders: readonly Grader[] = []
 
 /** Installs the engine this worker runs eval files with. */
 export function useEngine(next: Engine): void {
   engine = next
+}
+
+/** Installs the live config/suite graders for this worker or in-process regrade. */
+export function setConfigGraders(graders: readonly Grader[]): void {
+  configGraders = graders
+}
+
+/** The live config/suite graders loaded for the current run. */
+export function getConfigGraders(): readonly Grader[] {
+  return configGraders
 }
 
 function active(): Engine {

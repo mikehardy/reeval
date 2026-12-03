@@ -16,7 +16,7 @@ Done in 2s · 1 eval · 1 below
 Browse it: reeval studio · summary .reeval/runs/…/summary.md
 ```
 
-Each line is an icon, the evaluation's name, its mean score, the number it's judged on and its [`target`](/reference/options#target): `✓` on target and `✗` below it for a target that blocks, `·` for one that only reports (the default, `capability()`) or an infra error, `–` skipped or todo, and `○` canceled. A miss, a throw, a comparison, or remarks add lines under it: a row per run or [case](/evaluations/task/cases) that cost points, with the graders and failed [assertions](/reference/glossary#assertion) behind it, and a table of the environments.
+Each line is an icon, the evaluation's name, its mean score, the number it's judged on and its [`target`](/reference/options#gate): `✓` on target and `✗` below it for a target that blocks, `·` for one that only reports (the default, `capability()`) or an infra error, `–` skipped or todo, and `○` canceled. A miss, a throw, a comparison, or remarks add lines under it: a row per run or [case](/evaluations/task/cases) that cost points, with the graders and failed [assertions](/reference/glossary#assertion) behind it, and a table of the environments.
 
 `-v` prints them under every evaluation, with each full message, file excerpt, snapshot, interval and remark. `--ui agent` always adds the rest of each failure's message and its snapshot.
 

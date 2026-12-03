@@ -467,15 +467,6 @@ describe('snapshots through the CLI', () => {
   for (const [level, files] of [
     ['eval', { 'evals/app.eval.ts': evalFile('snapshot: false,') }],
     ['config', { 'reeval.config.ts': fakeConfig({ harness: WRITES, extra: 'snapshot: false,' }) }],
-    [
-      'profile',
-      {
-        'reeval.config.ts': fakeConfig({
-          harness: WRITES,
-          extra: 'profiles: { lean: { defaults: { snapshot: { when: false } } } },',
-        }),
-      },
-    ],
   ] as const) {
     test(`snapshot off on the ${level} takes none`, async () => {
       const p = await project(`snapshots-off-${level}`, {
@@ -483,7 +474,7 @@ describe('snapshots through the CLI', () => {
         'evals/app.eval.ts': evalFile(),
         ...files,
       })
-      const run = await runCli(p.dir, level === 'profile' ? ['run', '--profile', 'lean'] : ['run'])
+      const run = await runCli(p.dir, ['run'])
       assert.equal(run.code, 0, run.stdout + run.stderr)
       const { run: record } = readRun(p.dir)
       assert.equal(record.evals[0]?.trials[0]?.snapshots, undefined)

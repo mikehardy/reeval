@@ -49,7 +49,6 @@ import {
   unmarkPending,
   uploadPending,
 } from './store/sync.ts'
-import { blocks } from './target.ts'
 import type { ResolvedConfig } from './types.ts'
 import { renderCompare } from './ui/compare-layout.ts'
 import { runCost } from './view/cost.ts'
@@ -649,7 +648,7 @@ export async function compareCommand(ctx: Ctx, refs: string[]): Promise<number> 
 export const regressions = (rows: CompareRow[], head?: Pick<HistoryEntry, 'evals'>) =>
   rows.filter(
     (r) =>
-      (!head || blocks(head.evals.find((e) => e.id === r.id)?.target)) &&
+      (!head || (head.evals.find((e) => e.id === r.id)?.gated ?? true)) &&
       (r.status === 'regressed' ||
         ((r.status === 'added' || r.status === 'drift') &&
           r.head === 'fail' &&

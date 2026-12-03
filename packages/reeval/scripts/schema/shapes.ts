@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import type { z } from 'zod'
-import { ANALYSIS_SCHEMAS } from '../../src/view/analysis-schema.ts'
+import { EXPLAIN_SCHEMAS } from '../../src/view/explain-schema.ts'
 import type { ShapeName } from '../../src/view/record.ts'
 import { REPORT_SCHEMAS } from '../../src/view/report/schema.ts'
 
@@ -42,19 +42,19 @@ export const SHAPES: PersistedShape[] = [
     where: "One line of a trial's trajectory.jsonl in a run's artifacts",
   },
   {
-    name: 'analysis',
-    file: 'src/view/analysis.ts',
-    type: 'AnalysisDoc',
-    where: 'A reeval explain document: <run>/analysis/*.json and .reeval/analysis/<key>.json',
-    zod: ANALYSIS_SCHEMAS,
+    name: 'explain',
+    file: 'src/view/explain.ts',
+    type: 'Explanation',
+    where: 'A reeval explain document: <run>/explain/*.json and .reeval/explain/<key>.json',
+    zod: EXPLAIN_SCHEMAS,
     versionField: 'schemaVersion',
   },
   {
-    name: 'analysis-note',
-    file: 'src/view/analysis.ts',
-    type: 'AnalysisNote',
+    name: 'explain-note',
+    file: 'src/view/explain.ts',
+    type: 'ExplanationNote',
     where:
-      'A note on one eval and harness of a run: .reeval/analysis/<run>/notes/<eval>__<harness>.json',
+      'A note on one eval and agent of a run: .reeval/explain/<run>/notes/<eval>__<agent>.json',
     versionField: 'schemaVersion',
   },
   {

@@ -19,7 +19,7 @@ import { modelLimits } from '../prices.ts'
 import { capabilitiesOf, runsAgent, sandboxKind, suggestedSandbox } from '../sandbox/kinds.ts'
 import { hasNetworkSession, InfraError, type Sandbox } from '../sandbox/types.ts'
 import { startEnv } from '../startup.ts'
-import type { AgentHarnessDescriptor, SandboxDescriptor } from '../types.ts'
+import type { RealAgent, SandboxDescriptor } from '../types.ts'
 import { type Agent, agentAuth, agentFor, authHint, writePluginFiles } from './agents.ts'
 import { WORKSPACE_PATH } from './trajectory.ts'
 import type { Harness } from './types.ts'
@@ -52,9 +52,9 @@ export function agentSandboxProblem(agent: Agent, sandbox: SandboxDescriptor): s
   return `The ${agent.name} harness can't run in the ${sandboxKind(sandbox).provider(sandbox)} sandbox, which ${lacks.join(' and ')}: ${fix ? `set sandbox: ${fix} for this eval, or ` : ''}use fakeAgent() with fakeSandbox()`
 }
 
-/** The core's spec of a harness descriptor: which agent, on which model, with which options. */
-export function harnessSpec(descriptor: AgentHarnessDescriptor): HarnessSpec {
-  const { kind, model, effort } = descriptor
+/** The core's spec of an agent descriptor: which harness, on which model, with which options. */
+export function harnessSpec(descriptor: RealAgent): HarnessSpec {
+  const { harness: kind, model, effort } = descriptor
   const options = Object.fromEntries(
     HARNESS_OPTIONS.flatMap((key) => {
       const value = (descriptor as Partial<Record<SharedOption, unknown>>)[key]
@@ -79,7 +79,7 @@ export function harnessSpec(descriptor: AgentHarnessDescriptor): HarnessSpec {
  * swaps for the minted token.
  */
 export function harnessRoute(
-  descriptor: AgentHarnessDescriptor,
+  descriptor: RealAgent,
   vertex?: VertexSettings,
   credentialsFile?: string,
 ): AgentRoute {
@@ -97,14 +97,14 @@ export function harnessRoute(
 }
 
 /** The fetch the adapter's own calls from the host take: Cursor's through a filled key's filler. */
-async function adapterFetch(descriptor: AgentHarnessDescriptor): Promise<{ fetch?: typeof fetch }> {
-  if (descriptor.kind !== 'cursor') return {}
+async function adapterFetch(descriptor: RealAgent): Promise<{ fetch?: typeof fetch }> {
+  if (descriptor.harness !== 'cursor') return {}
   return (await import('./cursor-catalog.ts')).cursorFetch()
 }
 
 /** The descriptor's adapter as a trial builds it, for a check that reads its configuration. */
 export async function harnessAdapter(
-  descriptor: AgentHarnessDescriptor,
+  descriptor: RealAgent,
   input: AdapterInput & {
     plugins?: readonly PlacedPlugin[]
     vertex?: VertexSettings
@@ -126,7 +126,7 @@ export async function harnessAdapter(
 
 /** A real agent through `@reeval/agents`, in a sandbox that gives it a harness session. */
 export function createAgentHarness(
-  descriptor: AgentHarnessDescriptor,
+  descriptor: RealAgent,
   sandbox: SandboxDescriptor,
   vertex?: VertexSettings,
 ): Harness {

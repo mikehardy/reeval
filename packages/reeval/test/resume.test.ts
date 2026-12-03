@@ -71,7 +71,7 @@ function writeLiveStaging(
   writeFileSync(
     join(root, '.reeval', 'staging', runId, 'live.json'),
     `${JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 3,
       runId,
       startedAt: '2026-01-01T00:00:00.000Z',
       pid: extra.pid,
@@ -520,7 +520,7 @@ export default defineEval({
     const r = await runCli(p.dir, ['run', '--resume', run.runId, '--ui', 'plain'])
     assert.equal(r.code, 0, r.stdout + r.stderr)
     const resumed = readRun(p.dir)
-    const art = resumed.run.evals[0]?.trials[0]?.files.artifacts?.[0]
+    const art = resumed.run.evals[0]?.trials[0]?.finalState.artifacts?.[0]
     assert.equal(art?.name, 'home')
     assert.equal(art?.capture?.status, 404)
     const page = art?.capture?.page
@@ -753,37 +753,37 @@ export default defineEval({ async task() {} })
     assert.equal(plan.concurrency, 3)
   })
 
-  test('another --trials or profile is refused, naming what the run started with', async () => {
+  test('another --trials or suite is refused, naming what the run started with', async () => {
     const p = await project('resume-conflict', evals)
     quitStaging(p.dir, { trials: 2, filters: [], tags: [] })
     const runs = await runCli(p.dir, ['run', '--resume', SEEDED_RUN_ID, '--trials', '1'])
     assert.equal(runs.code, 2, runs.stdout + runs.stderr)
     assert.match(runs.stderr, new RegExp(`run ${SEEDED_RUN_ID} was started with --trials 2`))
-    const profile = await runCli(p.dir, ['run', '--resume', SEEDED_RUN_ID, '--profile', 'ci'])
-    assert.equal(profile.code, 2, profile.stdout + profile.stderr)
-    assert.match(profile.stderr, /was started without a profile/)
+    const suite = await runCli(p.dir, ['run', '--resume', SEEDED_RUN_ID, '--suite', 'ci'])
+    assert.equal(suite.code, 2, suite.stdout + suite.stderr)
+    assert.match(suite.stderr, /was started without a suite/)
     assert.equal((await dryPlan(p.dir, ['--trials', '2'])).totals.trials, 4)
   })
 
-  test('a run with no profile resumes with none, whatever picks one now', async () => {
-    const p = await project('resume-no-profile', {
+  test('a run with no suite resumes with none, whatever picks one now', async () => {
+    const p = await project('resume-no-suite', {
       ...evals,
       'reeval.config.ts': fakeConfig({
-        extra: `profiles: { wide: { defaults: { trials: 4 } } }, defaultProfile: { ci: 'wide' },`,
-      }),
+        extra: `suites: [defineSuite('wide', { trials: 4 })], defaultSuite: { ci: 'wide' },`,
+      }).replace('defineConfig', 'defineConfig, defineSuite'),
     })
     quitStaging(p.dir, { filters: [], tags: [] })
     const run = (env: NodeJS.ProcessEnv) =>
       runCli(p.dir, ['run', '--resume', SEEDED_RUN_ID, '--dry-run', '--json'], { env })
     const ci = await run({ CI: '1' })
     assert.equal(ci.code, 0, ci.stdout + ci.stderr)
-    const plan = JSON.parse(ci.stdout) as Plan & { profile: unknown }
-    assert.equal(plan.profile, null)
+    const plan = JSON.parse(ci.stdout) as Plan & { suite: unknown }
+    assert.equal(plan.suite, null)
     assert.equal(plan.totals.trials, 3)
-    writeFileSync(join(p.dir, '.env.local'), 'REEVAL_PROFILE=wide\n')
+    writeFileSync(join(p.dir, '.env.local'), 'REEVAL_SUITE=wide\n')
     const env = await run({ CI: '' })
     assert.equal(env.code, 2, env.stdout + env.stderr)
-    assert.match(env.stderr, /was started without a profile/)
+    assert.match(env.stderr, /was started without a suite/)
   })
 
   test('a run an older reeval started plans from the flags given, with a note', async () => {
@@ -793,7 +793,7 @@ export default defineEval({ async task() {} })
     assert.equal(plan.totals.trials, 6)
     assert.ok(
       plan.warnings.includes(
-        `run ${SEEDED_RUN_ID} saved no --trials, profile or filters, so this resume plans with the ones given now`,
+        `run ${SEEDED_RUN_ID} saved no --trials, suite or filters, so this resume plans with the ones given now`,
       ),
       plan.warnings.join('\n'),
     )
@@ -945,13 +945,13 @@ const sandbox = fakeSandbox({ dir: new URL('../sandboxes', import.meta.url) })
 export const next = defineEnvironment('next-app', { sandbox, traits: { stack: 'next' } })
 export const vite = defineEnvironment('vite-app', { sandbox, traits: { stack: 'vite' } })
 `,
-      'evals/fam.eval.ts': `import { defineEval, regression } from 'reeval'
+      'evals/fam.eval.ts': `import { allPass, defineEval } from 'reeval'
 import { next, vite } from './env.ts'
 export default defineEval({
   environment: [next, vite],
   cases: [{ key: 'next' }, { key: 'vite' }, { key: 'both' }],
   trials: 2,
-  target: regression(),
+  gate: allPass(),
   where: ({ case: { key: k }, environment }) => k === 'both' || environment.traits.stack === k,
   async task(_c, { key: k }) { if (k === 'next') throw new Error('next fails') },
 })
@@ -1177,16 +1177,14 @@ export default defineEval({ async task() {} })
     assert.match(r.stderr, /--trials must be a whole number of at least 1 \(got abc\)/)
   })
 
-  test('a saved profile the config no longer defines names the resumed run', async () => {
-    const p = await project('resume-profile-gone', evals)
-    quitStaging(p.dir, { profile: 'gone', filters: [], tags: [] })
+  test('a saved suite the config no longer defines names the resumed run', async () => {
+    const p = await project('resume-suite-gone', evals)
+    quitStaging(p.dir, { suite: 'gone', filters: [], tags: [] })
     const r = await runCli(p.dir, ['run', '--resume', SEEDED_RUN_ID])
     assert.equal(r.code, 2, r.stdout + r.stderr)
     assert.match(
       r.stderr,
-      new RegExp(
-        `run ${SEEDED_RUN_ID} was started with profile gone, which \\S+ no longer defines`,
-      ),
+      new RegExp(`run ${SEEDED_RUN_ID} was started with suite gone, which \\S+ no longer defines`),
     )
   })
 
@@ -1203,23 +1201,23 @@ export default defineEval({ async task() {} })
 })
 
 describe('resumeSettings', () => {
-  const saved: RunInvocation = { profile: 'nightly', filters: ['a'], tags: ['slow'] }
+  const saved: RunInvocation = { suite: 'nightly', filters: ['a'], tags: ['slow'] }
 
   const at = (env: NodeJS.ProcessEnv = {}) => ({ root: join(tmpdir(), 'reeval-no-root'), env })
 
   test('fills what is left out, and a filter or tag given replaces the run’s', () => {
     const left = resumeSettings('r', saved, { filters: [] }, at())
-    assert.deepEqual(left.settings, { profile: 'nightly', filters: ['a'], tag: ['slow'] })
+    assert.deepEqual(left.settings, { suite: 'nightly', filters: ['a'], tag: ['slow'] })
     const other = resumeSettings('r', saved, { filters: ['b'], tag: ['fast'] }, at())
-    assert.deepEqual(other.settings, { profile: 'nightly', filters: ['b'], tag: ['fast'] })
+    assert.deepEqual(other.settings, { suite: 'nightly', filters: ['b'], tag: ['fast'] })
   })
 
-  test('REEVAL_PROFILE counts as naming the profile', () => {
-    const same = resumeSettings('r', saved, { filters: [] }, at({ REEVAL_PROFILE: 'nightly' }))
-    assert.equal(same.settings.profile, undefined)
+  test('REEVAL_SUITE counts as naming the suite', () => {
+    const same = resumeSettings('r', saved, { filters: [] }, at({ REEVAL_SUITE: 'nightly' }))
+    assert.equal(same.settings.suite, undefined)
     assert.throws(
-      () => resumeSettings('r', saved, { filters: [] }, at({ REEVAL_PROFILE: 'quick' })),
-      (e: unknown) => e instanceof UsageError && /with profile nightly/.test((e as Error).message),
+      () => resumeSettings('r', saved, { filters: [] }, at({ REEVAL_SUITE: 'quick' })),
+      (e: unknown) => e instanceof UsageError && /with suite nightly/.test((e as Error).message),
     )
   })
 })
@@ -1231,13 +1229,13 @@ describe('reeval run --resume of a budget-stopped record', () => {
     'reeval.config.ts': `
 import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 import { base } from './evals/envs.ts'
 export default defineConfig({
   agents: fakeAgent({}),
-  environments: base,
+  environment: base,
   judge: { model: fakeJudge({ score: 0.9 }) },
-  analysis: { model: fakeAnalysis({ vote: 'A' }) },
+  explain: { model: fakeExplain({ vote: 'A' }) },
 })
 `,
     'skills/house-greeting/SKILL.md':
@@ -1246,17 +1244,17 @@ export default defineConfig({
 import { fakeSandbox } from 'reeval/sandbox'
 const sandbox = fakeSandbox({ dir: new URL('../sandboxes', import.meta.url) })
 export const base = defineEnvironment('base', { sandbox, env: { MODE: 'base' } })
-export const skilled = base.extendEnvironment('skilled', ({ skill }) => ({
+export const skilled = base.extend('skilled', ({ skill }) => ({
   env: { MODE: 'skilled' },
   skills: [skill.local('../skills')],
 }))
 `,
-    'evals/gated.eval.ts': `import { defineEval, regression } from 'reeval'
+    'evals/gated.eval.ts': `import { allPass, defineEval, minLift } from 'reeval'
 import { base, skilled } from './envs.ts'
 export default defineEval({
   trials: 2,
-  target: regression(),
-  compare: { baseline: base, variants: [skilled], minLift: 0.5 },
+  gate: [allPass(), minLift(0.5)],
+  compare: { baseline: base, variants: [skilled] },
   questions: [{ question: 'Which is cleaner?', across: 'environment', diff: true }],
   async task(c) { await c.send('go') },
 })
@@ -1281,7 +1279,15 @@ export default defineEval({ trials: 2, async task(c) { await c.send('x') } })
     run.status = 'budget'
     for (const e of run.evals) {
       e.trials = e.trials.map((a) =>
-        cut(e, a) ? { ...a, outcome: 'skipped', error: null, files: {}, checks: [] } : a,
+        cut(e, a)
+          ? {
+              ...a,
+              outcome: 'skipped',
+              error: null,
+              finalState: { changedFiles: [], files: {}, artifacts: [] },
+              graders: [],
+            }
+          : a,
       )
     }
     writeFileSync(join(p.dir, '.reeval', 'runs', `${run.runId}.json`), JSON.stringify(run))
@@ -1341,7 +1347,7 @@ export default defineEval({ trials: 2, async task(c) { await c.send('x') } })
     assert.equal(second.status, 'complete')
     const was = first.evals.find((e) => e.name === 'gated')?.cells
     const cells = second.evals.find((e) => e.name === 'gated')?.cells
-    const meta = (c: CellRecord) => [c.key, c.role, c.gate, c.harnessKind, c.model, c.overrides]
+    const meta = (c: CellRecord) => [c.key, c.role, c.gate, c.agent, c.overrides]
     assert.deepEqual(cells?.map(meta), was?.map(meta))
   })
 
@@ -1481,7 +1487,7 @@ export default defineEval({ async task(c) { await c.send('hi'); assert.equal(1, 
     assert.equal(run.artifacts, 'all', "history.artifacts' default doesn't replace --artifacts all")
     const passed = run.evals.find((e) => e.name === 'passes')?.trials[0]
     assert.equal(passed?.outcome, 'pass')
-    assert.ok(passed?.files.trajectory, 'the passing retry keeps its trajectory')
+    assert.ok(passed?.finalState.files.trajectory, 'the passing retry keeps its trajectory')
   })
 
   test('leaves a pass and a fail as they were', async () => {

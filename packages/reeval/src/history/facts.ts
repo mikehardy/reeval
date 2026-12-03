@@ -22,7 +22,6 @@ import {
   type EffortVerdict,
   effortOf,
 } from '../view/effort.ts'
-import { gateLabel } from '../view/gate.ts'
 import { rowsOf } from './rows.ts'
 import { TOOL_CLASSES } from './tool-class.ts'
 import type { CheckTally, FingerprintParts } from './types.ts'
@@ -74,7 +73,7 @@ CREATE TABLE factor_effects_m (
 CREATE TABLE flaky_m (
   eval_key TEXT, cell_key TEXT, case_key TEXT, fingerprint TEXT, runs INTEGER, flaky_runs INTEGER,
   first_seen TEXT, last_seen TEXT, pass INTEGER, counted INTEGER, infra_error INTEGER,
-  pass_at_1 REAL, lo REAL, hi REAL, verdict TEXT, cause TEXT, min_trials INTEGER
+  pass_rate REAL, lo REAL, hi REAL, verdict TEXT, cause TEXT, min_trials INTEGER
 );
 CREATE TABLE drift_m (
   run_id TEXT, prev_run_id TEXT, eval_key TEXT, cell_key TEXT, changed TEXT,
@@ -123,13 +122,11 @@ type Cell = {
   key: string
   role: string
   variant: string | null
-  agent: string
-  agent_kind: string
-  model: string | null
+  agent_id: string
+  agent_harness: string
+  agent_model: string | null
   environment: string
   sandbox: string
-  gate: 'all' | 'any' | 'none' | 'passRate'
-  gate_pass_rate: number | null
   fingerprint: string
   comparable: string
   lift_vs: string | null
@@ -177,9 +174,6 @@ export const PART_COLUMNS = {
   threshold: ['threshold', 'fp_threshold'],
 } as const satisfies Record<keyof FingerprintParts, readonly [string, `fp_${string}`]>
 const PARTS = Object.values(PART_COLUMNS)
-
-const gateOf = (c: Cell) =>
-  c.gate === 'passRate' ? gateLabel({ passRate: c.gate_pass_rate ?? 1 }) : c.gate
 
 const r4 = (x: number | null) => (x === null ? null : Math.round(x * 10_000) / 10_000)
 const s1 = (ms: number) => Math.round(ms / 100) / 10
@@ -446,7 +440,7 @@ export function deriveFacts(db: DatabaseSync): void {
       cell_key: c.key,
       role: c.role,
       variant: c.variant,
-      agent: c.agent,
+      agent: c.agent_id,
       environment: c.environment,
       n: own?.n ?? 0,
       tools_median: own?.tools.median ?? null,
@@ -543,7 +537,7 @@ export function deriveFacts(db: DatabaseSync): void {
       contrastRows.push({
         run_id: a.run_id,
         eval_key: a.eval_key,
-        agent: a.agent,
+        agent: a.agent_id,
         sandbox: a.sandbox,
         a_key: a.key,
         b_key: b.key,
@@ -597,7 +591,7 @@ export function deriveFacts(db: DatabaseSync): void {
         factor: 'environment',
         level: v.variant ?? v.environment,
         baseline: 'baseline',
-        context: v.agent,
+        context: v.agent_id,
         run: v.run_id,
         evalKey: v.eval_key,
         pool: `${v.comparable}\0${baseline.comparable}`,
@@ -613,11 +607,11 @@ export function deriveFacts(db: DatabaseSync): void {
     for (const same of bySetup.values()) {
       const base = same[0] as Cell
       for (const other of same.slice(1)) {
-        if (other.agent === base.agent) continue
+        if (other.agent_id === base.agent_id) continue
         pairs.push({
-          factor: other.agent_kind === base.agent_kind ? 'model' : 'agent',
-          level: other.agent,
-          baseline: base.agent,
+          factor: other.agent_harness === base.agent_harness ? 'model' : 'agent',
+          level: other.agent_id,
+          baseline: base.agent_id,
           context: other.variant ?? 'baseline',
           run: other.run_id,
           evalKey: other.eval_key,
@@ -785,11 +779,8 @@ export function deriveFacts(db: DatabaseSync): void {
       const prev = list[i - 1] as Cell
       const cur = list[i] as Cell
       if (prev.fingerprint === cur.fingerprint) continue
-      // A record from before the gate was a part has none, whatever its gate: the cells' own say.
-      const changed = PARTS.filter(([name, col]) =>
-        name === 'gate' ? gateOf(prev) !== gateOf(cur) : prev[col] !== cur[col],
-      ).map(([name]) => name)
-      if (!changed.length && prev.fp_gate !== cur.fp_gate) continue
+      const changed = PARTS.filter(([, col]) => prev[col] !== cur[col]).map(([name]) => name)
+      if (!changed.length) continue
       let paths: string[] = []
       if (changed.includes('context')) {
         const a = cellContext(prev)
@@ -846,8 +837,8 @@ export function deriveFacts(db: DatabaseSync): void {
   // Factors with one level across every run can't be attributed.
   const levels = (pick: (c: Cell) => string) => [...new Set(cells.map(pick))]
   const single: Array<[string, string[]]> = [
-    ['agent', levels((c) => c.agent_kind)],
-    ['model', levels((c) => `${c.agent_kind}:${c.model ?? '-'}`)],
+    ['agent', levels((c) => c.agent_harness)],
+    ['model', levels((c) => `${c.agent_harness}:${c.agent_model ?? '-'}`)],
     ['sandbox', levels((c) => c.sandbox)],
   ]
   if (cells.length && !cells.some((c) => c.role === 'variant')) {
@@ -951,7 +942,7 @@ export function deriveFacts(db: DatabaseSync): void {
       pass,
       counted: pass + fail,
       infra_error: infra,
-      pass_at_1: round3(pass / (pass + fail)),
+      pass_rate: round3(pass / (pass + fail)),
       lo: round3(w.low),
       hi: round3(w.high),
       verdict: pass + fail >= FLAKY_MIN_TRIALS ? 'flaky' : 'mixed',

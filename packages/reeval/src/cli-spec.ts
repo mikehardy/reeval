@@ -33,7 +33,8 @@ export const FLAGS = {
   'fail-on-regression': { type: 'boolean' },
   trials: { type: 'string' },
   run: { type: 'string' },
-  profile: { type: 'string' },
+  suite: { type: 'string', short: 's' },
+  'no-suite': { type: 'boolean' },
   'dry-run': { type: 'boolean' },
   force: { type: 'boolean' },
   provider: { type: 'string' },
@@ -116,7 +117,7 @@ export type Flags = { -readonly [K in FlagName]?: FlagValue<(typeof FLAGS)[K]> }
 
 /** One row of a command's options in its help. */
 export type OptionHelp = {
-  /** The flags as help shows them: `--profile <name>`, `-v, --verbose`. */
+  /** The flags as help shows them: `-s, --suite <name>`, `-v, --verbose`. */
   flags: string
   /** What the flag does; a second line follows a `\n`. */
   help: string
@@ -151,7 +152,8 @@ export type CommandSpec = {
 }
 
 export const RUN_FLAGS: FlagName[] = [
-  'profile',
+  'suite',
+  'no-suite',
   'dry-run',
   'json',
   'force',
@@ -182,7 +184,7 @@ export const RUN_FLAGS: FlagName[] = [
 const HISTORY_STORE: OptionHelp[] = [
   { flags: '--offline', help: "Read the history store's local copy without pulling" },
   { flags: '--all-branches', help: "Include every branch's runs, not only HEAD's" },
-  { flags: '--profile <name>', help: 'Profile whose history store to use' },
+  { flags: '-s, --suite <name>', help: 'Suite whose history store to use' },
 ]
 
 const CLOUD_TARGET: OptionHelp[] = [
@@ -235,8 +237,12 @@ export const COMMANDS: Record<string, CommandSpec> = {
     description: 'Run evals matching path, name or cell filters',
     options: [
       {
-        flags: '--profile <name>',
-        help: 'Profile from reeval.config.ts (default: defaultProfile)',
+        flags: '-s, --suite <name>',
+        help: 'Suite from reeval.config.ts (default: defaultSuite)',
+      },
+      {
+        flags: '--no-suite',
+        help: 'Run without any suite, bypassing defaultSuite and REEVAL_SUITE',
       },
       { flags: '--dry-run', help: 'Show the plan without running' },
       { flags: '--json', help: 'Print results as JSON on stdout' },
@@ -279,7 +285,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
   },
   attach: {
-    flags: ['ui', 'log-order', 'log-prefix', 'output-logs', 'download', 'profile'],
+    flags: ['ui', 'log-order', 'log-prefix', 'output-logs', 'download', 'suite'],
     positionals: 1,
     group: 'Run evals',
     usage: 'attach [run|file|url]',
@@ -288,7 +294,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     options: [
       { flags: '--ui --log-order --log-prefix --output-logs', help: 'Same as reeval run' },
       { flags: '--download', help: "Download a cloud run's files when it ends", hidden: true },
-      { flags: '--profile <name>', help: 'Profile whose history takes the download', hidden: true },
+      { flags: '-s, --suite <name>', help: 'Suite whose history takes the download', hidden: true },
     ],
   },
   login: {
@@ -392,7 +398,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
           'project',
           'no-wait',
           'skip-secret-scan',
-          'profile',
+          'suite',
           'offline',
           'all-branches',
           'out',
@@ -429,14 +435,15 @@ export const COMMANDS: Record<string, CommandSpec> = {
     },
   },
   bundle: {
-    flags: ['profile', 'trials', 'tag', 'trait', 'out'],
+    flags: ['suite', 'no-suite', 'trials', 'tag', 'trait', 'out'],
     positionals: Number.POSITIVE_INFINITY,
     group: 'Run evals',
     hidden: true,
     usage: 'bundle [filter...]',
     summary: "Package a run's plan and files as a .tar.gz",
     options: [
-      { flags: '--profile <name>', help: 'Profile to plan with' },
+      { flags: '-s, --suite <name>', help: 'Suite to plan with' },
+      { flags: '--no-suite', help: 'Plan without any suite' },
       { flags: '--trials --tag --trait', help: 'Same as reeval run' },
       { flags: '--out <file>', help: 'Output file (default: <project>.bundle.tar.gz)' },
     ],
@@ -455,7 +462,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
   },
   record: {
-    flags: ['artifacts', 'allow-incomplete', 'skip-secret-scan', 'profile'],
+    flags: ['artifacts', 'allow-incomplete', 'skip-secret-scan', 'suite'],
     positionals: Number.POSITIVE_INFINITY,
     runRef: true,
     group: 'Results',
@@ -469,11 +476,11 @@ export const COMMANDS: Record<string, CommandSpec> = {
       },
       { flags: '--allow-incomplete', help: 'Allow an incomplete run with --artifacts' },
       { flags: '--skip-secret-scan', help: 'Record despite secret scan findings' },
-      { flags: '--profile <name>', help: 'Profile whose history store to use' },
+      { flags: '-s, --suite <name>', help: 'Suite whose history store to use' },
     ],
   },
   history: {
-    flags: ['limit', 'all', 'json', 'original', 'profile', 'offline', 'all-branches'],
+    flags: ['limit', 'all', 'json', 'original', 'suite', 'offline', 'all-branches'],
     positionals: Number.POSITIVE_INFINITY,
     group: 'Results',
     usage: 'history [filter]',
@@ -494,7 +501,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       'out',
       'original',
       'regrades',
-      'profile',
+      'suite',
       'offline',
       'all-branches',
     ],
@@ -514,7 +521,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
   },
   export: {
-    flags: ['format', 'out', 'profile', 'offline', 'all-branches'],
+    flags: ['format', 'out', 'suite', 'offline', 'all-branches'],
     positionals: 1,
     runRef: true,
     group: 'Results',
@@ -530,34 +537,34 @@ export const COMMANDS: Record<string, CommandSpec> = {
       ...HISTORY_STORE,
     ],
   },
-  compare: {
+  diff: {
     flags: [
       'md',
       'json',
       'fail-on-regression',
       'verbose',
       'original',
-      'profile',
+      'suite',
       'offline',
       'all-branches',
     ],
     positionals: 2,
     runRef: true,
     group: 'Results',
-    usage: 'compare [base] [head]',
-    summary: 'Compare two runs',
-    description: 'Compare two runs (default base: nearest recorded ancestor)',
+    usage: 'diff [base] [head]',
+    summary: 'Diff two runs',
+    description: 'Diff two runs (default base: nearest recorded ancestor)',
     options: [
       { flags: '--md', help: 'Output as Markdown' },
       { flags: '--json', help: 'Output as JSON' },
       { flags: '--fail-on-regression', help: 'Exit 1 on a regression' },
       { flags: '-v, --verbose', help: 'Also show lift, effort and variant comparisons' },
-      { flags: '--original', help: 'Compare grades as recorded, without regrades' },
+      { flags: '--original', help: 'Diff grades as recorded, without regrades' },
       ...HISTORY_STORE,
     ],
   },
   regrade: {
-    flags: ['tag', 'grader', 'since', 'at', 'dry-run', 'yes', 'profile', 'all-branches'],
+    flags: ['tag', 'grader', 'since', 'at', 'dry-run', 'yes', 'suite', 'all-branches'],
     positionals: Number.POSITIVE_INFINITY,
     group: 'Results',
     usage: 'regrade [filter...]',
@@ -571,12 +578,12 @@ export const COMMANDS: Record<string, CommandSpec> = {
       { flags: '--at <ref>', help: 'The runs at a git ref: a tag, a branch or a SHA' },
       { flags: '--dry-run', help: 'Show the plan without regrading' },
       { flags: '-y, --yes', help: 'Regrade without asking' },
-      { flags: '--profile <name>', help: 'Profile whose graders and judge to use' },
+      { flags: '-s, --suite <name>', help: 'Suite whose graders and history to use' },
       { flags: '--all-branches', help: "Include every branch's runs, not only HEAD's" },
     ],
   },
   checkout: {
-    flags: ['profile', 'offline', 'all-branches'],
+    flags: ['suite', 'offline', 'all-branches'],
     positionals: 2,
     runRef: true,
     group: 'Results',
@@ -586,7 +593,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     options: HISTORY_STORE,
   },
   sync: {
-    flags: ['profile', 'debug', 'push-only'],
+    flags: ['suite', 'debug', 'push-only'],
     positionals: Number.POSITIVE_INFINITY,
     runRef: true,
     group: 'Results',
@@ -595,11 +602,11 @@ export const COMMANDS: Record<string, CommandSpec> = {
     options: [
       { flags: '--debug', help: "Also download the runs' debug data (default: latest)" },
       { flags: '--push-only', help: 'Upload only' },
-      { flags: '--profile <name>', help: 'Profile whose history store to use' },
+      { flags: '-s, --suite <name>', help: 'Suite whose history store to use' },
     ],
   },
   query: {
-    flags: ['json', 'schema', 'rebuild', 'run', 'profile', 'offline'],
+    flags: ['json', 'schema', 'rebuild', 'run', 'suite', 'offline'],
     positionals: Number.POSITIVE_INFINITY,
     group: 'Results',
     usage: 'query [sql | view]',
@@ -611,7 +618,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       { flags: '--schema', help: 'List every table and column' },
       { flags: '--rebuild', help: 'Rebuild the history database' },
       { flags: '--offline', help: "Read the history store's local copy without pulling" },
-      { flags: '--profile <name>', help: 'Profile whose history store to use' },
+      { flags: '-s, --suite <name>', help: 'Suite whose history store to use' },
     ],
   },
   explain: {
@@ -625,7 +632,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       'context',
       'dry-run',
       'no-cache',
-      'profile',
+      'suite',
       'offline',
       'all-branches',
     ],
@@ -640,7 +647,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
         help: 'Run to compare with, or none (default: nearest recorded ancestor)',
       },
       { flags: '--eval <filter>', help: 'Only matching evals' },
-      { flags: '--save', help: "Save the analysis to the run's history folder" },
+      { flags: '--save', help: "Save the explanation to the run's history folder" },
       { flags: '--push', help: 'With --save, also upload it to the cloud studio' },
       { flags: '--context', help: 'Print the digest for your own agent, without calling a model' },
       { flags: '--dry-run', help: 'Show the digest size and cache key' },
@@ -666,7 +673,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
   },
   mcp: {
-    flags: ['http', 'port', 'host', 'token', 'profile', 'offline', 'all-branches'],
+    flags: ['http', 'port', 'host', 'token', 'suite', 'offline', 'all-branches'],
     positionals: 0,
     group: 'Studio and agents',
     usage: 'mcp',
@@ -681,7 +688,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     ],
   },
   studio: {
-    flags: ['port', 'no-open', 'no-scratch', 'profile'],
+    flags: ['port', 'no-open', 'no-scratch', 'suite'],
     positionals: 1,
     runRef: true,
     group: 'Studio and agents',
@@ -692,7 +699,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
       { flags: '--port <n>', help: 'First port to try (default: 4984)' },
       { flags: '--no-open', help: 'Print the URL without opening a browser' },
       { flags: '--no-scratch', help: 'Hide unrecorded runs' },
-      { flags: '--profile <name>', help: 'Profile whose history store to use' },
+      { flags: '-s, --suite <name>', help: 'Suite whose history store to use' },
     ],
     sub: {
       share: {
@@ -705,7 +712,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
           'skip-secret-scan',
           'org',
           'project',
-          'profile',
+          'suite',
           'offline',
           'all-branches',
         ],
@@ -736,12 +743,13 @@ export const COMMANDS: Record<string, CommandSpec> = {
     summary: 'Build, list and clean sandbox images',
     sub: {
       build: {
-        flags: ['profile', 'dry-run', 'force', 'registry', 'push'],
+        flags: ['suite', 'no-suite', 'dry-run', 'force', 'registry', 'push'],
         positionals: Number.POSITIVE_INFINITY,
         usage: 'image build [filter...]',
         summary: 'Build the sandbox images the evals need',
         options: [
-          { flags: '--profile <name>', help: 'Profile to plan with' },
+          { flags: '-s, --suite <name>', help: 'Suite to plan with' },
+          { flags: '--no-suite', help: 'Plan without any suite' },
           { flags: '--force', help: 'Rebuild every image' },
           { flags: '--registry <prefix>', help: 'Registry to pull images from before building' },
           { flags: '--push', help: 'Push built images to --registry' },
@@ -749,22 +757,22 @@ export const COMMANDS: Record<string, CommandSpec> = {
         ],
       },
       list: {
-        flags: ['profile', 'json'],
+        flags: ['suite', 'json'],
         positionals: Number.POSITIVE_INFINITY,
         usage: 'image list [filter...]',
         summary: 'List saved boat() and daytona() image snapshots',
         options: [
-          { flags: '--profile <name>', help: 'Profile to plan with' },
+          { flags: '-s, --suite <name>', help: 'Suite to plan with' },
           { flags: '--json', help: 'Output as JSON' },
         ],
       },
       clean: {
-        flags: ['profile', 'provider', 'older-than', 'all', 'dry-run'],
+        flags: ['suite', 'provider', 'older-than', 'all', 'dry-run'],
         positionals: 0,
         usage: 'image clean',
         summary: 'Delete unused boat() and daytona() image snapshots',
         options: [
-          { flags: '--profile <name>', help: 'Profile to plan with' },
+          { flags: '-s, --suite <name>', help: 'Suite to plan with' },
           { flags: '--provider <name>', help: 'Only boat or daytona' },
           {
             flags: '--older-than <duration>',
@@ -791,7 +799,7 @@ export const INSTEAD: Record<string, string> = {
 }
 
 /** What reeval is, in one line: bare `reeval`, `--help` and the package's description say it. */
-export const TAGLINE = 'Evaluation runner for SDKs, CLIs, MCP servers, and docs.'
+export const TAGLINE = 'Evaluation harness for SDKs, CLIs, MCP servers, and docs.'
 
 const RUN_REF = 'A run is latest, latest~N, a run id or its prefix, or a git SHA prefix.'
 

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { shellQuote } from '@reeval/sandbox-docker/process'
-import { hostModel } from '../analysis/model.ts'
 import {
   allocatePort,
   cacheLabel,
@@ -21,6 +20,7 @@ import { captureUseSpend, runJourney, type StepShot } from '../capture/use.ts'
 import { untraced } from '../debug/docker.ts'
 import { debugLog } from '../debug/trial.ts'
 import { getRunContext } from '../engine/runtime.ts'
+import { hostModel } from '../explain/model.ts'
 import { gatewayScope, resolveModelGateway } from '../gateway/models.ts'
 import { openRouterFallbacks } from '../gateway/openrouter-models.ts'
 import { vertexSettingsIn } from '../gateway/vertex.ts'
@@ -61,7 +61,7 @@ const languageModel = (model: unknown) =>
  */
 function defaultCaptureModel(a: Trial): string | undefined {
   try {
-    return languageModel(getRunContext().config.analysis.model) ?? languageModel(a.spec.judge.model)
+    return languageModel(getRunContext().config.explain.model) ?? languageModel(a.spec.judge.model)
   } catch {
     return undefined
   }
@@ -443,8 +443,8 @@ async function shot(
         remaining,
         onStep,
         loadModel: async (name) => {
-          const { config, profile } = getRunContext()
-          const scope = gatewayScope(config, profile)
+          const { config } = getRunContext()
+          const scope = gatewayScope(config)
           const gateway = resolveModelGateway(name, undefined, scope, 'capture model')
           return hostModel(name, gateway, 'capture model', {
             fallbacks: openRouterFallbacks(scope.gateways),

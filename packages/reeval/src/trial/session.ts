@@ -552,9 +552,9 @@ function startHarness(
   box: Sandbox,
   options: Parameters<Harness['start']>[2],
 ): Promise<HarnessSession> {
-  const { harness: descriptor } = a.spec
+  const { agent: descriptor } = a.spec
   return startWithRetry((signal) => harness.start(box, signal, options, trialLog), {
-    kind: descriptor.kind,
+    kind: descriptor.harness,
     timeoutMs: startTimeoutMs(descriptor),
     signal: a.signal,
     onRetry: (retry) => {
@@ -587,10 +587,10 @@ export async function startSession(
     ...(a.hosts && { hosts: a.hosts }),
     ...(a.base && { base: a.base }),
     ...(onMachine(spec.sandbox) && { pluginBuilds: builtPlugins(spec.environment.layers) }),
-    harness: spec.harness,
-    brokering: brokeringFor(spec.harness, spec.vertex),
-    ...(agentOf(spec.harness, spec.vertex)?.keychainTrust && { keychainTrust: true }),
-    expectedBlocked: expectedBlockedFor(spec.harness, env.plugins.length > 0, spec.vertex)?.hosts,
+    harness: spec.agent,
+    brokering: brokeringFor(spec.agent, spec.vertex),
+    ...(agentOf(spec.agent, spec.vertex)?.keychainTrust && { keychainTrust: true }),
+    expectedBlocked: expectedBlockedFor(spec.agent, env.plugins.length > 0, spec.vertex)?.hosts,
     substitutions: env.substitutions,
     egress: spec.egress,
     onWarning: (text) => a.report({ kind: 'warning', text }),
@@ -630,7 +630,7 @@ export async function startSession(
     debugLog('broker', `gateway swaps in ${agent.join(', ') || 'nothing'} for the agent`)
   }
   if (env.workspace) await copyWorkspace(box, env.workspace, a.signal)
-  const skillDir = workspaceSkillDir(spec.harness)
+  const skillDir = workspaceSkillDir(spec.agent)
   const skillFileList = env.workspaceSkills.map((skill) => ({
     skill,
     files: skillFiles(skill).map((f) => ({
@@ -674,14 +674,14 @@ export async function startSession(
     )
   }
   const plugins = await copyPlugins(a, box, env)
-  const layout = layoutOf(spec.harness)
+  const layout = layoutOf(spec.agent)
   if (layout.pluginUnpack && plugins.length) {
     await writeUnpackedPlugins(a, box, env, plugins, layout.pluginUnpack)
   }
   for (const skill of env.skills) {
     debugLog(
       'env',
-      `skill ${skill.name} → the harness adapter places it (~/${layout.harnessSkillDir}/${skill.name}/ for ${spec.harness.kind === 'fake' ? `the fake ${spec.harness.layout ?? 'cursor'} layout` : spec.harness.kind})`,
+      `skill ${skill.name} → the harness adapter places it (~/${layout.harnessSkillDir}/${skill.name}/ for ${spec.agent.harness === 'fake' ? `the fake ${spec.agent.layout ?? 'cursor'} layout` : spec.agent.harness})`,
     )
   }
   for (const [name, server] of Object.entries(env.mcp)) {
@@ -696,7 +696,7 @@ export async function startSession(
     a.record.setupProcesses = running
     debugLog(
       'env',
-      `setup left ${running.length} process${running.length === 1 ? '' : 'es'} running with ${[...new Set(running.flatMap((p) => p.secrets))].join(', ')} (to: 'checks', no hosts) in the environment: ${running.map((p) => clip(p.command, 80)).join('; ')}`,
+      `setup left ${running.length} process${running.length === 1 ? '' : 'es'} running with ${[...new Set(running.flatMap((p) => p.secrets))].join(', ')} (to: 'graders', no hosts) in the environment: ${running.map((p) => clip(p.command, 80)).join('; ')}`,
     )
   }
   await snapshot(box, a.signal)
@@ -713,9 +713,9 @@ export async function startSession(
   if (layout.pluginPlacement === 'namespaced') {
     await writePluginMcp(box, env, plugins, timed.servers)
   }
-  const harness = await createHarness(spec.harness, spec.sandbox, spec.vertex)
+  const harness = await createHarness(spec.agent, spec.sandbox, spec.vertex)
   const harnessStart = performance.now()
-  debugLog('harness', `starting ${harnessId(spec.harness)}: bootstrap and session`)
+  debugLog('harness', `starting ${harnessId(spec.agent)}: bootstrap and session`)
   const session = await startHarness(a, harness, box, {
     skills: env.skills,
     workspaceSkills: env.workspaceSkills.map((s) => s.name),
@@ -724,7 +724,7 @@ export async function startSession(
   })
   debugLog(
     'harness',
-    `${harnessId(spec.harness)} session ready in ${formatDuration(performance.now() - harnessStart)}`,
+    `${harnessId(spec.agent)} session ready in ${formatDuration(performance.now() - harnessStart)}`,
   )
   a.session = session
   // The sampler started with the sandbox; the eval's body waits for it, so it's measured whole.

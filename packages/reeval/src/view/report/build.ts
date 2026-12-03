@@ -1,15 +1,16 @@
+import { gatesLabel } from '../../gate.ts'
 import { caseName } from '../../history/cases.ts'
 import type { CellRecord, EvalEntry, RunRecord, TrialRecord } from '../../history/types.ts'
 import { COMPARE_TRIALS, containsZero, liftInterval } from '../../stats.ts'
-import { targetLabel } from '../../target.ts'
 import type { CapturePageFile, GradeRecord, TrialFailure } from '../../types.ts'
 import { totalTokens } from '../../usage.ts'
-import type { AnalysisDoc } from '../analysis.ts'
 import type { TrialFacts } from '../classify.ts'
 import type { CompareRow, StackChange } from '../compare.ts'
 import { contrastsOf } from '../contrasts.ts'
 import { runCost } from '../cost.ts'
 import { effortSample, filesChanged, formatCount, formatSeconds } from '../effort.ts'
+import type { Explanation } from '../explain.ts'
+import { cellIsGated } from '../gate.ts'
 import { labeledJudgments } from '../judgments.ts'
 import { isUngatedMiss, trialAnswerRows } from '../model.ts'
 import type { RunRemarks } from '../remarks.ts'
@@ -82,7 +83,7 @@ import type {
 
 export type RunReportOptions = {
   remarks?: RunRemarks | null
-  analysis?: AnalysisDoc | null
+  explanation?: Explanation | null
   /** `.capture.json` files read beside the record, by `ArtifactRef.capture.page.path`. */
   pages?: ReadonlyMap<string, CapturePageFile>
   /**
@@ -201,8 +202,8 @@ function trialDiffStats(a: TrialRecord): {
   added: number | null
   removed: number | null
 } {
-  const files = filesChanged(a.changedFiles)
-  const withLines = a.changedFiles.filter((f) => {
+  const files = filesChanged(a.finalState.changedFiles)
+  const withLines = a.finalState.changedFiles.filter((f) => {
     const row = f as { added?: number; removed?: number; lockfile?: boolean }
     return (
       !isLockfilePath(f.path) &&
@@ -216,7 +217,7 @@ function trialDiffStats(a: TrialRecord): {
   }
   let added = 0
   let removed = 0
-  for (const f of a.changedFiles) {
+  for (const f of a.finalState.changedFiles) {
     const row = f as { added?: number; removed?: number; lockfile?: boolean }
     if (isLockfilePath(f.path) || row.lockfile) continue
     added += row.added ?? 0
@@ -294,7 +295,7 @@ type Ctx = {
   ids: TrialIdMap
   linkBase?: string
   remarks: RunRemarks | null
-  analysis: AnalysisDoc | null
+  explanation: Explanation | null
   pages?: ReadonlyMap<string, CapturePageFile>
   facts?: ReadonlyMap<string, TrialFacts>
   prior: RunReportOptions['prior']
@@ -338,7 +339,7 @@ function deriveTally(evals: EvalEntry[]): RunTally {
   for (const e of evals) {
     for (const a of e.trials) {
       const cell = cellOf(e, a.cell)
-      const ungated = cell?.gate === 'none'
+      const ungated = cell ? !cellIsGated(e.cells, cell, e.gated) : false
       if (a.outcome === 'skipped') {
         skipped++
         continue
@@ -429,7 +430,7 @@ function buildHeader(ctx: Ctx): RunHeader {
     startedAt: record.startedAt,
     author: record.author,
     reeval: record.stack.reeval,
-    profile: record.profile?.name ?? null,
+    suite: record.suite ?? null,
     scope: runScope(record),
     trialsPerCell: trialsPerCell(evals),
     wall: durationFigure(record.durationMs),
@@ -704,7 +705,7 @@ function targetHeadline(
     primary: {
       kind: 'target',
       result: targetNumber(result),
-      target: targetLabel(result.target),
+      target: gatesLabel(result.gates) || 'ungated',
       standing: s,
     },
     fairness: 'clear',
@@ -892,7 +893,7 @@ function chooseHeadline(
   if (assertions.length > 0) {
     const gated = e.trials.filter((a) => {
       const cell = cellOf(e, a.cell)
-      return cell && cell.gate !== 'none' && countedOutcome(a.outcome)
+      return cell && cellIsGated(e.cells, cell, e.gated) && countedOutcome(a.outcome)
     })
     const pool = gated.length ? gated : e.trials.filter((a) => countedOutcome(a.outcome))
     // A trial "passes" the headline when every applicable assertion passed.
@@ -1594,7 +1595,7 @@ function buildCaptures(
     }
   >()
   for (const a of e.trials) {
-    const arts = a.files.artifacts ?? []
+    const arts = a.finalState.artifacts
     if (!arts.length) continue
     const ref = trialRef(ids, e, a, linkBase, hrefs, hrefByKey)
     if (!ref) continue
@@ -1749,8 +1750,8 @@ function buildEvalSection(ctx: Ctx, e: EvalEntry, displayName: string): EvalSect
   else primary = buildTaskResults(e)
 
   const insights: ReportClaim[] = []
-  if (ctx.analysis) {
-    const body = ctx.analysis.analysis
+  if (ctx.explanation) {
+    const body = ctx.explanation.explain
     for (const claim of [...body.whatHappened, ...body.results, ...body.why]) {
       insights.push({
         role: 'finding',
@@ -1787,14 +1788,11 @@ function buildEvalSection(ctx: Ctx, e: EvalEntry, displayName: string): EvalSect
     qualitative: buildQualitative(e, ctx.ids, ctx.linkBase, ctx.hrefs, ctx.hrefByKey),
     captures: buildCaptures(e, ctx.ids, ctx.linkBase, ctx.hrefs, ctx.hrefByKey, ctx.pages),
     failures: buildFailures(e, ctx.ids, ctx.linkBase, ctx.hrefs, ctx.hrefByKey, ctx.remarks),
-    ...(e.target ? { target: targetLabel(e.target) } : {}),
+    ...(e.gates.length ? { target: gatesLabel(e.gates) } : {}),
     ...(e.scores
       ? {
           scores: {
-            meanScore: shareFigure(
-              e.scores.meanScore,
-              e.target?.kind === 'metric' ? e.target.threshold : undefined,
-            ),
+            meanScore: shareFigure(e.scores.meanScore, e.minScore),
             passAtK: shareFigure(e.scores.passAtK),
             passHatK: shareFigure(e.scores.passHatK),
           },
@@ -1980,20 +1978,20 @@ function buildRoster(evals: EvalEntry[], record: RunRecord): RosterRow[] {
 function buildRollup(
   sections: EvalSection[],
   evals: EvalEntry[],
-  analysis: AnalysisDoc | null,
+  explanation: Explanation | null,
 ): ExecutiveRollup | null {
-  if (sections.length < 2 && !analysis?.analysis.tldr) return null
-  const lead: ReportClaim | null = analysis?.analysis.tldr
+  if (sections.length < 2 && !explanation?.explain.tldr) return null
+  const lead: ReportClaim | null = explanation?.explain.tldr
     ? {
         role: 'finding',
-        text: analysis.analysis.tldr,
-        confidence: analysis.analysis.confidence.overall,
+        text: explanation.explain.tldr,
+        confidence: explanation.explain.confidence.overall,
         cites: [],
         action: null,
       }
     : null
-  const findings: ReportClaim[] = analysis
-    ? [...analysis.analysis.whatHappened, ...analysis.analysis.results].map((c) => ({
+  const findings: ReportClaim[] = explanation
+    ? [...explanation.explain.whatHappened, ...explanation.explain.results].map((c) => ({
         role: 'finding' as const,
         text: c.text,
         confidence: c.confidence,
@@ -2025,12 +2023,12 @@ function buildRollup(
   }
 }
 
-function buildActions(analysis: AnalysisDoc | null): ReportClaim[] {
-  if (!analysis) return []
-  return analysis.analysis.actions.map((a) => ({
+function buildActions(explanation: Explanation | null): ReportClaim[] {
+  if (!explanation) return []
+  return explanation.explain.actions.map((a) => ({
     role: 'action' as const,
     text: a.title,
-    confidence: analysis.analysis.confidence.overall,
+    confidence: explanation.explain.confidence.overall,
     cites: [],
     action: {
       kind: a.kind,
@@ -2116,9 +2114,11 @@ function buildTrialIndex(ctx: Ctx): TrialIndexRow[] {
                     : `${diffStats.files} files, ${diffLinesText(diffStats.added, diffStats.removed)}`,
               },
         links: {
-          trajectory: a.files.trajectory ? withBase(linkBase, a.files.trajectory.path) : null,
-          diff: a.files.diff ? withBase(linkBase, a.files.diff.path) : null,
-          captures: (a.files.artifacts ?? []).map((art) => ({
+          trajectory: a.finalState.files.trajectory
+            ? withBase(linkBase, a.finalState.files.trajectory.path)
+            : null,
+          diff: a.finalState.files.diff ? withBase(linkBase, a.finalState.files.diff.path) : null,
+          captures: a.finalState.artifacts.map((art) => ({
             name: art.name,
             href: withBase(linkBase, art.path),
           })),
@@ -2148,7 +2148,7 @@ export function buildRunReport(record: RunRecord, options: RunReportOptions = {}
     ids,
     linkBase: options.links?.base,
     remarks: options.remarks ?? null,
-    analysis: options.analysis ?? null,
+    explanation: options.explanation ?? null,
     pages: options.pages,
     facts: options.facts,
     prior: options.prior ?? null,
@@ -2163,19 +2163,19 @@ export function buildRunReport(record: RunRecord, options: RunReportOptions = {}
 
   const sections = evals.map((e) => buildEvalSection(ctx, e, names.get(e.key) ?? e.name))
   const single = sections.length === 1
-  const rollup = buildRollup(sections, evals, ctx.analysis)
+  const rollup = buildRollup(sections, evals, ctx.explanation)
   const roster = buildRoster(evals, record)
 
   return {
-    reportVersion: 5,
+    reportVersion: 6,
     runId: record.runId,
     single,
     header,
     integrity: buildIntegrity(ctx),
-    rollup: single && !ctx.analysis?.analysis.tldr ? null : rollup,
+    rollup: single && !ctx.explanation?.explain.tldr ? null : rollup,
     roster,
     evals: sections,
-    actions: buildActions(ctx.analysis),
+    actions: buildActions(ctx.explanation),
     provenance: provenanceState(record, options.links?.record),
     trials: buildTrialIndex(ctx),
   }

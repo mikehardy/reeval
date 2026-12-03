@@ -70,15 +70,15 @@ for (const row of harnesses.filter((r) => !r.harness)) {
       assert.match(readFileSync(log, 'utf8'), /Z teardown /)
     })
 
-    test('a second identical run: reeval compare says "same"', { timeout: 600_000 }, async () => {
+    test('a second identical run: reeval diff says "same"', { timeout: 600_000 }, async () => {
       assert.ok(dir, 'the first run failed')
       ok(await runCli(dir, ['run', '--record'], { env, timeoutMs: 540_000 }), 'reeval run --record')
       assert.deepEqual(recordedRuns(dir).length, 2)
       const { run } = readRun(dir, { history: HISTORY })
       runs.push(run.runId)
       const cmp = json<{ rows: Array<{ status: string; changes?: string[] }> }>(
-        await runCli(dir, ['compare', runs[0] as string, runs[1] as string, '--json'], { env }),
-        'reeval compare',
+        await runCli(dir, ['diff', runs[0] as string, runs[1] as string, '--json'], { env }),
+        'reeval diff',
       )
       assert.deepEqual(
         cmp.rows.map((r) => [r.status, r.changes ?? []]),

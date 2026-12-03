@@ -8,6 +8,7 @@ import { loadConfig } from '../src/config.ts'
 import { type FromWorker, PROTOCOL, type ToWorker } from '../src/engine/protocol.ts'
 import {
   declarePlanned,
+  getConfigGraders,
   getRunContext,
   registerGroup,
   registerTest,
@@ -96,7 +97,7 @@ async function evalFile(
     stagingDir: join(root, '.reeval/staging/run'),
     concurrency: 4,
     tags: [],
-    profile: null,
+    suite: null,
   } as RunContext
   return { root, file, run, id: slug }
 }
@@ -450,5 +451,122 @@ registerTest('never', { mode: 'run' }, async () => {})
     await assert.rejects(bad, /^Error: no machine$/)
     c.disconnect()
     await c.exit
+  })
+
+  test('loads runtime config and suite graders when configPath and hasRuntimeGraders are set', async () => {
+    const root = tempDir('worker-graders')
+    mkdirSync(join(root, 'evals'), { recursive: true })
+    mkdirSync(join(root, 'node_modules'), { recursive: true })
+    mkdirSync(join(root, 'sandboxes'), { recursive: true })
+    try {
+      symlinkSync(pkgRoot, join(root, 'node_modules/reeval'))
+    } catch {
+      symlinkSync(pkgRoot, join(root, 'node_modules/reeval'), 'junction')
+    }
+    const configPath = join(root, 'reeval.config.ts')
+    writeFileSync(
+      configPath,
+      `import { defineConfig, defineGrader, defineSuite } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+import { fakeSandbox } from 'reeval/sandbox'
+const fromCfg = defineGrader('from-cfg', { grade: () => 1 })
+const fromSuite = defineGrader('from-suite', { grade: () => 1 })
+export default defineConfig({
+  agents: fakeAgent(),
+  sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }),
+  graders: process.env.W_SUITE_ONLY === '1' ? undefined : [fromCfg],
+  suites: [defineSuite('extra', { graders: [fromSuite] }), defineSuite('plain', {})],
+})
+`,
+    )
+    const file = join(root, 'evals/g.eval.ts')
+    writeFileSync(
+      file,
+      `import { defineEval } from 'reeval'
+export default defineEval({ skip: true, async task() {} })
+`,
+    )
+
+    // 1. Config-only runtime grader (no suite).
+    {
+      const config = await loadConfig(configPath)
+      const c = fakeChannel()
+      startWorker(c.channel)
+      c.send({
+        t: 'init',
+        file,
+        select: null,
+        run: {
+          runId: 'w-cfg',
+          config,
+          configPath,
+          stagingDir: join(root, '.reeval/staging/w-cfg'),
+          concurrency: 4,
+          tags: [],
+          suite: null,
+        } as RunContext,
+      })
+      await c.exit
+      assert.deepEqual(
+        getConfigGraders().map((g) => g.name),
+        ['from-cfg'],
+      )
+    }
+
+    // 2. Suite-only runtime grader (config has none).
+    process.env.W_SUITE_ONLY = '1'
+    try {
+      const config = await loadConfig(configPath)
+      const extraSuite = { ...config.suites.extra!, reason: 'flag' as const }
+      const plainSuite = { ...config.suites.plain!, reason: 'flag' as const }
+
+      {
+        const c = fakeChannel()
+        startWorker(c.channel)
+        c.send({
+          t: 'init',
+          file,
+          select: null,
+          run: {
+            runId: 'w-suite',
+            config,
+            configPath,
+            stagingDir: join(root, '.reeval/staging/w-suite'),
+            concurrency: 4,
+            tags: [],
+            suite: extraSuite,
+          } as RunContext,
+        })
+        await c.exit
+        assert.deepEqual(
+          getConfigGraders().map((g) => g.name),
+          ['from-suite'],
+        )
+      }
+
+      // 3. Suite with no runtime graders (config has none).
+      {
+        const c = fakeChannel()
+        startWorker(c.channel)
+        c.send({
+          t: 'init',
+          file,
+          select: null,
+          run: {
+            runId: 'w-plain',
+            config,
+            configPath,
+            stagingDir: join(root, '.reeval/staging/w-plain'),
+            concurrency: 4,
+            tags: [],
+            suite: plainSuite,
+          } as RunContext,
+        })
+        await c.exit
+        assert.deepEqual(getConfigGraders(), [])
+      }
+    } finally {
+      delete process.env.W_SUITE_ONLY
+    }
   })
 })

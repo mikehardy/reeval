@@ -232,7 +232,7 @@ describe('reeval regrade', () => {
     // The run on today's graders, before the regrade: compare reads its grader changed.
     const head = await runCli(p.dir, ['run', '--record'])
     assert.equal(head.code, 1, head.stdout + head.stderr)
-    const before = await cli(p.dir, ['compare', '--json'])
+    const before = await cli(p.dir, ['diff', '--json'])
     const row = (
       JSON.parse(before) as { rows: Array<{ id: string; status: string; changes?: string[] }> }
     ).rows[0]
@@ -262,7 +262,7 @@ describe('reeval regrade', () => {
       'the removed grader kept',
     )
     assert.deepEqual(first.graders, ['quality'])
-    const after = JSON.parse(await cli(p.dir, ['compare', '--json'])) as {
+    const after = JSON.parse(await cli(p.dir, ['diff', '--json'])) as {
       rows: Array<{ status: string; changes?: string[] }>
     }
     assert.equal(after.rows[0]?.status, 'same', JSON.stringify(after.rows[0]))
@@ -539,9 +539,9 @@ export const quality = defineGrader('quality', {
       artifacts: 'all',
       judge: '{ model: fakeJudge({ score: 0.2 }) }',
       graders: quality(0),
-      evalSrc: `import { defineEval, regression } from 'reeval'
+      evalSrc: `import { allPass, defineEval } from 'reeval'
 import { quality } from './graders.ts'
-export default defineEval({ graders: [quality], target: regression(0.4), task: async (c) => void (await c.send('hi')) })
+export default defineEval({ graders: [quality], minScore: 0.4, gate: allPass(), task: async (c) => void (await c.send('hi')) })
 `,
       code: 1,
     })
@@ -670,7 +670,7 @@ export default defineEval({ graders: [inDiff('out.txt', { required: ${a} }), has
     const p = await project('regrade-no-environment', {
       '.gitignore': '.reeval/\nnode_modules/\nsandboxes/\n',
       'reeval.config.ts': fakeConfig({ harness, extra: "history: { artifacts: 'all' }," }).replace(
-        "environments: defineEnvironment('fake', {}),",
+        "environment: defineEnvironment('fake', {}),",
         '',
       ),
       'evals/graders.ts': graders(),
@@ -722,5 +722,72 @@ export default defineEval({ graders: [inDiff('out.txt', { required: ${a} }), has
     assert.match(context, /"outcome":\s*"fail"/)
     assert.doesNotMatch(context, /"outcome":\s*"pass"/)
     assert.match(await cli(p.dir, ['query', 'SELECT outcome FROM trials']), /fail/)
+  })
+
+  test('runs and regrades suite-level runtime graders with command=regrade and suite in defineConfig', async () => {
+    const suiteGrader = (want: string) => `import { defineGrader } from 'reeval'
+export const suiteSays = defineGrader('suite-says', {
+  files: ['out.txt'],
+  grade: async (c) => (await c.readFile('out.txt'))?.trim() === ${JSON.stringify(want)},
+})
+`
+    const p = await project('regrade-suite-grader', {
+      '.gitignore': '.reeval/\nnode_modules/\nsandboxes/\n',
+      'evals/suite-grader.ts': suiteGrader('hello'),
+      'reeval.config.ts': `import { appendFileSync } from 'node:fs'
+import { defineConfig, defineEnvironment, defineSuite } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+import { fakeJudge } from 'reeval/judge'
+import { suiteSays } from './evals/suite-grader.ts'
+export default defineConfig(({ command, suite }) => {
+  appendFileSync('config-calls.log', JSON.stringify({ command, suite: suite ?? null }) + '\\n')
+  return {
+    agents: fakeAgent({ files: { 'out.txt': 'hello\\n' } }),
+    environment: defineEnvironment('fake', {}),
+    judge: { model: fakeJudge() },
+    history: { artifacts: 'all' },
+    suites: [defineSuite('check-suite', { graders: [suiteSays] })],
+  }
+})
+`,
+      'evals/one.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({
+  task: async (c) => void (await c.send('w')),
+})
+`,
+    })
+    sh(p.dir, 'init', '-q', '-b', 'main')
+    sh(p.dir, 'add', '-A')
+    sh(p.dir, 'commit', '-q', '-m', 'init')
+
+    // Initial run under --suite check-suite executes the suite-level runtime grader.
+    await cli(p.dir, ['run', '--suite', 'check-suite', '--record'])
+    const initial = JSON.parse(await cli(p.dir, ['show', '--json']))
+    assert.equal(initial.suite, 'check-suite')
+    const initialGrade = initial.evals[0].trials[0].grades.find(
+      (g: { grader: string }) => g.grader === 'suite-says',
+    )
+    assert.deepEqual([initialGrade?.grade, initialGrade?.score], [true, 1])
+
+    // Change the suite grader and regrade; loadConfigGraders receives command='regrade' and suite='check-suite'.
+    await writeFile(join(p.dir, 'evals/suite-grader.ts'), suiteGrader('goodbye'))
+    await writeFile(join(p.dir, 'config-calls.log'), '')
+    const out = await cli(p.dir, ['regrade', '--yes'])
+    const calls = readFileSync(join(p.dir, 'config-calls.log'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as { command: string; suite: string | null })
+    assert.ok(
+      calls.some((c) => c.command === 'regrade' && c.suite === 'check-suite'),
+      `expected loadConfigGraders call with command=regrade, suite=check-suite, got: ${JSON.stringify(calls)}`,
+    )
+    assert.match(out, /suite-says {2,}1\/1 → 0\/1 passed/)
+    assert.deepEqual(actions(regradeFiles(p.dir)[0]), [['suite-says', 'recomputed']])
+    const regraded = JSON.parse(await cli(p.dir, ['show', '--json']))
+    const updatedGrade = regraded.evals[0].trials[0].grades.find(
+      (g: { grader: string }) => g.grader === 'suite-says',
+    )
+    assert.deepEqual([updatedGrade?.grade, updatedGrade?.score], [false, 0])
+    assert.equal(regraded.evals[0].outcome, 'fail')
   })
 })

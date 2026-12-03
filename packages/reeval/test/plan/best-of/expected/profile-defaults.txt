@@ -1,14 +1,14 @@
-profile nightly (--profile) · 5 evals · 10 cells · 26–40 trials · budget trials 20 ✗
-best-of-3        a/-/docker  baseline  gated passRate 0.5  best of 3
-                 b/-/docker  baseline  gated passRate 0.5  best of 3
-best-of-5-gated  a/-/docker  baseline  gated passRate 0.5  best of 5  target regression(1)
-                 b/-/docker  baseline  gated passRate 0.5  best of 5
-fixed            a/-/docker  baseline  gated passRate 0.5  best of 7
-                 b/-/docker  baseline  gated passRate 0.5  best of 7
-inherits-it      a/-/docker  baseline  gated passRate 0.5  best of 3
-                 b/-/docker  baseline  gated passRate 0.5  best of 3
-trials-2         a/-/docker  baseline  gated any           ×2
-                 b/-/docker  baseline  gated any           ×2
+suite nightly (--suite) · 5 evals · 10 cells · 26–40 trials · budget trials 20 ✗
+best-of-3        a/-/docker  baseline  ungated  best of 3
+                 b/-/docker  baseline  ungated  best of 3
+best-of-5-gated  a/-/docker  baseline  gated    best of 5  gate allPass()
+                 b/-/docker  baseline  gated    best of 5
+fixed            a/-/docker  baseline  ungated  best of 7
+                 b/-/docker  baseline  ungated  best of 7
+inherits-it      a/-/docker  baseline  ungated  best of 3
+                 b/-/docker  baseline  ungated  best of 3
+trials-2         a/-/docker  baseline  ungated  ×2
+                 b/-/docker  baseline  ungated  ×2
 excluded: —
 image docker · cursor · 5 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

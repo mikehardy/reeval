@@ -4,10 +4,10 @@ import { hasFile, succeeded } from 'reeval/graders'
 // Two rules files for the same project. Each lands where the agent reads its rules (AGENTS.md,
 // or CLAUDE.md for Claude Code).
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const shortRules = math.extendEnvironment('short-rules', ({ file }) => ({
+const shortRules = math.extend('short-rules', ({ file }) => ({
   rules: file('./rules/short.md'),
 }))
-const detailedRules = math.extendEnvironment('detailed-rules', ({ file }) => ({
+const detailedRules = math.extend('detailed-rules', ({ file }) => ({
   rules: file('./rules/detailed.md'),
 }))
 

@@ -34,7 +34,7 @@ export function writeStoppedStaging(
   writeFileSync(
     join(staging, 'live.json'),
     `${JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 3,
       runId,
       startedAt: '2026-01-01T00:00:00.000Z',
       pid: 2_000_000_000,

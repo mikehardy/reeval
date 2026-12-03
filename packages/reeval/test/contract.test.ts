@@ -251,7 +251,7 @@ type TurnRecord = TrialRecord['turns'][number] & {
 
 /** The trial's normalized trajectory, from its `trajectory.jsonl`. */
 const trajectoryOf = (ran: Ran, a: TrialRecord): TrajectoryEvent[] => {
-  const file = a.files.trajectory?.path
+  const file = a.finalState.files.trajectory?.path
   assert.ok(file, `${a.key} has no trajectory`)
   return parseTrajectory(readFileSync(join(ran.runDir, file), 'utf8')).filter(
     (l): l is TrajectoryLine & TrajectoryEvent => l.type !== 'prompt' && l.type !== 'turn-end',
@@ -442,8 +442,8 @@ export const behaviors: Behavior[] = [
         /\+ 'status: draft'\n- 'status: final'/,
       )
       assert.ok(
-        a.changedFiles.some((f) => f.path === 'notes.txt' && f.status === 'modified'),
-        JSON.stringify(a.changedFiles),
+        a.finalState.changedFiles.some((f) => f.path === 'notes.txt' && f.status === 'modified'),
+        JSON.stringify(a.finalState.changedFiles),
       )
       assert.ok(a.activity.tools > 0, 'the record counts the tool calls')
     },
@@ -862,7 +862,7 @@ export const behaviors: Behavior[] = [
       assert.deepEqual(undeclared, [], 'undeclared plugin items in the context')
       // Nor did the agent reach another plugin's MCP servers or files while it worked.
       for (const name of ['plugin-skill', 'plugin-mcp']) {
-        const ref = trial(ran, row, name, 'plugged').files.trajectory
+        const ref = trial(ran, row, name, 'plugged').finalState.files.trajectory
         assert.ok(ref, `${name}: no trajectory`)
         const lines = parseTrajectory(readFileSync(join(ran.runDir, ref.path), 'utf8'))
         const mcpTools = lines.flatMap((l) =>
@@ -914,7 +914,7 @@ function capture(ran: Ran, row: HarnessRow) {
   mkdirSync(dir, { recursive: true })
   for (const name of CAPTURED.filter((n) => n !== 'mcp' || row.mcp !== false)) {
     const a = evalNamed(ran.run, name).trials[0]
-    const raw = a?.files.rawTrajectory?.path
+    const raw = a?.finalState.files.rawTrajectory?.path
     assert.ok(a?.outcome === 'pass' && raw, `can't capture ${name}: ${a?.outcome}, ${raw}`)
     const lines = readFileSync(join(ran.runDir, raw), 'utf8')
       .split('\n')

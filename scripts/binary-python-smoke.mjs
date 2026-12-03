@@ -77,12 +77,12 @@ for (const key of ['BINARY', 'DOWNLOAD', 'OFFLINE', 'VERSION']) delete baseEnv[`
 // reeval.yml, not reeval.config.ts: a Python project has no TypeScript.
 const config = (delayMs = 0) => `include: ['evals/**/*.eval.py']
 agents:
-  kind: fake
+  harness: fake
   files: { greet.py: "print(\\"hi\\")\\n" }
   text: I wrote greet.py.${delayMs ? `\n  delayMs: ${delayMs}` : ''}
 sandbox: { kind: fake }
 timeout: 2m
-target: { kind: regression, threshold: 1 }
+gate: { kind: all-pass }
 `
 const EVALS = {
   'greet.eval.py': `import os

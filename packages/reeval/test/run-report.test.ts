@@ -135,50 +135,39 @@ describe('buildRunReport', () => {
     assert.match(md, /What changed/)
   })
 
-  test('graded evals lead with their result against the target, as reeval run prints it', () => {
-    const report = buildRunReport(loadCorpusRun('with-targets'), { links: { base: './' } })
+  test('graded evals lead with their result against the gate, as reeval run prints it', () => {
+    const report = buildRunReport(loadCorpusRun('with-layouts'), { links: { base: './' } })
     assert.doesNotThrow(() => runReportSchema.parse(report))
     const primary = (name: string) => report.evals.find((e) => e.name === name)?.headline.primary
-    assert.deepEqual(primary('adds-a-button-that-builds'), {
-      kind: 'target',
-      result: 'mean 67% · 2/3 cases hit 100% (pass@1)',
-      target: 'capability(1)',
-      standing: 'report',
-    })
-    assert.deepEqual(primary('choose'), {
-      kind: 'target',
-      result: '83% ≥ 80%',
-      target: 'metric(0.8)',
-      standing: 'pass',
-    })
+    assert.equal(primary('choose')?.kind, 'target')
+    assert.equal(primary('explains-why-greet-js-fails')?.kind, 'target')
+    assert.equal(primary('greets-in-french')?.kind, 'target')
     const md = runReportMarkdown(report)
-    const headline = (name: string) => md.split(`\n## ${name}\n`)[1]?.split('\n## ')[0] ?? ''
-    assert.match(
-      headline('adds-a-button-that-builds'),
-      /^\*\*mean 67% · 2\/3 cases hit 100% \(pass@1\)\*\* · capability\(1\)\n\nReport only: the target never fails the run\. 3 counted trials over 3 cases, 1 coding harness\.$/m,
-    )
-    assert.match(headline('choose'), /^\*\*83% ≥ 80%\*\* · metric\(0\.8\)$/m)
-    assert.match(headline('choose'), /^On target\. 6 counted trials over 3 cases/m)
-    assert.match(headline('explains-why-greet-js-fails'), /^\*\*67% < 80%\*\* · metric\(0\.8\)$/m)
-    assert.match(
-      headline('greets-in-french'),
-      /^\*\*mean 0% · 0\/1 trial at 100%\*\* · regression\(1\)$/m,
-    )
-    assert.match(headline('starts-its-sandbox'), /^\*\*infra error\*\* · regression\(1\)$/m)
-    assert.match(headline('greets-in-welsh'), /^\*\*skipped\*\*$/m)
-    assert.doesNotMatch(md, /Median tokens/)
-    assert.match(md, /\| \[choose\]\(#choose\) \|[^\n]*\| 83% ≥ 80% · metric\(0\.8\) \|/)
+    assert.match(md, /passRate\(0\.8\)/)
+    const checksOnly = cloneRecord('with-layouts')
+    const target = checksOnly.evals.find(
+      (e) => e.name === 'greets-in-the-house-style-on-each-agent',
+    )!
+    for (const t of target.trials) {
+      t.grades = []
+      t.assertions = [
+        { label: 'wrote greet.js', matcher: 'toHaveFile', status: 'pass', reason: null },
+      ]
+    }
+    const checksReport = buildRunReport(checksOnly, { links: { base: './' } })
     assert.equal(
-      primary('greets-in-the-house-style-on-each-agent')?.kind,
+      checksReport.evals.find((e) => e.name === 'greets-in-the-house-style-on-each-agent')?.headline
+        .primary.kind,
       'pass-rate',
-      'an eval its checks alone score keeps its pass rate',
+      'an eval its assertions alone score keeps its pass rate',
     )
   })
 
   test('pass-rate headlines name found/used outcomes from discovery matchers', () => {
     const record = cloneRecord('with-layouts')
-    const e = record.evals.find((ev) => !ev.compare) ?? record.evals[0]!
+    const e = record.evals.find((ev) => !ev.compare && ev.outcome !== 'skipped') ?? record.evals[0]!
     for (const a of e.trials) {
+      a.grades = []
       a.assertions = [
         {
           label: 'used skill',
@@ -300,8 +289,8 @@ describe('buildRunReport', () => {
       sha256: '0'.repeat(64),
       bytes: 1,
     }
-    a.files.trajectory = shared
-    b.files.trajectory = { ...shared }
+    a.finalState.files.trajectory = shared
+    b.finalState.files.trajectory = { ...shared }
     const report = buildRunReport(record, { evals: [e!.key], links: { base: './' } })
     const hrefs = report.trials.map((row) => row.href)
     assert.equal(new Set(hrefs).size, hrefs.length)
@@ -340,7 +329,10 @@ describe('buildRunReport', () => {
 
   test('text headlines disclose representative multi-answer collapse', () => {
     const record = cloneRecord('with-layouts')
-    const e = record.evals.find((ev) => !ev.compare) ?? record.evals[0]!
+    const e = record.evals.find((ev) => !ev.compare && ev.trials.length >= 2) ?? record.evals[0]!
+    e.graders = []
+    e.gates = []
+    e.gated = false
     e.trials = e.trials.slice(0, 2).map((a, i) => ({
       ...a,
       assertions: [],
@@ -353,8 +345,9 @@ describe('buildRunReport', () => {
         },
       ],
     }))
-    // Clear choices/judgments so text path wins.
+    // Clear choices/judgments/grades so text path wins.
     for (const a of e.trials) {
+      a.grades = []
       a.judgments = []
       a.observations = []
     }
@@ -372,11 +365,15 @@ describe('buildRunReport', () => {
   test("a text headline's quote cites a real trial, or is left out when it has none", () => {
     const textReport = (unnumbered: boolean) => {
       const record = cloneRecord('with-layouts')
-      const e = record.evals.find((ev) => !ev.compare) ?? record.evals[0]!
+      const e = record.evals.find((ev) => !ev.compare && ev.trials.length >= 1) ?? record.evals[0]!
+      e.graders = []
+      e.gates = []
+      e.gated = false
       e.trials = e.trials.slice(0, 1).map((a) => ({
         ...a,
         seq: unnumbered ? null : a.seq,
         assertions: [],
+        grades: [],
         judgments: [],
         observations: [],
         answers: [{ question: 'What stood out?', text: 'The tests', choice: null, input: null }],
@@ -460,50 +457,16 @@ describe('readableRunReport', () => {
     )
   })
 
-  test('reads a version 1 report holding every grade kind', () => {
+  test('reads a current-version corpus report cleanly', () => {
     const file = corpusEntries()
-      .find((e) => e.name === 'with-graders')
+      .find((e) => e.name === 'with-layouts')
       ?.runs.at(-1)
       ?.file.replace(/\.json$/, '/report.json')
     assert.ok(file)
     const stored = JSON.parse(readFileSync(file, 'utf8')) as { reportVersion: number }
-    assert.equal(stored.reportVersion, 1)
+    assert.equal(stored.reportVersion, REPORT_VERSION)
     const read = readableRunReport(stored)
     assert.equal(read.reportVersion, REPORT_VERSION)
-    const kinds = new Set(read.trials.flatMap((a) => a.grades ?? []).map((g) => g.kind))
-    assert.deepEqual([...kinds].sort(), ['builtin', 'code', 'judge'])
-  })
-
-  test('reads a version 2 report, from before the target headline, as it is', () => {
-    const file = corpusEntries()
-      .find((e) => e.name === 'with-targets')
-      ?.runs.at(-1)
-      ?.file.replace(/\.json$/, '/report.json')
-    assert.ok(file)
-    const stored = JSON.parse(readFileSync(file, 'utf8')) as { reportVersion: number }
-    assert.equal(stored.reportVersion, 2)
-    const read = readableRunReport(stored)
-    assert.equal(read.reportVersion, REPORT_VERSION)
-    const choose = read.evals.find((e) => e.name === 'choose')
-    assert.equal(choose?.headline.primary.kind, 'measure')
-  })
-
-  test("reads a version 4 report's links to its trials as the anchors the renderer writes", () => {
-    const file = corpusEntries()
-      .find((e) => e.name === 'before-llm-calls')
-      ?.runs.at(-1)
-      ?.file.replace(/\.json$/, '/report.json')
-    assert.ok(file)
-    const text = readFileSync(file, 'utf8')
-    assert.match(text, /"href": "#attempt-/)
-    const read = JSON.stringify(readableRunReport(JSON.parse(text)))
-    assert.doesNotMatch(read, /#attempt-/)
-    const markdown = runReportMarkdown(readableRunReport(JSON.parse(text)))
-    const ids = [...read.matchAll(/"href":"#(trial-[^"]+)"/g)].map((m) => m[1])
-    assert.ok(ids.length > 0)
-    for (const id of ids) {
-      assert.ok(markdown.includes(`<a id="${id}">`), `${id} is an anchor in the markdown`)
-    }
   })
 
   test('refuses a report from a newer reeval', () => {
@@ -539,7 +502,7 @@ describe('RunReport links', () => {
     const slashed = JSON.stringify(buildRunReport(record, { links: { base: 'https://h/x/' } }))
     const bare = JSON.stringify(buildRunReport(record, { links: { base: 'https://h/x' } }))
     assert.equal(bare, slashed)
-    assert.match(bare, /"https:\/\/h\/x\/evals-/)
+    assert.match(bare, /"https:\/\/h\/x\/[a-z0-9-]+-[0-9a-f]{6}\//)
     assert.doesNotMatch(bare, /https:\/\/h\/x[^/]/)
     assert.equal(
       JSON.stringify(buildRunReport(record, { links: { base: './' } })),

@@ -1,0 +1,3260 @@
+{
+  "20261202T171219Z_65b4209_cursor-agent_m2z0": {
+    "runId": "20261202T171219Z_65b4209_cursor-agent_m2z0",
+    "status": "complete",
+    "outcome": "fail",
+    "errors": [],
+    "tally": {
+      "errors": 0,
+      "evals": 15,
+      "onTarget": 2,
+      "below": 5,
+      "reportOnly": 5,
+      "infraError": 1,
+      "canceled": 0,
+      "skipped": 2
+    },
+    "files": [
+      {
+        "path": "evals/adds-a-button-that-builds.eval.ts",
+        "evals": [
+          {
+            "path": "adds-a-button-that-builds",
+            "id": "adds-a-button-that-builds",
+            "group": [],
+            "name": "adds-a-button-that-builds",
+            "template": "adds-a-button-that-builds",
+            "order": 0,
+            "across": "none",
+            "family": true,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": null,
+            "cases": [
+              {
+                "path": "adds-a-button-that-builds/reset",
+                "id": "adds-a-button-that-builds#reset",
+                "label": "reset",
+                "name": "adds-a-button-that-builds#reset",
+                "order": 0,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "adds-a-button-that-builds/reset/fake+-+fake",
+                    "key": "fake/-/fake",
+                    "harness": "fake",
+                    "environment": "-",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": false,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "pass",
+                    "trials": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "e26ed39fcfece8195abd38a5396cf1fb3f19b073c968b354af5229ed8ed39e0f",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              },
+              {
+                "path": "adds-a-button-that-builds/double",
+                "id": "adds-a-button-that-builds#double",
+                "label": "double",
+                "name": "adds-a-button-that-builds#double",
+                "order": 1,
+                "outcome": "fail",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "adds-a-button-that-builds/double/fake+-+fake",
+                    "key": "fake/-/fake",
+                    "harness": "fake",
+                    "environment": "-",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": false,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "fail",
+                    "trials": 1,
+                    "passed": 0,
+                    "failed": 1,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "5be220f8eeece7a373104bf1bd344b7830d5e3603bdfa9dacf79f6d47ead3b22",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [
+                      {
+                        "kind": "assertion",
+                        "message": "the build fails",
+                        "trials": 1,
+                        "failure": {
+                          "meta": {
+                            "button": "double",
+                            "exitCode": 1
+                          },
+                          "turn": 1,
+                          "stack": "EvalError: the build fails\n    at task (evals/adds-a-button-that-builds.eval.ts:14:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                        }
+                      }
+                    ],
+                    "snapshots": [
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/adds-a-button-that-builds-double-051a1e/fake-fake-70e87d/1/snapshots/final"
+                    ],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              },
+              {
+                "path": "adds-a-button-that-builds/clear",
+                "id": "adds-a-button-that-builds#clear",
+                "label": "clear",
+                "name": "adds-a-button-that-builds#clear",
+                "order": 2,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "adds-a-button-that-builds/clear/fake+-+fake",
+                    "key": "fake/-/fake",
+                    "harness": "fake",
+                    "environment": "-",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": false,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "pass",
+                    "trials": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "b560fd55853de97ce8dc058b35f66c748e6f25090b6491862fb433236eb4da5d",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              }
+            ],
+            "pooled": [],
+            "rates": [],
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": 0.6666666666666666,
+            "scored": [
+              {
+                "case": "reset",
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "double",
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [],
+                "failedChecks": [],
+                "failure": {
+                  "kind": "task",
+                  "reason": "the build fails",
+                  "meta": {
+                    "button": "double",
+                    "exitCode": 1
+                  },
+                  "turn": 1,
+                  "stack": "EvalError: the build fails\n    at task (evals/adds-a-button-that-builds.eval.ts:14:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                },
+                "error": null
+              },
+              {
+                "case": "clear",
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/choose.eval.ts",
+        "evals": [
+          {
+            "path": "choose",
+            "id": "choose",
+            "group": [],
+            "name": "choose",
+            "template": "choose",
+            "order": 0,
+            "across": "none",
+            "family": true,
+            "todo": false,
+            "notRun": false,
+            "outcome": "pass",
+            "cells": null,
+            "cases": [
+              {
+                "path": "choose/a chat app",
+                "id": "choose#a chat app",
+                "label": "a chat app",
+                "name": "choose#a chat app",
+                "order": 0,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "choose/a chat app/advisor+-+fake",
+                    "key": "advisor/-/fake",
+                    "harness": "advisor",
+                    "environment": "-",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": false,
+                    "vs": null,
+                    "order": 0,
+                    "gated": true,
+                    "outcome": "pass",
+                    "trials": 2,
+                    "passed": 2,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "7598ebb547325788ec385318a482ff307fa711d03364ce5c06e5a1ee2c7862b7",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [],
+                    "searches": [0, 0],
+                    "fetches": [0, 0]
+                  }
+                ]
+              },
+              {
+                "path": "choose/a RAG pipeline",
+                "id": "choose#a RAG pipeline",
+                "label": "a RAG pipeline",
+                "name": "choose#a RAG pipeline",
+                "order": 1,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "choose/a RAG pipeline/advisor+-+fake",
+                    "key": "advisor/-/fake",
+                    "harness": "advisor",
+                    "environment": "-",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": false,
+                    "vs": null,
+                    "order": 0,
+                    "gated": true,
+                    "outcome": "pass",
+                    "trials": 2,
+                    "passed": 2,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "acdb029ab8d7fae6bebf8bd5ef5f6186eee2634d7ce5b3efb7798a96e980ec1a",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [],
+                    "searches": [0, 0],
+                    "fetches": [0, 0]
+                  }
+                ]
+              },
+              {
+                "path": "choose/a Python agent",
+                "id": "choose#a Python agent",
+                "label": "a Python agent",
+                "name": "choose#a Python agent",
+                "order": 2,
+                "outcome": "fail",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "choose/a Python agent/advisor+-+fake",
+                    "key": "advisor/-/fake",
+                    "harness": "advisor",
+                    "environment": "-",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": false,
+                    "vs": null,
+                    "order": 0,
+                    "gated": true,
+                    "outcome": "fail",
+                    "trials": 2,
+                    "passed": 0,
+                    "failed": 2,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "988a703b4c1597977b635f8f508df6e7f617bf8884564e8b9d81b1f08f516f0c",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [
+                      {
+                        "kind": "assertion",
+                        "message": "score 0.50 below 0.8: names-no-other-framework scored 0.00",
+                        "trials": 2
+                      }
+                    ],
+                    "snapshots": [
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/1/snapshots/final",
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/choose-a-python-agent-8cc80f/advisor-fake-2e3f2d/2/snapshots/final"
+                    ],
+                    "searches": [0, 0],
+                    "fetches": [0, 0]
+                  }
+                ]
+              }
+            ],
+            "pooled": [],
+            "rates": [
+              {
+                "key": "advisor/-/fake",
+                "rate": 0.833,
+                "passRate": 0.6,
+                "outcome": "pass"
+              }
+            ],
+            "questions": [],
+            "observations": [],
+            "minScore": 0.8,
+            "gates": [
+              {
+                "kind": "pass-rate",
+                "rate": 0.6,
+                "source": "eval",
+                "outcome": "pass",
+                "actual": 0.833
+              }
+            ],
+            "blocking": true,
+            "meanScore": 0.8333333333333334,
+            "scored": [
+              {
+                "case": "a chat app",
+                "cell": "advisor/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "a chat app",
+                "cell": "advisor/-/fake",
+                "n": 2,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "a RAG pipeline",
+                "cell": "advisor/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "a RAG pipeline",
+                "cell": "advisor/-/fake",
+                "n": 2,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "a Python agent",
+                "cell": "advisor/-/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0.5,
+                "lost": [
+                  {
+                    "grader": "names-no-other-framework",
+                    "kind": "code",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.50 below 0.8: names-no-other-framework scored 0.00"
+                }
+              },
+              {
+                "case": "a Python agent",
+                "cell": "advisor/-/fake",
+                "n": 2,
+                "outcome": "fail",
+                "score": 0.5,
+                "lost": [
+                  {
+                    "grader": "names-no-other-framework",
+                    "kind": "code",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.50 below 0.8: names-no-other-framework scored 0.00"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/explains-why-greet-js-fails.eval.ts",
+        "evals": [
+          {
+            "path": "explains-why-greet-js-fails",
+            "id": "explains-why-greet-js-fails",
+            "group": [],
+            "name": "explains-why-greet-js-fails",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "explains-why-greet-js-fails/fake+-+fake",
+                "key": "fake/-/fake",
+                "harness": "fake",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": true,
+                "outcome": "fail",
+                "trials": 2,
+                "passed": 1,
+                "failed": 1,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "c76bee6b8e65315013b8f2bb65aa66213921a374b43dbb393679dc0d1901e1ae",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.50 below 0.8: names-the-root-cause scored 0.00; judge:How clearly does the answer name the root cause? scored 0.50",
+                    "trials": 1
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/explains-why-greet-js-fails-cb7b56/fake-fake-70e87d/2/snapshots/final"
+                ],
+                "searches": [0, 0],
+                "fetches": [0, 0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [
+              {
+                "name": "answer",
+                "cell": "fake/-/fake",
+                "trials": 2,
+                "counts": [
+                  {
+                    "value": "the name is null",
+                    "n": 1
+                  },
+                  {
+                    "value": "Docker is down",
+                    "n": 1
+                  }
+                ],
+                "numbers": null,
+                "others": 0
+              }
+            ],
+            "minScore": 0.8,
+            "gates": [
+              {
+                "kind": "pass-rate",
+                "rate": 0.8,
+                "source": "eval",
+                "outcome": "fail",
+                "actual": 0.6666666666666667
+              }
+            ],
+            "blocking": true,
+            "meanScore": 0.6666666666666667,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 0.8333333333333334,
+                "lost": [
+                  {
+                    "grader": "judge:How clearly does the answer name the root cause?",
+                    "kind": "judge",
+                    "score": 0.5,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/-/fake",
+                "n": 2,
+                "outcome": "fail",
+                "score": 0.5,
+                "lost": [
+                  {
+                    "grader": "names-the-root-cause",
+                    "kind": "code",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  },
+                  {
+                    "grader": "judge:How clearly does the answer name the root cause?",
+                    "kind": "judge",
+                    "score": 0.5,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.50 below 0.8: names-the-root-cause scored 0.00; judge:How clearly does the answer name the root cause? scored 0.50"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-in-french.eval.ts",
+        "evals": [
+          {
+            "path": "greets-in-french",
+            "id": "greets-in-french",
+            "group": [],
+            "name": "greets-in-french",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "greets-in-french/fake+-+fake",
+                "key": "fake/-/fake",
+                "harness": "fake",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": true,
+                "outcome": "fail",
+                "trials": 1,
+                "passed": 0,
+                "failed": 1,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "b9a908690a3ca0b72222d84fdf097849fdca88cc15dedba6ec76f0972d461280",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "greet.js has no French greeting",
+                    "trials": 1,
+                    "failure": {
+                      "meta": {
+                        "file": "greet.js",
+                        "exitCode": 1
+                      },
+                      "turn": 1,
+                      "stack": "EvalError: greet.js has no French greeting\n    at task (evals/greets-in-french.eval.ts:15:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                    }
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-french-716bd9/fake-fake-70e87d/1/snapshots/final"
+                ],
+                "searches": [0],
+                "fetches": [0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [
+              {
+                "kind": "all-pass",
+                "source": "eval",
+                "outcome": "fail",
+                "actual": 0
+              }
+            ],
+            "blocking": true,
+            "meanScore": 0,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [],
+                "failedChecks": [],
+                "failure": {
+                  "kind": "task",
+                  "reason": "greet.js has no French greeting",
+                  "meta": {
+                    "file": "greet.js",
+                    "exitCode": 1
+                  },
+                  "turn": 1,
+                  "stack": "EvalError: greet.js has no French greeting\n    at task (evals/greets-in-french.eval.ts:15:15)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                },
+                "error": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-in-klingon.eval.ts",
+        "evals": [
+          {
+            "path": "greets-in-klingon",
+            "id": "greets-in-klingon",
+            "group": [],
+            "name": "greets-in-klingon",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "skipped",
+            "cells": [
+              {
+                "path": "greets-in-klingon/fake+-+fake",
+                "key": "fake/-/fake",
+                "harness": "fake",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "skipped",
+                "trials": 1,
+                "passed": 0,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 1,
+                "fingerprint": "22983cede08a9d234e7fbae5ad7b64c274b5809dfb3d21bd3fb17c230fd0dca2",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [],
+                "searches": [],
+                "fetches": []
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": null,
+            "scored": []
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-in-the-house-style-2.eval.ts",
+        "evals": [
+          {
+            "path": "greets-in-the-house-style-2",
+            "id": "greets-in-the-house-style-2",
+            "group": [],
+            "name": "greets-in-the-house-style-2",
+            "template": "greets-in-the-house-style-2",
+            "order": 0,
+            "across": "change",
+            "family": true,
+            "todo": false,
+            "notRun": false,
+            "outcome": "pass",
+            "cells": null,
+            "cases": [
+              {
+                "path": "greets-in-the-house-style-2/Ada",
+                "id": "greets-in-the-house-style-2#Ada",
+                "label": "Ada",
+                "name": "greets-in-the-house-style-2#Ada",
+                "order": 0,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "greets-in-the-house-style-2/Ada/fake+plain+fake",
+                    "key": "fake/plain/fake",
+                    "harness": "fake",
+                    "environment": "plain",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": true,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "fail",
+                    "trials": 1,
+                    "passed": 0,
+                    "failed": 1,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "64ae6bb6a694e5affdc940a5bfc525d4b09f645b9db3606d6d0e71375a39d373",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [
+                      {
+                        "kind": "assertion",
+                        "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                        "trials": 1
+                      }
+                    ],
+                    "snapshots": [
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-2-ada-f76f98/fake-plain-fake-57f9db/1/snapshots/final"
+                    ],
+                    "searches": [0],
+                    "fetches": [0]
+                  },
+                  {
+                    "path": "greets-in-the-house-style-2/Ada/fake+with-skill+fake",
+                    "key": "fake/with-skill/fake",
+                    "harness": "fake",
+                    "environment": "with-skill",
+                    "sandbox": "fake",
+                    "variant": "with-skill",
+                    "baseline": false,
+                    "vs": "fake/plain/fake",
+                    "order": 1,
+                    "gated": false,
+                    "outcome": "pass",
+                    "trials": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "4dd335aa356e39aa87e1dd288f8aec21d1f0b086c5fe75911df7b277a5e18e26",
+                    "context": ["skills/house-greeting"],
+                    "checks": [],
+                    "effect": "better",
+                    "interval": {
+                      "low": -0.122,
+                      "high": 1
+                    },
+                    "minLift": null,
+                    "effort": null,
+                    "measures": [
+                      {
+                        "measure": "pass",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 0,
+                        "estimate": 1,
+                        "lo": -0.122,
+                        "hi": 1,
+                        "p": null,
+                        "verdict": "leans",
+                        "leaning": "better",
+                        "text": "pass rate +100 pts",
+                        "needed": 4,
+                        "unit": "trials",
+                        "short": {
+                          "now": 1,
+                          "at": 4
+                        }
+                      },
+                      {
+                        "measure": "tools",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 1,
+                        "estimate": 1,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same tool calls",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      },
+                      {
+                        "measure": "agentMs",
+                        "label": null,
+                        "variant": 6,
+                        "baseline": 3,
+                        "estimate": 2,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same agent time",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      }
+                    ],
+                    "errors": [],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              },
+              {
+                "path": "greets-in-the-house-style-2/Grace",
+                "id": "greets-in-the-house-style-2#Grace",
+                "label": "Grace",
+                "name": "greets-in-the-house-style-2#Grace",
+                "order": 1,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "greets-in-the-house-style-2/Grace/fake+plain+fake",
+                    "key": "fake/plain/fake",
+                    "harness": "fake",
+                    "environment": "plain",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": true,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "fail",
+                    "trials": 1,
+                    "passed": 0,
+                    "failed": 1,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "a1271d9d534e7dee334096d244b4231de44d305306a0eb475458f8e5d1fd6b44",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [
+                      {
+                        "kind": "assertion",
+                        "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                        "trials": 1
+                      }
+                    ],
+                    "snapshots": [
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-2-grace-df69de/fake-plain-fake-57f9db/1/snapshots/final"
+                    ],
+                    "searches": [0],
+                    "fetches": [0]
+                  },
+                  {
+                    "path": "greets-in-the-house-style-2/Grace/fake+with-skill+fake",
+                    "key": "fake/with-skill/fake",
+                    "harness": "fake",
+                    "environment": "with-skill",
+                    "sandbox": "fake",
+                    "variant": "with-skill",
+                    "baseline": false,
+                    "vs": "fake/plain/fake",
+                    "order": 1,
+                    "gated": false,
+                    "outcome": "pass",
+                    "trials": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "98d7daeb07a3e0d37c36c56684ee4e2586a9029ed92991e4ab3d641dd29184d9",
+                    "context": ["skills/house-greeting"],
+                    "checks": [],
+                    "effect": "better",
+                    "interval": {
+                      "low": -0.122,
+                      "high": 1
+                    },
+                    "minLift": null,
+                    "effort": null,
+                    "measures": [
+                      {
+                        "measure": "pass",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 0,
+                        "estimate": 1,
+                        "lo": -0.122,
+                        "hi": 1,
+                        "p": null,
+                        "verdict": "leans",
+                        "leaning": "better",
+                        "text": "pass rate +100 pts",
+                        "needed": 4,
+                        "unit": "trials",
+                        "short": {
+                          "now": 1,
+                          "at": 4
+                        }
+                      },
+                      {
+                        "measure": "tools",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 1,
+                        "estimate": 1,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same tool calls",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      },
+                      {
+                        "measure": "agentMs",
+                        "label": null,
+                        "variant": 9,
+                        "baseline": 3,
+                        "estimate": 3,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same agent time",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      }
+                    ],
+                    "errors": [],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              },
+              {
+                "path": "greets-in-the-house-style-2/Linus",
+                "id": "greets-in-the-house-style-2#Linus",
+                "label": "Linus",
+                "name": "greets-in-the-house-style-2#Linus",
+                "order": 2,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "greets-in-the-house-style-2/Linus/fake+plain+fake",
+                    "key": "fake/plain/fake",
+                    "harness": "fake",
+                    "environment": "plain",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": true,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "fail",
+                    "trials": 1,
+                    "passed": 0,
+                    "failed": 1,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "1455d0d6d365a9ac5a655b71c49d0391054f0d743077ff318a1359a4da53b7bc",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [
+                      {
+                        "kind": "assertion",
+                        "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                        "trials": 1
+                      }
+                    ],
+                    "snapshots": [
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-2-linus-f8833e/fake-plain-fake-57f9db/1/snapshots/final"
+                    ],
+                    "searches": [0],
+                    "fetches": [0]
+                  },
+                  {
+                    "path": "greets-in-the-house-style-2/Linus/fake+with-skill+fake",
+                    "key": "fake/with-skill/fake",
+                    "harness": "fake",
+                    "environment": "with-skill",
+                    "sandbox": "fake",
+                    "variant": "with-skill",
+                    "baseline": false,
+                    "vs": "fake/plain/fake",
+                    "order": 1,
+                    "gated": false,
+                    "outcome": "pass",
+                    "trials": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "524d8a191424bf5b906de7a1805202dd5e9b8bb715276ea194494118329ce564",
+                    "context": ["skills/house-greeting"],
+                    "checks": [],
+                    "effect": "better",
+                    "interval": {
+                      "low": -0.122,
+                      "high": 1
+                    },
+                    "minLift": null,
+                    "effort": null,
+                    "measures": [
+                      {
+                        "measure": "pass",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 0,
+                        "estimate": 1,
+                        "lo": -0.122,
+                        "hi": 1,
+                        "p": null,
+                        "verdict": "leans",
+                        "leaning": "better",
+                        "text": "pass rate +100 pts",
+                        "needed": 4,
+                        "unit": "trials",
+                        "short": {
+                          "now": 1,
+                          "at": 4
+                        }
+                      },
+                      {
+                        "measure": "tools",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 1,
+                        "estimate": 1,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same tool calls",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      },
+                      {
+                        "measure": "agentMs",
+                        "label": null,
+                        "variant": 2,
+                        "baseline": 5,
+                        "estimate": 0.4,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same agent time",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      }
+                    ],
+                    "errors": [],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              },
+              {
+                "path": "greets-in-the-house-style-2/Edsger",
+                "id": "greets-in-the-house-style-2#Edsger",
+                "label": "Edsger",
+                "name": "greets-in-the-house-style-2#Edsger",
+                "order": 3,
+                "outcome": "pass",
+                "notRun": false,
+                "cells": [
+                  {
+                    "path": "greets-in-the-house-style-2/Edsger/fake+plain+fake",
+                    "key": "fake/plain/fake",
+                    "harness": "fake",
+                    "environment": "plain",
+                    "sandbox": "fake",
+                    "variant": null,
+                    "baseline": true,
+                    "vs": null,
+                    "order": 0,
+                    "gated": false,
+                    "outcome": "fail",
+                    "trials": 1,
+                    "passed": 0,
+                    "failed": 1,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "dab08906bb70dae3308a5633b3f843d997439516d3c52e79437652a86fd079f6",
+                    "context": [],
+                    "checks": [],
+                    "effect": null,
+                    "interval": null,
+                    "minLift": null,
+                    "effort": null,
+                    "measures": null,
+                    "errors": [
+                      {
+                        "kind": "assertion",
+                        "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                        "trials": 1
+                      }
+                    ],
+                    "snapshots": [
+                      ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-2-edsger-8338c3/fake-plain-fake-57f9db/1/snapshots/final"
+                    ],
+                    "searches": [0],
+                    "fetches": [0]
+                  },
+                  {
+                    "path": "greets-in-the-house-style-2/Edsger/fake+with-skill+fake",
+                    "key": "fake/with-skill/fake",
+                    "harness": "fake",
+                    "environment": "with-skill",
+                    "sandbox": "fake",
+                    "variant": "with-skill",
+                    "baseline": false,
+                    "vs": "fake/plain/fake",
+                    "order": 1,
+                    "gated": false,
+                    "outcome": "pass",
+                    "trials": 1,
+                    "passed": 1,
+                    "failed": 0,
+                    "infraError": 0,
+                    "skipped": 0,
+                    "fingerprint": "166261478d01852cd63471f708f8f3641619dfb899b2133cbe850a3f75cd30cd",
+                    "context": ["skills/house-greeting"],
+                    "checks": [],
+                    "effect": "better",
+                    "interval": {
+                      "low": -0.122,
+                      "high": 1
+                    },
+                    "minLift": null,
+                    "effort": null,
+                    "measures": [
+                      {
+                        "measure": "pass",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 0,
+                        "estimate": 1,
+                        "lo": -0.122,
+                        "hi": 1,
+                        "p": null,
+                        "verdict": "leans",
+                        "leaning": "better",
+                        "text": "pass rate +100 pts",
+                        "needed": 4,
+                        "unit": "trials",
+                        "short": {
+                          "now": 1,
+                          "at": 4
+                        }
+                      },
+                      {
+                        "measure": "tools",
+                        "label": null,
+                        "variant": 1,
+                        "baseline": 1,
+                        "estimate": 1,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same tool calls",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      },
+                      {
+                        "measure": "agentMs",
+                        "label": null,
+                        "variant": 5,
+                        "baseline": 9,
+                        "estimate": 0.5555555555555556,
+                        "lo": null,
+                        "hi": null,
+                        "p": 1,
+                        "verdict": "same",
+                        "leaning": null,
+                        "text": "same agent time",
+                        "needed": null,
+                        "unit": "trials",
+                        "short": null
+                      }
+                    ],
+                    "errors": [],
+                    "searches": [0],
+                    "fetches": [0]
+                  }
+                ]
+              }
+            ],
+            "pooled": [
+              {
+                "path": "greets-in-the-house-style-2/fake+with-skill+fake",
+                "key": "fake/with-skill/fake",
+                "vs": "fake/plain/fake",
+                "effect": "better",
+                "pairs": 4,
+                "interval": {
+                  "low": 0.307,
+                  "high": 1
+                },
+                "verdict": "insufficient",
+                "minLift": null,
+                "outcome": "pass",
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 0,
+                    "estimate": 1,
+                    "lo": 0.307,
+                    "hi": 1,
+                    "p": 0.125,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "pass rate +100 pts",
+                    "needed": null,
+                    "unit": "cases",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 1,
+                    "estimate": 1,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "cases",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 5.5,
+                    "baseline": 4,
+                    "estimate": 1.375,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "cases",
+                    "short": null
+                  }
+                ]
+              }
+            ],
+            "rates": [],
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": 1,
+            "scored": [
+              {
+                "case": "Ada",
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "Grace",
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "Linus",
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": "Edsger",
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-in-the-house-style-on-each-agent.eval.ts",
+        "evals": [
+          {
+            "path": "greets-in-the-house-style-on-each-agent",
+            "id": "greets-in-the-house-style-on-each-agent",
+            "group": [],
+            "name": "greets-in-the-house-style-on-each-agent",
+            "template": null,
+            "order": 0,
+            "across": "harness",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "greets-in-the-house-style-on-each-agent/skilled+-+fake",
+                "key": "skilled/-/fake",
+                "harness": "skilled",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": true,
+                "outcome": "pass",
+                "trials": 1,
+                "passed": 1,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "08b9b21c33d1b849c291daac9f3aeab14ccae751f2b28b66574b4ef004fd2c29",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [],
+                "searches": [0],
+                "fetches": [0]
+              },
+              {
+                "path": "greets-in-the-house-style-on-each-agent/terse+-+fake",
+                "key": "terse/-/fake",
+                "harness": "terse",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 1,
+                "gated": true,
+                "outcome": "fail",
+                "trials": 1,
+                "passed": 0,
+                "failed": 1,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "827fc3d26cb3ca5c90a7db645536a6e0942661150f66cef6be2153bbbaf06cfc",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00",
+                    "trials": 1
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-on-each-agent-e797d3/terse-fake-ea7484/1/snapshots/final"
+                ],
+                "searches": [0],
+                "fetches": [0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [
+              {
+                "kind": "all-pass",
+                "source": "eval",
+                "outcome": "fail",
+                "actual": 0
+              }
+            ],
+            "blocking": true,
+            "meanScore": 0.5,
+            "scored": [
+              {
+                "case": null,
+                "cell": "skilled/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "terse/-/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": true,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-in-the-house-style.eval.ts",
+        "evals": [
+          {
+            "path": "greets-in-the-house-style",
+            "id": "greets-in-the-house-style",
+            "group": [],
+            "name": "greets-in-the-house-style",
+            "template": null,
+            "order": 0,
+            "across": "change",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "greets-in-the-house-style/fake+plain+fake",
+                "key": "fake/plain/fake",
+                "harness": "fake",
+                "environment": "plain",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": true,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "e79911f418b42e25f8c398fad755019d4ece9bc93b02eea09a36cd1ac8742381",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 5.5,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-plain-fake-57f9db/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-plain-fake-57f9db/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-plain-fake-57f9db/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-plain-fake-57f9db/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "greets-in-the-house-style/fake+with-skill+fake",
+                "key": "fake/with-skill/fake",
+                "harness": "fake",
+                "environment": "with-skill",
+                "sandbox": "fake",
+                "variant": "with-skill",
+                "baseline": false,
+                "vs": "fake/plain/fake",
+                "order": 1,
+                "gated": true,
+                "outcome": "pass",
+                "trials": 4,
+                "passed": 4,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "846ea0b1c7df677e3e8a43a7b2e352b0e563f72d29d8f1de3df532d30c2945b5",
+                "context": ["skills/house-greeting"],
+                "checks": [],
+                "effect": "better",
+                "interval": {
+                  "low": 0.307,
+                  "high": 1
+                },
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 6,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 0,
+                    "estimate": 1,
+                    "lo": 0.307,
+                    "hi": 1,
+                    "p": null,
+                    "verdict": "better",
+                    "leaning": null,
+                    "text": "pass rate +100 pts",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 1,
+                    "estimate": 1,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 6,
+                    "baseline": 5.5,
+                    "estimate": 1.0909090909090908,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  }
+                ],
+                "errors": [],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "greets-in-the-house-style/fake+with-doc+fake",
+                "key": "fake/with-doc/fake",
+                "harness": "fake",
+                "environment": "with-doc",
+                "sandbox": "fake",
+                "variant": "with-doc",
+                "baseline": false,
+                "vs": "fake/plain/fake",
+                "order": 2,
+                "gated": true,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "597be043238fcb15c8db92c36e00280cf4c545ba801b8ee05fd3b9a95af90d25",
+                "context": ["docs/house-style.md"],
+                "checks": [],
+                "effect": "same",
+                "interval": {
+                  "low": -0.49,
+                  "high": 0.49
+                },
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 8.5,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 0,
+                    "baseline": 0,
+                    "estimate": 0,
+                    "lo": -0.49,
+                    "hi": 0.49,
+                    "p": null,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same pass rate",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 1,
+                    "estimate": 1,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 8.5,
+                    "baseline": 5.5,
+                    "estimate": 1.5454545454545454,
+                    "lo": null,
+                    "hi": null,
+                    "p": 0.7714285714285715,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  }
+                ],
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-in-the-house-style-764206/fake-with-doc-fake-ff0b8e/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [
+              {
+                "kind": "all-pass",
+                "source": "eval",
+                "outcome": "fail",
+                "actual": 0
+              }
+            ],
+            "blocking": true,
+            "meanScore": 0.5,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 2,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 3,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 4,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-doc/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": true,
+                    "error": null
+                  },
+                  {
+                    "grader": "succeeded:exclaims",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": "the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                }
+              },
+              {
+                "case": null,
+                "cell": "fake/with-doc/fake",
+                "n": 2,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": true,
+                    "error": null
+                  },
+                  {
+                    "grader": "succeeded:exclaims",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": "the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                }
+              },
+              {
+                "case": null,
+                "cell": "fake/with-doc/fake",
+                "n": 3,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": true,
+                    "error": null
+                  },
+                  {
+                    "grader": "succeeded:exclaims",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": "the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                }
+              },
+              {
+                "case": null,
+                "cell": "fake/with-doc/fake",
+                "n": 4,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": true,
+                    "error": null
+                  },
+                  {
+                    "grader": "succeeded:exclaims",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": "the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running \"exclaims\" (it ran \"house greeting\")"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-in-welsh.eval.ts",
+        "evals": [
+          {
+            "path": "greets-in-welsh",
+            "id": "greets-in-welsh",
+            "group": [],
+            "name": "greets-in-welsh",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "skipped",
+            "cells": [
+              {
+                "path": "greets-in-welsh/fake+-+fake",
+                "key": "fake/-/fake",
+                "harness": "fake",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "skipped",
+                "trials": 1,
+                "passed": 0,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 1,
+                "fingerprint": "22983cede08a9d234e7fbae5ad7b64c274b5809dfb3d21bd3fb17c230fd0dca2",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [],
+                "searches": [],
+                "fetches": []
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": null,
+            "scored": []
+          }
+        ]
+      },
+      {
+        "path": "evals/greets-once.eval.ts",
+        "evals": [
+          {
+            "path": "greets-once",
+            "id": "greets-once",
+            "group": [],
+            "name": "greets-once",
+            "template": null,
+            "order": 0,
+            "across": "change",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "pass",
+            "cells": [
+              {
+                "path": "greets-once/fake+plain+fake",
+                "key": "fake/plain/fake",
+                "harness": "fake",
+                "environment": "plain",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": true,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "dc7e548a6202865d8a6fa9a9b66229023d482264a841d881796fbd4112af2fd8",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 4,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-once-0583bd/fake-plain-fake-57f9db/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-once-0583bd/fake-plain-fake-57f9db/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-once-0583bd/fake-plain-fake-57f9db/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/greets-once-0583bd/fake-plain-fake-57f9db/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "greets-once/fake+with-skill+fake",
+                "key": "fake/with-skill/fake",
+                "harness": "fake",
+                "environment": "with-skill",
+                "sandbox": "fake",
+                "variant": "with-skill",
+                "baseline": false,
+                "vs": "fake/plain/fake",
+                "order": 1,
+                "gated": false,
+                "outcome": "pass",
+                "trials": 4,
+                "passed": 4,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "ee2668b2944efbb0a122c70b0c9b77d7acfec7e18bbc26c476597149cfd5a94f",
+                "context": ["skills/house-greeting"],
+                "checks": [],
+                "effect": "better",
+                "interval": {
+                  "low": 0.307,
+                  "high": 1
+                },
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 7,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 0,
+                    "estimate": 1,
+                    "lo": 0.307,
+                    "hi": 1,
+                    "p": null,
+                    "verdict": "better",
+                    "leaning": null,
+                    "text": "pass rate +100 pts",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 1,
+                    "estimate": 1,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 7,
+                    "baseline": 4,
+                    "estimate": 1.75,
+                    "lo": null,
+                    "hi": null,
+                    "p": 0.7142857142857143,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  }
+                ],
+                "errors": [],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": 1,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 2,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 3,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 4,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/keeps-the-plain-greeting.eval.ts",
+        "evals": [
+          {
+            "path": "keeps-the-plain-greeting",
+            "id": "keeps-the-plain-greeting",
+            "group": [],
+            "name": "keeps-the-plain-greeting",
+            "template": null,
+            "order": 0,
+            "across": "change",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "keeps-the-plain-greeting/fake+plain+fake",
+                "key": "fake/plain/fake",
+                "harness": "fake",
+                "environment": "plain",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": true,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "pass",
+                "trials": 4,
+                "passed": 4,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "b64f50b5836cd829b3edc3206dc4169d08abc9e2a3c2e5fc94f8f33cbd6c3c47",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 4,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": null,
+                "errors": [],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "keeps-the-plain-greeting/fake+with-skill+fake",
+                "key": "fake/with-skill/fake",
+                "harness": "fake",
+                "environment": "with-skill",
+                "sandbox": "fake",
+                "variant": "with-skill",
+                "baseline": false,
+                "vs": "fake/plain/fake",
+                "order": 1,
+                "gated": true,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "9b84f11415b9a65d36f9edc2dcbedea374b6246214cdd2d9239eac994bc04a36",
+                "context": ["skills/house-greeting"],
+                "checks": [],
+                "effect": "worse",
+                "interval": {
+                  "low": -1,
+                  "high": -0.307
+                },
+                "minLift": null,
+                "effort": {
+                  "tools": 1,
+                  "agentMs": 2.5,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 0,
+                    "baseline": 1,
+                    "estimate": -1,
+                    "lo": -1,
+                    "hi": -0.307,
+                    "p": null,
+                    "verdict": "worse",
+                    "leaning": null,
+                    "text": "pass rate −100 pts",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 1,
+                    "estimate": 1,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 2.5,
+                    "baseline": 4,
+                    "estimate": 0.625,
+                    "lo": null,
+                    "hi": null,
+                    "p": 0.9142857142857143,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  }
+                ],
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:says hello scored 0.00",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/keeps-the-plain-greeting-6ef282/fake-with-skill-fake-14b6ac/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [
+              {
+                "kind": "all-pass",
+                "source": "eval",
+                "outcome": "fail",
+                "actual": 0
+              }
+            ],
+            "blocking": true,
+            "meanScore": 0,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:says hello",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
+                }
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 2,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:says hello",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
+                }
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 3,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:says hello",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
+                }
+              },
+              {
+                "case": null,
+                "cell": "fake/with-skill/fake",
+                "n": 4,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:says hello",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:says hello scored 0.00"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/learns-the-house-style-from-the-skill.eval.ts",
+        "evals": [
+          {
+            "path": "learns-the-house-style-from-the-skill",
+            "id": "learns-the-house-style-from-the-skill",
+            "group": [],
+            "name": "learns-the-house-style-from-the-skill",
+            "template": null,
+            "order": 0,
+            "across": "both",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "learns-the-house-style-from-the-skill/learner+plain+fake",
+                "key": "learner/plain/fake",
+                "harness": "learner",
+                "environment": "plain",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": true,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "962d1058c16ebd5238241e96eda1db62a9d951f2a5982a1f75ee238d9bd54f03",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": {
+                  "tools": 0,
+                  "agentMs": 2.5,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/learner-plain-fake-21e207/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "learns-the-house-style-from-the-skill/learner+with-skill+fake",
+                "key": "learner/with-skill/fake",
+                "harness": "learner",
+                "environment": "with-skill",
+                "sandbox": "fake",
+                "variant": "with-skill",
+                "baseline": false,
+                "vs": "learner/plain/fake",
+                "order": 1,
+                "gated": false,
+                "outcome": "pass",
+                "trials": 4,
+                "passed": 4,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "e927e11730ef5eec3f20711ba4267d3372f8fdcba662f8ac46785a7eb50cf936",
+                "context": ["skills/house-greeting"],
+                "checks": [],
+                "effect": "better",
+                "interval": {
+                  "low": 0.307,
+                  "high": 1
+                },
+                "minLift": null,
+                "effort": {
+                  "tools": 0,
+                  "agentMs": 6,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 1,
+                    "baseline": 0,
+                    "estimate": 1,
+                    "lo": 0.307,
+                    "hi": 1,
+                    "p": null,
+                    "verdict": "better",
+                    "leaning": null,
+                    "text": "pass rate +100 pts",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 0,
+                    "baseline": 0,
+                    "estimate": null,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 6,
+                    "baseline": 2.5,
+                    "estimate": 2.4,
+                    "lo": null,
+                    "hi": null,
+                    "p": 0.6285714285714286,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  }
+                ],
+                "errors": [],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "learns-the-house-style-from-the-skill/terse+plain+fake",
+                "key": "terse/plain/fake",
+                "harness": "terse",
+                "environment": "plain",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": true,
+                "vs": null,
+                "order": 2,
+                "gated": false,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "eb503bd2c4020ca7ae90317a2a68d59f3623412bc5e4842be80e5a34842f0904",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": {
+                  "tools": 0,
+                  "agentMs": 3,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-plain-fake-399b00/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              },
+              {
+                "path": "learns-the-house-style-from-the-skill/terse+with-skill+fake",
+                "key": "terse/with-skill/fake",
+                "harness": "terse",
+                "environment": "with-skill",
+                "sandbox": "fake",
+                "variant": "with-skill",
+                "baseline": false,
+                "vs": "terse/plain/fake",
+                "order": 3,
+                "gated": false,
+                "outcome": "fail",
+                "trials": 4,
+                "passed": 0,
+                "failed": 4,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "6985e0f58c78fb0ab9826dc3ba378ea74aee6ede9164d3f31bcfc8cd4af9e4dd",
+                "context": ["skills/house-greeting"],
+                "checks": [],
+                "effect": "same",
+                "interval": {
+                  "low": -0.49,
+                  "high": 0.49
+                },
+                "minLift": null,
+                "effort": {
+                  "tools": 0,
+                  "agentMs": 7,
+                  "tokens": null,
+                  "waitingMs": 0
+                },
+                "measures": [
+                  {
+                    "measure": "pass",
+                    "label": null,
+                    "variant": 0,
+                    "baseline": 0,
+                    "estimate": 0,
+                    "lo": -0.49,
+                    "hi": 0.49,
+                    "p": null,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same pass rate",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "tools",
+                    "label": null,
+                    "variant": 0,
+                    "baseline": 0,
+                    "estimate": null,
+                    "lo": null,
+                    "hi": null,
+                    "p": 1,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same tool calls",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  },
+                  {
+                    "measure": "agentMs",
+                    "label": null,
+                    "variant": 7,
+                    "baseline": 3,
+                    "estimate": 2.3333333333333335,
+                    "lo": null,
+                    "hi": null,
+                    "p": 0.6285714285714286,
+                    "verdict": "same",
+                    "leaning": null,
+                    "text": "same agent time",
+                    "needed": null,
+                    "unit": "trials",
+                    "short": null
+                  }
+                ],
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "score 0.00 below 1: succeeded:house greeting scored 0.00",
+                    "trials": 4
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/1/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/2/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/3/snapshots/final",
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/learns-the-house-style-from-the-skill-fb138d/terse-with-skill-fake-d29434/4/snapshots/final"
+                ],
+                "searches": [0, 0, 0, 0],
+                "fetches": [0, 0, 0, 0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": 0.5,
+            "scored": [
+              {
+                "case": null,
+                "cell": "learner/with-skill/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "learner/with-skill/fake",
+                "n": 2,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "learner/with-skill/fake",
+                "n": 3,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "learner/with-skill/fake",
+                "n": 4,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              },
+              {
+                "case": null,
+                "cell": "terse/with-skill/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
+                }
+              },
+              {
+                "case": null,
+                "cell": "terse/with-skill/fake",
+                "n": 2,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
+                }
+              },
+              {
+                "case": null,
+                "cell": "terse/with-skill/fake",
+                "n": 3,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
+                }
+              },
+              {
+                "case": null,
+                "cell": "terse/with-skill/fake",
+                "n": 4,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [
+                  {
+                    "grader": "succeeded:house greeting",
+                    "kind": "builtin",
+                    "score": 0,
+                    "required": false,
+                    "error": null
+                  }
+                ],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "assertion",
+                  "message": "score 0.00 below 1: succeeded:house greeting scored 0.00"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/reads-the-fixture-repo.eval.ts",
+        "evals": [
+          {
+            "path": "reads-the-fixture-repo",
+            "id": "reads-the-fixture-repo",
+            "group": [],
+            "name": "reads-the-fixture-repo",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "fail",
+            "cells": [
+              {
+                "path": "reads-the-fixture-repo/fake+-+fake",
+                "key": "fake/-/fake",
+                "harness": "fake",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": false,
+                "outcome": "fail",
+                "trials": 1,
+                "passed": 0,
+                "failed": 1,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "7e871153d9b60df93cccb71a217f00ef5005eed6f43e82414aacd3e477aee879",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "assertion",
+                    "message": "the fixture repo is missing",
+                    "trials": 1,
+                    "failure": {
+                      "name": "Error",
+                      "turn": 1,
+                      "stack": "Error: the fixture repo is missing\n    at task (evals/reads-the-fixture-repo.eval.ts:9:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                    }
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/reads-the-fixture-repo-d1db60/fake-fake-70e87d/1/snapshots/final"
+                ],
+                "searches": [0],
+                "fetches": [0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [],
+            "blocking": false,
+            "meanScore": 0,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "fail",
+                "score": 0,
+                "lost": [],
+                "failedChecks": [],
+                "failure": {
+                  "kind": "task",
+                  "reason": "the fixture repo is missing",
+                  "name": "Error",
+                  "turn": 1,
+                  "stack": "Error: the fixture repo is missing\n    at task (evals/reads-the-fixture-repo.eval.ts:9:13)\n    at async trialBody (/agent/repos/reeval/packages/reeval/src/trial/index.ts:190:5)\n    at async runTrial (/agent/repos/reeval/packages/reeval/src/trial/index.ts:83:12)"
+                },
+                "error": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/starts-its-sandbox.eval.ts",
+        "evals": [
+          {
+            "path": "starts-its-sandbox",
+            "id": "starts-its-sandbox",
+            "group": [],
+            "name": "starts-its-sandbox",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "infra_error",
+            "cells": [
+              {
+                "path": "starts-its-sandbox/broken+-+fake",
+                "key": "broken/-/fake",
+                "harness": "broken",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": true,
+                "outcome": "infra_error",
+                "trials": 1,
+                "passed": 0,
+                "failed": 0,
+                "infraError": 1,
+                "skipped": 0,
+                "fingerprint": "32238b5e62b4855386985d4a7ec0bf77c019eb78bd00ee88c7806de2783090af",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [
+                  {
+                    "kind": "infra",
+                    "message": "the fake sandbox fell over",
+                    "trials": 1
+                  }
+                ],
+                "snapshots": [
+                  ".reeval/runs/20261202T171219Z_65b4209_cursor-agent_m2z0/starts-its-sandbox-fc6f60/broken-fake-73b688/1/snapshots/final"
+                ],
+                "searches": [],
+                "fetches": []
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [
+              {
+                "kind": "all-pass",
+                "source": "eval",
+                "outcome": "skipped",
+                "actual": null
+              }
+            ],
+            "blocking": true,
+            "meanScore": null,
+            "scored": [
+              {
+                "case": null,
+                "cell": "broken/-/fake",
+                "n": 1,
+                "outcome": "infra_error",
+                "score": null,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": {
+                  "kind": "infra",
+                  "message": "the fake sandbox fell over"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "evals/writes-greet-js.eval.ts",
+        "evals": [
+          {
+            "path": "writes-greet-js",
+            "id": "writes-greet-js",
+            "group": [],
+            "name": "writes-greet-js",
+            "template": null,
+            "order": 0,
+            "across": "none",
+            "family": false,
+            "todo": false,
+            "notRun": false,
+            "outcome": "pass",
+            "cells": [
+              {
+                "path": "writes-greet-js/fake+-+fake",
+                "key": "fake/-/fake",
+                "harness": "fake",
+                "environment": "-",
+                "sandbox": "fake",
+                "variant": null,
+                "baseline": false,
+                "vs": null,
+                "order": 0,
+                "gated": true,
+                "outcome": "pass",
+                "trials": 1,
+                "passed": 1,
+                "failed": 0,
+                "infraError": 0,
+                "skipped": 0,
+                "fingerprint": "d23cba187439346f12631c50f6873cc49bca91b664bf4ce0f34be31cd0c1eecb",
+                "context": [],
+                "checks": [],
+                "effect": null,
+                "interval": null,
+                "minLift": null,
+                "effort": null,
+                "measures": null,
+                "errors": [],
+                "searches": [0],
+                "fetches": [0]
+              }
+            ],
+            "cases": null,
+            "pooled": null,
+            "rates": null,
+            "questions": [],
+            "observations": [],
+            "minScore": 1,
+            "gates": [
+              {
+                "kind": "all-pass",
+                "source": "eval",
+                "outcome": "pass",
+                "actual": 1
+              }
+            ],
+            "blocking": true,
+            "meanScore": 1,
+            "scored": [
+              {
+                "case": null,
+                "cell": "fake/-/fake",
+                "n": 1,
+                "outcome": "pass",
+                "score": 1,
+                "lost": [],
+                "failedChecks": [],
+                "failure": null,
+                "error": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

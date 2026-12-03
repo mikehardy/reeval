@@ -25,17 +25,17 @@ type Json = Record<string, unknown>
 type Tool = { structuredContent?: unknown; content: unknown; isError?: boolean }
 
 const config = `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({ files: process.env.BREAK ? {} : { 'ok.txt': 'y' } }),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  analysis: {
-    model: fakeAnalysis({
+  explain: {
+    model: fakeExplain({
       output: () => ({
         tldr: 'Both evals pass.', whatHappened: [], results: [], why: [], anomalies: [],
         actions: [], confidence: { overall: 'high', why: 'one run' },
@@ -233,15 +233,15 @@ describe('reeval mcp', () => {
     )
     const md = await json(modern, 'show', { format: 'md' })
     assert.equal(md.markdown, (await runCli(dir, ['show', '--md'])).stdout.trimEnd())
-    assert.deepEqual(await json(modern, 'compare', { all: true }), await cliJson(dir, ['compare']))
+    assert.deepEqual(await json(modern, 'compare', { all: true }), await cliJson(dir, ['diff']))
     const both = await json(modern, 'compare', { base: runs[0], head: runs[1], all: true })
-    const cliBoth = await cliJson(dir, ['compare', runs[0] as string, runs[1] as string])
+    const cliBoth = await cliJson(dir, ['diff', runs[0] as string, runs[1] as string])
     assert.deepEqual(both, cliBoth)
     assert.deepEqual(await json(modern, 'compare', { base: runs[0], head: runs[1] }), {
       ...cliBoth,
       same: 0,
     })
-    const itself = await cliJson(dir, ['compare', runs[0] as string, runs[0] as string])
+    const itself = await cliJson(dir, ['diff', runs[0] as string, runs[0] as string])
     const rows = itself.rows as Json[]
     assert.ok(rows.length && rows.every((r) => r.status === 'same'))
     assert.deepEqual(await json(modern, 'compare', { base: runs[0], head: runs[0] }), {
@@ -311,12 +311,12 @@ describe('reeval mcp', () => {
     const r = await json(modern, 'analysis', { run: runs[1] })
     const entries = r.entries as Array<{
       source: string
-      doc: { anchor: string; analysis: { tldr: string } }
+      doc: { anchor: string; explain: { tldr: string } }
     }>
     assert.equal(r.runId, runs[1])
     assert.ok(entries.some((e) => e.source === 'saved'))
     assert.equal(entries[0]?.doc.anchor, runs[1])
-    assert.equal(entries[0]?.doc.analysis.tldr, 'Both evals pass.')
+    assert.equal(entries[0]?.doc.explain.tldr, 'Both evals pass.')
     assert.deepEqual((await json(modern, 'analysis', { run: runs[0] })).entries, [])
   })
 

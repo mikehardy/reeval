@@ -45,7 +45,7 @@ export async function exportCommand(ctx: Ctx, refs: string[]): Promise<number> {
   let written = 0
   let skipped = 0
   for (const trial of run.evals.flatMap((e) => e.trials)) {
-    const path = trial.files.trajectory?.path
+    const path = trial.finalState.files.trajectory?.path
     const lines = path ? await trajectoryLines(config, run, trial) : null
     if (!path || !lines) {
       if (trial.startedAt) skipped++

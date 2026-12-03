@@ -1,4 +1,4 @@
-import { regression } from 'reeval'
+import { allPass, minLift } from 'reeval'
 import { evaluate } from 'reeval/legacy'
 import { base, skilled, terse } from '../../../plan/compare/evals/envs.ts'
 
@@ -10,8 +10,8 @@ evaluate(
 evaluate(
   'every cell gated, with a minimum lift',
   {
-    compare: { baseline: base, variants: [skilled], minLift: 0.2 },
-    target: regression(),
+    compare: { baseline: base, variants: [skilled] },
+    gate: [allPass(), minLift(0.2)],
     trials: 2,
   },
   async () => {},

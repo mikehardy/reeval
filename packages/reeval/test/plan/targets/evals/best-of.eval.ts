@@ -1,4 +1,9 @@
-import { defineEval, regression } from 'reeval'
+import { allPass, defineEval } from 'reeval'
 
-// Each hit is a trial that meets the threshold; a majority of hits passes.
-export default defineEval({ trials: { bestOf: 3 }, target: regression(0.8), task: async () => {} })
+// Each hit is a trial that meets minScore; a majority of hits passes.
+export default defineEval({
+  trials: { bestOf: 3 },
+  gate: allPass(),
+  minScore: 0.8,
+  task: async () => {},
+})

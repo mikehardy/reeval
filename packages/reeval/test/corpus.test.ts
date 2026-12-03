@@ -4,13 +4,13 @@
 // per-run ones (show, compare, explain, the studio's run view) run in this process for every run, since a CLI start each
 // would be most of the suite's time.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { cpSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, test } from 'node:test'
-import { explainCommand } from '../src/analysis/command.ts'
 import { attach } from '../src/attach.ts'
 import { compareCommand, showCommand } from '../src/commands.ts'
 import { loadConfig } from '../src/config.ts'
+import { explainCommand } from '../src/explain/command.ts'
 import { applyRegrades, readRegrades } from '../src/history/regrades.ts'
 import type { RunTrace } from '../src/history/trace.ts'
 import type { RunRecord } from '../src/history/types.ts'
@@ -25,7 +25,6 @@ import { type EvalDetail, joinRunReport, type RunReportIndex } from '../src/view
 import { readableRunReport } from '../src/view/report/schema.ts'
 import { project, runCli, tempDir } from './helpers.ts'
 import { CORPUS_DIR, corpus, corpusEntries, HISTORY_DIR } from './support/corpus.ts'
-import { REAL_HARNESSES, realTrials } from './support/real-runs.ts'
 import { traceProblems } from './support/trace.ts'
 
 const entries = corpusEntries()
@@ -34,49 +33,35 @@ const entries = corpusEntries()
 const REQUIRED = [
   'compare with lift',
   'eval with cases',
-  'judge pass',
-  'judge fail',
+  'grader builtin',
+  'grader code',
+  'grader judge',
   'outcome fail',
   'outcome infra_error',
   'outcome skipped',
-  'todo',
-  'status budget',
-  'saved analysis',
+  'saved explanation',
   'trajectory',
   'diff',
-  'tokens',
-  'harness cursor',
-  'harness claude-code',
-  'harness antigravity',
-  'harness opencode',
-  'harness goose',
-  'harness pi',
-  'harness codex',
-  'before plan.sandboxWarnings',
-  'before the reeval sandbox user',
 ]
 
-function covers(record: RunRecord, raw: Record<string, unknown>, hasAnalysis: boolean): string[] {
+function covers(record: RunRecord, hasExplanation: boolean): string[] {
   const out = new Set<string>()
   const trials = record.evals.flatMap((e) => e.trials)
   if (record.evals.some((e) => e.cells.some((c) => c.lift))) out.add('compare with lift')
   if (record.evals.some((e) => e.lifts?.length)) out.add('eval with cases')
   for (const a of trials) {
-    for (const j of a.judgements) out.add(`judge ${j.verdict}`)
+    for (const g of a.grades ?? []) out.add(`grader ${g.kind}`)
     out.add(`outcome ${a.outcome}`)
-    if (a.files.trajectory) out.add('trajectory')
-    if (a.files.diff) out.add('diff')
-    if (a.usage) out.add('tokens')
+    if (a.finalState.files.trajectory) out.add('trajectory')
+    if (a.finalState.files.diff) out.add('diff')
   }
   for (const e of record.evals) {
     out.add(`outcome ${e.outcome}`)
     if (e.todo) out.add('todo')
   }
   out.add(`status ${record.status}`)
-  for (const h of record.stack.harnesses) out.add(`harness ${h.kind}`)
-  if (hasAnalysis) out.add('saved analysis')
-  if (!('sandboxWarnings' in (raw.plan as object))) out.add('before plan.sandboxWarnings')
-  if (JSON.stringify(raw).includes('/es/workspace/')) out.add('before the reeval sandbox user')
+  for (const h of record.stack.harnesses) out.add(`harness ${h.harness}`)
+  if (hasExplanation) out.add('saved explanation')
   return [...out]
 }
 
@@ -163,17 +148,17 @@ const inProcess = () =>
     config: await loadConfig(join(p.dir, 'reeval.config.ts'), 'show'),
   })))
 
-/** The corpus's own config: the fake harness, and an analysis model for `reeval explain`. */
+/** The corpus's own config: the fake harness, and an explanation model for `reeval explain`. */
 const CONFIG = `import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 
 export default defineConfig({
   agents: fakeAgent(),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  analysis: {
-    model: fakeAnalysis({
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  explain: {
+    model: fakeExplain({
       output: () => ({
         tldr: 'corpus',
         whatHappened: [],
@@ -193,7 +178,7 @@ describe('the record corpus', { concurrency: 4 }, () => {
     const found = new Set(
       entries.flatMap((e) =>
         e.runs.flatMap((r) =>
-          covers(readableRecord(structuredClone(r.raw) as never), r.raw, r.analyses > 0),
+          covers(readableRecord(structuredClone(r.raw) as never), r.analyses > 0),
         ),
       ),
     )
@@ -250,28 +235,6 @@ describe('the record corpus', { concurrency: 4 }, () => {
     }
   })
 
-  test('real-harness runs have the trajectories and diffs later readers use', () => {
-    const trials = realTrials()
-    for (const harness of REAL_HARNESSES) {
-      const e2e = trials.filter((a) => a.entry === 'real-e2e-pairs' && a.harness === harness)
-      assert.equal(new Set(e2e.map((a) => a.runId)).size, 2, `${harness}: two e2e runs`)
-      const contract = trials.filter((a) => a.entry === 'real-contract' && a.harness === harness)
-      assert.equal(new Set(contract.map((a) => a.runId)).size, 1, `${harness}: one contract run`)
-      assert.ok(
-        contract.some((a) => a.trial.outcome === 'fail'),
-        `${harness}: a canary fails`,
-      )
-      const agent = [...e2e, ...contract].filter((a) => a.trial.turns.length)
-      assert.ok(agent.length >= 8, `${harness}: e2e and contract trials that reached the agent`)
-      for (const a of agent) {
-        const where = `${a.entry} ${a.runId} ${a.trial.key}`
-        assert.equal(a.trial.outcome, 'pass', where)
-        assert.ok(a.trajectory && existsSync(a.trajectory), `${where}: trajectory`)
-        assert.ok(a.diff && existsSync(a.diff), `${where}: diff`)
-      }
-    }
-  })
-
   test('every CLI command reads the merged history', async () => {
     const p = await mergedProject('corpus-cli')
     const ok = async (args: string[], codes = [0]) => {
@@ -302,10 +265,10 @@ describe('the record corpus', { concurrency: 4 }, () => {
       await ok(['show', id, '--json'])
       await ok(['show', id, '--trace'])
       readFileSync(join(p.dir, '.reeval/traces', `${id}.json`))
-      await ok(['compare', id], [0, 1])
+      await ok(['diff', id], [0, 1])
       await ok(['explain', id, '--dry-run'])
     }
-    await ok(['compare', ALL_IDS[0] as string, ALL_IDS.at(-1) as string, '--md'], [0, 1])
+    await ok(['diff', ALL_IDS[0] as string, ALL_IDS.at(-1) as string, '--md'], [0, 1])
     const schema = JSON.parse(await ok(['query', '--schema', '--json'])) as QuerySchema
     for (const type of ['view', 'table']) {
       const q = statement(schema.find((s) => s.type === type) as QuerySchema[number])
@@ -415,7 +378,7 @@ describe('the record corpus', { concurrency: 4 }, () => {
           assert.deepEqual(traceProblems(JSON.parse(traceText) as RunTrace), [], `${id}: trace`)
           assert.equal(countSecrets(traceText, {}), 0, `${entry.name} ${id}: trace secrets`)
           await run(
-            `reeval compare ${id}`,
+            `reeval diff ${id}`,
             (out) => compareCommand({ config, flags: {}, out }, [id]),
             [0, 1],
           )
@@ -427,14 +390,14 @@ describe('the record corpus', { concurrency: 4 }, () => {
               await run(`reeval explain ${id} --json --vs ${vs}`, (out, err) =>
                 explainCommand({ config, flags: { json: true, vs }, out, err }, [id]),
               ),
-              /"kind": "reeval-analysis"/,
+              /"kind": "reeval-explain"/,
             )
         }
         for (const [i, id] of ids.entries()) {
           if (i === 0) continue
           for (const flags of [{}, { json: true }, { md: true }]) {
             await run(
-              `reeval compare ${ids[i - 1]} ${id} ${JSON.stringify(flags)}`,
+              `reeval diff ${ids[i - 1]} ${id} ${JSON.stringify(flags)}`,
               (out) => compareCommand({ config, flags, out }, [ids[i - 1] as string, id]),
               [0, 1],
             )

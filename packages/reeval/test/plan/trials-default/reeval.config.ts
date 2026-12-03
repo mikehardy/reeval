@@ -1,11 +1,11 @@
-import { defineConfig } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 export default defineConfig({
   agents: fakeAgent({ id: 'a' }),
-  profiles: {
-    pr: { limit: { trials: 1 } },
-    off: { limit: { compare: false } },
-    two: { defaults: { trials: 2 } },
-  },
+  suites: [
+    defineSuite('pr', { maxTrials: 1 }),
+    defineSuite('off', { compare: false }),
+    defineSuite('two', { trials: 2 }),
+  ],
 })

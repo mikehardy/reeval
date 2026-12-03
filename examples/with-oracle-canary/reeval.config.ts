@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { defineConfig, regression } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const read = (path: string) => readFileSync(new URL(`./${path}`, import.meta.url), 'utf8')
 const writes = (dir: string) => ({
@@ -12,8 +12,6 @@ const writes = (dir: string) => ({
 
 export default defineConfig({
   include: ['*.eval.ts'],
-  // Every trial must score 1: the oracle's run passes and the canary's fails.
-  target: regression(),
   // The oracle: a scripted agent that does the task right, with ./oracle's files. It must pass.
   agents: fakeAgent({
     files: writes('oracle'),
@@ -21,17 +19,12 @@ export default defineConfig({
   }),
   // The sandbox real agents run in, so the graders score them as they would for them.
   sandbox: docker(),
-  profiles: {
-    // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-    // profiles go beside them.
-    ...profiles,
+  suites: [
     // The canary: a scripted agent whose clamp ignores min and max, with a test too weak to
-    // notice, from ./canary. It must fail. It sets only the harness, so it runs in the same
-    // sandbox.
-    canary: {
-      defaults: {
-        agents: fakeAgent({ files: writes('canary'), text: 'I added clamp and a test.' }),
-      },
-    },
-  },
+    // notice, from ./canary. It must fail.
+    defineSuite('canary', {
+      agents: fakeAgent({ files: writes('canary'), text: 'I added clamp and a test.' }),
+    }),
+  ],
+  ...realAgent(),
 })

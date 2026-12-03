@@ -5,36 +5,36 @@ import { directOffPin, ROUTING_GATEWAY_NAMES } from './contract/gateway.ts'
 import { FACTORY, harnessProblem } from './contract/harness.ts'
 import { UsageError } from './errors.ts'
 import type {
-  AntigravityHarnessDescriptor,
-  ClaudeCodeHarnessDescriptor,
-  CodexHarnessDescriptor,
-  CursorHarnessDescriptor,
-  FakeHarnessDescriptor,
-  FxHarnessDescriptor,
+  Agent,
+  AntigravityAgent,
+  ClaudeCodeAgent,
+  CodexAgent,
+  CursorAgent,
+  FakeAgent,
+  FxAgent,
   GatewayDescriptor,
   GatewayName,
-  GooseHarnessDescriptor,
-  GrokBuildHarnessDescriptor,
-  HarnessDescriptor,
-  OpenCodeHarnessDescriptor,
-  PiHarnessDescriptor,
+  GooseAgent,
+  GrokBuildAgent,
+  OpenCodeAgent,
+  PiAgent,
   SharedOption,
 } from './types.ts'
 
 /** A factory's options: the descriptor's, with `gateway` pinned by name or by its helper. */
-type Options<D extends HarnessDescriptor, Omitted extends string = never> = Omit<
+type Options<D extends Agent, Omitted extends string = never> = Omit<
   D,
-  'kind' | 'gateway' | Omitted
+  'harness' | 'gateway' | Omitted
 > & { gateway?: GatewayName | GatewayDescriptor }
 
-/** `options` as a descriptor of `kind`, checked; throws its factory's sentence for the first problem. */
-function make<D extends HarnessDescriptor>(kind: D['kind'], options: unknown): D {
-  const descriptor = { kind, ...(options as object) } as D
+/** `options` as a descriptor of `harness`, checked; throws its factory's sentence for the first problem. */
+function make<D extends Agent>(harness: D['harness'], options: unknown): D {
+  const descriptor = { harness, ...(options as object) } as D
   const pin: unknown = descriptor.gateway
   if (typeof pin === 'object' && pin !== null && 'kind' in pin) {
     const helper = pin as GatewayDescriptor
     if (helper.kind === 'direct' && helper.enabled === false) {
-      throw new UsageError(directOffPin(`${FACTORY[kind]}({ gateway })`))
+      throw new UsageError(directOffPin(`${FACTORY[harness]}({ gateway })`))
     }
     descriptor.gateway = helper.kind
   }
@@ -50,8 +50,7 @@ function make<D extends HarnessDescriptor>(kind: D['kind'], options: unknown): D
  * `id` names the cell; it defaults to `cursor:<model>`, or `cursor:<model>[effort=<value>]`
  * when `effort` is set.
  */
-export const cursor = (options: Options<CursorHarnessDescriptor>): CursorHarnessDescriptor =>
-  make('cursor', options)
+export const cursor = (options: Options<CursorAgent>): CursorAgent => make('cursor', options)
 
 /**
  * The Claude Code CLI. `model` is required, since the CLI's default changes under you. `effort`
@@ -60,8 +59,8 @@ export const cursor = (options: Options<CursorHarnessDescriptor>): CursorHarness
  * `effort` is set.
  */
 export const claudeCode = (
-  options: Options<ClaudeCodeHarnessDescriptor, 'effort'> & { effort?: string },
-): ClaudeCodeHarnessDescriptor => make('claude-code', options)
+  options: Options<ClaudeCodeAgent, 'effort'> & { effort?: string },
+): ClaudeCodeAgent => make('claude-code', options)
 
 /**
  * The Antigravity CLI, with a Gemini API key. `model` is required, since the CLI's default
@@ -69,9 +68,8 @@ export const claudeCode = (
  * the cell; it defaults to `antigravity:<model>`, or `antigravity:<model>[effort=<value>]`
  * when `effort` is set.
  */
-export const antigravity = (
-  options: Options<AntigravityHarnessDescriptor>,
-): AntigravityHarnessDescriptor => make('antigravity', options)
+export const antigravity = (options: Options<AntigravityAgent>): AntigravityAgent =>
+  make('antigravity', options)
 
 /**
  * OpenCode, on the model's provider: `model` is OpenCode's `<provider>/<model>`, such as
@@ -81,9 +79,7 @@ export const antigravity = (
  * thinking option, and isn't taken on `vercel()`. `id` names the cell; it defaults to `opencode:<model>`,
  * the part after the last `/`, or `opencode:<model>[effort=<value>]` when `effort` is set.
  */
-export const opencode = (
-  options: Options<OpenCodeHarnessDescriptor>,
-): OpenCodeHarnessDescriptor => {
+export const opencode = (options: Options<OpenCodeAgent>): OpenCodeAgent => {
   const why = opencodeModelError(options?.model)
   if (why) throw new UsageError(`opencode(): ${why}`)
   return make('opencode', options)
@@ -112,8 +108,7 @@ export function opencodeModelError(model: unknown): string | undefined {
  * `GOOSE_THINKING_EFFORT`, and isn't taken on `vercel()`. `id` names the cell; it defaults to
  * `goose:<model>`, or `goose:<model>[effort=<value>]` when `effort` is set.
  */
-export const goose = (options: Options<GooseHarnessDescriptor>): GooseHarnessDescriptor =>
-  make('goose', options)
+export const goose = (options: Options<GooseAgent>): GooseAgent => make('goose', options)
 
 /**
  * pi, with the model's provider's key: `model` is `<provider>/<model>` on one of pi's providers
@@ -124,8 +119,7 @@ export const goose = (options: Options<GooseHarnessDescriptor>): GooseHarnessDes
  * each, and isn't taken for another model on either. `id` names the cell; it defaults to
  * `pi:<model>`, or `pi:<model>[effort=<value>]` when `effort` is set.
  */
-export const pi = (options: Options<PiHarnessDescriptor>): PiHarnessDescriptor =>
-  make('pi', options)
+export const pi = (options: Options<PiAgent>): PiAgent => make('pi', options)
 
 /**
  * OpenAI's Codex CLI, with an OpenAI API key: `model` is an OpenAI model id, e.g. `gpt-5.6-luna`,
@@ -133,8 +127,7 @@ export const pi = (options: Options<PiHarnessDescriptor>): PiHarnessDescriptor =
  * names the cell; it defaults to `codex:<model>`, or `codex:<model>[effort=<value>]` when
  * `effort` is set.
  */
-export const codex = (options: Options<CodexHarnessDescriptor>): CodexHarnessDescriptor =>
-  make('codex', options)
+export const codex = (options: Options<CodexAgent>): CodexAgent => make('codex', options)
 
 /**
  * fx, on Vercel AI Gateway, OpenAI's API, OpenRouter or Vertex AI: `model` is a gateway id, e.g.
@@ -144,8 +137,7 @@ export const codex = (options: Options<CodexHarnessDescriptor>): CodexHarnessDes
  * `google/gemini-3.8-flash`. `effort` is `reasoning_effort`, taken on `vertex()` only. `id` names
  * the cell; it defaults to `fx:<model>`, or `fx:<model>[effort=<value>]` when `effort` is set.
  */
-export const fx = (options: Options<FxHarnessDescriptor>): FxHarnessDescriptor =>
-  make('fx', options)
+export const fx = (options: Options<FxAgent>): FxAgent => make('fx', options)
 
 /**
  * xAI's Grok Build, with an xAI API key: `model` is an xAI model id, e.g. `grok-4.6`, required
@@ -154,12 +146,11 @@ export const fx = (options: Options<FxHarnessDescriptor>): FxHarnessDescriptor =
  * names the cell; it defaults to `grok-build:<model>`, or `grok-build:<model>[effort=<value>]`
  * when `effort` is set.
  */
-export const grokBuild = (
-  options: Options<GrokBuildHarnessDescriptor>,
-): GrokBuildHarnessDescriptor => make('grok-build', options)
+export const grokBuild = (options: Options<GrokBuildAgent>): GrokBuildAgent =>
+  make('grok-build', options)
 
 /** The shared options every agent in `A` takes, each as narrow as the narrowest agent's. */
-export type SharedOptions<A extends HarnessDescriptor> = {
+export type SharedOptions<A extends Agent> = {
   [K in keyof A & SharedOption]?: (A extends unknown ? (value: A[K]) => void : never) extends (
     value: infer Each,
   ) => void
@@ -172,32 +163,33 @@ export type SharedOptions<A extends HarnessDescriptor> = {
  * what every one of them can enforce; another option, or a tool one of them has no tool for, is
  * refused, naming the harness.
  */
-export function withOptions<const A extends readonly HarnessDescriptor[]>(
+export function withOptions<const A extends readonly Agent[]>(
   agents: A,
   options: SharedOptions<A[number]>,
 ): A {
-  return agents.map(({ kind, ...rest }) => make(kind, { ...rest, ...options })) as unknown as A
+  return agents.map(({ harness, ...rest }) =>
+    make(harness, { ...rest, ...options }),
+  ) as unknown as A
 }
 
 /** A fake agent that writes canned files and replies with canned text. For tests and dry runs. */
-export const fakeAgent = (options: Options<FakeHarnessDescriptor> = {}): FakeHarnessDescriptor =>
-  make('fake', options)
+export const fakeAgent = (options: Options<FakeAgent> = {}): FakeAgent => make('fake', options)
 
 export type {
-  AgentHarnessDescriptor as RealAgent,
-  AntigravityHarnessDescriptor as AntigravityAgent,
+  Agent,
+  AntigravityAgent,
+  ClaudeCodeAgent,
   ClaudeCodeEffort,
-  ClaudeCodeHarnessDescriptor as ClaudeCodeAgent,
-  CodexHarnessDescriptor as CodexAgent,
-  CursorHarnessDescriptor as CursorAgent,
-  FakeHarnessDescriptor as FakeAgent,
+  CodexAgent,
+  CursorAgent,
+  FakeAgent,
   FakeScriptStep,
-  FxHarnessDescriptor as FxAgent,
-  GooseHarnessDescriptor as GooseAgent,
-  GrokBuildHarnessDescriptor as GrokBuildAgent,
-  HarnessDescriptor as Agent,
+  FxAgent,
+  GooseAgent,
+  GrokBuildAgent,
   HarnessOptions,
-  OpenCodeHarnessDescriptor as OpenCodeAgent,
-  PiHarnessDescriptor as PiAgent,
+  OpenCodeAgent,
+  PiAgent,
+  RealAgent,
   ToolName,
 } from './types.ts'

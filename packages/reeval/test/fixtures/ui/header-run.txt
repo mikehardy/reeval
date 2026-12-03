@@ -1,7 +1,7 @@
 REEVAL v0.16.1
 
   ➜  Run:       20261029T144346Z_77bb468_elliot-hesp_72sn
-  ➜  Profile:   smoke
+  ➜  Suite:     smoke
   ➜  Agent:     cursor:composer-2.5 (effort: none)
   ➜  Sandbox:   docker
   ➜  Scope:     1 eval file · 1 eval · 4 cells · 4 trials (budget: 15 ✓)

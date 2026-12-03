@@ -1,0 +1,2 @@
+{"command":"grep -q Ahoy greet.js","label":"house greeting","exitCode":0,"stdout":"","stderr":"","durationMs":13,"turn":1}
+{"command":"grep -q \"!\" greet.js","label":"exclaims","exitCode":0,"stdout":"","stderr":"","durationMs":6,"turn":1}

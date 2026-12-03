@@ -7,40 +7,41 @@ description: "Options set how evaluations run. Each key is accepted in set place
 
 [//]: # (generated:option-keys)
 
-| Key | `reeval.config.ts` | Profile `defaults` | Group or evaluation | Profile `limit` |
-|---|---|---|---|---|
-| [`include`](#include) | ✓ |  |  |  |
-| [`graders`](#graders) | ✓ | ✓ |  |  |
-| [`gateway`](#gateway) | ✓ |  |  |  |
-| [`agents`](#agents) | ✓ | ✓ | ✓ | ✓ |
-| [`sandbox`](#sandbox) | ✓ | ✓ | ✓ |  |
-| [`environments`](#environments) | ✓ | ✓ | ✓ |  |
-| [`trials`](#trials) | ✓ | ✓ | ✓ | ✓ |
-| [`target`](#target) | ✓ | ✓ | ✓ |  |
-| [`env`](#env) | ✓ | ✓ | ✓ |  |
-| [`egress`](#egress) | ✓ | ✓ | ✓ |  |
-| [`judge`](#judge) | ✓ | ✓ | ✓ |  |
-| [`capture`](#capture) | ✓ | ✓ | ✓ |  |
-| [`question`](#question) | ✓ | ✓ | ✓ |  |
-| [`decide`](#decide) | ✓ |  |  |  |
-| [`timeout`](#timeout) | ✓ | ✓ | ✓ |  |
-| [`snapshot`](#snapshot) | ✓ | ✓ | ✓ |  |
-| [`concurrency`](#concurrency) | ✓ |  |  |  |
-| [`record`](#record) | ✓ |  |  |  |
-| [`exports`](#exports) | ✓ |  |  |  |
-| [`history`](#history) | ✓ |  |  |  |
-| [`budget`](#budget) | ✓ |  |  |  |
-| [`profiles`](#profiles) | ✓ |  |  |  |
-| [`defaultProfile`](#defaultprofile) | ✓ |  |  |  |
-| [`secrets`](#secrets) | ✓ |  |  |  |
-| [`debug`](#debug) | ✓ |  |  |  |
-| [`analysis`](#analysis) | ✓ |  |  |  |
-| [`cloud`](#cloud) | ✓ |  |  |  |
-| [`provider`](#provider) | ✓ |  |  |  |
-| [`compare`](#compare) |  |  | ✓ | ✓ |
-| [`questions`](#questions) |  |  | ✓ |  |
-| [`tags`](#tags) |  |  | ✓ |  |
-| [`pin`](#pin) |  |  | ✓ |  |
+| Key | `reeval.config.ts` | `defineSuite()` | Group or evaluation |
+|---|---|---|---|
+| [`include`](#include) | ✓ |  |  |
+| [`graders`](#graders) | ✓ | ✓ |  |
+| [`gateway`](#gateway) | ✓ |  |  |
+| [`agents`](#agents) | ✓ | ✓ | ✓ |
+| [`sandbox`](#sandbox) | ✓ |  | ✓ |
+| [`environment`](#environment) | ✓ |  | ✓ |
+| [`trials`](#trials) | ✓ | ✓ | ✓ |
+| [`minScore`](#minscore) | ✓ |  | ✓ |
+| [`gate`](#gate) | ✓ | ✓ | ✓ |
+| [`env`](#env) | ✓ |  | ✓ |
+| [`egress`](#egress) | ✓ |  | ✓ |
+| [`judge`](#judge) | ✓ |  | ✓ |
+| [`capture`](#capture) | ✓ |  | ✓ |
+| [`question`](#question) | ✓ |  | ✓ |
+| [`decide`](#decide) | ✓ |  |  |
+| [`timeout`](#timeout) | ✓ |  | ✓ |
+| [`snapshot`](#snapshot) | ✓ |  | ✓ |
+| [`concurrency`](#concurrency) | ✓ |  |  |
+| [`record`](#record) | ✓ | ✓ |  |
+| [`exports`](#exports) | ✓ |  |  |
+| [`history`](#history) | ✓ | ✓ |  |
+| [`budget`](#budget) | ✓ | ✓ |  |
+| [`suites`](#suites) | ✓ |  |  |
+| [`defaultSuite`](#defaultsuite) | ✓ |  |  |
+| [`secrets`](#secrets) | ✓ |  |  |
+| [`debug`](#debug) | ✓ |  |  |
+| [`explain`](#explain) | ✓ |  |  |
+| [`cloud`](#cloud) | ✓ |  |  |
+| [`provider`](#provider) | ✓ |  |  |
+| [`compare`](#compare) |  | ✓ | ✓ |
+| [`questions`](#questions) |  |  | ✓ |
+| [`tags`](#tags) |  | ✓ | ✓ |
+| [`pin`](#pin) |  |  | ✓ |
 
 [//]: # (/generated:option-keys)
 
@@ -662,12 +663,12 @@ For more information about sandbox factories, see [Choose a sandbox](/configurat
   The start of every sandbox name reeval gives Daytona, and a label its cleanup lists by. Lowercase letters, digits, and dashes, starting and ending with a letter or digit, at most 32 characters. Defaults to `reeval`.
 </Property>
 
-## `environments`
+## `environment`
 
-`environments` names what an evaluation runs in, one cell each.
+`environment` names what an evaluation runs in, one cell each.
 
-<Property name="environments" type="EnvironmentsOption" optional>
-  One environment from `defineEnvironment()` or a list, which replaces inherited environments. Groups and evaluations also accept `{ add }`, `{ only }`, or, in TypeScript, a function of the inherited list. reeval refuses an empty list, `add` beside `only`, two environments with one name, `environments` beside `compare` on the same evaluation, and `environments` under a group's `compare`: the baseline goes in `compare.baseline`.
+<Property name="environment" type="EnvironmentOption" optional>
+  One environment from `defineEnvironment()` or a list, which replaces inherited environments. Groups and evaluations also accept `{ add }`, `{ only }`, or, in TypeScript, a function of the inherited list. reeval refuses an empty list, `add` beside `only`, two environments with one name, `environment` beside `compare` on the same evaluation, and `environment` under a group's `compare`: the baseline goes in `compare.baseline`.
 </Property>
 
 For more information about environments, see [Define an environment](/configuration/environments).
@@ -682,12 +683,18 @@ For more information about environments, see [Define an environment](/configurat
   Unset at every level, an evaluation with `compare` variants runs 4 a cell, the fewest a side a lift verdict needs, and the plan notes `trials 4 (compare default)`. Anything else runs once. That includes an evaluation with two or more `cases` and a `compare`, whose lift pairs cases rather than trials, so more cases add power; the plan notes `trials 1 a case (compare with cases: the lift pairs cases)`.
 </Property>
 
-## `target`
+## `gate`
 
-`target` is what passes an evaluation, and whether a miss fails the run.
+`gate` is what passes an evaluation, and whether a miss fails the run.
 
-<Property name="target" type="Target" optional>
-  `capability()` (the default) passes a cell when one trial scores at least its threshold, 1 (pass@k), and only reports: a miss fails the evaluation, never the run. `capability(threshold = 1, { blocking: true })` fails the run on a miss, and so does `regression(threshold = 1)`, which passes when every counted trial scores at least `threshold` (pass^k). A trial passes when its score reaches the threshold, 1 without one; thresholds are from 0 to 1. The result prints the mean score under every target, and no target gates on it. When no outcome counts, the cell takes its worst trial outcome. Under `compare`, the target gates the variant cells only. With `cases`, a case that misses the target fails the evaluation. The record writes each cell's gate as `all`, `any`, `{ passRate }`, or `none`.
+<Property name="gate" type="GateOption" optional>
+  `allPass()`, `anyPass()`, `passRate(rate)`, `minLift(min)`, a list of them, or `false`. Unset, an evaluation only reports: a miss fails the evaluation, never the run. Under `compare`, the gate applies to the variant cells only.
+</Property>
+
+## `minScore`
+
+<Property name="minScore" type="number" optional>
+  Minimum grader score (0 to 1) for a trial to pass; defaults to `1`.
 </Property>
 
 ## `env`
@@ -850,22 +857,22 @@ For more information about screenshots, see [Check an app](/evaluations/task/app
   `trials` refuses a plan over the cap, unless `--force` is set, and must be a whole number of at least 1. From the first trial's start, `duration` stops queued trials from starting but lets running trials finish. A profile's [`budget`](/reference/profiles#budget) merges over the config value. reeval refuses `usd` and `tokens`.
 </Property>
 
-## `profiles`
+## `suites`
 
-`profiles` holds the named profiles.
+`suites` holds the named suites from `defineSuite()`.
 
-<Property name="profiles" type="Record<string, Profile>" optional>
-  Each name maps to an object with `defaults`, `limit`, `judge`, `budget`, `record`, `tags`, `gateway`, and `provider`.
+<Property name="suites" type="Suite[]" optional>
+  Each suite sets selection (`files`, `tags`, `evals`) and strictness (`trials`, `maxTrials`, `compare`, `agents`, `budget`, `record`, `history`, `graders`, `gate`).
 </Property>
 
-For more information about each profile key, see [Profiles reference](/reference/profiles).
+For more information about each suite key, see [Profiles reference](/reference/profiles).
 
-## `defaultProfile`
+## `defaultSuite`
 
-`defaultProfile` names the profile when neither `--profile` nor `REEVAL_PROFILE` names one.
+`defaultSuite` names the suite when neither `--suite` nor `REEVAL_SUITE` names one.
 
-<Property name="defaultProfile" type="{ ci?: string, local?: string, cloud?: string }" optional>
-  See [Profiles reference](/reference/profiles#defaultprofile).
+<Property name="defaultSuite" type="{ ci?: string, local?: string, cloud?: string }" optional>
+  See [Profiles reference](/reference/profiles#defaultsuite).
 </Property>
 
 ## `secrets`
@@ -886,15 +893,15 @@ For more information about brokering a secret, see [Secrets](/configuration/envi
   `keep` is how many runs to keep, a whole number of at least 1 and 20 by default. `traceBufferMb` is the megabytes of raw trace each trial buffers, above 0 and 8 by default.
 </Property>
 
-## `analysis`
+## `explain`
 
-`analysis` is the language model for `reeval explain` and questions.
+`explain` is the language model for `reeval explain` and questions.
 
-<Property name="analysis" type="AnalysisConfig" optional>
+<Property name="explain" type="ExplainConfig" optional>
   The model, token caps, and prompt text.
 </Property>
 
-<Property name="analysis.model" type="string" optional>
+<Property name="explain.model" type="string" optional>
   A `'provider/model'` string; reeval refuses an evaluation model. `reeval explain` and questions fall back to a judge language model.
 </Property>
 

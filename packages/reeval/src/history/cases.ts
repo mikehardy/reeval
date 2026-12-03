@@ -9,7 +9,14 @@ import { evalSlug } from '../slug.ts'
 import type { Outcome } from '../types.ts'
 import { checkVerdict } from '../view/contrasts.ts'
 import { caseLabel, templateName } from '../view/family.ts'
-import { meanScores, passRateOf, targetCells, worstOutcome } from '../view/gate.ts'
+import {
+  cellMetrics,
+  evaluateGates,
+  meanScores,
+  passRateOf,
+  targetCells,
+  worstOutcome,
+} from '../view/gate.ts'
 import type {
   CaseRecord,
   CellRecord,
@@ -18,6 +25,7 @@ import type {
   FamilyRecord,
   FingerprintParts,
   RunRecord,
+  TrialRecord,
 } from './types.ts'
 
 /**
@@ -88,6 +96,7 @@ function mergeCell(
   key: string,
   members: readonly EvalEntry[],
   caseKeys: readonly string[],
+  trials: readonly TrialRecord[],
   rate: FamilyRate | undefined,
   liftFailed: boolean,
 ): CellRecord {
@@ -104,6 +113,7 @@ function mergeCell(
   let outcome: Outcome = pooled ?? worstOutcome(cells.map((c) => c.outcome))
   if (liftFailed && outcome === 'pass') outcome = 'fail'
   const { cell: _cell, ...cellRate } = rate ?? ({} as FamilyRate)
+  const cellTrials = trials.filter((a) => a.cell === key)
   return {
     ...first,
     fingerprint:
@@ -115,6 +125,7 @@ function mergeCell(
     infraError: sum((c) => c.infraError),
     skipped: sum((c) => c.skipped),
     passRate: pass + fail ? pass / (pass + fail) : null,
+    metrics: cellMetrics(cellTrials),
     scores: meanScores(cells.map((c) => c.scores)),
     outcome,
     ...(rate ? { rate: cellRate } : {}),
@@ -203,6 +214,7 @@ function foldOne(
           key,
           sorted,
           cases.map((c) => c.key),
+          trials,
           family?.rates.find((r) => r.cell === key),
           lifts.some((l) => l.variant === key && l.outcome === 'fail'),
         ),
@@ -215,7 +227,9 @@ function foldOne(
       if (baseline) discrimination(baseline, c)
     }
   }
-  const gated = new Set(cells.filter((c) => c.gate !== 'none').map((c) => c.key))
+  const targetKeys = new Set(targetCells(cells).map((c) => c.key))
+  const resolvedGates = first.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
+  const evaluated = evaluateGates(resolvedGates, cells, lifts)
   const excluded = family?.excluded ?? sorted.flatMap((m) => m.excluded ?? [])
   const { case: _case, ...source } = first.source ?? ({} as NonNullable<EvalEntry['source']>)
   const {
@@ -238,11 +252,11 @@ function foldOne(
         }
       : {}),
     ...(first.source ? { source: source as EvalEntry['source'] } : {}),
-    outcome: worstOutcome(
-      cells.map((c) => (c.gate === 'none' && c.outcome === 'fail' ? 'pass' : c.outcome)),
-    ),
+    gated: evaluated.gated,
+    gates: evaluated.results,
+    outcome: evaluated.outcome,
     todo: sorted.every((m) => m.todo),
-    passRate: passRateOf(trials.filter((a) => gated.has(a.cell)).map((a) => a.outcome)),
+    passRate: passRateOf(trials.filter((a) => targetKeys.has(a.cell)).map((a) => a.outcome)),
     scores: meanScores(targetCells(cells).map((c) => c.scores)),
     cells,
     trials,

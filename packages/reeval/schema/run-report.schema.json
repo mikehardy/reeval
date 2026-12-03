@@ -1999,9 +1999,6 @@
             }
           ]
         },
-        "profile": {
-          "type": ["string", "null"]
-        },
         "reeval": {
           "type": "string"
         },
@@ -2013,14 +2010,14 @@
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             },
-            "profile": {
-              "type": ["string", "null"]
-            },
             "subset": {
               "type": "boolean"
+            },
+            "suite": {
+              "type": ["string", "null"]
             }
           },
-          "required": ["configKey", "profile", "subset"]
+          "required": ["configKey", "subset", "suite"]
         },
         "startedAt": {
           "type": "string"
@@ -2028,6 +2025,9 @@
         "status": {
           "type": "string",
           "enum": ["complete", "interrupted", "budget"]
+        },
+        "suite": {
+          "type": ["string", "null"]
         },
         "tally": {
           "$ref": "#/$defs/RunTally"
@@ -2076,10 +2076,10 @@
         "author",
         "cost",
         "git",
-        "profile",
         "reeval",
         "startedAt",
         "status",
+        "suite",
         "tally",
         "title",
         "tokens",
@@ -2119,7 +2119,7 @@
         },
         "reportVersion": {
           "type": "number",
-          "const": 5
+          "const": 6
         },
         "rollup": {
           "anyOf": [
@@ -2704,5 +2704,5 @@
       ]
     }
   },
-  "x-schemaVersion": 5
+  "x-schemaVersion": 6
 }

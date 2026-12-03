@@ -161,7 +161,7 @@ export class PlainRenderer implements Renderer {
   #trial(ref: TrialRef, startedAt: number): Trial {
     const n = ref.trial?.n ?? 1
     const label = `[${this.#tags.label(ref.id, n)} ${trialAxes(ref.trial, this.#o.harness)}]`
-    const ungated = ref.trial?.gate === 'none'
+    const ungated = ref.trial?.gated === false
     return { key: ref.key, id: ref.id, label, startedAt, lines: [], last: undefined, ungated }
   }
 
@@ -329,7 +329,7 @@ export class PlainRenderer implements Renderer {
     this.#queued.delete(result.key)
     const outcome = outcomeOf(result)
     const failed = outcome !== 'pass' && outcome !== 'skipped'
-    const ungated = failed && result.trial?.gate === 'none'
+    const ungated = failed && result.trial?.gated === false
     const missed = ungated && outcome === 'fail'
     const { outputLogs, githubActions, logPrefix } = this.#o.output
 

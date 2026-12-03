@@ -127,16 +127,16 @@ export async function project(name: string, files: Record<string, string>): Prom
 }
 
 export const fakeConfig = (options: { harness?: string; judge?: string; extra?: string } = {}) => `
-import { capability, defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, anyPass, defineConfig, defineEnvironment, passRate } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
 const sandbox = fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) })
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent(${options.harness ?? '{}'}),
   sandbox,
-  environments: defineEnvironment('fake', {}),
+  environment: defineEnvironment('fake', {}),
   judge: ${options.judge ?? '{ model: fakeJudge({ score: 0.9 }) }'},
   ${options.extra ?? ''}
 })
@@ -311,7 +311,7 @@ export function assertKeyRejected(
   assert.equal(trial?.turns[0]?.status, 'error')
   const failed = (trial?.assertions ?? []).filter((x) => x.status !== 'pass')
   assert.deepEqual(failed, [], 'the checks after the turn passed')
-  const trajectory = trial?.files.trajectory?.path
+  const trajectory = trial?.finalState.files.trajectory?.path
   return trajectory
     ? read(trajectory)
         .trim()

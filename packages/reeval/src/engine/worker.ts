@@ -2,6 +2,7 @@
 // those trials and exits. The main process starts a fresh one per file (./pool.ts), from the
 // copy of reeval the project itself resolves, so the file registers with the reeval it imports.
 
+import { loadConfigGraders } from '../config.ts'
 import { trackLoad } from '../inputs-load.ts'
 import { loadEvalModule } from '../language-runner/load.ts'
 import { useSchedulerChannel } from '../scheduler/client.ts'
@@ -10,7 +11,7 @@ import type { LocalInput, RunContext } from '../types.ts'
 import { collect, collectingFile, registerGroup, registerTest } from './collector.ts'
 import { type FromWorker, PROTOCOL, type ToWorker } from './protocol.ts'
 import { type Reporter, routeConsole, runTests, serializeError } from './run.ts'
-import { useEngine } from './runtime.ts'
+import { setConfigGraders, useEngine } from './runtime.ts'
 
 /** The worker's side of its IPC channel. */
 export type Channel = {
@@ -75,6 +76,11 @@ export function startWorker(channel: Channel): Worker {
     })
     routeConsole(reporter)
     try {
+      setConfigGraders(
+        run.configPath && (run.config.hasRuntimeGraders || run.suite?.hasRuntimeGraders)
+          ? await loadConfigGraders(run.configPath, 'run', run.suite?.name)
+          : [],
+      )
       const tracked = run.inputs ? trackLoad(run.config.root) : undefined
       let loaded: LocalInput[] = []
       let tests: Awaited<ReturnType<typeof collect>>

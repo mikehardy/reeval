@@ -1,4 +1,4 @@
-from reeval_python import define_environment, evaluate, regression
+from reeval_python import define_environment, evaluate
 
 base = define_environment("base", {"env": {"MODE": "base"}})
 skilled = base.extend("skilled", {"env": {"MODE": "skilled"}})
@@ -15,7 +15,8 @@ async def asked_of_each_trial(c): ...
     "with choices",
     {
         "trials": 2,
-        "target": regression(0.5),
+        "gate": {"kind": "all-pass"},
+        "min_score": 0.5,
         "questions": [
             {
                 "question": "Did the agent run the tests first?",

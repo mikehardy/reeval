@@ -1,0 +1,78 @@
+{
+  "kind": "reeval-remarks",
+  "schemaVersion": 2,
+  "runId": "20261202T171219Z_65b4209_cursor-agent_m2z0",
+  "createdAt": "2026-12-02T17:12:26.456Z",
+  "remarks": [
+    {
+      "id": "06de2ea824b48f55ca8a69e2ac61209e3d317b46c63bebf23b8a2600ed9f0a84",
+      "evalId": "greets-in-the-house-style-2",
+      "kind": "too-few-trials",
+      "severity": "concern",
+      "text": "The with-skill variant, paired over 4 cases: better, but a paired lift needs 6 cases that differ between the environments to hold.",
+      "brief": "Too few cases differ between the environments for the paired lift to hold; add cases at evals/greets-in-the-house-style-2.eval.ts to confirm it.",
+      "evidence": [
+        "greets-in-the-house-style-2/fake+with-skill+fake"
+      ],
+      "fix": {
+        "at": "source:evals/greets-in-the-house-style-2.eval.ts",
+        "edit": "add cases, so 6 or more can differ between the environments"
+      },
+      "firstSeenRun": "20261202T171219Z_65b4209_cursor-agent_m2z0",
+      "printed": true
+    },
+    {
+      "id": "409a4221b1605b40dca6f6cdd3e3a314c2b2ce9c00d1990511cb7bde7976331f",
+      "evalId": "greets-in-the-house-style",
+      "kind": "cant-tell-apart",
+      "severity": "concern",
+      "text": "The with-doc variant and the baseline failed every trial (0 of 4 and 0 of 4): the task may be too hard, or the eval broken.",
+      "evidence": [
+        "greets-in-the-house-style/fake+with-doc+fake",
+        "greets-in-the-house-style/fake+plain+fake"
+      ],
+      "fix": {
+        "at": "source:evals/greets-in-the-house-style.eval.ts",
+        "edit": "check the eval with an oracle (a fake agent that writes the solution); if it passes, make the task easier"
+      },
+      "evalKey": "greets-in-the-house-style",
+      "firstSeenRun": "20261202T171219Z_65b4209_cursor-agent_m2z0",
+      "printed": true
+    },
+    {
+      "id": "50a7305420581df33d14b1f997291fe9b9359d32774c990df4a40436a8c37cbc",
+      "evalId": "learns-the-house-style-from-the-skill",
+      "kind": "cant-tell-apart",
+      "severity": "concern",
+      "text": "The with-skill variant on terse and the baseline failed every trial (0 of 4 and 0 of 4): the task may be too hard, or the eval broken.",
+      "evidence": [
+        "learns-the-house-style-from-the-skill/terse+with-skill+fake",
+        "learns-the-house-style-from-the-skill/terse+plain+fake"
+      ],
+      "fix": {
+        "at": "source:evals/learns-the-house-style-from-the-skill.eval.ts",
+        "edit": "check the eval with an oracle (a fake agent that writes the solution); if it passes, make the task easier"
+      },
+      "evalKey": "learns-the-house-style-from-the-skill",
+      "firstSeenRun": "20261202T171219Z_65b4209_cursor-agent_m2z0",
+      "printed": true
+    },
+    {
+      "id": "2fe57365d30335988a0222d8472a154425be934b8d658d5b01159069b1f66da5",
+      "evalId": "reads-the-fixture-repo",
+      "kind": "observe-throws",
+      "severity": "concern",
+      "text": "1 of 1 trials threw, so the eval recorded its own error, not what the agent did: the fixture repo is missing",
+      "evidence": [
+        "reads-the-fixture-repo/fake+-+fake#1"
+      ],
+      "fix": {
+        "at": "source:evals/reads-the-fixture-repo.eval.ts",
+        "edit": "fix what the body throws, or check what can fail with a grader, so a miss scores the trial instead of ending it"
+      },
+      "evalKey": "reads-the-fixture-repo",
+      "firstSeenRun": "20261202T171219Z_65b4209_cursor-agent_m2z0",
+      "printed": false
+    }
+  ]
+}

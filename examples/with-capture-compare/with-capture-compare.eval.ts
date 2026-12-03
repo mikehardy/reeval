@@ -2,7 +2,7 @@ import { defineEnvironment, defineEval } from 'reeval'
 import { hasFile } from 'reeval/graders'
 
 const site = defineEnvironment('site', ({ directory }) => ({ files: directory('./project') }))
-const withBrand = site.extendEnvironment('brand', ({ skill }) => ({
+const withBrand = site.extend('brand', ({ skill }) => ({
   skills: [skill.local('./skills/brand')],
 }))
 

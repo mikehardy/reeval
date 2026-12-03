@@ -81,9 +81,11 @@ function querySchema() {
   }
 }
 
-/** A `const NAME = [ 'a', 'b' ]` list from a source file. */
+/** A `const NAME = [ 'a', 'b' ]` or `new Set([ 'a', 'b' ])` list from a source file. */
 function stringList(file, name) {
-  const match = new RegExp(`const ${name}[^=]*= \\[([^\\]]*)\\]`).exec(read(join(src, file)))
+  const match = new RegExp(`const ${name}[^=]*= (?:new Set\\()?\\[([^\\]]*)\\]`).exec(
+    read(join(src, file)),
+  )
   if (!match) throw new Error(`docs: can't find ${name} in ${file}`)
   return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
 }
@@ -126,6 +128,7 @@ const INTERNAL_VARIABLES = [
   'REEVAL_VM_URL',
   'REEVAL_VM_TOKEN',
   'REEVAL_PLAN_TARGET',
+  'REEVAL_PROFILE',
 ]
 
 /** Read only by reeval's own test suite. */
@@ -369,19 +372,18 @@ async function blocks() {
   )
 
   const config = stringList('config.ts', 'CONFIG_KEYS')
-  const defaults = stringList('config.ts', 'DEFAULTS_KEYS')
-  const limit = stringList('config.ts', 'LIMIT_KEYS')
+  const suite = stringList('suite.ts', 'SUITE_SPEC_KEYS')
   const known = stringList('options.ts', 'EVAL_OPTION_KEYS')
   const all = [...new Set([...config, ...known])].filter((k) => !UNDOCUMENTED_OPTIONS.includes(k))
   const yes = (list, key) => (list.includes(key) ? '✓' : '')
   out.set(
     'option-keys',
     [
-      '| Key | `reeval.config.ts` | Profile `defaults` | Group or evaluation | Profile `limit` |',
-      '|---|---|---|---|---|',
+      '| Key | `reeval.config.ts` | `defineSuite()` | Group or evaluation |',
+      '|---|---|---|---|',
       ...all.map(
         (k) =>
-          `| [\`${k}\`](#${k.toLowerCase()}) | ${yes(config, k)} | ${yes(defaults, k)} | ${yes(known, k)} | ${yes(limit, k)} |`,
+          `| [\`${k}\`](#${k.toLowerCase()}) | ${yes(config, k)} | ${yes(suite, k)} | ${yes(known, k)} |`,
       ),
     ].join('\n'),
   )
@@ -596,42 +598,10 @@ for (const key of [
     )
   }
 }
-for (const key of [
-  ...stringList('config.ts', 'PROFILE_KEYS'),
-  ...stringList('config.ts', 'LIMIT_KEYS'),
-]) {
-  if (!mentions(page('reference/profiles'), `\`${key}\``)) {
-    problems.push(`profile key "${key}" isn't on reference/profiles`)
+for (const key of stringList('suite.ts', 'SUITE_SPEC_KEYS')) {
+  if (!mentions(optionsPage, `\`${key}\``)) {
+    problems.push(`suite key "${key}" isn't on reference/options, config or profiles`)
   }
-}
-
-// limit.compare's plan notes are the ones src/options.ts pushes: "<n> pairwise question(s) off" and
-// "<n> pairwise question(s) narrowed", never "questions off".
-const limitCompare =
-  page('reference/profiles').match(/^### `compare`\n([\s\S]*?)(?=^#{1,3} )/m)?.[1] ?? ''
-if (!limitCompare) {
-  problems.push('docs.mjs cannot find the "### `compare`" section on reference/profiles')
-} else if (/(?<!pairwise )questions off \(profile/.test(limitCompare)) {
-  problems.push(
-    'reference/profiles limit.compare notes "questions off (profile": the plan notes "<n> pairwise question(s) off (profile <name>)" (src/options.ts)',
-  )
-} else if (!limitCompare.includes('pairwise question') || !limitCompare.includes('narrowed')) {
-  problems.push(
-    'reference/profiles limit.compare omits the "<n> pairwise question(s) narrowed (profile <name>)" note (src/options.ts)',
-  )
-}
-
-// limit.compare runs after the cascade, so it tests the resolved compare from any level, and a
-// baseline it leaves without variants gates like an eval without compare (gateIf in src/options.ts).
-if (limitCompare && /applies when the evaluation sets `compare`/.test(limitCompare)) {
-  problems.push(
-    'reference/profiles limit.compare says it "applies when the evaluation sets `compare`": it limits the resolved compare, from a group, a profile\'s defaults, the config or the evaluation (src/options.ts)',
-  )
-}
-if (limitCompare && !/baseline gates like an evaluation without `compare`/.test(limitCompare)) {
-  problems.push(
-    'reference/profiles limit.compare does not say how a baseline left without variants gates: like an evaluation without `compare` (src/options.ts gateIf)',
-  )
 }
 
 const envPage = page('reference/environment-variables')
@@ -831,7 +801,7 @@ const gatewayPages = ['direct', 'vercel-ai-gateway', 'openrouter', 'vertex-ai'].
 // Only the judge takes `typesafe-ai/*` models; the others refuse them in code, so the page that
 // lists what `direct()` calls must not put them in the same sentence.
 const evaluationModelRefusals = [
-  'analysis/model.ts',
+  'explain/model.ts',
   'capture/index.ts',
   'contract/questions.ts',
 ].filter((file) => srcFile(file).includes("startsWith('typesafe-ai/')"))

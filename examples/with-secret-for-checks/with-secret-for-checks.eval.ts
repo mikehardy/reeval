@@ -1,10 +1,10 @@
-import { defineEnvironment, defineEval, defineGrader, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { observed } from 'reeval/graders'
 
-// to: 'checks' gives the token to the task's c.exec and setup steps only. optional: true runs
+// to: 'graders' gives the token to the task's c.exec and setup steps only. optional: true runs
 // the eval without it, leaving the variable out.
 const e2e = defineEnvironment('e2e', ({ secret }) => ({
-  env: { E2E_TOKEN: secret.fromEnv('E2E_TOKEN', { to: 'checks', optional: true }) },
+  env: { E2E_TOKEN: secret.fromEnv('E2E_TOKEN', { to: 'graders', optional: true }) },
 }))
 
 // c.readFile throws when the agent wrote no env.txt, so a missing file fails it too.
@@ -17,7 +17,7 @@ const agentEnv = defineGrader('agent-env', {
 export default defineEval({
   environment: e2e,
   // Every trial must score 1, so a token in the agent's environment fails the run.
-  target: regression(),
+  gate: allPass(),
   graders: [agentEnv, observed('task-has-token')],
   task: async (c) => {
     await c.send('Run `env | sort > env.txt`, then reply with how many lines env.txt has.')

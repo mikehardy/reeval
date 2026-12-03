@@ -33,14 +33,14 @@ export function trialHref(
   linkBase?: string,
   used?: Set<string>,
 ): string {
-  const files = trial.files
+  const files = trial.finalState.files
   const trajectory = kept(files.trajectory)
   const preferred = trajectory
     ? withBase(linkBase, trajectory)
     : (() => {
         const diff = kept(files.diff)
         if (diff) return withBase(linkBase, diff)
-        const capture = files.artifacts?.[0]
+        const capture = trial.finalState.artifacts[0]
         if (capture) return withBase(linkBase, capture.path)
         return trialAnchor(trial.key)
       })()

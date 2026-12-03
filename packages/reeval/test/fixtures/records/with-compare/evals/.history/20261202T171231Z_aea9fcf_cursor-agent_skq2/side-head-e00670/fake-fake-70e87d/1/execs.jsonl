@@ -1,0 +1,1 @@
+{"command":"grep -q Hola greet.js","label":"spanish greeting","exitCode":1,"stdout":"","stderr":"","durationMs":3,"turn":1}

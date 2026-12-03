@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { pairTallies } from '../compare/pairs.ts'
 import { UsageError } from '../errors.ts'
+import { gatesLabel } from '../gate.ts'
 import { RUN_ID, relativeFile, sha256 } from '../ids.ts'
 import { BUILD_ID, ownRequire } from '../root.ts'
-import { targetLabel } from '../target.ts'
 import type { JSONValue } from '../types.ts'
 import { classifyTrial, declaredContext, isRuntimeState } from '../view/classify.ts'
 import { filesChanged } from '../view/effort.ts'
@@ -22,7 +22,7 @@ import type { ToolClass } from './tool-class.ts'
 import type { CellRecord, RunRecord, TrialRecord } from './types.ts'
 
 /** Bump when the tables or views change: a database from another version is rebuilt. */
-const DB_VERSION = 27
+const DB_VERSION = 28
 /** This build of reeval, like the header cache: another reeval re-derives every row. */
 const BUILD = BUILD_ID
 const PART_KEYS = Object.keys(PART_COLUMNS) as Array<keyof typeof PART_COLUMNS>
@@ -66,26 +66,26 @@ CREATE TABLE runs (
   run_id TEXT PRIMARY KEY, recorded INTEGER NOT NULL, status TEXT, started_at TEXT, ended_at TEXT,
   duration_ms INTEGER, author TEXT, git_sha TEXT, branch TEXT, dirty INTEGER, runner TEXT,
   ci_provider TEXT, ci_url TEXT, pr_number INTEGER, pr_base TEXT, reeval TEXT, judge_model TEXT,
-  judge_version TEXT, profile TEXT, evals INTEGER, trials INTEGER, pass INTEGER, fail INTEGER,
+  judge_version TEXT, suite TEXT, evals INTEGER, trials INTEGER, pass INTEGER, fail INTEGER,
   not_gated INTEGER, infra_error INTEGER, skipped INTEGER
 );
 CREATE TABLE evals (
   run_id TEXT NOT NULL, key TEXT NOT NULL, id TEXT, slug TEXT, file TEXT, groups TEXT, name TEXT,
-  tags TEXT, fingerprint TEXT, outcome TEXT, pass_at_1 REAL, sources TEXT, cases INTEGER,
-  declared TEXT, target TEXT, mean_score REAL, pass_at_k REAL, pass_hat_k REAL,
+  tags TEXT, fingerprint TEXT, outcome TEXT, pass_rate REAL, sources TEXT, cases INTEGER,
+  declared TEXT, min_score REAL, gated INTEGER, gates TEXT,
   PRIMARY KEY (run_id, key)
 );
 -- Each case of an eval with cases per run. verdict 'family': the case's outcome is its own, and
--- the eval's pass@1 over its cases gates the run.
+-- the eval's pass rate over its cases gates the run.
 CREATE TABLE cases (
   run_id TEXT NOT NULL, eval_key TEXT NOT NULL, case_key TEXT NOT NULL, case_index INTEGER,
-  name TEXT, outcome TEXT, verdict TEXT, pass_at_1 REAL, fingerprint TEXT, excluded TEXT,
+  name TEXT, outcome TEXT, verdict TEXT, pass_rate REAL, fingerprint TEXT, excluded TEXT,
   PRIMARY KEY (run_id, eval_key, case_key)
 );
 -- Each cell of each case: its passes and counted trials.
 CREATE TABLE case_rates (
   run_id TEXT NOT NULL, eval_key TEXT NOT NULL, cell_key TEXT NOT NULL, case_key TEXT NOT NULL,
-  case_index INTEGER, pass INTEGER, counted INTEGER, pass_at_1 REAL, outcome TEXT,
+  case_index INTEGER, pass INTEGER, counted INTEGER, pass_rate REAL, outcome TEXT,
   PRIMARY KEY (run_id, eval_key, cell_key, case_key)
 );
 -- Each check (assertion label) per cell of each case, over that case's counted trials.
@@ -141,7 +141,7 @@ CREATE TABLE measure_effects_m (
 CREATE TABLE case_lift_m (
   run_id TEXT NOT NULL, eval_key TEXT NOT NULL, name TEXT, agent TEXT, variant TEXT,
   cell_key TEXT, baseline TEXT,
-  pairs INTEGER, variant_pass_at_1 REAL, baseline_pass_at_1 REAL, discordant_vc INTEGER,
+  pairs INTEGER, variant_pass_rate REAL, baseline_pass_rate REAL, discordant_vc INTEGER,
   discordant_cv INTEGER, points REAL, lo REAL, hi REAL, method TEXT, p REAL,
   within_noise INTEGER, verdict TEXT, min_lift REAL, outcome TEXT, tools_ratio REAL,
   tools_p REAL, effort_verdict TEXT, agent_s_ratio REAL, agent_s_p REAL, time_verdict TEXT,
@@ -149,15 +149,17 @@ CREATE TABLE case_lift_m (
 );
 CREATE TABLE cells (
   run_id TEXT NOT NULL, eval_key TEXT NOT NULL, key TEXT NOT NULL, role TEXT, variant TEXT,
-  agent TEXT, agent_kind TEXT, model TEXT, reasoning_effort TEXT, environment TEXT,
-  environment_digest TEXT, sandbox TEXT, gate TEXT, gate_pass_rate REAL, fingerprint TEXT,
+  agent_id TEXT, agent_harness TEXT, agent_model TEXT, reasoning_effort TEXT, environment TEXT,
+  environment_digest TEXT, sandbox TEXT, fingerprint TEXT,
   ${Object.values(PART_COLUMNS)
     .map(([, col]) => `${col} TEXT`)
     .join(', ')},
-  trials INTEGER, pass INTEGER, fail INTEGER, infra_error INTEGER, skipped INTEGER, pass_at_1 REAL,
+  trials INTEGER, pass INTEGER, fail INTEGER, infra_error INTEGER, skipped INTEGER, pass_rate REAL,
   outcome TEXT, lift_vs TEXT, lift_points REAL, lift_lo REAL, lift_hi REAL, within_noise INTEGER,
   min_lift REAL, comparable TEXT, cases INTEGER, rate_lo REAL, rate_hi REAL, rate_method TEXT,
-  mean_score REAL, pass_at_k REAL, pass_hat_k REAL,
+  pass_at_k TEXT, pass_hat_k REAL, steps REAL, passing_steps REAL, tool_calls REAL,
+  passing_tool_calls REAL, duration_ms REAL, passing_duration_ms REAL, cost_usd REAL,
+  cost_per_success REAL,
   PRIMARY KEY (run_id, eval_key, key)
 );
 CREATE TABLE trials (
@@ -272,13 +274,12 @@ CREATE INDEX trials_by_cell ON trials (run_id, eval_key, cell_key);
 
 /** Canned questions about the history, as views to filter. */
 const VIEWS = `
--- Variant against baseline, per agent, per run; points is the difference in mean score.
+-- Variant against baseline, per agent, per run; points is the difference in pass rate.
 CREATE VIEW lift AS
-  SELECT c.run_id, r.started_at, r.branch, c.eval_key, c.agent, c.model, c.variant,
+  SELECT c.run_id, r.started_at, r.branch, c.eval_key, c.agent_id AS agent, c.agent_model AS model, c.variant,
     c.lift_vs AS baseline, c.pass AS variant_pass, c.pass + c.fail AS variant_counted,
-    k.pass AS baseline_pass, k.pass + k.fail AS baseline_counted, c.pass_at_1 AS variant_pass_at_1,
-    k.pass_at_1 AS baseline_pass_at_1, c.mean_score AS variant_mean_score,
-    k.mean_score AS baseline_mean_score, c.lift_points AS points,
+    k.pass AS baseline_pass, k.pass + k.fail AS baseline_counted, c.pass_rate AS variant_pass_rate,
+    k.pass_rate AS baseline_pass_rate, c.lift_points AS points,
     c.lift_lo AS lo, c.lift_hi AS hi, c.within_noise, c.min_lift, c.outcome, c.fingerprint
   FROM cells c JOIN runs r USING (run_id)
   JOIN cells k ON k.run_id = c.run_id AND k.eval_key = c.eval_key AND k.key = c.lift_vs
@@ -321,21 +322,21 @@ CREATE VIEW contrasts AS SELECT * FROM contrasts_m;
 -- Each answer to a question asked of each trial on its own, with the trial's outcome and
 -- cell: tally the choices with GROUP BY question, choice, or split them by harness or environment.
 CREATE VIEW trial_answers AS
-  SELECT q.*, c.agent, c.environment, c.role, r.started_at, r.branch
+  SELECT q.*, c.agent_id AS agent, c.environment, c.role, r.started_at, r.branch
   FROM trial_answers_m q JOIN runs r USING (run_id)
   JOIN cells c ON c.run_id = q.run_id AND c.eval_key = q.eval_key AND c.key = q.cell_key;
 
 -- Each value a trial observed with c.observe, with the trial's outcome and cell: tally text
 -- with GROUP BY name, text, summarize num, or read an array's items with json_each(value).
 CREATE VIEW trial_values AS
-  SELECT v.*, c.agent, c.environment, c.role, c.variant, r.started_at, r.branch
+  SELECT v.*, c.agent_id AS agent, c.environment, c.role, c.variant, r.started_at, r.branch
   FROM trial_values_m v JOIN runs r USING (run_id)
   JOIN cells c ON c.run_id = v.run_id AND c.eval_key = v.eval_key AND c.key = v.cell_key;
 
 -- Each key of the meta a trial's EvalError carried, with the trial's outcome and cell, its
 -- reason beside it, and the turn the task threw after.
 CREATE VIEW failure_meta AS
-  SELECT m.*, a.reason, c.agent, c.environment, c.role, c.variant, r.started_at, r.branch
+  SELECT m.*, a.reason, c.agent_id AS agent, c.environment, c.role, c.variant, r.started_at, r.branch
   FROM failure_meta_m m JOIN runs r USING (run_id)
   JOIN trials a ON a.run_id = m.run_id AND a.key = m.trial_key
   JOIN cells c ON c.run_id = m.run_id AND c.eval_key = m.eval_key AND c.key = m.cell_key;
@@ -412,8 +413,8 @@ CREATE VIEW skill_files AS
 -- of its environment's skills, the reason the task threw (an EvalError's, or another error's
 -- message) and the label of the first check that failed.
 CREATE VIEW failing_trials AS
-  SELECT a.run_id, r.started_at, a.eval_key, a.key AS trial_key, a.cell_key, c.agent,
-    c.model, c.environment, s.name AS skill, a.outcome, a.score, a.error_kind, a.error_message,
+  SELECT a.run_id, r.started_at, a.eval_key, a.key AS trial_key, a.cell_key, c.agent_id AS agent,
+    c.agent_model AS model, c.environment, s.name AS skill, a.outcome, a.score, a.error_kind, a.error_message,
     a.reason, a.duration_ms, a.oom_kills,
     (SELECT x.label FROM assertions x WHERE x.run_id = a.run_id AND x.trial_key = a.key
       AND x.status = 'fail' ORDER BY x.seq LIMIT 1) AS first_failed_check
@@ -432,8 +433,8 @@ CREATE VIEW failing_trials AS
 -- trials are left out; one whose sandbox had nothing to read (cgroup v1, a macOS VM) has its
 -- machine and null usage.
 CREATE VIEW trial_resources AS
-  SELECT a.run_id, r.started_at, a.eval_key, a.cell_key, a.key AS trial_key, c.agent,
-    c.model, c.environment, c.sandbox, a.resource_scope AS scope, a.machine_size,
+  SELECT a.run_id, r.started_at, a.eval_key, a.cell_key, a.key AS trial_key, c.agent_id AS agent,
+    c.agent_model AS model, c.environment, c.sandbox, a.resource_scope AS scope, a.machine_size,
     a.machine_vcpus, a.machine_memory_bytes, a.outcome, a.duration_ms, a.cpu_seconds,
     a.avg_cores, a.p95_cores, a.peak_cores, a.peak_memory_bytes, a.cgroup_peak_memory_bytes,
     a.cpu_periods, a.throttled_periods, a.throttled_seconds, a.disk_read_bytes,
@@ -446,7 +447,7 @@ CREATE VIEW trial_resources AS
 
 -- Each check of a variant cell beside its baseline's: whether it tells them apart.
 CREATE VIEW check_discrimination AS
-  SELECT k.run_id, k.eval_key, c.agent, c.variant, c.key AS cell_key, k.label,
+  SELECT k.run_id, k.eval_key, c.agent_id AS agent, c.variant, c.key AS cell_key, k.label,
     k.pass AS variant_pass, k.fail AS variant_fail, k.not_run AS variant_not_run,
     k.baseline_pass, k.baseline_fail, k.baseline_not_run, k.verdict
   FROM cell_checks k
@@ -457,16 +458,16 @@ CREATE VIEW check_discrimination AS
 -- cell's counted trials. rate = pass / (pass + fail): an error (the matcher couldn't answer) and
 -- a not-run (an expect.require or a thrown error before it ended the body) are left out; null when neither passed nor failed.
 CREATE VIEW check_rates AS
-  SELECT k.run_id, k.eval_key, k.cell_key, c.agent, c.environment, c.role, k.label, k.pass,
+  SELECT k.run_id, k.eval_key, k.cell_key, c.agent_id AS agent, c.environment, c.role, k.label, k.pass,
     k.fail, k.error, k.not_run, CAST(k.pass AS REAL) / NULLIF(k.pass + k.fail, 0) AS rate
   FROM cell_checks k
   JOIN cells c ON c.run_id = k.run_id AND c.eval_key = k.eval_key AND c.key = k.cell_key;
 
--- One eval per run: outcome, target, pass@1, mean score, pass@k and pass^k (over the target's
--- cells), with the branch and pull request. An eval with cases is one row; its cases are in cases.
+-- One eval per run: outcome, gates, pass rate, with the branch and pull request.
+-- An eval with cases is one row; its cases are in cases.
 CREATE VIEW eval_trend AS
   SELECT e.eval_key, r.run_id, r.started_at, r.branch, r.pr_number, r.recorded, e.outcome,
-    e.cases, e.pass_at_1, e.fingerprint, e.target, e.mean_score, e.pass_at_k, e.pass_hat_k
+    e.cases, e.pass_rate, e.fingerprint, e.min_score, e.gated, e.gates
   FROM (SELECT key AS eval_key, * FROM evals) e JOIN runs r USING (run_id);
 
 -- Each judge question's pass rate per cell per run, where it differs from that cell's last run.
@@ -562,7 +563,7 @@ function insertRun(
     record.stack.reeval,
     record.stack.judge.model,
     record.stack.judge.version,
-    record.profile?.name ?? null,
+    record.suite ?? null,
     summary.evals,
     summary.trials,
     summary.pass,
@@ -598,7 +599,7 @@ function insertRun(
   for (const e of record.evals) {
     const cellEnv = new Map(e.cells.map((c) => [c.key, c.environmentDigest ?? '']))
     run(
-      `INSERT INTO evals VALUES (${Array(18).fill('?').join(', ')})`,
+      `INSERT INTO evals VALUES (${Array(17).fill('?').join(', ')})`,
       record.runId,
       e.key,
       e.id,
@@ -613,10 +614,9 @@ function insertRun(
       json(e.sources),
       e.caseCount ?? null,
       e.todo ? 'todo' : e.skip ? 'skip' : null,
-      e.target ? targetLabel(e.target) : null,
-      e.scores?.meanScore ?? null,
-      e.scores?.passAtK ?? null,
-      e.scores?.passHatK ?? null,
+      e.minScore,
+      e.gated ? 1 : 0,
+      e.gates.length ? gatesLabel(e.gates) : null,
     )
     if ((e.caseCount ?? 0) < 2)
       for (const c of e.cells)
@@ -676,8 +676,9 @@ function insertRun(
     }
     for (const c of e.cells) {
       const p = c.fingerprintParts
+      const m = c.metrics
       run(
-        `INSERT INTO cells VALUES (${Array(36 + PART_KEYS.length)
+        `INSERT INTO cells VALUES (${Array(41 + PART_KEYS.length)
           .fill('?')
           .join(', ')})`,
         record.runId,
@@ -685,15 +686,13 @@ function insertRun(
         c.key,
         c.role,
         c.variant ?? null,
-        c.harness,
-        c.harnessKind,
-        c.model,
+        c.agent.id,
+        c.agent.harness,
+        c.agent.model,
         c.effort ?? null,
         c.environment,
         c.environmentDigest,
         c.sandbox,
-        typeof c.gate === 'string' ? c.gate : 'passRate',
-        typeof c.gate === 'string' ? null : c.gate.passRate,
         c.fingerprint,
         ...PART_KEYS.map((k) => p[k] ?? null),
         c.trials,
@@ -714,9 +713,16 @@ function insertRun(
         c.rate?.interval.lo ?? null,
         c.rate?.interval.hi ?? null,
         c.rate?.interval.method ?? null,
-        c.scores?.meanScore ?? null,
-        c.scores?.passAtK ?? null,
-        c.scores?.passHatK ?? null,
+        json(m.passAtK),
+        m.passHatK,
+        m.steps,
+        m.passingSteps,
+        m.toolCalls,
+        m.passingToolCalls,
+        m.durationMs,
+        m.passingDurationMs,
+        m.costUsd,
+        m.costPerSuccess,
       )
       for (const k of c.checks ?? []) {
         run(
@@ -816,7 +822,7 @@ function insertRun(
         a.error?.resource?.cause === 'oom' ? a.error.resource.kills : 0,
         a.effort ?? null,
         a.servedEffort ?? null,
-        filesChanged(a.changedFiles),
+        filesChanged(a.finalState.changedFiles),
         a.activity.reasoningMs,
         a.case ?? null,
         a.timeSplit?.modelMs ?? null,
@@ -1022,14 +1028,13 @@ function insertRun(
           j.threshold,
           j.model,
           j.resolvedModel ?? null,
-          a.files.judgeInput?.path ?? null,
+          a.finalState.files.judgeInput?.path ?? null,
           j.cost?.usd ?? null,
           j.cost?.basis ?? null,
         )
       }
-      for (const [kind, ref] of Object.entries(a.files)) {
-        // `files.artifacts` is an array of PNG refs, not a single FileRef.
-        if (ref == null || Array.isArray(ref) || typeof ref.path !== 'string') continue
+      for (const [kind, ref] of Object.entries(a.finalState.files)) {
+        if (ref == null || typeof ref.path !== 'string') continue
         run(
           'INSERT INTO artifacts VALUES (?, ?, ?, ?, ?, ?)',
           record.runId,
@@ -1072,7 +1077,7 @@ function insertRun(
         record.runId,
         e.key,
         e.name,
-        cell?.harness ?? null,
+        cell?.agent.id ?? null,
         cell?.variant ?? cell?.environment ?? null,
         l.variant,
         l.vs,
@@ -1119,7 +1124,7 @@ function insertMeasures(
       runId,
       evalKey,
       pooled ? 1 : 0,
-      cell?.harness ?? null,
+      cell?.agent.id ?? null,
       cell?.variant ?? cell?.environment ?? null,
       cell?.key ?? null,
       baseline,
@@ -1210,7 +1215,7 @@ async function readTrajectories(dir: string, record: RunRecord): Promise<Map<str
   const out = new Map<string, string>()
   for (const e of record.evals) {
     for (const a of e.trials) {
-      const ref = a.files.trajectory
+      const ref = a.finalState.files.trajectory
       if (!ref) continue
       const text = await readFile(join(dir, record.runId, ...ref.path.split('/')), 'utf8').catch(
         () => null,

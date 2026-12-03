@@ -25,8 +25,7 @@ export default defineConfig({
     pi({ model: 'google/gemini-3.8-flash' }),
     pi({ model: 'anthropic/claude-haiku-4.5' }),
   ],
-  gateway: [openrouter()],
-  profiles: {
-    fallbacks: { gateway: [openrouter({ fallbacks: true })] },
-  },
+  gateway: [
+    openrouter(process.env.REEVAL_TEST_FALLBACKS === '1' ? { fallbacks: true } : undefined),
+  ],
 })

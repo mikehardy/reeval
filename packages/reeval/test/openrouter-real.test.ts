@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import type { ShapeSchema } from '../scripts/schema/generate.ts'
 import { validate } from '../scripts/schema/validate.ts'
 import { OPENROUTER_JUDGE_MODEL } from '../src/judge/index.ts'
-import type { AnalysisDoc } from '../src/view/analysis.ts'
+import type { Explanation } from '../src/view/explain.ts'
 import { pkgRoot, project, readRun, runCli } from './helpers.ts'
 
 const ANALYSIS_MODEL = 'google/gemini-3.8-flash'
@@ -26,16 +26,17 @@ test('openrouter(): the Jev judge and the analysis model record what OpenRouter 
     "OPENROUTER_API_KEY isn't set, and REEVAL_TEST_REAL=1 asks for real OpenRouter calls",
   )
   const p = await project('openrouter-real', {
-    'reeval.config.ts': `import { defineConfig, defineEnvironment, regression } from 'reeval'
+    'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { openrouter } from 'reeval/gateway'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({
+  gate: allPass(),
   agents: fakeAgent({ files: { 'greet.js': 'export const greet = (name) => \`Hello, \${name}!\`\\n' } }),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
   gateway: [openrouter()],
   judge: { model: '${OPENROUTER_JUDGE_MODEL}' },
-  analysis: { model: '${ANALYSIS_MODEL}' },
+  explain: { model: '${ANALYSIS_MODEL}' },
   trials: 1,
   budget: { trials: 1 },
 })
@@ -78,7 +79,7 @@ export default defineEval({
     timeoutMs: 120_000,
   })
   assert.equal(analyze.code, 0, `reeval explain\n${analyze.stdout}\n${analyze.stderr}`)
-  const doc = JSON.parse(analyze.stdout) as AnalysisDoc
+  const doc = JSON.parse(analyze.stdout) as Explanation
   assert.equal(doc.model, ANALYSIS_MODEL)
   assert.equal(doc.route, 'openrouter')
   assert.ok(

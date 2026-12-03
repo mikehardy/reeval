@@ -1,26 +1,25 @@
-profile blocking (--profile) · 7 evals · 18 cells · 50–52 trials
-hint: 2 evals can't fail CI (capability-reports, compare-reports): their targets only report; set target: regression() (or capability(1, { blocking: true })) in the eval or the config to fail on a miss
+suite blocking (--suite) · 7 evals · 18 cells · 50–52 trials
 hint: 1 compare runs 2 times per cell; below 4 trials a side its lift shows only a direction and its effort can't be tested (trials: 4)
-best-of             a/-/docker        baseline         gated passRate 0.5  best of 3  target regression(0.8)
-                    b/-/docker        baseline         gated passRate 0.5  best of 3
-capability-reports  a/-/docker        baseline         gated any           ×3         target capability(0.5)
-                    b/-/docker        baseline         gated any           ×3
-capability          a/-/docker        baseline         gated any           ×3         target capability(1, { blocking: true })
-                    b/-/docker        baseline         gated any           ×3
-cases-regression    a/-/docker        baseline         gated               ×2         target regression(0.8) · 2 cases
-                    b/-/docker        baseline         gated               ×2
+best-of             a/-/docker        baseline         gated    best of 3  gate allPass() · allPass() [suite] · minScore 0.8 · +gate: allPass() (suite blocking)
+                    b/-/docker        baseline         gated    best of 3
+capability-reports  a/-/docker        baseline         gated    ×3         gate allPass() [suite] · minScore 0.5 · +gate: allPass() (suite blocking)
+                    b/-/docker        baseline         gated    ×3
+capability          a/-/docker        baseline         gated    ×3         gate anyPass() · allPass() [suite] · +gate: allPass() (suite blocking)
+                    b/-/docker        baseline         gated    ×3
+cases-regression    a/-/docker        baseline         gated    ×2         gate allPass() · allPass() [suite] · minScore 0.8 · 2 cases · +gate: allPass() (suite blocking)
+                    b/-/docker        baseline         gated    ×2
                     case chat         a/-/docker ×1, b/-/docker ×1
                     case rag          a/-/docker ×1, b/-/docker ×1
-compare-regression  a/base/docker     baseline         ungated             ×2         target regression(0.8)
-                    a/skilled/docker  variant skilled  gated               ×2
-                    b/base/docker     baseline         ungated             ×2
-                    b/skilled/docker  variant skilled  gated               ×2
-compare-reports     a/base/docker     baseline         ungated             ×4
-                    a/skilled/docker  variant skilled  gated any           ×4
-                    b/base/docker     baseline         ungated             ×4
-                    b/skilled/docker  variant skilled  gated any           ×4
-reports             a/-/docker        baseline         gated               ×3         target regression(1)
-                    b/-/docker        baseline         gated               ×3
+compare-regression  a/base/docker     baseline         ungated  ×2         gate allPass() · allPass() [suite] · minScore 0.8 · +gate: allPass() (suite blocking)
+                    a/skilled/docker  variant skilled  gated    ×2
+                    b/base/docker     baseline         ungated  ×2
+                    b/skilled/docker  variant skilled  gated    ×2
+compare-reports     a/base/docker     baseline         ungated  ×4         gate allPass() [suite] · +gate: allPass() (suite blocking)
+                    a/skilled/docker  variant skilled  gated    ×4
+                    b/base/docker     baseline         ungated  ×4
+                    b/skilled/docker  variant skilled  gated    ×4
+reports             a/-/docker        baseline         gated    ×3         gate allPass() [suite] · +gate: allPass() (suite blocking)
+                    b/-/docker        baseline         gated    ×3
 excluded: —
 image docker · cursor · 7 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

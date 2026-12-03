@@ -19,7 +19,7 @@ export const location = (at: string) => at.replace(/^source:/, '').replace(/#L(\
 export const percent = scorePercent
 
 /** A case row's score against the threshold each trial meets, so a row under it never reads as reaching it. */
-export const rowPercent = (e: EvalResult, score: number) => percent(score, e.target.threshold)
+export const rowPercent = (e: EvalResult, score: number) => percent(score, e.minScore)
 
 const counts = (a: ScoredTrial) => a.score !== null
 
@@ -154,7 +154,7 @@ export function caseRows(
   for (const group of groups.values()) {
     const [a] = group
     if (!a) continue
-    const row = rowOf('', group, e.target.threshold)
+    const row = rowOf('', group, e.minScore)
     const like =
       a.case === null
         ? rows.find(

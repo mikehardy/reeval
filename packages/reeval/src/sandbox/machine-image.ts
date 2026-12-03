@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { docker, ImageBuildError, imageInfo, type RemoteEngine } from '@reeval/sandbox-docker'
 import { trialDebug } from '../debug/trial.ts'
 import { pluginBuildId } from '../environment/plugins.ts'
-import type { DockerSandboxDescriptor, HarnessDescriptor, PluginSource } from '../types.ts'
+import type { Agent, DockerSandboxDescriptor, PluginSource } from '../types.ts'
 import { createBuilds, imageHarness, type PreparedImage, prepareImage } from './prepare.ts'
 import { PrepareError } from './provider.ts'
 import { classifyDocker } from './providers.ts'
@@ -53,7 +53,7 @@ const prepared = new Map<string, Promise<PreparedImage>>()
 /** The image as the record has it, with `plugins` built into it, ready in `engine`'s Docker on `machine`. */
 export async function imageOnMachine(
   recipe: ImageRecipe,
-  harness: HarnessDescriptor | undefined,
+  harness: Agent | undefined,
   plugins: readonly PluginSource[],
   machine: { id: string; description: string },
   engine: RemoteEngine,
@@ -88,7 +88,7 @@ export async function imageOnMachine(
 
 async function prepare(
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   plugins: readonly PluginSource[],
   where: string,
   engine: RemoteEngine,

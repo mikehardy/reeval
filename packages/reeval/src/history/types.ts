@@ -2,7 +2,6 @@ import type {
   AssertionRecord,
   CaptureStep,
   Cell,
-  CellGate,
   CompareAnswer,
   CostTotal,
   CostUsd,
@@ -14,6 +13,7 @@ import type {
   ExcludedPair,
   ExecTry,
   FileChange,
+  GateResult,
   GradeRecord,
   JudgeArtifactRef,
   KeptWorkspace,
@@ -21,7 +21,6 @@ import type {
   Observation,
   Outcome,
   PhaseTimings,
-  RecordedTarget,
   ResolvedJudgeStateOptions,
   Revision,
   SandboxBase,
@@ -56,7 +55,7 @@ export type ChangedFile = FileChange & {
 }
 
 /** Bumped only for a change that can't be additive, with a migration in `MIGRATIONS` (src/view/record.ts). */
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export type ArtifactLevel = 'all' | 'evidence' | 'failures' | 'none'
 export type RecordMode = 'manual' | 'ci' | 'always'
@@ -190,11 +189,6 @@ export type TrialFiles = {
   judgeInput?: FileRef
   /** The trial as a Harbor ATIF trajectory, with the config's `exports: ['atif']`. */
   atif?: FileRef
-  /**
-   * PNGs from `c.capture()`, under the `artifacts/<name>.png` path, then the page as each of its
-   * instructions ended, `artifacts/<name>.step-<n>.png`, kept when the capture fails too.
-   */
-  artifacts?: ArtifactRef[]
   /** `execs.jsonl`: each foreground `c.exec`'s result, one `ExecLine` per call in call order. */
   execs?: FileRef
   /** `decisions.jsonl`: each `c.decide` call, one `DecisionRecord` per call in call order. */
@@ -203,6 +197,23 @@ export type TrialFiles = {
   workspace?: FileRef
   /** `workspace.json`: the `WorkspaceManifest` of `workspace`. */
   workspaceManifest?: FileRef
+}
+
+/** What the trial left behind: changed workspace paths, sidecar files, and captured artifacts. */
+export type FinalState = {
+  /**
+   * Files under a dependency directory, such as the `node_modules/` directory or `.venv/`
+   * directory, collapse to one entry with `count`. Optional `added` / `removed` come from the
+   * uncapped patch at record time; `lockfile` marks dependency lockfiles excluded from line totals.
+   */
+  changedFiles: ChangedFile[]
+  /** Sidecar files beside the run record for this trial. */
+  files: TrialFiles
+  /**
+   * PNGs from `c.capture()`, under the `artifacts/<name>.png` path, then the page as each of its
+   * instructions ended, `artifacts/<name>.step-<n>.png`, kept when the capture fails too.
+   */
+  artifacts: ArtifactRef[]
 }
 
 /** A line of a trial's `execs.jsonl`: one foreground `c.exec`, its output masked. */
@@ -594,13 +605,8 @@ export type TrialRecord = {
   }>
   /** An older reeval's `expect` and `expect.require` matcher calls that settled, in call order; unset with none. */
   assertions?: AssertionRecord[]
-  /**
-   * Files under a dependency directory, such as the `node_modules/` directory or `.venv/`
-   * directory, collapse to one entry with `count`. Optional `added` / `removed` come from the
-   * uncapped patch at record time; `lockfile` marks dependency lockfiles excluded from line totals.
-   */
-  changedFiles: ChangedFile[]
-  files: TrialFiles
+  /** Final workspace state, sidecar files, and captured artifacts for this trial. */
+  finalState: FinalState
   /**
    * The eval's questions asked of this trial on its own (those without `across`), in question
    * order; unset without any. They annotate: `outcome` never depends on them. Asked once the
@@ -689,12 +695,13 @@ export type EvalEntry = {
   verdict?: 'family'
   /** A placeholder (Python's `evaluate.todo` or `group.todo`): it never runs, and its outcome is `skipped`. */
   todo: boolean
-  /**
-   * What decides `outcome`; in records from before targets, read from the cells' gates (`all` is
-   * `regression()`, `{ passRate }` or none is a mean-score `metric`).
-   */
-  target?: RecordedTarget
-  /** Over the target's cells; filled from `pass` and `fail` in records from before it. */
+  /** Minimum composite score for a trial to pass. */
+  minScore: number
+  /** Whether any gate can fail the run for this evaluation. */
+  gated: boolean
+  /** Evaluated gate results for this evaluation, with provenance (`eval` or `suite`). */
+  gates: GateResult[]
+  /** Over the gated cells; filled from `pass` and `fail`. */
   scores?: ScoreSummary
   /**
    * Declared not to run: `skip` on its `defineEval`, or in Python `evaluate.skip`, inside a
@@ -946,7 +953,43 @@ export type FingerprintParts = {
   threshold?: string
 }
 
-/** One harness and environment of an evaluation, and how its trials went. */
+/** The agent a cell ran: its id, harness kind, and configured model. */
+export type CellAgent = {
+  /** Agent identifier (`<harness>:<model>` or custom `id`). */
+  id: string
+  /** Harness kind (e.g. `claude-code`, `cursor`, `codex`, `fake`). */
+  harness: string
+  /** Configured model id, or null when unset. */
+  model: string | null
+}
+
+/** Per-cell pass and effort metrics, separating passing trials from all counted trials. */
+export type CellMetrics = {
+  /** pass / (pass + fail); null when nothing counted. */
+  passRate: number | null
+  /** Unbiased pass@k for standard k values (`1`, `3`, `5`, `10`) where `k <= counted`. */
+  passAtK: Record<string, number>
+  /** pass^k: 1 when every counted trial passed, 0 when any failed, null when nothing counted. */
+  passHatK: number | null
+  /** Median model calls across counted trials; null when unreported or nothing counted. */
+  steps: number | null
+  /** Median model calls across passing trials; null when no trial passed or unreported. */
+  passingSteps: number | null
+  /** Median tool calls across counted trials; null when nothing counted. */
+  toolCalls: number | null
+  /** Median tool calls across passing trials; null when no trial passed. */
+  passingToolCalls: number | null
+  /** Median duration in ms across counted trials; null when nothing counted. */
+  durationMs: number | null
+  /** Median duration in ms across passing trials; null when no trial passed. */
+  passingDurationMs: number | null
+  /** Mean total USD cost (agent + judge) across counted trials with known cost; null when unknown. */
+  costUsd: number | null
+  /** Total cell USD cost divided by passing trials; null when no trial passed or cost is unknown. */
+  costPerSuccess: number | null
+}
+
+/** One agent and environment of an evaluation, and how its trials went. */
 export type CellRecord = Cell & {
   /** `sha256` of `fingerprintParts`; results are comparable only when it matches. */
   fingerprint: string
@@ -956,22 +999,19 @@ export type CellRecord = Cell & {
    * `RunRecord.environments`: environments with the same contents share a digest.
    */
   environmentDigest: string | null
-  harnessKind: string
+  /** Structured agent identity for this cell (`id`, `harness`, `model`). */
+  agent: CellAgent
   /**
-   * The gateway in the config's `gateway` list its harness resolved to (`direct` is each
-   * provider's own key); unset when no config, profile or pin named one.
+   * The gateway in the config's `gateway` list its agent resolved to (`direct` is each
+   * provider's own key); unset when no config or pin named one.
    */
   gateway?: string
-  /** The configured harness model, when it has one. */
-  model: string | null
   /**
-   * The reasoning effort reeval asked the harness for: the factory's, or `medium` where it set
+   * The reasoning effort reeval asked the agent for: the factory's, or `medium` where it set
    * none and the harness and model take one; null when reeval asked for none, leaving the CLI's
    * own default. Fast is not this.
    */
   effort: string | null
-  /** How the trials decide the cell's outcome; `'none'` when they don't fail the run. */
-  gate: CellGate
   /** Environment keys the variant replaced on the baseline's (or a child on its parent's). */
   overrides: string[]
   /**
@@ -988,24 +1028,22 @@ export type CellRecord = Cell & {
   skipped: number
   /** pass@1: pass / (pass + fail); infra errors and skips excluded. */
   passRate: number | null
-  /** Filled from `pass` and `fail` in records from before it. */
+  /** Per-cell pass, pass@k, pass^k, and passing/all-trial effort & cost metrics. */
+  metrics: CellMetrics
+  /** Filled from `pass` and `fail`. */
   scores?: ScoreSummary
   /**
-   * By `gate`. `'all'` (pass^k: every counted trial passes) matches `{ passRate: 1 }`, `'any'`
-   * is pass@k, and `{ passRate }` a mean score threshold (a pass@1 one under `bestOf`). Infra
-   * only when nothing counted; `'none'` reports the worst outcome. A variant below its `minLift`
-   * fails too.
+   * Outcome of this cell under the evaluation's resolved gates (or its trial summary when ungated).
    */
   outcome: Outcome
   /** Unset on an eval with several `cases`, whose variants have `EvalEntry.lifts`. */
   lift?: Lift
   /**
-   * On an eval with several `cases`: the cell's mean score over them. A `{ passRate }` gate gates
-   * `rate.rate`, the mean of the cases' mean scores, and sets `rate.outcome`.
+   * On an eval with several `cases`: the cell's mean score over them.
    */
   rate?: CellRate
   /**
-   * Each assertion, by label, seen in any trial of the evaluation, over this cell's counted
+   * Each assertion/grader, by label, seen in any trial of the evaluation, over this cell's counted
    * trials; on a variant cell, the baseline's beside it. Unset when no trial recorded any.
    */
   checks?: CellCheck[]
@@ -1016,18 +1054,18 @@ export type CellRecord = Cell & {
   prompts?: Array<{ sha256: string; at?: string }>
 }
 
-/** How often one check passed: a counted trial that never reached it counts it `notRun`. */
+/** How often one grader passed: a counted trial that never reached it counts it `notRun`. */
 export type CheckTally = {
   pass: number
   fail: number
   error: number
   notRun: number
-  /** Trials that recorded `not_applicable` for this check; never in the pass/fail denominator. */
+  /** Trials that recorded `not_applicable` for this grader; never in the pass/fail denominator. */
   notApplicable: number
 }
 
 /**
- * One check over a cell's counted trials. `verdict` (variant cells) is `discriminates` when
+ * One grader over a cell's counted trials. `verdict` (variant cells) is `discriminates` when
  * every answered instance passes on one side and fails on the other, `both-pass` when every
  * answered instance passes on both sides, `both-fail` when every answered instance fails on both
  * sides, or `mixed` otherwise. It is absent when either side has no pass or fail.
@@ -1035,10 +1073,10 @@ export type CheckTally = {
 export type CellCheck = CheckTally & {
   label: string
   baseline?: CheckTally
-  verdict?: CheckVerdict
+  verdict?: GraderVerdict
 }
 
-export type CheckVerdict = 'discriminates' | 'both-pass' | 'both-fail' | 'mixed'
+export type GraderVerdict = 'discriminates' | 'both-pass' | 'both-fail' | 'mixed'
 
 /** Counts trials, except `evals`. */
 export type RunSummary = {
@@ -1082,13 +1120,13 @@ export type Cost = {
 export type RunInvocation = {
   /** `--trials`; unset when each cell ran its own `trials`. */
   trials?: number
-  /** The profile the run was sized with; unset when it had none. */
-  profile?: string
+  /** The suite the run was selected with; unset when it had none. */
+  suite?: string
   /** `--concurrency` or `REEVAL_CONCURRENCY`; unset when the config or the machine sized it. */
   concurrency?: number
   /** The filter arguments. */
   filters: string[]
-  /** `--tag`, without the profile's own tags. */
+  /** `--tag`, without the suite's own tags. */
   tags: string[]
   /** `--trait`, as given (`key=value`); unset without any. */
   traits?: string[]
@@ -1133,28 +1171,8 @@ export type RunRecord = {
   stack: Stack
   /** Each environment the run applied, fingerprinted; secret values are never included. */
   environments: EnvironmentRecord[]
-  /** The profile the run was sized with, and why it was chosen. */
-  profile: {
-    name: string
-    reason: string
-    defaults: {
-      harness?: string[]
-      environment?: string
-      sandbox?: string
-      /** With `bestOf`, the most trials a cell runs. */
-      trials?: number
-      /** Set by `defaults.trials: { bestOf }`. */
-      bestOf?: number
-      timeout?: string | number
-      env?: string[]
-    }
-    limit: {
-      trials?: number
-      compare?: false | { maxVariants: number }
-      harness?: string[]
-      traits?: Record<string, string | string[]>
-    }
-  } | null
+  /** The suite name this run executed under, or null when no suite was active. */
+  suite?: string | null
   /** How `reeval run` was started; `--resume` plans with it again. Unset in older records. */
   invocation?: RunInvocation
   /**
@@ -1239,7 +1257,7 @@ export type RegradeNote = {
  */
 export type RegradeRecord = {
   kind: 'reeval-regrade'
-  schemaVersion: 2
+  schemaVersion: 3
   /** Also the file name in the run's `regrades/` folder: `<UTC time>_<random>`. */
   id: string
   /** The id of the run it regrades. */
@@ -1379,10 +1397,9 @@ export type HistoryCell = Pick<
   | 'role'
   | 'variant'
   | 'harness'
-  | 'model'
+  | 'agent'
   | 'environment'
   | 'environmentDigest'
-  | 'gate'
   | 'fingerprint'
   | 'fingerprintParts'
   | 'trials'
@@ -1391,6 +1408,7 @@ export type HistoryCell = Pick<
   | 'infraError'
   | 'skipped'
   | 'passRate'
+  | 'metrics'
   | 'scores'
   | 'outcome'
   | 'bestOf'
@@ -1420,27 +1438,22 @@ export type FamilyLiftSummary = Pick<FamilyLift, 'variant' | 'vs' | 'points' | '
 
 /**
  * Which runs a run is like-with-like with, derived from its record (`runScope` in `reeval/view`):
- * runs with the same `configKey` ran the same profile, `reeval run` arguments and settings.
+ * runs with the same `configKey` ran the same suite, `reeval run` arguments and settings.
  */
 export type RunScope = {
-  /** The profile's name; null without one. */
-  profile: string | null
+  /** The suite's name; null without one. */
+  suite: string | null
   /**
    * The run was narrowed: `invocation` has filters, `--tag`, `--trait` or `--trials`. An eval left
    * out by `.only` doesn't set it, since the record's `skip` doesn't tell `.only` from `.skip`.
    */
   subset: boolean
   /**
-   * The hex `sha256` of the profile's `name`, `defaults` (its `timeout` in milliseconds) and
-   * `limit`, the invocation's `trials`, `filters`, `tags` and `traits`, the config's `environment`,
-   * `trials`, `bestOf`, `judgeModel`, `threshold` and `timeoutMs`, and `stack.fingerprintScope`, as
-   * canonical JSON with a version, `v: 1`, which any change to these inputs or their
-   * canonicalization bumps, so a newer reeval's keys never silently match an older one's.
-   * Nothing that follows the evals that ran: not `config.sandbox`, the harnesses or the
-   * environments' contents (which a
-   * `--retry-errors`, a renamed file or a new eval change), nor the author, git, time or
-   * concurrency. So adding an eval keeps the key, runs on other harnesses can share it, and each
-   * cell's fingerprint guards the cell.
+   * The hex `sha256` of the suite name, the invocation's `trials`, `filters`, `tags` and `traits`,
+   * the config's `environment`, `trials`, `bestOf`, `judgeModel`, `threshold` and `timeoutMs`, and
+   * `stack.fingerprintScope`, as canonical JSON with a version, `v: 2`, which any change to these
+   * inputs or their canonicalization bumps, so a newer reeval's keys never silently match an older
+   * one's.
    */
   configKey: string
 }
@@ -1481,7 +1494,9 @@ export type HistoryEntry = {
     revision?: EvalEntry['revision']
     outcome: Outcome
     passRate: number | null
-    target?: RecordedTarget
+    minScore: number
+    gated: boolean
+    gates: GateResult[]
     scores?: ScoreSummary
     cells: HistoryCell[]
     /** An eval with `cases`: each case that ran, with its own cells; unset without cases. */

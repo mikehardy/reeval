@@ -4,7 +4,7 @@ import { hasFile } from 'reeval/graders'
 // The page in ./project is the baseline; the variant adds Anthropic's published brand-guidelines
 // skill, fetched from its repository at a pinned commit.
 const page = defineEnvironment('page', ({ directory }) => ({ files: directory('./project') }))
-const withSkill = page.extendEnvironment('brand-guidelines', ({ skill }) => ({
+const withSkill = page.extend('brand-guidelines', ({ skill }) => ({
   skills: [
     skill.git('github:anthropics/skills', {
       ref: 'dbd4588f9e1033efb41dad4bef2f7947c8993d44',

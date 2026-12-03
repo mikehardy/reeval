@@ -249,8 +249,34 @@
       },
       "required": ["cells", "fingerprint", "index", "key", "outcome", "passRate"]
     },
+    "CellAgent": {
+      "description": "The agent a cell ran: its id, harness kind, and configured model.",
+      "type": "object",
+      "properties": {
+        "harness": {
+          "description": "Harness kind (e.g. `claude-code`, `cursor`, `codex`, `fake`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Agent identifier (`<harness>:<model>` or custom `id`).",
+          "type": "string"
+        },
+        "model": {
+          "description": "Configured model id, or null when unset.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": ["harness", "id", "model"]
+    },
     "CellCheck": {
-      "description": "One check over a cell's counted trials. `verdict` (variant cells) is `discriminates` when every answered instance passes on one side and fails on the other, `both-pass` when every answered instance passes on both sides, `both-fail` when every answered instance fails on both sides, or `mixed` otherwise. It is absent when either side has no pass or fail.",
+      "description": "One grader over a cell's counted trials. `verdict` (variant cells) is `discriminates` when every answered instance passes on one side and fails on the other, `both-pass` when every answered instance passes on both sides, `both-fail` when every answered instance fails on both sides, or `mixed` otherwise. It is absent when either side has no pass or fail.",
       "type": "object",
       "properties": {
         "baseline": {
@@ -266,7 +292,7 @@
           "type": "string"
         },
         "notApplicable": {
-          "description": "Trials that recorded `not_applicable` for this check; never in the pass/fail denominator.",
+          "description": "Trials that recorded `not_applicable` for this grader; never in the pass/fail denominator.",
           "type": "number"
         },
         "notRun": {
@@ -281,21 +307,142 @@
       },
       "required": ["error", "fail", "label", "notApplicable", "notRun", "pass"]
     },
-    "CellGate": {
-      "description": "A cell's gate: `'all'` when every counted trial must pass, `'any'` when one must, `{ passRate }` when its pass share must reach that (a `trials: { bestOf }` cell; in an older record, its mean score), or `'none'` when its failures don't decide the eval (a compare's baseline, or in an older record a cell whose target couldn't block). Whether a failed cell fails the run is its target's.",
-      "anyOf": [
-        {
-          "enum": ["all", "any", "none"]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "passRate": {
+    "CellMetrics": {
+      "description": "Per-cell pass and effort metrics, separating passing trials from all counted trials.",
+      "type": "object",
+      "properties": {
+        "costPerSuccess": {
+          "description": "Total cell USD cost divided by passing trials; null when no trial passed or cost is unknown.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
               "type": "number"
             }
-          },
-          "required": ["passRate"]
+          ]
+        },
+        "costUsd": {
+          "description": "Mean total USD cost (agent + judge) across counted trials with known cost; null when unknown.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "durationMs": {
+          "description": "Median duration in ms across counted trials; null when nothing counted.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "passAtK": {
+          "description": "Unbiased pass@k for standard k values (`1`, `3`, `5`, `10`) where `k <= counted`.",
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "passHatK": {
+          "description": "pass^k: 1 when every counted trial passed, 0 when any failed, null when nothing counted.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "passingDurationMs": {
+          "description": "Median duration in ms across passing trials; null when no trial passed.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "passingSteps": {
+          "description": "Median model calls across passing trials; null when no trial passed or unreported.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "passingToolCalls": {
+          "description": "Median tool calls across passing trials; null when no trial passed.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "passRate": {
+          "description": "pass / (pass + fail); null when nothing counted.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "steps": {
+          "description": "Median model calls across counted trials; null when unreported or nothing counted.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "toolCalls": {
+          "description": "Median tool calls across counted trials; null when nothing counted.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
         }
+      },
+      "required": [
+        "costPerSuccess",
+        "costUsd",
+        "durationMs",
+        "passAtK",
+        "passHatK",
+        "passingDurationMs",
+        "passingSteps",
+        "passingToolCalls",
+        "passRate",
+        "steps",
+        "toolCalls"
       ]
     },
     "CellRate": {
@@ -332,15 +479,19 @@
       "required": ["cases", "counted", "interval", "pass", "rate"]
     },
     "CellRecord": {
-      "description": "One harness and environment of an evaluation, and how its trials went.",
+      "description": "One agent and environment of an evaluation, and how its trials went.",
       "type": "object",
       "properties": {
+        "agent": {
+          "description": "Structured agent identity for this cell (`id`, `harness`, `model`).",
+          "$ref": "#/$defs/CellAgent"
+        },
         "bestOf": {
           "description": "Set by `trials: { bestOf }`: the cell stopped once a majority of this many trials agreed, and gates on that majority. `trials` still counts every planned trial, the skipped ones included.",
           "type": "number"
         },
         "checks": {
-          "description": "Each assertion, by label, seen in any trial of the evaluation, over this cell's counted trials; on a variant cell, the baseline's beside it. Unset when no trial recorded any.",
+          "description": "Each assertion/grader, by label, seen in any trial of the evaluation, over this cell's counted trials; on a variant cell, the baseline's beside it. Unset when no trial recorded any.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/CellCheck"
@@ -360,7 +511,7 @@
           "required": []
         },
         "effort": {
-          "description": "The reasoning effort reeval asked the harness for: the factory's, or `medium` where it set none and the harness and model take one; null when reeval asked for none, leaving the CLI's own default. Fast is not this.",
+          "description": "The reasoning effort reeval asked the agent for: the factory's, or `medium` where it set none and the harness and model take one; null when reeval asked for none, leaving the CLI's own default. Fast is not this.",
           "anyOf": [
             {
               "type": "null"
@@ -395,19 +546,12 @@
         "fingerprintParts": {
           "$ref": "#/$defs/FingerprintParts"
         },
-        "gate": {
-          "description": "How the trials decide the cell's outcome; `'none'` when they don't fail the run.",
-          "$ref": "#/$defs/CellGate"
-        },
         "gateway": {
-          "description": "The gateway in the config's `gateway` list its harness resolved to (`direct` is each provider's own key); unset when no config, profile or pin named one.",
+          "description": "The gateway in the config's `gateway` list its agent resolved to (`direct` is each provider's own key); unset when no config or pin named one.",
           "type": "string"
         },
         "harness": {
           "description": "The harness id: `id` when set, otherwise `<kind>:<model>` (`<kind>` alone without a model), with `[effort=<value>]` appended whenever `effort` is set, then a tag for each shared option set (`[tools=<names>]`, `[commands=<hash>]`, …).",
-          "type": "string"
-        },
-        "harnessKind": {
           "type": "string"
         },
         "infraError": {
@@ -421,19 +565,12 @@
           "description": "Unset on an eval with several `cases`, whose variants have `EvalEntry.lifts`.",
           "$ref": "#/$defs/Lift"
         },
-        "model": {
-          "description": "The configured harness model, when it has one.",
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "string"
-            }
-          ]
+        "metrics": {
+          "description": "Per-cell pass, pass@k, pass^k, and passing/all-trial effort & cost metrics.",
+          "$ref": "#/$defs/CellMetrics"
         },
         "outcome": {
-          "description": "By `gate`. `'all'` (pass^k: every counted trial passes) matches `{ passRate: 1 }`, `'any'` is pass@k, and `{ passRate }` a mean score threshold (a pass@1 one under `bestOf`). Infra only when nothing counted; `'none'` reports the worst outcome. A variant below its `minLift` fails too.",
+          "description": "Outcome of this cell under the evaluation's resolved gates (or its trial summary when ungated).",
           "$ref": "#/$defs/Outcome"
         },
         "overrides": {
@@ -474,7 +611,7 @@
           }
         },
         "rate": {
-          "description": "On an eval with several `cases`: the cell's mean score over them. A `{ passRate }` gate gates `rate.rate`, the mean of the cases' mean scores, and sets `rate.outcome`.",
+          "description": "On an eval with several `cases`: the cell's mean score over them.",
           "$ref": "#/$defs/CellRate"
         },
         "role": {
@@ -486,7 +623,7 @@
           "type": "string"
         },
         "scores": {
-          "description": "Filled from `pass` and `fail` in records from before it.",
+          "description": "Filled from `pass` and `fail`.",
           "$ref": "#/$defs/ScoreSummary"
         },
         "skipped": {
@@ -520,18 +657,17 @@
         }
       },
       "required": [
+        "agent",
         "effort",
         "environment",
         "environmentDigest",
         "fail",
         "fingerprint",
         "fingerprintParts",
-        "gate",
         "harness",
-        "harnessKind",
         "infraError",
         "key",
-        "model",
+        "metrics",
         "outcome",
         "overrides",
         "pass",
@@ -571,7 +707,7 @@
       "required": ["path", "status"]
     },
     "CheckTally": {
-      "description": "How often one check passed: a counted trial that never reached it counts it `notRun`.",
+      "description": "How often one grader passed: a counted trial that never reached it counts it `notRun`.",
       "type": "object",
       "properties": {
         "error": {
@@ -581,7 +717,7 @@
           "type": "number"
         },
         "notApplicable": {
-          "description": "Trials that recorded `not_applicable` for this check; never in the pass/fail denominator.",
+          "description": "Trials that recorded `not_applicable` for this grader; never in the pass/fail denominator.",
           "type": "number"
         },
         "notRun": {
@@ -620,7 +756,7 @@
           "$ref": "#/$defs/FileRef"
         },
         "model": {
-          "description": "`'provider/model'`, or `fake` for `fakeAnalysis()`.",
+          "description": "`'provider/model'`, or `fake` for `fakeExplain()`.",
           "type": "string"
         },
         "question": {
@@ -1043,7 +1179,7 @@
           }
         },
         "parent": {
-          "description": "The previous `extendEnvironment` layer's name, else null.",
+          "description": "The previous `extend` layer's name, else null.",
           "anyOf": [
             {
               "type": "null"
@@ -1287,6 +1423,17 @@
           "description": "Results are comparable only when fingerprints match.",
           "type": "string"
         },
+        "gated": {
+          "description": "Whether any gate can fail the run for this evaluation.",
+          "type": "boolean"
+        },
+        "gates": {
+          "description": "Evaluated gate results for this evaluation, with provenance (`eval` or `suite`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GateResult"
+          }
+        },
         "group": {
           "type": "array",
           "items": {
@@ -1307,6 +1454,10 @@
           "items": {
             "$ref": "#/$defs/FamilyLift"
           }
+        },
+        "minScore": {
+          "description": "Minimum composite score for a trial to pass.",
+          "type": "number"
         },
         "name": {
           "type": "string"
@@ -1338,7 +1489,7 @@
           ]
         },
         "scores": {
-          "description": "Over the target's cells; filled from `pass` and `fail` in records from before it.",
+          "description": "Over the gated cells; filled from `pass` and `fail`.",
           "$ref": "#/$defs/ScoreSummary"
         },
         "skip": {
@@ -1375,54 +1526,6 @@
             "type": "string"
           }
         },
-        "target": {
-          "description": "What decides `outcome`; in records from before targets, read from the cells' gates (`all` is `regression()`, `{ passRate }` or none is a mean-score `metric`).",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "blocking": {
-                  "description": "Whether a miss fails the run.",
-                  "type": "boolean"
-                },
-                "kind": {
-                  "const": "capability"
-                },
-                "threshold": {
-                  "description": "The score, from 0 to 1, one trial must reach.",
-                  "type": "number"
-                }
-              },
-              "required": ["blocking", "kind", "threshold"]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "metric"
-                },
-                "threshold": {
-                  "description": "The mean score, from 0 to 1, the trials had to reach; unset only reported.",
-                  "type": "number"
-                }
-              },
-              "required": ["kind"]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "regression"
-                },
-                "threshold": {
-                  "description": "The score, from 0 to 1, every trial must reach.",
-                  "type": "number"
-                }
-              },
-              "required": ["kind", "threshold"]
-            }
-          ]
-        },
         "todo": {
           "description": "A placeholder (Python's `evaluate.todo` or `group.todo`): it never runs, and its outcome is `skipped`.",
           "type": "boolean"
@@ -1442,9 +1545,12 @@
         "cells",
         "file",
         "fingerprint",
+        "gated",
+        "gates",
         "group",
         "id",
         "key",
+        "minScore",
         "name",
         "outcome",
         "passRate",
@@ -1456,7 +1562,7 @@
       ]
     },
     "EvalSource": {
-      "description": "An eval's own source as hashes: its body and case data as declared, and its options and its enclosing groups' in canonical form (`tags`, `revision` and `target` aside).",
+      "description": "An eval's own source as hashes: its body and case data as declared, and its options and its enclosing groups' in canonical form (`tags`, `revision` and `gate` aside).",
       "type": "object",
       "properties": {
         "body": {
@@ -1780,6 +1886,31 @@
       },
       "required": ["bytes", "path", "sha256"]
     },
+    "FinalState": {
+      "description": "What the trial left behind: changed workspace paths, sidecar files, and captured artifacts.",
+      "type": "object",
+      "properties": {
+        "artifacts": {
+          "description": "PNGs from `c.capture()`, under the `artifacts/<name>.png` path, then the page as each of its instructions ended, `artifacts/<name>.step-<n>.png`, kept when the capture fails too.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArtifactRef"
+          }
+        },
+        "changedFiles": {
+          "description": "Files under a dependency directory, such as the `node_modules/` directory or `.venv/` directory, collapse to one entry with `count`. Optional `added` / `removed` come from the uncapped patch at record time; `lockfile` marks dependency lockfiles excluded from line totals.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangedFile"
+          }
+        },
+        "files": {
+          "description": "Sidecar files beside the run record for this trial.",
+          "$ref": "#/$defs/TrialFiles"
+        }
+      },
+      "required": ["artifacts", "changedFiles", "files"]
+    },
     "FingerprintParts": {
       "description": "Each input of a cell fingerprint, hashed on its own, so a change can be named.",
       "type": "object",
@@ -1845,6 +1976,135 @@
         }
       },
       "required": ["agentCli", "context", "environment", "harness", "image", "judge", "sources"]
+    },
+    "GateResult": {
+      "description": "One resolved gate evaluated against an eval's results.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "description": "The measured value (pass rate or lift CI lower bound) when applicable.",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "kind": {
+              "const": "all-pass"
+            },
+            "outcome": {
+              "description": "Whether this gate passed, failed, or could not be evaluated (`skipped`).",
+              "enum": ["fail", "pass", "skipped"]
+            },
+            "source": {
+              "description": "Whether the eval (or config) or the active suite contributed this gate.",
+              "$ref": "#/$defs/GateSource"
+            }
+          },
+          "required": ["kind", "outcome", "source"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "description": "The measured value (pass rate or lift CI lower bound) when applicable.",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "kind": {
+              "const": "any-pass"
+            },
+            "outcome": {
+              "description": "Whether this gate passed, failed, or could not be evaluated (`skipped`).",
+              "enum": ["fail", "pass", "skipped"]
+            },
+            "source": {
+              "description": "Whether the eval (or config) or the active suite contributed this gate.",
+              "$ref": "#/$defs/GateSource"
+            }
+          },
+          "required": ["kind", "outcome", "source"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "description": "The measured value (pass rate or lift CI lower bound) when applicable.",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "kind": {
+              "const": "min-lift"
+            },
+            "min": {
+              "description": "Minimum lift in points (from 0 to 1) the 95% Newcombe-Wilson CI lower bound must reach: `low > 0` when `0`, `low >= min` when `> 0`.",
+              "type": "number"
+            },
+            "outcome": {
+              "description": "Whether this gate passed, failed, or could not be evaluated (`skipped`).",
+              "enum": ["fail", "pass", "skipped"]
+            },
+            "source": {
+              "description": "Whether the eval (or config) or the active suite contributed this gate.",
+              "$ref": "#/$defs/GateSource"
+            }
+          },
+          "required": ["kind", "min", "outcome", "source"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "actual": {
+              "description": "The measured value (pass rate or lift CI lower bound) when applicable.",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "kind": {
+              "const": "pass-rate"
+            },
+            "outcome": {
+              "description": "Whether this gate passed, failed, or could not be evaluated (`skipped`).",
+              "enum": ["fail", "pass", "skipped"]
+            },
+            "rate": {
+              "description": "Minimum pass rate (`pass / counted`), from 0 to 1.",
+              "type": "number"
+            },
+            "source": {
+              "description": "Whether the eval (or config) or the active suite contributed this gate.",
+              "$ref": "#/$defs/GateSource"
+            }
+          },
+          "required": ["kind", "outcome", "rate", "source"]
+        }
+      ]
+    },
+    "GateSource": {
+      "description": "Where a resolved gate came from.",
+      "enum": ["eval", "suite"]
     },
     "GitInfo": {
       "type": "object",
@@ -3032,12 +3292,12 @@
             "type": "string"
           }
         },
-        "profile": {
-          "description": "The profile the run was sized with; unset when it had none.",
+        "suite": {
+          "description": "The suite the run was selected with; unset when it had none.",
           "type": "string"
         },
         "tags": {
-          "description": "`--tag`, without the profile's own tags.",
+          "description": "`--tag`, without the suite's own tags.",
           "type": "array",
           "items": {
             "type": "string"
@@ -3340,117 +3600,6 @@
           },
           "required": ["cells", "estimateMs", "evals", "sandboxWarnings", "trials"]
         },
-        "profile": {
-          "description": "The profile the run was sized with, and why it was chosen.",
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "object",
-              "properties": {
-                "defaults": {
-                  "type": "object",
-                  "properties": {
-                    "bestOf": {
-                      "description": "Set by `defaults.trials: { bestOf }`.",
-                      "type": "number"
-                    },
-                    "env": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "environment": {
-                      "type": "string"
-                    },
-                    "harness": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "sandbox": {
-                      "type": "string"
-                    },
-                    "timeout": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string"
-                        }
-                      ]
-                    },
-                    "trials": {
-                      "description": "With `bestOf`, the most trials a cell runs.",
-                      "type": "number"
-                    }
-                  },
-                  "required": []
-                },
-                "limit": {
-                  "type": "object",
-                  "properties": {
-                    "compare": {
-                      "anyOf": [
-                        {
-                          "const": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "maxVariants": {
-                              "type": "number"
-                            }
-                          },
-                          "required": ["maxVariants"]
-                        }
-                      ]
-                    },
-                    "harness": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "traits": {
-                      "type": "object",
-                      "properties": {},
-                      "required": [],
-                      "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          {
-                            "type": "string"
-                          }
-                        ]
-                      }
-                    },
-                    "trials": {
-                      "type": "number"
-                    }
-                  },
-                  "required": []
-                },
-                "name": {
-                  "type": "string"
-                },
-                "reason": {
-                  "type": "string"
-                }
-              },
-              "required": ["defaults", "limit", "name", "reason"]
-            }
-          ]
-        },
         "redaction": {
           "type": "object",
           "properties": {
@@ -3482,7 +3631,7 @@
           "$ref": "#/$defs/RunnerInfo"
         },
         "schemaVersion": {
-          "const": 3
+          "const": 4
         },
         "secretWarnings": {
           "description": "Every trial's `secretWarnings`, each with the trial's `key` as `trialId`; absent when there's none.",
@@ -3521,6 +3670,17 @@
           "description": "`budget` when `budget.duration` stopped new trials from starting.",
           "enum": ["budget", "complete", "interrupted"]
         },
+        "suite": {
+          "description": "The suite name this run executed under, or null when no suite was active.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "summary": {
           "$ref": "#/$defs/RunSummary"
         }
@@ -3539,7 +3699,6 @@
         "git",
         "kind",
         "plan",
-        "profile",
         "redaction",
         "runId",
         "runner",
@@ -3664,7 +3823,7 @@
           }
         },
         "file": {
-          "description": "The evaluation file that sets it, for a group or evaluation; null for the config or a profile.",
+          "description": "The evaluation file that sets it, for a group or evaluation; null for the config.",
           "anyOf": [
             {
               "type": "null"
@@ -3679,14 +3838,14 @@
         },
         "level": {
           "description": "Which level set the sandbox.",
-          "enum": ["config", "eval", "group", "profile"]
+          "enum": ["config", "eval", "group"]
         },
         "message": {
           "description": "The line reeval prints after `⚠  Warning:`, in red for root and orange for the others.",
           "type": "string"
         },
         "where": {
-          "description": "The value is the level as reeval names it: the `reeval.config.ts` file, `profiles.pr.defaults`, or the eval file, such as `evals/installs-deps.eval.ts`.",
+          "description": "The value is the level as reeval names it: the `reeval.config.ts` file, or the eval file, such as `evals/installs-deps.eval.ts`.",
           "type": "string"
         }
       },
@@ -3781,7 +3940,7 @@
       "required": ["address", "command", "detected", "port", "portEnv", "readyMs"]
     },
     "SetupProcess": {
-      "description": "A process the setup steps left running in a Docker sandbox with a `to: 'checks'` secret without `hosts` in its environment: it holds the real value while the agent works.",
+      "description": "A process the setup steps left running in a Docker sandbox with a `to: 'graders'` secret without `hosts` in its environment: it holds the real value while the agent works.",
       "type": "object",
       "properties": {
         "command": {
@@ -3789,7 +3948,7 @@
           "type": "string"
         },
         "secrets": {
-          "description": "The `to: 'checks'` secrets without `hosts` in its environment, by name.",
+          "description": "The `to: 'graders'` secrets without `hosts` in its environment, by name.",
           "type": "array",
           "items": {
             "type": "string"
@@ -4378,7 +4537,7 @@
           "$ref": "#/$defs/FileRef"
         },
         "model": {
-          "description": "`'provider/model'`, or `fake` for `fakeAnalysis()`.",
+          "description": "`'provider/model'`, or `fake` for `fakeExplain()`.",
           "type": "string"
         },
         "question": {
@@ -4472,13 +4631,6 @@
     "TrialFiles": {
       "type": "object",
       "properties": {
-        "artifacts": {
-          "description": "PNGs from `c.capture()`, under the `artifacts/<name>.png` path, then the page as each of its instructions ended, `artifacts/<name>.step-<n>.png`, kept when the capture fails too.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ArtifactRef"
-          }
-        },
         "atif": {
           "description": "The trial as a Harbor ATIF trajectory, with the config's `exports: ['atif']`.",
           "$ref": "#/$defs/FileRef"
@@ -4659,13 +4811,6 @@
           "description": "The cell's key; see `EvalEntry.cells`.",
           "type": "string"
         },
-        "changedFiles": {
-          "description": "Files under a dependency directory, such as the `node_modules/` directory or `.venv/` directory, collapse to one entry with `count`. Optional `added` / `removed` come from the uncapped patch at record time; `lockfile` marks dependency lockfiles excluded from line totals.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ChangedFile"
-          }
-        },
         "checks": {
           "description": "Each foreground `c.exec`: its last try's exit code, and `durationMs` over all its tries. With `retries`, `tries` has each try's `{ exitCode, durationMs }` and the log each try's output.",
           "type": "array",
@@ -4786,8 +4931,9 @@
           "description": "What the eval's task threw that failed the trial (`kind: 'task'`): an `EvalError`'s `reason` and `meta`, or another error's message as `reason` with its class in `name`; `turn` is how many turns it had sent then, and `stack` the error's stack. `error` is the same failure, as `assertion`. Absent when the task didn't throw, or what it threw was a failed `expect` of an older reeval, a timeout, a cancel or an infra error.",
           "$ref": "#/$defs/TrialFailure"
         },
-        "files": {
-          "$ref": "#/$defs/TrialFiles"
+        "finalState": {
+          "description": "Final workspace state, sidecar files, and captured artifacts for this trial.",
+          "$ref": "#/$defs/FinalState"
         },
         "grades": {
           "description": "Each of the eval's `graders`, in the order the eval lists them; unset when it has none or none ran. They run once the task returns, never after a throw, a timeout, a cancel or an infra error.",
@@ -5140,7 +5286,6 @@
       "required": [
         "activity",
         "cell",
-        "changedFiles",
         "checks",
         "context",
         "durationMs",
@@ -5148,7 +5293,7 @@
         "egress",
         "env",
         "error",
-        "files",
+        "finalState",
         "id",
         "imageId",
         "judgements",
@@ -5340,5 +5485,5 @@
       "enum": ["web-fetch", "web-search"]
     }
   },
-  "x-schemaVersion": 3
+  "x-schemaVersion": 4
 }

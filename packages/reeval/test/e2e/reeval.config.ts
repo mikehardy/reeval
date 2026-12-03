@@ -1,4 +1,4 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import {
   antigravity,
   claudeCode,
@@ -44,7 +44,7 @@ const harness = () => {
 
 export default defineConfig({
   agents: harness(),
-  target: regression(),
+  gate: allPass(),
   trials: 1,
   timeout: '4m',
   budget: { trials: 1 },

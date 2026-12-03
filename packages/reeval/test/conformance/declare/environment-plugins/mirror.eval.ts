@@ -6,7 +6,7 @@ const fetched = defineEnvironment('fetched', ({ plugin }) => ({
     plugin.npm('@acme/review-plugin@1.2.0', { only: ['skills'] }),
   ],
 }))
-const pinned = fetched.extendEnvironment('pinned', ({ plugin }) => ({
+const pinned = fetched.extend('pinned', ({ plugin }) => ({
   plugins: [
     plugin.git('github:acme/agent-plugins', {
       ref: 'v1.3.0',
@@ -16,7 +16,7 @@ const pinned = fetched.extendEnvironment('pinned', ({ plugin }) => ({
   ],
 }))
 
-group('remote plugins', { environments: fetched }, () => {
+group('remote plugins', { environment: fetched }, () => {
   evaluate('git and npm read at the trial', async () => {})
-  evaluate('a child adds another', { environments: pinned }, async () => {})
+  evaluate('a child adds another', { environment: pinned }, async () => {})
 })

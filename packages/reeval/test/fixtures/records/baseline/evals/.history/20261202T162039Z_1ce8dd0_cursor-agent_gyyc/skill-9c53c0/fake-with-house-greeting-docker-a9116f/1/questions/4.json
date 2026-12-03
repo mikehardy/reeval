@@ -1,0 +1,15 @@
+{
+  "question": "How did the agent pick its greeting?",
+  "model": "fake",
+  "stateOptions": {
+    "task": false,
+    "output": false,
+    "files": false,
+    "diff": false,
+    "trajectory": true,
+    "turns": "all",
+    "checks": false
+  },
+  "system": "You answer one question about a trial by a coding agent at a task.\nThe trial is shown as its trajectory.\nAnswer only from what is shown. Answer it in a few sentences.",
+  "prompt": "Question: How did the agent pick its greeting?\n\n<trial>\n<turn n=\"1\">\n<trajectory>\nmessage: Working on: Write greet.js that greets in our house style.\nmessage: Loaded skills: house-greeting\ntool shell: ls → ok · 0ms\n  package.json\nedit greet.js (create, +1 −0) · 105ms\nmessage: I wrote greet.js in the house style.\n</trajectory>\n</turn>\n</trial>"
+}

@@ -1,4 +1,4 @@
-from reeval_python import define_environment, evaluate, regression
+from reeval_python import define_environment, evaluate
 
 base = define_environment("base", {"env": {"MODE": "base"}})
 skilled = base.extend("skilled", {"env": {"MODE": "skilled"}})
@@ -8,8 +8,8 @@ skilled = base.extend("skilled", {"env": {"MODE": "skilled"}})
     "pooled",
     {
         "cases": [{"key": "ada"}, {"key": "grace"}, {"key": "linus"}],
-        "compare": {"baseline": base, "variants": [skilled], "min_lift": 0.2},
-        "target": regression(),
+        "compare": {"baseline": base, "variants": [skilled]},
+        "gate": [{"kind": "all-pass"}, {"kind": "min-lift", "min": 0.2}],
     },
 )
 async def pooled(c, who): ...

@@ -1,11 +1,11 @@
-// `reeval run --trait` and a profile's `limit.traits`: which planned cells run today, by their
-// environment's traits. They narrow after `where` and the cascade; with `compare`, a cell goes by
-// its baseline's traits, so a variant never runs without its baseline.
+// `reeval run --trait`: which planned cells run today, by their environment's traits.
+// They narrow after `where` and the cascade; with `compare`, a cell goes by its baseline's
+// traits, so a variant never runs without its baseline.
 
 import { closest } from './contract/shared.ts'
 import { UsageError } from './errors.ts'
 import type { PlannedTrial } from './options.ts'
-import type { ResolvedProfile, TraitFilter, Traits } from './types.ts'
+import type { TraitFilter, Traits } from './types.ts'
 
 /** Parses each `--trait key=value`; refuses one without a key or an `=`. */
 export function traitFlags(flags: readonly string[] | undefined): TraitFilter[] {
@@ -21,20 +21,9 @@ export function traitFlags(flags: readonly string[] | undefined): TraitFilter[] 
   })
 }
 
-/** The run's `--trait` filters, then the profile's `limit.traits`, one per key. */
-export function traitFilters(
-  flags: readonly TraitFilter[] | undefined,
-  profile: ResolvedProfile | null | undefined,
-): TraitFilter[] {
-  const limit = profile?.limit.traits ?? {}
-  return [
-    ...(flags ?? []),
-    ...Object.entries(limit).map(([key, value]) => ({
-      key,
-      values: typeof value === 'string' ? [value] : [...value],
-      by: `profiles.${profile?.name}.limit.traits.${key}`,
-    })),
-  ]
+/** The run's `--trait` filters. */
+export function traitFilters(flags: readonly TraitFilter[] | undefined): TraitFilter[] {
+  return [...(flags ?? [])]
 }
 
 export const traitsMatch = (traits: Traits | undefined, filters: readonly TraitFilter[]) =>

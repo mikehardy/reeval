@@ -14,12 +14,12 @@ import type { ParsedTartHost } from '../contract/tart.ts'
 import { pluginBuildId } from '../environment/plugins.ts'
 import { UsageError } from '../errors.ts'
 import type {
+  Agent,
   BoatSandboxDescriptor,
   CloudSandboxDescriptor,
   DaytonaSandboxDescriptor,
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
-  HarnessDescriptor,
   PluginSource,
   SandboxBase,
   TartSandboxDescriptor,
@@ -45,10 +45,10 @@ import type { HostProbe, PreparedHost } from './tart-hosts.ts'
 /** The key of a Docker sandbox's image: what's in it, not the limits or user it runs with. */
 export const dockerKey = (
   sandbox: DockerSandboxDescriptor,
-  harness: HarnessDescriptor,
+  harness: Agent,
   plugins: readonly PluginSource[] = [],
 ) => {
-  const kind = harness.kind === 'fake' ? (harness.layout ?? 'cursor') : harness.kind
+  const kind = harness.harness === 'fake' ? (harness.layout ?? 'cursor') : harness.harness
   const { image, from, dockerfile, install } = sandbox
   return JSON.stringify({
     harness: kind,
@@ -559,7 +559,7 @@ export const tartProvider = (
   /** Pulls `sandbox`'s image on `on` (with `pull`), reads its digest, and bakes the harness there. */
   async function prepareOn(
     sandbox: TartSandboxDescriptor,
-    harness: HarnessDescriptor,
+    harness: Agent,
     ctx: PrepareContext,
     on: TartTarget,
   ): Promise<{ digest: string | null; baked?: string }> {
@@ -677,13 +677,13 @@ export const boatProvider = (
 const imageIdentity = (
   sandbox: BoatSandboxDescriptor,
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   plugins: readonly PluginSource[],
 ) =>
   JSON.stringify({
     apiKey: sandbox.apiKey.from,
     prefix: sandbox.prefix,
-    harness: harness.kind === 'fake' ? (harness.layout ?? 'cursor') : harness.kind,
+    harness: harness.harness === 'fake' ? (harness.layout ?? 'cursor') : harness.harness,
     recipe,
     ...(plugins.length ? { plugins: plugins.map(pluginBuildId) } : {}),
   })
@@ -703,7 +703,7 @@ export const daytonaProvider = (): SandboxProvider<DaytonaSandboxDescriptor> => 
       prefix: sandbox.prefix,
       size: sandbox.size ?? 'medium',
       recipe: { image, from, dockerfile, install },
-      harness: bake?.label ?? harness.kind,
+      harness: bake?.label ?? harness.harness,
     })
   },
   async prepare(sandbox, harness, ctx) {

@@ -30,15 +30,15 @@ import {
   parseDuration,
   requireConfig,
   runJudgeModel,
-  selectProfile,
+  selectSuite,
   UsageError,
-  withProfileHistory,
+  withSuiteHistory,
 } from './config.ts'
 import { ciRunner, directOnCloud, isDirect, rootlessPodmanSwitch, setupEgress } from './egress.ts'
 import { budgetMarker } from './engine/budget.ts'
 import type { CollectedPlan, EngineRun, PlannedItem } from './engine/node.ts'
 import { inCI, loadEnvFiles } from './env.ts'
-import { environmentSandbox, placedSandbox, profileSandbox, workspaceLabel } from './environment.ts'
+import { environmentSandbox, placedSandbox, workspaceLabel } from './environment.ts'
 import {
   abandonedSockets,
   beatWith,
@@ -69,7 +69,7 @@ import {
 } from './ids.ts'
 import { judgeModelName, unusedGatewayKey } from './judge/index.ts'
 import { type LiveKept, type LiveProgressWriter, writeLiveProgress } from './live.ts'
-import { checkLimitHarness, harnessId, plannedSandboxes, plannedSandboxIds } from './options.ts'
+import { checkSuiteAgents, harnessId, plannedSandboxes, plannedSandboxIds } from './options.ts'
 import { asOwnReads } from './own-reads.ts'
 import type { PlanDocument, RunPlan } from './plan.ts'
 import { preflight, type SandboxVersions } from './preflight.ts'
@@ -138,7 +138,7 @@ const HISTORY_COMMANDS = {
   history: 1,
   show: 1,
   export: 1,
-  compare: 1,
+  diff: 1,
   checkout: 1,
   query: 1,
   explain: 1,
@@ -150,7 +150,7 @@ const PULLS = {
   history: 1,
   show: 1,
   export: 1,
-  compare: 1,
+  diff: 1,
   checkout: 1,
   query: 1,
   explain: 1,
@@ -348,7 +348,7 @@ async function run(argv: string[]): Promise<number> {
       )
     }
     if (area === 'push') {
-      const config = await historyConfig(configPath, 'cloud push', values.profile, values)
+      const config = await historyConfig(configPath, 'cloud push', values.suite, values)
       const [{ pushCommand }, { projectDirFor }] = await Promise.all([
         import('./cloud-push.ts'),
         import('./cloud-project.ts'),
@@ -395,7 +395,7 @@ async function run(argv: string[]): Promise<number> {
     const config = await historyConfig(
       configPath,
       'studio share',
-      values.profile,
+      values.suite,
       readsNoRuns ? { ...values, offline: true } : values,
     )
     const [{ shareCommand }, { projectDirFor }] = await Promise.all([
@@ -410,7 +410,7 @@ async function run(argv: string[]): Promise<number> {
     })
   }
   if (command === 'studio') {
-    const config = await historyConfig(configPath, 'studio', values.profile)
+    const config = await historyConfig(configPath, 'studio', values.suite, values)
     localStudio(config)
     const { studioCommand } = await import('./studio/command.ts')
     return studioCommand({ config, flags: values, version, run: filters[0] })
@@ -418,31 +418,34 @@ async function run(argv: string[]): Promise<number> {
   if (command === 'mcp') {
     // On stdio, stdout carries the protocol: anything the config prints goes to stderr.
     if (!values.http) console.log = console.info = console.debug = console.error
-    const config = await historyConfig(configPath, 'mcp', values.profile, values)
+    const config = await historyConfig(configPath, 'mcp', values.suite, values)
     const { mcpCommand } = await import('./mcp/command.ts')
     return mcpCommand({ config, flags: values, version })
   }
   if (command === 'regrade') {
     loadEnvFiles(configPath)
-    const loaded = await loadConfig(
-      configPath,
-      'regrade',
-      values.profile ?? (process.env.REEVAL_PROFILE || undefined),
-    )
-    const profile = selectProfile(loaded, values.profile)
-    const config = withProfileHistory(loaded, profile)
+    const named = values['no-suite']
+      ? undefined
+      : (values.suite ?? (process.env.REEVAL_SUITE || undefined))
+    const loaded = await loadConfig(configPath, 'regrade', named)
+    const suite = selectSuite(loaded, values.suite, process.env, { noSuite: !!values['no-suite'] })
+    const config = withSuiteHistory(loaded, suite)
     if (config.history.store.kind !== 'local') {
       throw new UsageError(
-        `reeval regrade writes beside a local() history only, and history.store in ${config.file} keeps runs in ${config.history.store.name}. Run it with a profile whose history is local(), or none.`,
+        `reeval regrade writes beside a local() history only, and history.store in ${config.file} keeps runs in ${config.history.store.name}. Run it with a suite whose history is local(), or none.`,
       )
     }
-    const named = values.profile ?? (process.env.REEVAL_PROFILE || undefined)
     const { regrade } = await import('./regrade.ts')
     // The eval files load in this process, so a timer or socket one leaves open would keep it.
     const exitSoon = () => setTimeout(() => process.exit(), ABANDONED_EXIT_MS).unref()
-    return regrade(config, profile, {
-      profileFor: (recorded) =>
-        named !== undefined ? profile : recorded ? selectProfile(loaded, recorded, {}) : null,
+    return regrade(config, suite, {
+      suiteFor: (recorded) =>
+        named !== undefined || values['no-suite']
+          ? suite
+          : recorded
+            ? selectSuite(loaded, recorded, {})
+            : null,
+      ...(configPath !== undefined ? { configPath } : {}),
       filters,
       tags: values.tag ?? [],
       graders: values.grader ?? [],
@@ -456,7 +459,7 @@ async function run(argv: string[]): Promise<number> {
     }).finally(exitSoon)
   }
   if (command in HISTORY_COMMANDS) {
-    const config = await historyConfig(configPath, command, values.profile, values)
+    const config = await historyConfig(configPath, command, values.suite, values)
     if (values.original) {
       const { readOriginal } = await import('./history/files.ts')
       readOriginal(true)
@@ -479,7 +482,7 @@ async function run(argv: string[]): Promise<number> {
         const { exportCommand } = await import('./export.ts')
         return exportCommand(ctx, filters)
       }
-      case 'compare':
+      case 'diff':
         return commands.compareCommand(ctx, filters)
       case 'checkout':
         return commands.checkoutCommand(ctx, filters)
@@ -490,10 +493,13 @@ async function run(argv: string[]): Promise<number> {
         return queryCommand(ctx, filters)
       }
       case 'explain': {
-        const { explainCommand } = await import('./analysis/command.ts')
+        const { explainCommand } = await import('./explain/command.ts')
         return explainCommand(ctx, filters)
       }
     }
+  }
+  if (command === 'compare') {
+    throw new UsageError('Unknown command "compare". Use "reeval diff" to compare runs.')
   }
   if (command === 'clean') return cleanCommand(values, configPath)
   if (command === 'attach') return attachCommand(values, filters[0], configPath)
@@ -507,7 +513,7 @@ async function run(argv: string[]): Promise<number> {
 }
 
 /**
- * `reeval run --bundle`: the bundle's own filters, profile, tags, traits and runs, from the
+ * `reeval run --bundle`: the bundle's own filters, suite, tags, traits and runs, from the
  * project it extracts to. Other run flags (`--json`, `--record`, …) apply as given, but
  * `--concurrency` on a cloud run, whose width is the cloud's.
  * With `--resume <id>`, the run's state moves from the current directory's `.reeval/` into the
@@ -515,13 +521,13 @@ async function run(argv: string[]): Promise<number> {
  */
 async function bundleRun(flags: Flags, filters: string[]): Promise<number> {
   const planning = (
-    ['profile', 'tag', 'trait', 'trials', 'config', 'retry-errors', 'cloud'] as const
+    ['suite', 'no-suite', 'tag', 'trait', 'trials', 'config', 'retry-errors', 'cloud'] as const
   )
     .filter((f) => flags[f] !== undefined)
     .map((f) => `--${f}`)
   if (filters.length || planning.length) {
     throw new UsageError(
-      `--bundle runs the bundle with the filters, profile, tags, traits and runs it was made with: leave out ${[...(filters.length ? ['filters'] : []), ...planning].join(', ')}.`,
+      `--bundle runs the bundle with the filters, suite, tags, traits and runs it was made with: leave out ${[...(filters.length ? ['filters'] : []), ...planning].join(', ')}.`,
     )
   }
   const file = flags.bundle as string
@@ -553,7 +559,7 @@ async function bundleRun(flags: Flags, filters: string[]): Promise<number> {
         : { 'events-file': resolve(from, flags['events-file']) }),
       bundle: undefined,
       local: true,
-      ...(args.profile ? { profile: args.profile } : {}),
+      ...(args.noSuite ? { 'no-suite': true } : args.suite ? { suite: args.suite } : {}),
       tag: args.tags,
       trait: args.traits,
       ...(args.trials ? { trials: args.trials } : {}),
@@ -565,9 +571,9 @@ async function bundleRun(flags: Flags, filters: string[]): Promise<number> {
 }
 
 /**
- * The config a command that reads the history runs on: the profile `--profile`, `REEVAL_PROFILE`
- * or `defaultProfile` picks sets which store it reads, as it does for `reeval run`. `.env` and
- * `.env.local` load first, as for `reeval run`: they can hold the store's keys and the profile.
+ * The config a command that reads the history runs on: the suite `--suite`, `REEVAL_SUITE`
+ * or `defaultSuite` picks sets which store it reads, as it does for `reeval run`. `.env` and
+ * `.env.local` load first, as for `reeval run`: they can hold the store's keys and the suite.
  */
 async function historyConfig(
   configPath: string | undefined,
@@ -576,9 +582,12 @@ async function historyConfig(
   values: Flags = {},
 ): Promise<ResolvedConfig> {
   loadEnvFiles(configPath)
-  const named = flag ?? (process.env.REEVAL_PROFILE || undefined)
+  const named = values['no-suite'] ? undefined : (flag ?? (process.env.REEVAL_SUITE || undefined))
   const loaded = await loadConfig(configPath, command, named)
-  const config = withProfileHistory(loaded, selectProfile(loaded, flag))
+  const config = withSuiteHistory(
+    loaded,
+    selectSuite(loaded, flag, process.env, { noSuite: !!values['no-suite'] }),
+  )
   if (!config.history.scope) return config
   const history = values['all-branches']
     ? { ...config.history, scope: 'all' as const }
@@ -599,7 +608,7 @@ async function historyConfig(
 /** The dry run's prices, fetched only when a planned trial or the judge has anything to price. */
 async function dryRunPrices(planned: PlannedItem[], judgeModel: string | null) {
   const { needsPrices } = await import('./cost.ts')
-  const harnesses = planned.filter((p) => !p.trial.plan.skip).map((p) => p.trial.harness)
+  const harnesses = planned.filter((p) => !p.trial.plan.skip).map((p) => p.trial.agent)
   if (!needsPrices(harnesses, judgeModel)) return { table: null, why: 'nothing to price' }
   const { loadPrices } = await import('./prices.ts')
   return loadPrices()
@@ -880,9 +889,9 @@ async function imageUses(
   const plannedImageUses = planned ?? (await import('./sandbox/images.ts')).plannedImageUses
   const setup = await prepareRun({ ...flags, 'dry-run': true }, configPath)
   const ctx = await startRun(setup)
-  const { runId, stagingDir, config, trials, tags, concurrency, profile } = ctx
+  const { runId, stagingDir, config, trials, tags, concurrency, suite } = ctx
   const uses = await plannedImageUses(
-    { runId, stagingDir, config, trials, tags, concurrency, profile },
+    { runId, stagingDir, config, trials, tags, concurrency, suite },
     filters,
     (parts) => unmatchedFilter(config, parts),
   )
@@ -1092,15 +1101,15 @@ async function attachCommand(
     source = (await resolveAttach(root, target)).file
   }
   const cloud = await import('./cloud-run.ts')
-  if (flags.profile !== undefined && !flags.download) {
+  if (flags.suite !== undefined && !flags.download) {
     throw new UsageError(
-      '--profile picks the history folder --download puts a recorded cloud run in: pass it with --download',
+      '--suite picks the history folder --download puts a recorded cloud run in: pass it with --download',
     )
   }
   // The platform URL may be in the project's .env, as it is for the other cloud commands.
   if (flags.download || isAttachUrl(source)) loadEnvFiles(configPath)
   const download = flags.download
-    ? await cloudDownload(source, configPath, flags.profile)
+    ? await cloudDownload(source, configPath, flags.suite, !!flags['no-suite'])
     : undefined
   const follow = isAttachUrl(source) ? await cloud.cloudFollow(source) : undefined
   const cloudRun = follow ? await cloudRunAt(source) : null
@@ -1154,7 +1163,7 @@ async function attachCommand(
   if (download && detached) {
     console.log(
       dim(
-        `Not downloading the files of cloud run ${download.runId} after detaching: reeval attach --download${download.profile === undefined ? '' : ` --profile ${download.profile}`} ${cloud.attachTarget(download.runId, cloud.cloudUrl())} downloads them once it has ended`,
+        `Not downloading the files of cloud run ${download.runId} after detaching: reeval attach --download${download.suite === undefined ? '' : ` --suite ${download.suite}`} ${cloud.attachTarget(download.runId, cloud.cloudUrl())} downloads them once it has ended`,
       ),
     )
   } else if (download) {
@@ -1179,13 +1188,14 @@ async function cloudRunAt(source: string) {
 /**
  * `reeval attach --download`: what downloads the files of the cloud run whose event stream is
  * `source` into this project, as a run here leaves them, a recorded run's into the history folder
- * of the profile `profile`, `REEVAL_PROFILE` or `defaultProfile` picks; exit 2 for any other
+ * of the suite `suite`, `REEVAL_SUITE` or `defaultSuite` picks; exit 2 for any other
  * stream, or with no project.
  */
 async function cloudDownload(
   source: string,
   configPath: string | undefined,
-  profile: string | undefined,
+  suite: string | undefined,
+  noSuite = false,
 ) {
   const cloud = await import('./cloud-run.ts')
   const { cloudRunOf, downloadCloudFiles } = await import('./cloud-files.ts')
@@ -1199,14 +1209,14 @@ async function cloudDownload(
     )
   }
   const path = requireConfig(configPath)
-  const named = profile ?? (process.env.REEVAL_PROFILE || undefined)
+  const named = noSuite ? undefined : (suite ?? (process.env.REEVAL_SUITE || undefined))
   const loaded = await loadConfig(path, 'run', named)
-  const picked = selectProfile(loaded, profile, process.env, true)
-  const { root, history } = withProfileHistory(loaded, picked)
+  const picked = selectSuite(loaded, suite, process.env, { noSuite, cloud: true })
+  const { root, history } = withSuiteHistory(loaded, picked)
   const auth = await cloud.cloudAuth(base)
   return {
     runId: run.runId,
-    ...(picked ? { profile: picked.name } : {}),
+    ...(picked ? { suite: picked.name } : {}),
     run: (watch: DownloadWatch = {}) =>
       downloadCloudFiles({ cloudRunId: run.runId, url: run.files, auth, root, history, ...watch }),
   }
@@ -1362,7 +1372,7 @@ async function cloudTarget(
   configPath: string | undefined,
 ): Promise<{ exit: number } | { target: RunTarget; detail: string } | undefined> {
   const cloud = await import('./cloud-run.ts')
-  if (!cloud.wantsCloud(flags, setup.config, setup.profile)) {
+  if (!cloud.wantsCloud(flags, setup.config)) {
     if (flags.download) {
       throw new UsageError(
         "--download downloads a cloud run's files, and this run is on this machine: its files are in .reeval/ already. Leave it out, or pass --cloud",
@@ -1378,9 +1388,9 @@ async function cloudTarget(
     )
   }
   const { makeBundle } = await import('./bundle/index.ts')
-  // The profile this machine picked (from REEVAL_PROFILE or defaultProfile too) goes in the
+  // The suite this machine picked (from REEVAL_SUITE or defaultSuite too) goes in the
   // bundle's arguments, so the platform's machine plans with the same one.
-  const picked = setup.profile ? { profile: setup.profile.name } : {}
+  const picked = setup.suite ? { suite: setup.suite.name } : {}
   type Made =
     | { code: number }
     | { why: string }
@@ -1430,7 +1440,7 @@ async function cloudTarget(
   const given = process.env.REEVAL_CONCURRENCY
     ? 'REEVAL_CONCURRENCY'
     : setup.config.concurrency !== undefined && `concurrency in ${setup.configFile}`
-  if (given && !(setup.profile?.provider ?? setup.config.provider) && !setup.json) {
+  if (given && !setup.config.provider && !setup.json) {
     console.log(
       dim(
         `${given} applies to runs here: a cloud run runs as many trials at once as the cloud gives it`,
@@ -1458,7 +1468,7 @@ async function cloudTarget(
       download: {
         root: setup.config.root,
         history: setup.config.history,
-        ...(setup.profile ? { profile: setup.profile.name } : {}),
+        ...(setup.suite ? { suite: setup.suite.name } : {}),
       },
     }),
   })
@@ -1491,7 +1501,7 @@ async function runCommand(
   if (retry !== undefined && flags.resume !== undefined) {
     throw new UsageError('--resume and --retry-errors both continue a run: pass one of them.')
   }
-  if (flags.cloud && flags.local) wantsCloud(flags, { cloud: false }, null)
+  if (flags.cloud && flags.local) wantsCloud(flags, { cloud: false })
   const continued = flags.resume !== undefined || retry !== undefined
   if (continued && flags.cloud) return cloudContinue(flags, given, configPath)
   if (retry !== undefined && (given.length || flags.tag?.length || flags.trait?.length)) {
@@ -1520,10 +1530,10 @@ async function runCommand(
   }
   const filters = resumed?.settings?.filters ?? given
   const setup = await prepareRun(runFlags, configPath, {
-    noProfile: !!resumed?.saved && resumed.saved.profile === undefined,
-    ...(resumed?.profileOf ? { profileOf: resumed.profileOf } : {}),
+    noSuite: !!runFlags['no-suite'] || (!!resumed?.saved && resumed.saved.suite === undefined),
+    ...(resumed?.suiteOf ? { suiteOf: resumed.suiteOf } : {}),
   })
-  if (resumed && !bundled && !flags.local && wantsCloud(flags, setup.config, setup.profile)) {
+  if (resumed && !bundled && !flags.local && wantsCloud(flags, setup.config)) {
     console.log(dim(`run ${resumed.runId} ran on this machine, so it continues here`))
   }
   if (flags.detach && !ENGINE) {
@@ -1535,7 +1545,7 @@ async function runCommand(
           ? '--bundle runs a bundle where it was given'
           : process.platform === 'win32'
             ? "a run on Windows can't be reached from another process"
-            : wantsCloud(runFlags, setup.config, setup.profile)
+            : wantsCloud(runFlags, setup.config)
               ? 'a cloud run already goes on without a terminal: reeval attach follows it'
               : undefined
     if (why) throw new UsageError(`--detach runs a run on this machine in the background: ${why}`)
@@ -1550,7 +1560,7 @@ async function runCommand(
         url === undefined &&
         eventsFileFlag === undefined &&
         process.platform !== 'win32' &&
-        !wantsCloud(runFlags, setup.config, setup.profile)))
+        !wantsCloud(runFlags, setup.config)))
   ) {
     return inBackground(flags, setup.config.root)
   }
@@ -1563,7 +1573,7 @@ async function runCommand(
     ? (resumed.saved ?? undefined)
     : {
         ...(setup.trials === undefined ? {} : { trials: setup.trials }),
-        ...(setup.profile ? { profile: setup.profile.name } : {}),
+        ...(setup.suite ? { suite: setup.suite.name } : {}),
         ...(explicit === undefined ? {} : { concurrency: ctx.concurrency }),
         filters: savedFilters(setup.config.root, filters),
         tags: runFlags.tag ?? [],
@@ -1579,7 +1589,7 @@ async function runCommand(
   // The JSON plan is the only output of `--dry-run --json`; a run's JSON is the only stdout of
   // `--json`, so its progress goes to stderr.
   const terminal = setup.json && !setup.dryRun ? process.stderr : process.stdout
-  const harness = setup.config.harness[0]?.kind ?? 'agent'
+  const harness = setup.config.agents[0]?.harness ?? 'agent'
   const drawn = createRenderer({
     out: (setup.json && setup.dryRun) || ENGINE ? { write: () => true } : terminal,
     columns: terminal.columns,
@@ -1779,7 +1789,9 @@ async function runCommand(
     (setup.retry !== undefined || setup.resume !== undefined) &&
     record.status === 'complete' &&
     existsSync(recordFile(config.history.dir, record.runId))
-  const autoRecord = flags.record || mode === 'always' || (mode === 'ci' && inCI()) || rerecord
+  const historyOff = ctx.suite?.history === false
+  const autoRecord =
+    !historyOff && (flags.record || mode === 'always' || (mode === 'ci' && inCI()) || rerecord)
   // A run budget.duration stopped is recorded too, as status `budget`: it's what the budget
   // allowed, and compare never takes an incomplete run as its base. An interrupted one isn't.
   const recording = autoRecord && record.status !== 'interrupted'
@@ -1918,10 +1930,10 @@ async function cloudContinue(
   // The platform URL may be in the project's .env, as it is for the other cloud commands.
   loadEnvFiles(configPath)
   const base = cloud.cloudUrl()
-  let download: { root: string; history: ResolvedHistory; profile?: string } | undefined
-  if (flags.download || flags.profile !== undefined) {
+  let download: { root: string; history: ResolvedHistory; suite?: string } | undefined
+  if (flags.download || flags.suite !== undefined) {
     if (configPath === undefined) {
-      const flag = flags.download ? '--download' : '--profile'
+      const flag = flags.download ? '--download' : '--suite'
       throw new UsageError(
         `${flag} reads the project's config, and there's no reeval config here: run it in the project, or leave out ${flag}`,
       )
@@ -1931,13 +1943,18 @@ async function cloudContinue(
       (await loadConfig(
         configPath,
         'run',
-        flags.profile ?? origin?.profile ?? (process.env.REEVAL_PROFILE || undefined),
+        flags['no-suite']
+          ? undefined
+          : (flags.suite ?? origin?.suite ?? (process.env.REEVAL_SUITE || undefined)),
       ))
-    // The history a downloaded run was filed in is its own profile's, while the config has it.
-    const own = origin?.profile && config.profiles[origin.profile] ? origin.profile : undefined
-    const picked = selectProfile(config, flags.profile ?? own, process.env, true)
-    const { root, history } = withProfileHistory(config, picked)
-    if (flags.download) download = { root, history, ...(picked ? { profile: picked.name } : {}) }
+    // The history a downloaded run was filed in is its own suite's, while the config has it.
+    const own = origin?.suite && config.suites[origin.suite] ? origin.suite : undefined
+    const picked = selectSuite(config, flags.suite ?? own, process.env, {
+      noSuite: !!flags['no-suite'],
+      cloud: true,
+    })
+    const { root, history } = withSuiteHistory(config, picked)
+    if (flags.download) download = { root, history, ...(picked ? { suite: picked.name } : {}) }
   }
   if (origin) console.log(dim(`run ${origin.runId} is cloud run ${origin.cloudRunId}'s download`))
   const follower = await cloudFollower(flags)
@@ -1961,19 +1978,19 @@ async function undoRetry(root: string, ctx: StartedRun): Promise<void> {
 }
 
 /**
- * The cloud continuation of run `runId` (its whole id) when it was downloaded from a cloud run and the
- * config or its profile runs in the cloud (`--profile`, else the run's own, else the default's).
+ * The cloud continuation of run `runId` (its whole id) when it was downloaded from a cloud run and
+ * the config runs in the cloud.
  */
 async function cloudContinuation(flags: Flags, path: string, runId: string, bundled?: Bundled) {
   if (flags.local || bundled) return null
   const { cloudOriginOf } = await import('./cloud-files.ts')
   const origin = await cloudOriginOf(dirname(path), runId, { exact: true })
   if (!origin) return null
-  const named = flags.profile ?? origin.profile ?? (process.env.REEVAL_PROFILE || undefined)
+  const named = flags['no-suite']
+    ? undefined
+    : (flags.suite ?? origin.suite ?? (process.env.REEVAL_SUITE || undefined))
   const loaded = await loadConfig(path, 'run', named)
-  const own = origin.profile && loaded.profiles[origin.profile] ? origin.profile : undefined
-  const picked = selectProfile(loaded, flags.profile ?? own, process.env, cloudAsked(flags, loaded))
-  if (!wantsCloud(flags, loaded, picked)) return null
+  if (!wantsCloud(flags, loaded)) return null
   return {
     cloud: { config: loaded, origin },
     runId: undefined,
@@ -1981,14 +1998,14 @@ async function cloudContinuation(flags: Flags, path: string, runId: string, bund
     saved: null,
     settings: null,
     notes: [],
-    profileOf: undefined,
+    suiteOf: undefined,
   }
 }
 
 /**
  * `--resume`: the run's saved settings with the flags given now. An older reeval's run saved none,
  * so it plans with the flags given now, with a note. With no such run here, `cloud` is the
- * config when it or the profile picked runs in the cloud, where the run is then continued.
+ * config when it runs in the cloud, where the run is then continued.
  */
 async function resumedRun(
   flags: Flags,
@@ -1997,7 +2014,7 @@ async function resumedRun(
   bundled?: Bundled,
 ) {
   const path = requireConfig(configPath)
-  // REEVAL_PROFILE and REEVAL_CONCURRENCY in a .env file are held to the run's like the shell's.
+  // REEVAL_SUITE and REEVAL_CONCURRENCY in a .env file are held to the run's like the shell's.
   loadEnvFiles(path)
   const root = dirname(path)
   const ref = flags.resume ?? flags['retry-errors']
@@ -2011,10 +2028,9 @@ async function resumedRun(
     const loaded = await loadConfig(
       path,
       'run',
-      flags.profile ?? (process.env.REEVAL_PROFILE || undefined),
+      flags['no-suite'] ? undefined : (flags.suite ?? (process.env.REEVAL_SUITE || undefined)),
     )
-    const picked = selectProfile(loaded, flags.profile, process.env, cloudAsked(flags, loaded))
-    if (!wantsCloud(flags, loaded, picked)) throw error
+    if (!wantsCloud(flags, loaded)) throw error
     return {
       cloud: { config: loaded, origin: null },
       runId: undefined,
@@ -2022,7 +2038,7 @@ async function resumedRun(
       saved: null,
       settings: null,
       notes: [],
-      profileOf: undefined,
+      suiteOf: undefined,
     }
   }
   const downloaded = await cloudContinuation(flags, path, target.runId, bundled)
@@ -2042,7 +2058,7 @@ async function resumedRun(
       saved: null,
       settings: null,
       notes: [],
-      profileOf: undefined,
+      suiteOf: undefined,
     }
   }
   if (
@@ -2056,19 +2072,19 @@ async function resumedRun(
   }
   const saved = await savedInvocation(root, target)
   if (!saved) {
-    const note = `run ${target.runId} saved no --trials, profile or filters, so this ${flags.resume === undefined ? 'retry' : 'resume'} plans with the ones given now`
+    const note = `run ${target.runId} saved no --trials, suite or filters, so this ${flags.resume === undefined ? 'retry' : 'resume'} plans with the ones given now`
     return {
       runId: target.runId,
       nothing: null,
       saved: null,
       settings: null,
       notes: [note],
-      profileOf: undefined,
+      suiteOf: undefined,
     }
   }
   const given = {
     trials: flags.trials,
-    profile: flags.profile,
+    suite: flags.suite,
     concurrency: flags.concurrency,
     tag: flags.tag,
     trait: flags.trait,
@@ -2077,13 +2093,13 @@ async function resumedRun(
   }
   const flag = flags.resume === undefined ? '--retry-errors' : '--resume'
   const resumed = resumeSettings(target.runId, saved, given, { root, flag })
-  const fromRun = flags.profile === undefined && resumed.settings.profile !== undefined
+  const fromRun = flags.suite === undefined && resumed.settings.suite !== undefined
   return {
     runId: target.runId,
     nothing: null,
     saved,
     ...resumed,
-    profileOf: fromRun ? target.runId : undefined,
+    suiteOf: fromRun ? target.runId : undefined,
   }
 }
 
@@ -2098,14 +2114,14 @@ const continuedRun = (
     : resolveResume(root, flags.resume || undefined, { movedIn: bundled !== undefined })
 
 /**
- * Everything that can fail before the evals are collected: output mode, config, profile, flags.
- * `noProfile` is a resume of a run that had none, which `defaultProfile` mustn't give one;
- * `profileOf` names the resumed run whose profile `flags.profile` is.
+ * Everything that can fail before the evals are collected: output mode, config, suite, flags.
+ * `noSuite` skips `defaultSuite` and `REEVAL_SUITE`; `suiteOf` names the resumed run whose suite
+ * `flags.suite` is.
  */
 async function prepareRun(
   flags: Flags,
   configPath: string | undefined,
-  { noProfile = false, profileOf }: { noProfile?: boolean; profileOf?: string } = {},
+  { noSuite = false, suiteOf }: { noSuite?: boolean; suiteOf?: string } = {},
 ) {
   const output = resolveOutput({
     flags: {
@@ -2127,7 +2143,8 @@ async function prepareRun(
   let configInputs: LocalInput[] = []
   let envFiles: string[] = []
   let loaded: Awaited<ReturnType<typeof loadConfig>>
-  const named = noProfile ? undefined : (flags.profile ?? (process.env.REEVAL_PROFILE || undefined))
+  const skipSuite = noSuite || !!flags['no-suite']
+  const named = skipSuite ? undefined : (flags.suite ?? (process.env.REEVAL_SUITE || undefined))
   try {
     // Listed by name, not by the tracker: Bun doesn't sync `env.ts`'s named `readFileSync`.
     envFiles = asOwnReads(() => loadEnvFiles(path))
@@ -2140,21 +2157,29 @@ async function prepareRun(
       ]
     }
   }
-  if (profileOf && flags.profile && !loaded.profiles[flags.profile]) {
+  if (suiteOf && flags.suite && !loaded.suites[flags.suite]) {
     throw new UsageError(
-      `run ${profileOf} was started with profile ${flags.profile}, which ${loaded.file} no longer defines. Put it back to resume the run, or start a new run without --resume.`,
+      `run ${suiteOf} was started with suite ${flags.suite}, which ${loaded.file} no longer defines. Put it back to resume the run, or start a new run without --resume.`,
     )
   }
-  const profile = noProfile
-    ? null
-    : selectProfile(loaded, flags.profile, process.env, cloudAsked(flags, loaded))
-  const config = withProfileHistory(loaded, profile)
+  const suite = selectSuite(loaded, flags.suite, process.env, {
+    noSuite: skipSuite,
+    cloud: cloudAsked(flags, loaded),
+  })
+  const config = withSuiteHistory(loaded, suite)
+  const historyOff = suite?.history === false
+  if (historyOff && flags.record) {
+    throw new UsageError(
+      `suite "${suite.name}" sets history: false, so --record cannot record its runs`,
+    )
+  }
   const recording =
-    flags.record ||
-    (profile?.record ?? config.record) === 'always' ||
-    ((profile?.record ?? config.record) === 'ci' && inCI())
+    !historyOff &&
+    (flags.record ||
+      (suite?.record ?? config.record) === 'always' ||
+      ((suite?.record ?? config.record) === 'ci' && inCI()))
   // A cloud run's credentials are checked once it's known to run here.
-  if (recording && !flags['dry-run'] && !wantsCloud(flags, config, profile)) {
+  if (recording && !flags['dry-run'] && !wantsCloud(flags, config)) {
     storeCredentials(config.history)
   }
   let trials: number | undefined
@@ -2164,22 +2189,20 @@ async function prepareRun(
       throw new UsageError(`--trials must be a whole number of at least 1 (got ${flags.trials})`)
     }
   }
-  const written = [
-    ...(config.environments.length ? config.environments : [undefined]).map((e) =>
-      environmentSandbox(e, config.sandbox),
-    ),
-    ...(profile ? [profileSandbox(config, profile.defaults)] : []),
-  ]
-  const sandboxes = written.map((s) => placedSandbox(s, config, profile))
+  const written = (config.environment.length ? config.environment : [undefined]).map((e) =>
+    environmentSandbox(e, config.sandbox),
+  )
+  const sandboxes = written.map((s) => placedSandbox(s, config))
   const concurrency = givenConcurrency(config, flags.concurrency)
-  const provider = profile?.provider ?? config.provider
+  const provider = config.provider
   const registry = await registryFlag(flags)
   return {
     output,
     config,
-    profile,
+    configPath: path,
+    suite,
     trials,
-    tags: [...(flags.tag ?? []), ...(profile?.tags ?? [])],
+    tags: [...(flags.tag ?? []), ...(suite?.tags ?? [])],
     traits: traitFlags(flags.trait),
     ...(flags.cell?.length ? { cells: flags.cell } : {}),
     sandboxes,
@@ -2199,18 +2222,18 @@ async function prepareRun(
         const { CloudUnsupported } = await import('./sandbox/place.ts')
         const onCloud = written.map((s) => {
           try {
-            return placedSandbox(s, config, profile, 'cloud')
+            return placedSandbox(s, config, 'cloud')
           } catch (error) {
             if (!(error instanceof CloudUnsupported)) throw error
-            return placedSandbox(docker(), config, profile, 'cloud')
+            return placedSandbox(docker(), config, 'cloud')
           }
         })
         return defaultConcurrency((await sandboxCapacity(onCloud)) ?? hostCapacity())
       }
       return concurrency ?? defaultConcurrency((await sandboxCapacity(sandboxes)) ?? hostCapacity())
     },
-    budget: profile?.budget ?? config.budget,
-    record: profile?.record ?? config.record,
+    budget: suite?.budget ?? config.budget,
+    record: suite?.record ?? config.record,
     /** Whether the run is recorded into the history once it ends. */
     recording: !!recording,
     dryRun: !!flags['dry-run'],
@@ -2282,7 +2305,8 @@ type Bundled = { git: GitInfo | null; author?: string }
 async function startRun(
   {
     config,
-    profile,
+    configPath,
+    suite,
     trials,
     tags,
     traits,
@@ -2338,7 +2362,8 @@ async function startRun(
       traits,
       ...(cells?.length ? { cells } : {}),
       concurrency,
-      profile,
+      suite,
+      configPath,
       verbosity,
       configFile,
       startedAt: target.startedAt,
@@ -2386,7 +2411,8 @@ async function startRun(
     traits,
     ...(cells?.length ? { cells } : {}),
     concurrency,
-    profile,
+    suite,
+    configPath,
     verbosity,
     configFile,
     startedAt,
@@ -2399,8 +2425,14 @@ async function startRun(
   }
 }
 
-function noMatch(config: StartedRun['config'], filters: string[], tags: string[]) {
+function noMatch(
+  config: StartedRun['config'],
+  filters: string[],
+  tags: string[],
+  suite?: StartedRun['suite'],
+) {
   const narrowed = [
+    suite ? `suite "${suite.name}"` : '',
     filters.length ? `filter "${filters.join(' ')}"` : '',
     tags.length ? `tags ${tags.join(', ')}` : '',
   ].filter(Boolean)
@@ -2462,21 +2494,21 @@ async function planEfforts(planned: PlannedItem[]): Promise<CursorEfforts | unde
   let cursor: CursorEfforts | undefined
   let unchecked = "CURSOR_API_KEY isn't set"
   const key = hostEnv().CURSOR_API_KEY
-  if (key && !isPlaceholder(key) && live.some((p) => p.trial.harness.kind === 'cursor')) {
+  if (key && !isPlaceholder(key) && live.some((p) => p.trial.agent.harness === 'cursor')) {
     const { checkCursorPlan } = await import('./harness/cursor-catalog.ts')
     const checked = await checkCursorPlan(key, live)
     if (checked instanceof Error) {
       unchecked = `its request failed: ${checked.message}`
     } else {
       cursor = checked
-      for (const p of planned) p.trial.harness = withDefaultEffort(p.trial.harness, cursor)
+      for (const p of planned) p.trial.agent = withDefaultEffort(p.trial.agent, cursor)
     }
   }
   const byEval = new Map<string, PlannedItem[]>()
   for (const p of live) byEval.set(p.id, [...(byEval.get(p.id) ?? []), p])
   for (const items of byEval.values()) {
     const notes = effortNotes(
-      items.map((p) => p.trial.harness),
+      items.map((p) => p.trial.agent),
       cursor,
       unchecked,
     )
@@ -2511,19 +2543,20 @@ async function executeRun(
   },
 ) {
   const { events } = started
-  const { runId, stagingDir, config, trials, tags, traits, concurrency, profile, verbosity } = ctx
-  const { configFile } = ctx
+  const { runId, stagingDir, config, trials, tags, traits, concurrency, suite, verbosity } = ctx
+  const { configFile, configPath } = ctx
   const run = JSON.parse(
     JSON.stringify({
       runId,
       stagingDir,
       config,
+      ...(configPath ? { configPath } : {}),
       trials,
       tags,
       traits,
       ...(ctx.cells?.length ? { cells: ctx.cells } : {}),
       concurrency,
-      profile,
+      suite,
       verbosity,
       configFile,
       completed: [] as string[],
@@ -2548,9 +2581,12 @@ async function executeRun(
   const onPlan = async (collected: CollectedPlan) => {
     const { planned, excluded, matched, unmatched } = collected
     if (unmatched.length) throw unmatchedFilter(config, unmatched)
-    if (matched === 0) throw noMatch(config, filters, tags)
-    checkLimitHarness(profile, config.file, collected)
-    checkTraitKeys(traitFilters(traits, profile), collected.traits)
+    if (matched === 0) throw noMatch(config, filters, tags, suite)
+    checkTraitKeys(traitFilters(traits), collected.traits)
+    checkSuiteAgents(suite, config.file, {
+      agents: collected.harnesses,
+      partial: collected.partial,
+    })
     const continuing = setup.resume !== undefined || ctx.retryTarget !== undefined
     const { errored } = continuing
       ? noteRetries(planned, stagingDir, ctx.previous, false)
@@ -2594,7 +2630,7 @@ async function executeRun(
       const { retryChanges } = await import('./retry.ts')
       const { judgePart } = await import('./history/assemble.ts')
       const { engineVersions } = await import('./engine/node.ts')
-      const judged = judgePart(config, profile, version, engineVersions)
+      const judged = judgePart(config, version, engineVersions)
       const trials = new Set(planned.map((p) => p.key).filter((key) => !completed.has(key)))
       const changes = await retryChanges(ctx.previous, planned, trials, config.root, judged)
       if (changes.length) {
@@ -2617,12 +2653,12 @@ async function executeRun(
         ? noteRetries(planned, stagingDir, ctx.previous, true).errored
         : errored
     const asks = skipped.some((p) => !p.trial.plan.skip && p.trial.plan.questions?.length)
-    const models = asks ? await import('./analysis/model.ts') : undefined
-    const judge = runJudgeModel(config, profile)
+    const models = asks ? await import('./explain/model.ts') : undefined
+    const judge = runJudgeModel(config)
     const judgeModel = judge === undefined ? null : judgeModelName(judge)
     plan = await buildPlan({
       planned: skipped,
-      profile,
+      suite,
       budget: setup.budget,
       concurrency,
       root: config.root,
@@ -2704,7 +2740,7 @@ async function executeRun(
         .filter((p) => !p.trial.plan.skip)
         .map((p) => ({
           id: p.trial.family?.id ?? p.id,
-          harness: p.trial.harness,
+          harness: p.trial.agent,
           sandbox: p.trial.sandbox,
           plugins: p.trial.pluginBuilds ?? [],
         })),
@@ -2737,7 +2773,6 @@ async function executeRun(
       const needed = neededCredentials(config, {
         harnesses: plan.harnessDescriptors,
         sandboxes: plan.sandboxes,
-        profile,
         questionModels: [...new Set(asking.map((a) => a.model))],
         judges: running.flatMap((p) => (p.trial.judge ? [p.trial.judge] : [])),
       })
@@ -2755,7 +2790,7 @@ async function executeRun(
         needed.flatMap((c) => (c.cloudSets ? c.names : [])).filter((name) => !secrets.has(name)),
       )
       for (const name of cloudSets) secrets.add(name)
-      const scope = gatewayScope(config, profile)
+      const scope = gatewayScope(config)
       const vertexAsks = new Set(
         asking
           .filter((a) => modelGatewayOrNone(a.model, undefined, scope) === 'vertex')
@@ -2806,8 +2841,8 @@ async function executeRun(
         judge: judgeModel,
         sandboxes: plannedSandboxIds(
           plan.sandboxes,
-          profileSandbox(config, profile?.defaults),
-          profile?.provider ?? config.provider,
+          environmentSandbox(config.environment[0], config.sandbox),
+          config.provider,
         ),
         record: fromCwd(join(scratchDir(config.root), `${runId}.json`)),
       }),
@@ -2832,7 +2867,7 @@ async function executeRun(
     checkTrialBudget(plan, setup.force, config.file)
     const questionModels = new Set<string>()
     const asked: EvalQuestions[] = []
-    const scope = gatewayScope(config, profile)
+    const scope = gatewayScope(config)
     for (const row of plan.rows) {
       if (row.plan.skip || !models) continue
       const questions = (row.plan.questions ?? []).map((q) => {
@@ -2864,7 +2899,6 @@ async function executeRun(
     const missing = missingCredentials(config, process.env, {
       harnesses: plan.harnessDescriptors,
       sandboxes: plan.sandboxes,
-      profile,
       questionModels: [...questionModels],
       judges: [...judges.values()],
     })
@@ -2878,7 +2912,6 @@ async function executeRun(
     }
     const malformed = malformedCredentials(config, process.env, {
       harnesses: plan.harnessDescriptors,
-      profile,
       questionModels: [...questionModels],
       judges: [...judges.values()],
     })
@@ -2898,8 +2931,8 @@ async function executeRun(
           previous: ctx.previous,
           artifacts: ctx.previousArtifacts,
         },
-        maxInputTokens: config.analysis.maxInputTokens,
-        maxOutputTokens: config.analysis.maxOutputTokens,
+        maxInputTokens: config.explain.maxInputTokens,
+        maxOutputTokens: config.explain.maxOutputTokens,
         onAnswer: (id, answer) => {
           if (answer.error === undefined) return
           renderer.onEvent({
@@ -2954,7 +2987,7 @@ async function executeRun(
         key: o.label,
         label: `workspace ${o.label}`,
         sandbox: user.trial.sandbox,
-        harness: user.trial.harness,
+        harness: user.trial.agent,
         plugins: [],
         setBy: o.setBy,
         runWide: false,
@@ -2976,14 +3009,14 @@ async function executeRun(
           .filter((p) => !p.trial.plan.skip)
           .flatMap((p) => [
             {
-              harness: p.trial.harness,
+              harness: p.trial.agent,
               sandbox: p.trial.sandbox,
               plugins: p.trial.pluginBuilds ?? [],
               setBy: p.trial.setBy,
             },
             ...(p.trial.graderSandboxes ?? []).map(({ grader, sandbox }) => {
               const by = `defineGrader("${grader}")`
-              return { harness: GRADER_HARNESS, sandbox, setBy: { sandbox: by, harness: by } }
+              return { harness: GRADER_HARNESS, sandbox, setBy: { sandbox: by, agent: by } }
             }),
           ]),
         {
@@ -3046,7 +3079,7 @@ async function executeRun(
         onSpan: (span) => telemetry?.span(span),
         attributes: {
           'reeval.version': version,
-          ...(profile && { 'reeval.profile': profile.name }),
+          ...(suite && { 'reeval.suite': suite.name }),
         },
       }).install()
   const opsEnv = otelEnv(process.env, 'REEVAL_')
@@ -3122,10 +3155,10 @@ async function executeRun(
           at: Date.now(),
           version,
           files,
-          harness: (plan?.harnesses ?? config.harness.map(harnessId)).join(', '),
+          harness: (plan?.harnesses ?? config.agents.map(harnessId)).join(', '),
           sandbox: plannedSandboxes(
             plan?.sandboxes ?? [],
-            profileSandbox(config, profile?.defaults),
+            environmentSandbox(config.environment[0], config.sandbox),
           ),
           concurrency,
           runId,
@@ -3251,7 +3284,7 @@ async function executeRun(
     )
   }
   if (engineRun.noFiles || (!engineRun.stopped && engineRun.evals.length === 0 && !interrupted)) {
-    throw noMatch(config, filters, tags)
+    throw noMatch(config, filters, tags, suite)
   }
   return {
     engineRun,

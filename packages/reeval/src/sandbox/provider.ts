@@ -1,7 +1,7 @@
 // The contract a sandbox provider meets before any trial starts: check it can work, then make
 // each distinct environment the plan needs, and class every failure so reeval's generic layer
 // (preflight.ts) can order, retry, cache and scope them the same way for every provider.
-import type { HarnessDescriptor, PluginSource, SandboxDescriptor } from '../types.ts'
+import type { Agent, PluginSource, SandboxDescriptor } from '../types.ts'
 import { InfraError } from './types.ts'
 
 /**
@@ -77,14 +77,14 @@ export interface SandboxProvider<D extends SandboxDescriptor = SandboxDescriptor
    * Trials whose sandbox, harness and built plugins give the same key share one prepared
    * environment.
    */
-  key(sandbox: D, harness: HarnessDescriptor, plugins?: readonly PluginSource[]): string
+  key(sandbox: D, harness: Agent, plugins?: readonly PluginSource[]): string
   /**
    * Builds, pulls or provisions the environment, with the plugins that have a `build` built into
    * it, and returns what trials start from.
    */
   prepare(
     sandbox: D,
-    harness: HarnessDescriptor,
+    harness: Agent,
     ctx: PrepareContext,
     plugins?: readonly PluginSource[],
   ): Promise<PreparedHandle>

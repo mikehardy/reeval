@@ -1,5 +1,5 @@
-profile pr (auto: CI is set) · 2 evals · 2 cells · 2 trials
-hint: 2 evals can't fail CI (compared, inherits): their targets only report; set target: regression() (or capability(1, { blocking: true })) in the eval or the config to fail on a miss
-compared  a/plain/fake  baseline  gated any  ×1  compare off (profile pr)
-inherits  a/base/fake   baseline  gated any  ×1  files README.md
+suite pr (auto: CI is set) · 2 evals · 2 cells · 2 trials
+hint: 2 evals can't fail CI (compared, inherits): report-only; set gate: allPass() (or passRate(…) / minLift(…)) in the eval, suite, or config to fail on a miss
+compared  a/plain/fake  baseline  ungated  ×1  compare off (suite pr)
+inherits  a/base/fake   baseline  ungated  ×1  files README.md
 excluded: —

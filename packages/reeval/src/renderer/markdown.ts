@@ -810,7 +810,7 @@ export function runReportMarkdown(report: RunReport): string {
   parts.push('')
   parts.push(headerLine(report.header))
   parts.push('')
-  const meta = `Run \`${report.runId}\` by ${report.header.author}, ${report.header.startedAt.slice(0, 10)}, reeval ${report.header.reeval}${report.header.profile ? `, profile \`${report.header.profile}\`` : ''}, ${
+  const meta = `Run \`${report.runId}\` by ${report.header.author}, ${report.header.startedAt.slice(0, 10)}, reeval ${report.header.reeval}${report.header.suite ? `, suite \`${report.header.suite}\`` : ''}, ${
     report.header.trialsPerCell === null
       ? 'varying trials per cell'
       : `${report.header.trialsPerCell} trial${report.header.trialsPerCell === 1 ? '' : 's'} per cell`

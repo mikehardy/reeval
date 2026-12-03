@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { CommandError, lines, reachability } from './commands.ts'
 import { matchesEvalId } from './engine/files.ts'
 import { loadEvalFile } from './engine/loader.ts'
-import { getRunContext, type TestOptions, useEngine } from './engine/runtime.ts'
+import { getRunContext, setConfigGraders, type TestOptions, useEngine } from './engine/runtime.ts'
 import { bodyHash, caseHash, caseJson } from './eval-source.ts'
 import { declareDefault, resetDeclarationCollector, withDefaultGraders } from './evaluate.ts'
 import type { GradeInputs } from './grade/context.ts'
@@ -36,7 +36,6 @@ import { sha256 } from './ids.ts'
 import { askJudge, judgeModelName } from './judge/index.ts'
 import { mergeJudge, resolveStateOptions } from './judge/state-options.ts'
 import { isObjectLike } from './object.ts'
-import { profileJudge } from './options.ts'
 import { redactSecrets } from './redact.ts'
 import { PACKAGE_VERSION } from './root.ts'
 import { capMiddle } from './text.ts'
@@ -48,7 +47,7 @@ import type {
   GradeRecord,
   JudgeOptions,
   ResolvedConfig,
-  ResolvedProfile,
+  ResolvedSuite,
   RunContext,
   SandboxDescriptor,
   TrajectoryEvent,
@@ -72,7 +71,8 @@ export type RegradeOptions = {
    * The profile a run's graders read: `--profile`'s when given, else the one the run recorded
    * (`name`). Throws when that profile is gone from the config.
    */
-  profileFor?: (name: string | undefined) => ResolvedProfile | null
+  suiteFor?: (name: string | undefined) => ResolvedSuite | null
+  configPath?: string
   out: (line: string) => void
 }
 
@@ -218,7 +218,7 @@ const gradable = (a: TrialRecord) => a.grades !== undefined || a.outcome === 'pa
 /** Loads `entry`'s eval file in this process and reads its graders, cases and judge as they are now. */
 async function currentEval(
   config: ResolvedConfig,
-  profile: ResolvedProfile | null,
+  suite: ResolvedSuite | null,
   entry: EvalEntry,
 ): Promise<CurrentEval | string> {
   const file = join(config.root, ...entry.file.split('/'))
@@ -241,15 +241,12 @@ async function currentEval(
     judge?: Partial<JudgeOptions>
   }
   const own = spec.graders === undefined ? [] : graderList(spec.graders, entry.file)
-  const judge = mergeJudge(
-    mergeJudge(config.judge as JudgeOptions, profile ? profileJudge(profile) : undefined),
-    spec.judge,
-  )
+  const judge = mergeJudge(config.judge as JudgeOptions, spec.judge)
   const body = typeof spec.task === 'function' ? bodyHash(spec.task, entry.file, file) : undefined
   const cases = Array.isArray(spec.cases) ? (spec.cases as Case[]) : undefined
   return {
-    defs: withDefaultGraders(own, { config, profile }),
-    ...(cases ? { cases, ...plannedCases(file, loaded, cases, profile) } : {}),
+    defs: withDefaultGraders(own, { config, suite }),
+    ...(cases ? { cases, ...plannedCases(file, loaded, cases, suite) } : {}),
     judge,
     drift: entry.source && body !== entry.source.body ? 'changed since' : 'unchanged',
     file,
@@ -289,8 +286,8 @@ async function keptOf(dir: string, record: RunRecord, entry: EvalEntry, a: Trial
   let cut = (a.subagents ?? []).some((s) =>
     [s.prompt, s.finalMessage ?? ''].some((t) => t.length > SUBAGENT_TEXT_LIMIT && t.endsWith('…')),
   )
-  if (a.files.trajectory) {
-    const path = a.files.trajectory.path
+  if (a.finalState.files.trajectory) {
+    const path = a.finalState.files.trajectory.path
     const text = await readFile(join(dir, ...path.split('/')), 'utf8').catch(() => null)
     if (text !== null) {
       events = new Map()
@@ -320,13 +317,13 @@ async function keptOf(dir: string, record: RunRecord, entry: EvalEntry, a: Trial
     : cell && cell.environmentDigest === null
       ? []
       : null
-  const execs = !a.checks.length || !!a.files.execs
-  const decisions = !a.decisionUse || !!a.files.decisions
+  const execs = !a.checks.length || !!a.finalState.files.execs
+  const decisions = !a.decisionUse || !!a.finalState.files.decisions
   return {
     events,
     ...(bad ? { bad } : {}),
     cut,
-    workspace: !!a.files.workspace,
+    workspace: !!a.finalState.files.workspace,
     skills,
     execs,
     decisions,
@@ -335,8 +332,8 @@ async function keptOf(dir: string, record: RunRecord, entry: EvalEntry, a: Trial
         .filter((o) => o.file || o.value !== null || o.sha256 === NULL_SHA)
         .map((o) => o.name),
     ),
-    captures: new Set((a.files.artifacts ?? []).map((r) => r.name)),
-    trimmed: !execs || !decisions || (!!a.workspace?.bytes && !a.files.workspace),
+    captures: new Set(a.finalState.artifacts.map((r) => r.name)),
+    trimmed: !execs || !decisions || (!!a.workspace?.bytes && !a.finalState.files.workspace),
   } satisfies Kept
 }
 
@@ -368,7 +365,8 @@ function missingInput(def: GraderDef, a: TrialRecord, kept: Kept): string | unde
       return "the final workspace wasn't kept"
     }
     if (run.inputs.reference === 'diff' && !kept.workspace) return "the final workspace wasn't kept"
-    if (wanted.diff && !a.files.diff && a.changedFiles.length) return "the diff wasn't kept"
+    if (wanted.diff && !a.finalState.files.diff && a.finalState.changedFiles.length)
+      return "the diff wasn't kept"
     if (wanted.checks && !kept.execs) return EXECS_GONE
     if (wanted.observations) {
       const gone = observationGone(a, kept, wanted.observations)
@@ -678,7 +676,7 @@ async function regradeTrial(
     done: {
       key: a.key,
       grades,
-      ...gradedOutcome(grades, entry.target),
+      ...gradedOutcome(grades, entry.minScore),
       actions: steps.map((s) => {
         const error = failed.get(s.grader)
         return error !== undefined
@@ -834,20 +832,20 @@ function plannedCases(
   file: string,
   loaded: unknown,
   cases: readonly Case[],
-  profile: ResolvedProfile | null,
+  suite: ResolvedSuite | null,
 ): Pick<CurrentEval, 'caseHashes' | 'unsetSecrets' | 'planError'> {
   const context = getRunContext()
-  const was = context.profile
+  const was = context.suite
   resetDeclarationCollector()
   declaring.tests = []
   declaring.file = file
-  context.profile = profile
+  context.suite = suite
   try {
     declareDefault(file, loaded)
   } catch (error) {
     return { planError: redactSecrets((error as Error).message.split('\n')[0] ?? '') }
   } finally {
-    context.profile = was
+    context.suite = was
     declaring.file = undefined
     resetDeclarationCollector()
   }
@@ -868,7 +866,7 @@ function plannedCases(
 /** `reeval regrade`: plans, asks, regrades and writes each run's regrade file; the exit code. */
 export async function regrade(
   config: ResolvedConfig,
-  profile: ResolvedProfile | null,
+  suite: ResolvedSuite | null,
   o: RegradeOptions,
 ): Promise<number> {
   // A regrade grades the runs as they read now, earlier regrades applied.
@@ -882,7 +880,7 @@ export async function regrade(
     config,
     tags: [],
     concurrency: config.concurrency ?? 4,
-    profile,
+    suite,
   }
   regradeEngine(context)
   const selected = await selectRuns(config, o)
@@ -895,21 +893,39 @@ export async function regrade(
     return 0
   }
   const currents = new Map<string, CurrentEval | string>()
-  const currentKey = (record: RunRecord, e: EvalEntry) => `${record.profile?.name ?? ''}\0${e.id}`
-  for (const { record, evals } of selected) {
-    let runProfile = profile
-    let refused: string | undefined
-    try {
-      if (o.profileFor) runProfile = o.profileFor(record.profile?.name)
-    } catch (error) {
-      refused = `profile ${record.profile?.name} the run recorded: ${(error as Error).message}`
-    }
-    for (const e of evals) {
-      const key = currentKey(record, e)
-      if (!currents.has(key)) {
-        currents.set(key, refused ?? (await currentEval(config, runProfile, e)))
+  const currentKey = (record: RunRecord, e: EvalEntry) => `${record.suite ?? ''}\0${e.id}`
+  const { loadConfigGraders } = await import('./config.ts')
+  const loadedGraders = new Map<string, readonly import('./grade/types.ts').Grader[]>()
+  try {
+    for (const { record, evals } of selected) {
+      let runSuite = suite
+      let refused: string | undefined
+      try {
+        if (o.suiteFor) runSuite = o.suiteFor(record.suite ?? undefined)
+      } catch (error) {
+        refused = `suite ${record.suite} the run recorded: ${(error as Error).message}`
+      }
+      const suiteKey = runSuite?.name ?? ''
+      if (!refused && o.configPath && (config.hasRuntimeGraders || runSuite?.hasRuntimeGraders)) {
+        if (!loadedGraders.has(suiteKey)) {
+          loadedGraders.set(
+            suiteKey,
+            await loadConfigGraders(o.configPath, 'regrade', runSuite?.name),
+          )
+        }
+        setConfigGraders(loadedGraders.get(suiteKey) ?? [])
+      } else {
+        setConfigGraders([])
+      }
+      for (const e of evals) {
+        const key = currentKey(record, e)
+        if (!currents.has(key)) {
+          currents.set(key, refused ?? (await currentEval(config, runSuite, e)))
+        }
       }
     }
+  } finally {
+    setConfigGraders([])
   }
   if (o.graders.length) {
     const known = new Set(
@@ -949,7 +965,7 @@ export async function regrade(
       await preflight(
         imageUses.map(({ grader, sandbox }) => {
           const by = `defineGrader("${grader}")`
-          return { harness: GRADER_HARNESS, sandbox, setBy: { sandbox: by, harness: by } }
+          return { harness: GRADER_HARNESS, sandbox, setBy: { sandbox: by, agent: by } }
         }),
         { root: config.root, runId: context.runId },
       )
@@ -1070,7 +1086,7 @@ export async function regrade(
       if (!regraded.length || signal.aborted) continue
       const doc: RegradeRecord = {
         kind: 'reeval-regrade',
-        schemaVersion: 2,
+        schemaVersion: 3,
         id,
         regradeOf: run.entry.runId,
         at: at.toISOString(),

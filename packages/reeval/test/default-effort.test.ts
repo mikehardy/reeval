@@ -65,7 +65,7 @@ describe('the shared default effort', () => {
     const h = withDefaultEffort(codex({ model: 'gpt-5.6-sol' }))
     assert.equal(DEFAULT_EFFORT, 'medium')
     assert.deepEqual(h, {
-      kind: 'codex',
+      harness: 'codex',
       model: 'gpt-5.6-sol',
       id: 'codex:gpt-5.6-sol',
       effort: 'medium',
@@ -279,8 +279,8 @@ describe("Cursor's model catalog at plan time", () => {
   })
 
   test('names the eval and cell that fail, and returns each model’s effort', () => {
-    const trial = (harness: ReturnType<typeof cursor>) => ({
-      trial: { name: 'fixes the bug', groups: ['api'], harness },
+    const trial = (agent: ReturnType<typeof cursor>) => ({
+      trial: { name: 'fixes the bug', groups: ['api'], agent },
     })
     assert.throws(
       () =>
@@ -313,9 +313,7 @@ describe("Cursor's model catalog at plan time", () => {
           return new Response(JSON.stringify({ items }), { status })
         }) as typeof fetch
       const old = CATALOG.filter((m) => m.id !== 'gpt-5.6-luna')
-      const luna = [
-        { trial: { name: 'e', groups: [], harness: cursor({ model: 'gpt-5.6-luna' }) } },
-      ]
+      const luna = [{ trial: { name: 'e', groups: [], agent: cursor({ model: 'gpt-5.6-luna' }) } }]
       const key = `key-${Date.now()}`
       const hash = createHash('sha256').update(key).digest('hex').slice(0, 16)
       mkdirSync(join(cache, 'reeval'))

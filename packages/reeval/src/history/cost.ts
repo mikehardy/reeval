@@ -7,6 +7,7 @@ import { loadPrices, type Prices } from '../prices.ts'
 import type { CostTotal, CostUsd, TokenUsage } from '../types.ts'
 import { totalTokens } from '../usage.ts'
 import { sumCosts } from '../view/cost.ts'
+import { cellMetrics } from '../view/gate.ts'
 import type { JudgmentRecord, RunRecord, TrialRecord } from './types.ts'
 
 const used = (u: TokenUsage | null | undefined): u is TokenUsage => !!u && totalTokens(u) > 0
@@ -80,7 +81,7 @@ export function needsPricing(record: RunRecord): boolean {
 export function priceRecord(record: RunRecord, pricer: Pricer | null): RunRecord {
   const trials: TrialRecord[] = []
   const evals = record.evals.map((e) => {
-    const models = new Map(e.cells.map((c) => [c.key, c.model]))
+    const models = new Map(e.cells.map((c) => [c.key, c.agent.model]))
     const priced = e.trials.map((a) => {
       const turns = a.turns.map((t) => {
         const cost = turnCost(t, models.get(a.cell), pricer)
@@ -107,7 +108,8 @@ export function priceRecord(record: RunRecord, pricer: Pricer | null): RunRecord
     const cells = e.cells.map((c) => {
       const mine = priced.filter((a) => a.cell === c.key)
       const cost = totals(mine)
-      return cost ? { ...c, cost } : c
+      const metrics = cellMetrics(mine, cost)
+      return { ...c, ...(cost ? { cost } : {}), metrics }
     })
     return { ...e, trials: priced, cells }
   })

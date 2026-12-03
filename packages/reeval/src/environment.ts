@@ -50,7 +50,6 @@ import type {
   PluginBuild,
   PluginHelper,
   PluginPart,
-  ProfileDefaults,
   ProviderDescriptor,
   SandboxDescriptor,
   Secret,
@@ -184,8 +183,8 @@ export const SECRET_HOSTS: SecretHelper['hosts'] = Object.freeze({
 
 function secretOptions(options: SecretOptions, what: string): Omit<Secret, 'kind' | 'from'> {
   const to = options.to ?? 'agent'
-  if (to !== 'agent' && to !== 'checks') {
-    throw new DefinitionError(`${what}: to is 'agent' or 'checks' (got ${JSON.stringify(to)})`)
+  if (to !== 'agent' && to !== 'graders') {
+    throw new DefinitionError(`${what}: to is 'agent' or 'graders' (got ${JSON.stringify(to)})`)
   }
   const { hosts } = options
   if (hosts !== undefined) {
@@ -216,7 +215,7 @@ function secretOptions(options: SecretOptions, what: string): Omit<Secret, 'kind
   }
   return {
     ...(options.optional ? { optional: true } : {}),
-    ...(to === 'checks' ? { to } : {}),
+    ...(to === 'graders' ? { to } : {}),
     ...(hosts ? { hosts: [...hosts] } : {}),
     ...(options.in ? { in: [...new Set(options.in)] } : {}),
   }
@@ -253,7 +252,7 @@ export type PlannedSecret = {
   label: string
   from: string
   hosts?: readonly string[]
-  /** `to: 'checks'`: only `c.exec` and setup steps get it, never the agent. */
+  /** `to: 'graders'`: only `c.exec`, graders and setup steps get it, never the agent. */
   checksOnly?: boolean
   /** `optional: true`: left out of the sandbox when the host variable isn't set. */
   optional?: boolean
@@ -292,7 +291,7 @@ export function plannedSecrets(env: EnvVars, layers: readonly EnvironmentLayer[]
           `${prefix}${name}`,
           value.from ?? name,
           value.hosts,
-          value.to === 'checks',
+          value.to === 'graders',
           value.optional === true,
         )
     }
@@ -1492,7 +1491,7 @@ function buildSpec(input: EnvironmentInput, where: string, base: string): Enviro
   return checkSpec(specPaths(spec, base, '', missing) as EnvironmentSpec, where)
 }
 
-/** An environment from its data, as a declaration tree carries it: `extendEnvironment` works again. */
+/** An environment from its data, as a declaration tree carries it: `extend` works again. */
 export const environmentFrom = (data: EnvironmentData): Environment =>
   makeEnvironment(data.name, [...data.layers])
 
@@ -1504,7 +1503,6 @@ function makeEnvironment(name: string, layers: EnvironmentLayer[]): Environment 
     const base = callerDir() ?? process.cwd()
     return makeEnvironment(child, [...layers, { name: child, spec: buildSpec(input, where, base) }])
   }
-  Object.defineProperty(env, 'extendEnvironment', { enumerable: false, value: extend })
   Object.defineProperty(env, 'extend', { enumerable: false, value: extend })
   Object.defineProperty(env, 'traits', { enumerable: false, value: traitsOf(layers) })
   return Object.freeze(env) as Environment
@@ -1562,30 +1560,16 @@ export const environmentSandbox = (
   fallback: SandboxDescriptor,
 ): SandboxDescriptor => sandboxOf(env?.layers ?? [], fallback)
 
-/**
- * The sandbox an eval naming none runs on: the environment's (the profile's, else the config's),
- * else the profile's `defaults.sandbox`, else the config's.
- */
-export const profileSandbox = (
-  config: { environments: Environment[]; sandbox: SandboxDescriptor },
-  defaults: Pick<ProfileDefaults, 'environments' | 'sandbox'> | undefined,
-): SandboxDescriptor =>
-  environmentSandbox(
-    [defaults?.environments ?? config.environments].flat()[0],
-    defaults?.sandbox ?? config.sandbox,
-  )
-
 /** The id a sandbox's cells carry: its own `id`, or its kind's for it. */
 export const sandboxId = (s: SandboxDescriptor): string => s.id ?? sandboxKind(s).id(s)
 
-/** `sandbox` on the provider a run of `config` with `profile` uses, as its plan places it. */
+/** `sandbox` on the provider a run of `config` uses, as its plan places it. */
 export const placedSandbox = (
   sandbox: SandboxDescriptor,
   config: { provider?: ProviderDescriptor | undefined; file: string },
-  profile?: { provider?: ProviderDescriptor | undefined } | null,
   target: Target = 'here',
 ): SandboxDescriptor => {
-  const placed = place(sandbox, profile?.provider ?? config.provider, target, config.file)
+  const placed = place(sandbox, config.provider, target, config.file)
   return placed === sandbox ? placed : { ...placed, id: sandboxId(sandbox) }
 }
 

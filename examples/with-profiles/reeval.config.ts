@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'reeval'
+import { defineConfig, defineSuite } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
@@ -20,13 +20,11 @@ export default defineConfig({
   }),
   sandbox: fakeSandbox(),
   trials: 2,
-  // `pr` is picked whenever CI is set; `nightly` only with --profile nightly.
-  defaultProfile: { ci: 'pr' },
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: {
-    ...profiles,
-    pr: { limit: { trials: 1 }, budget: { trials: 10 } },
-    nightly: { defaults: { trials: 4 }, record: 'always', budget: { duration: '2h' } },
-  },
+  // `pr` is picked whenever CI is set; `nightly` only with --suite nightly.
+  defaultSuite: { ci: 'pr' },
+  suites: [
+    defineSuite('pr', { maxTrials: 1, budget: { trials: 10 } }),
+    defineSuite('nightly', { trials: 4, record: 'always', budget: { duration: '2h' } }),
+  ],
+  ...realAgent(),
 })

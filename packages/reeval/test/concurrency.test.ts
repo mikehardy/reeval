@@ -282,7 +282,7 @@ import { docker } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
 export default defineConfig({
   agents: fakeAgent(),
-  environments: defineEnvironment('docker', { sandbox: docker() }),
+  environment: defineEnvironment('docker', { sandbox: docker() }),
   judge: { model: fakeJudge({ score: 0.9 }) },
 })
 `,
@@ -308,7 +308,7 @@ import { fakeSandbox } from 'reeval/sandbox'
 import { fakeJudge } from 'reeval/judge'
 export default defineConfig({
   agents: fakeAgent({ delayMs: 400 }),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url), maxConcurrent: 2 }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url), maxConcurrent: 2 }) }),
   judge: { model: fakeJudge({ score: 0.9 }), maxConcurrent: 1 },
 })
 `,

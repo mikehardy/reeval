@@ -1,4 +1,4 @@
-import { capability, defineEnvironment, defineEval } from 'reeval'
+import { defineEnvironment, defineEval } from 'reeval'
 import { succeeded } from 'reeval/graders'
 
 const plain = defineEnvironment('plain', {})
@@ -10,7 +10,6 @@ const withSkill = defineEnvironment('with-skill', ({ skill }) => ({
 // case outer, its environments inner, and the cases pooled into one effect.
 
 export default defineEval({
-  target: capability(),
   cases: [{ key: 'Ada' }, { key: 'Grace' }, { key: 'Linus' }, { key: 'Edsger' }],
   compare: { baseline: plain, variants: [withSkill] },
   graders: [succeeded('house greeting')],

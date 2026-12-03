@@ -71,7 +71,7 @@ describe('the progress file', () => {
     const live = writeLiveProgress({ dir, runId: RUN, startedAt: new Date(0), planned: items })
     try {
       const first = readLive(dir)
-      assert.equal(first.schemaVersion, 2)
+      assert.equal(first.schemaVersion, 3)
       assert.equal(first.runId, RUN)
       assert.equal(first.startedAt, '1970-01-01T00:00:00.000Z')
       assert.equal(first.pid, process.pid)
@@ -293,7 +293,7 @@ describe('the progress file', () => {
 
 describe('reading a progress file', () => {
   const valid = (): Record<string, unknown> => ({
-    schemaVersion: 2,
+    schemaVersion: 3,
     runId: RUN,
     startedAt: '2026-09-27T18:00:00.000Z',
     pid: 1,
@@ -325,11 +325,11 @@ describe('reading a progress file', () => {
     assert.equal(read.counts.passed, 1)
   })
 
-  test('reads a version 1 file, its attempts as trials', () => {
-    const { trials, ...rest } = valid()
-    const read = readableLiveProgress({ ...rest, schemaVersion: 1, attempts: trials })
-    assert.equal(read?.schemaVersion, 2)
-    assert.deepEqual(read?.trials, trials)
+  test('reads a version 3 file', () => {
+    const data = valid()
+    const read = readableLiveProgress(data)
+    assert.equal(read?.schemaVersion, 3)
+    assert.deepEqual(read?.trials, data.trials)
   })
 
   test('anything it cannot read is null, never a throw', () => {
@@ -337,7 +337,7 @@ describe('reading a progress file', () => {
       null,
       'live',
       [],
-      { ...valid(), schemaVersion: 3 },
+      { ...valid(), schemaVersion: 4 },
       { ...valid(), schemaVersion: undefined },
       { ...valid(), pid: 'one' },
       { ...valid(), phase: 'paused' },
@@ -363,7 +363,7 @@ async function stagingProject(files: Record<string, string | LiveProgress>) {
 }
 
 const progress = (runId: string, patch: Partial<LiveProgress> = {}): LiveProgress => ({
-  schemaVersion: 2,
+  schemaVersion: 3,
   runId,
   startedAt: new Date(Date.now() - 5000).toISOString(),
   pid: process.pid,
@@ -614,13 +614,21 @@ export default defineEval({
     const waits = run.evals.find((e) => e.id === 'waits')
     assert.ok(waits)
     waits.trials = waits.trials.map((a) =>
-      a.n === 2 ? { ...a, outcome: 'skipped', error: null, files: {}, checks: [] } : a,
+      a.n === 2
+        ? {
+            ...a,
+            outcome: 'skipped',
+            error: null,
+            finalState: { ...a.finalState, files: {} },
+            checks: [],
+          }
+        : a,
     )
     writeFileSync(join(p.dir, '.reeval/runs', `${run.runId}.json`), JSON.stringify(run))
     const was = (id: string, n = 1) =>
       run.evals.find((e) => e.id === id)?.trials.find((a) => a.n === n)
     const _keptKey = was('kept-pass')?.key as string
-    const keptFile = was('kept-pass')?.files.trajectory?.path as string
+    const keptFile = was('kept-pass')?.finalState.files.trajectory?.path as string
     const keptTrajectory = readFileSync(join(p.dir, '.reeval/runs', run.runId, keptFile), 'utf8')
     assert.match(keptTrajectory, /write hello\.txt/)
     await rm(gate)

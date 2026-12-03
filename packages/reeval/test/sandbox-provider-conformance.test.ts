@@ -63,7 +63,7 @@ type Backend = {
   slotUsers?: boolean
 }
 
-const FAKE = { kind: 'fake' } as const
+const FAKE = { harness: 'fake' } as const
 
 const prepareContext = (): PrepareContext => ({
   root: mkdtempSync(join(tmpdir(), 'reeval-conform-')),

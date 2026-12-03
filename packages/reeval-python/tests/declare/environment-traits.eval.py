@@ -5,5 +5,5 @@ clerk = next_app.extend("next-clerk", {"traits": {"auth": "clerk"}})
 plain = next_app.extend("next-plain", {"env": {"MODE": "plain"}})
 
 
-@evaluate("traits", {"environments": [next_app, clerk, plain]})
+@evaluate("traits", {"environment": [next_app, clerk, plain]})
 async def traits(c): ...

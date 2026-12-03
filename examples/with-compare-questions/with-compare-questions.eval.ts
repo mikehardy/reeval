@@ -2,7 +2,7 @@ import { defineEnvironment, defineEval, defineGrader } from 'reeval'
 import { docker } from 'reeval/sandbox'
 
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withErrors = math.extendEnvironment('errors', ({ skill }) => ({
+const withErrors = math.extend('errors', ({ skill }) => ({
   skills: [skill.local('./skills/errors')],
 }))
 

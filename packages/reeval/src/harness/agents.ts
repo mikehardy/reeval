@@ -37,17 +37,17 @@ import { heldSecret, hostEnv } from '../secrets-file.ts'
 import { startEnv } from '../startup.ts'
 import { withoutBom } from '../text.ts'
 import type {
-  AgentHarnessDescriptor,
+  Agent as AgentDescriptor,
   EnvironmentLayer,
-  HarnessDescriptor,
   McpServer,
   PluginPart,
+  RealAgent,
   Secret,
   SecretTemplate,
 } from '../types.ts'
 
 /** The kind of a real agent's harness, e.g. `cursor` or `claude-code`. */
-export type AgentKind = AgentHarnessDescriptor['kind']
+export type AgentKind = RealAgent['harness']
 
 /** What reeval needs to know about a real agent; everything else is the same for all of them. */
 export type Agent = HarnessEntry & HarnessWire
@@ -123,7 +123,7 @@ export const AGENTS: Record<AgentKind, CatalogEntry> = {
 }
 
 /** The harness of a config that names none: Cursor, on Cursor's own model. */
-export const DEFAULT_HARNESS: AgentHarnessDescriptor = { kind: 'cursor', model: 'composer-2.5' }
+export const DEFAULT_HARNESS: RealAgent = { harness: 'cursor', model: 'composer-2.5' }
 /** A harness to name in messages that ask for one. */
 export const HARNESS_EXAMPLE = "cursor({ model: 'composer-2.5' })"
 
@@ -153,10 +153,10 @@ function plannedMcpServer(s: McpServer): ResolvedMcpServer {
  * agent's own words, so the plan refuses them before any trial starts; undefined when it can.
  */
 export function refusedMcp(
-  harness: HarnessDescriptor,
+  harness: AgentDescriptor,
   layers: readonly EnvironmentLayer[],
 ): string | undefined {
-  if (!isAgentKind(harness.kind)) return undefined
+  if (!isAgentKind(harness.harness)) return undefined
   const servers = new Map<string, ResolvedMcpServer>()
   for (const { spec } of layers) {
     for (const [name, server] of Object.entries(spec.mcp ?? {})) {
@@ -165,7 +165,7 @@ export function refusedMcp(
   }
   if (servers.size === 0) return undefined
   try {
-    AGENTS[harness.kind].mcpServers(Object.fromEntries(servers))
+    AGENTS[harness.harness].mcpServers(Object.fromEntries(servers))
     return undefined
   } catch (error) {
     if (error instanceof AgentError) return error.message
@@ -177,14 +177,11 @@ export function refusedMcp(
  * Why a harness's agent can't share a machine with `slots - 1` other trials: its bridge takes
  * the one port every session exposes. Undefined when it can.
  */
-export function refusedSharedMachine(
-  harness: HarnessDescriptor,
-  slots: number,
-): string | undefined {
+export function refusedSharedMachine(harness: AgentDescriptor, slots: number): string | undefined {
   if (slots <= 1) return undefined
-  const kind = isAgentKind(harness.kind)
-    ? harness.kind
-    : harness.kind === 'fake' && harness.brokers
+  const kind = isAgentKind(harness.harness)
+    ? harness.harness
+    : harness.harness === 'fake' && harness.brokers
       ? (harness.layout ?? 'cursor')
       : undefined
   if (!kind || !AGENTS[kind].bridgePort) return undefined
@@ -217,14 +214,14 @@ const quoted = (parts: readonly PluginPart[]) => parts.map((p) => `'${p}'`).join
  * npm ones, at plan time) by their call. Undefined when it can take them.
  */
 export function refusedPlugins(
-  harness: HarnessDescriptor,
+  harness: AgentDescriptor,
   plugins: readonly PluginContents[],
   own: { skills: readonly OwnSkill[]; mcp: readonly string[] },
   unread: readonly string[] = [],
 ): string | undefined {
   if (plugins.length === 0 && unread.length === 0) return undefined
-  const agent = isAgentKind(harness.kind) ? AGENTS[harness.kind] : undefined
-  const mimics = harness.kind === 'fake' && harness.layout ? AGENTS[harness.layout] : undefined
+  const agent = isAgentKind(harness.harness) ? AGENTS[harness.harness] : undefined
+  const mimics = harness.harness === 'fake' && harness.layout ? AGENTS[harness.layout] : undefined
   const loads = (agent ?? mimics)?.pluginParts ?? PLUGIN_PARTS
   const name =
     agent?.name ?? (mimics ? `The fake agent with ${mimics.name}'s layout` : 'The fake agent')
@@ -378,19 +375,19 @@ export function refusedPlugins(
  * A real agent's catalog entry, with what its model's provider decides, or its gateway's route:
  * on Vertex, the trial's `vertex()` settings decide the project and region.
  */
-export function agentFor(h: AgentHarnessDescriptor, vertex?: VertexSettings): Agent {
-  const agent = AGENTS[h.kind]
+export function agentFor(h: RealAgent, vertex?: VertexSettings): Agent {
+  const agent = AGENTS[h.harness]
   // A gateway's route authenticates with its own credential only.
   const { fallbackCredentials: _, ...routed } = agent
   if (h.gateway === 'vertex') {
-    const route = VERTEX_ROUTES[h.kind]
+    const route = VERTEX_ROUTES[h.harness]
     if (!route) throw new InfraError(`reeval doesn't run ${agent.name} on Vertex AI`)
     if (!vertex) throw new InfraError(`${agent.name} on Vertex AI has no vertex() settings`)
     return { ...routed, ...route(vertex) }
   }
   if (isRoutingGateway(h.gateway)) {
     const gateway = ROUTING_GATEWAYS[h.gateway]
-    const route = gateway.routes[h.kind]
+    const route = gateway.routes[h.harness]
     if (!route) throw new InfraError(`reeval doesn't run ${agent.name} on ${gateway.name}`)
     // The route stands in for forModel: it decides the credential, endpoints and hosts there.
     return { ...routed, ...route(startEnv()) }
@@ -399,9 +396,9 @@ export function agentFor(h: AgentHarnessDescriptor, vertex?: VertexSettings): Ag
   return agent.forModel ? { ...agent, ...agent.forModel(h.model) } : agent
 }
 
-/** The catalog entry for a harness's agent; undefined for the fake harness. */
-export const agentOf = (h: HarnessDescriptor, vertex?: VertexSettings): Agent | undefined =>
-  h.kind === 'fake' ? undefined : agentFor(h, vertex)
+/** The catalog entry for an agent; undefined for the fake agent. */
+export const agentOf = (h: AgentDescriptor, vertex?: VertexSettings): Agent | undefined =>
+  h.harness === 'fake' ? undefined : agentFor(h, vertex)
 
 /** The host variables an agent authenticates with, any one of which will do: `credential` first. */
 export const credentialsOf = (agent: Agent): string[] => [
@@ -414,29 +411,29 @@ export const credentialIn = (agent: Agent, env: NodeJS.ProcessEnv = process.env)
   credentialsOf(agent).find((name) => env[name]) ?? agent.credential
 
 /**
- * The host variables a harness authenticates with, any one of which will do; none for the fake
- * harness, and on Vertex, whose token comes from Application Default Credentials.
+ * The host variables an agent authenticates with, any one of which will do; none for the fake
+ * agent, and on Vertex, whose token comes from Application Default Credentials.
  */
-export const harnessCredentials = (h: HarnessDescriptor): string[] =>
-  h.kind === 'fake' || h.gateway === 'vertex' ? [] : credentialsOf(agentFor(h))
+export const harnessCredentials = (h: AgentDescriptor): string[] =>
+  h.harness === 'fake' || h.gateway === 'vertex' ? [] : credentialsOf(agentFor(h))
 
-/** Where a harness's agent reads rules and skills; a fake one with `layout` mimics that agent. */
-export function layoutOf(descriptor: HarnessDescriptor): Layout {
-  if (descriptor.kind !== 'fake') return LAYOUTS[descriptor.kind]
+/** Where an agent reads rules and skills; a fake one with `layout` mimics that agent. */
+export function layoutOf(descriptor: AgentDescriptor): Layout {
+  if (descriptor.harness !== 'fake') return LAYOUTS[descriptor.harness]
   return descriptor.layout ? LAYOUTS[descriptor.layout] : FAKE_LAYOUT
 }
 
 /**
- * The hosts a harness's agent is known to try in a session with or without plugins; a fake agent
+ * The hosts an agent is known to try in a session with or without plugins; a fake agent
  * with `layout` expects that agent's. On Vertex, the trial's `vertex()` settings pick the route.
  */
 export function expectedBlockedFor(
-  descriptor: HarnessDescriptor,
+  descriptor: AgentDescriptor,
   plugins: boolean,
   vertex?: VertexSettings,
 ): ExpectedBlocked | undefined {
   const expected =
-    descriptor.kind !== 'fake'
+    descriptor.harness !== 'fake'
       ? agentFor(descriptor, vertex).expectedBlocked
       : descriptor.layout
         ? AGENTS[descriptor.layout].expectedBlocked
@@ -520,8 +517,8 @@ export function fakeBrokering(layout: AgentKind = 'cursor'): Brokering {
     : { credential, endpoints }
 }
 
-export function brokeringFor(h: HarnessDescriptor, vertex?: VertexSettings): Brokering | undefined {
-  if (h.kind === 'fake') return h.brokers ? fakeBrokering(h.layout) : undefined
+export function brokeringFor(h: AgentDescriptor, vertex?: VertexSettings): Brokering | undefined {
+  if (h.harness === 'fake') return h.brokers ? fakeBrokering(h.layout) : undefined
   const agent = agentOf(h, vertex)
   if (!agent) return undefined
   const { endpoints, tokens, servedModel, askedModel, modelResponses, upstream } = agent

@@ -1,12 +1,12 @@
-no profile · 5 evals (1 skipped) · 5 cells · 6 trials
-case [slow]                fake/-/docker  baseline  gated any  ×2  2 cases
+no suite · 5 evals (1 skipped) · 5 cells · 6 trials
+case [slow]                fake/-/docker  baseline  ungated  ×2  2 cases
                            case 1         fake/-/docker ×1
                            case 2         fake/-/docker ×1
 later                      skipped: not written yet
-quick                      fake/-/docker  baseline  gated any  ×1
-sibling                    fake/-/docker  baseline  gated any  ×1
-slow/big [slow]            fake/-/docker  baseline  gated any  ×1
-slow/bigger [slow, flaky]  fake/-/docker  baseline  gated any  ×1
+quick                      fake/-/docker  baseline  ungated  ×1
+sibling                    fake/-/docker  baseline  ungated  ×1
+slow/big [slow]            fake/-/docker  baseline  ungated  ×1
+slow/bigger [slow, flaky]  fake/-/docker  baseline  ungated  ×1
 excluded: parked (skip), skipped (skip)
 image docker · cursor · 5 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

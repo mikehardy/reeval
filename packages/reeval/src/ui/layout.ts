@@ -4,8 +4,8 @@
 // Scores read as percentages, environment counts `N of M` and effects words; statistics print only with
 // `verbose`.
 
+import { gatesLabel } from '../gate.ts'
 import type { Interval } from '../stats.ts'
-import { targetLabel } from '../target.ts'
 import { clip, plural } from '../text.ts'
 import { formatTokens } from '../usage.ts'
 import { formatCount, formatSeconds } from '../view/effort.ts'
@@ -647,7 +647,7 @@ function headCells(c: Colors, e: EvalResult): Array<string | Text> {
   const number = t(targetNumber(e), s === 'infra' ? c.yellow : s === 'skipped' ? c.dim : undefined)
   return s === 'skipped'
     ? [nameOf(e), number]
-    : [nameOf(e), number, t(targetLabel(e.target), c.dim)]
+    : [nameOf(e), number, t(gatesLabel(e.gates) || 'ungated', c.dim)]
 }
 
 /** The eval's mark, as the run list's: `○` for one the run's interrupt canceled. */

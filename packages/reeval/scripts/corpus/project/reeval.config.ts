@@ -5,7 +5,7 @@
 // a saved analysis. Each is one eval with as few trials as it needs, so an entry stays small.
 import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis, fakeJudge } from 'reeval/judge'
+import { fakeExplain, fakeJudge } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 
 const greet = "export const greet = (name) => 'Hello, ' + name + '!'\n"
@@ -22,10 +22,10 @@ export default defineConfig({
       text: 'I wrote greet.js in the house style.',
     },
   }),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
   judge: { model: fakeJudge({ score: 0.8 }) },
-  analysis: {
-    model: fakeAnalysis({
+  explain: {
+    model: fakeExplain({
       // Pairwise questions favor the trial whose diff greets with Ahoy; one fails at the model.
       // Asked of one trial, the choice says whether its diff greets with Ahoy.
       answer: (a) =>

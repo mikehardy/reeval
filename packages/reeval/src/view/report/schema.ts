@@ -558,10 +558,10 @@ const runHeaderSchema: z.ZodType<RunHeader> = z.strictObject({
   startedAt: z.string(),
   author: z.string(),
   reeval: z.string(),
-  profile: z.string().nullable(),
+  suite: z.string().nullable(),
   scope: z
     .strictObject({
-      profile: z.string().nullable(),
+      suite: z.string().nullable(),
       subset: z.boolean(),
       configKey: z.string().regex(/^[0-9a-f]{64}$/),
     })
@@ -728,7 +728,7 @@ const trialIndexRowSchema: z.ZodType<TrialIndexRow> = z.strictObject({
 })
 
 export const runReportSchema: z.ZodType<RunReport> = z.strictObject({
-  reportVersion: z.literal(5),
+  reportVersion: z.literal(6),
   runId: z.string(),
   single: z.boolean(),
   header: runHeaderSchema,

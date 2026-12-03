@@ -7,12 +7,11 @@ import { join } from 'node:path'
 import { scoreFailure, trialScore } from '../grade/run.ts'
 import { randomSuffix } from '../ids.ts'
 import { redactSecrets } from '../redact.ts'
-import { thresholdOf } from '../target.ts'
 import { capMiddle } from '../text.ts'
 import type { GradeRecord } from '../types.ts'
 import { NewerSchemaError, readableRegrade } from '../view/record.ts'
 import { rerollRecord } from './assemble.ts'
-import type { EvalEntry, RegradedTrial, RegradeRecord, RunRecord } from './types.ts'
+import type { RegradedTrial, RegradeRecord, RunRecord } from './types.ts'
 
 export const REGRADES_DIR = 'regrades'
 
@@ -62,14 +61,13 @@ export function readRegrades(runDir: string): RegradeRecord[] {
   return out.sort((x, y) => (x.at === y.at ? (x.id < y.id ? -1 : 1) : x.at < y.at ? -1 : 1))
 }
 
-/** A trial's score, outcome and error from `grades`, under its eval's recorded target. */
+/** A trial's score, outcome and error from `grades`, under its eval's recorded `minScore`. */
 export function gradedOutcome(
   grades: readonly GradeRecord[],
-  target: EvalEntry['target'],
+  minScore = 1,
 ): Pick<RegradedTrial, 'score' | 'outcome' | 'error'> {
   const score = trialScore(grades)
-  const threshold = thresholdOf(target)
-  const pass = score >= threshold
+  const pass = score >= minScore
   return {
     score,
     outcome: pass ? 'pass' : 'fail',
@@ -77,7 +75,7 @@ export function gradedOutcome(
       ? null
       : {
           kind: 'assertion',
-          message: capMiddle(redactSecrets(scoreFailure(score, threshold, grades))),
+          message: capMiddle(redactSecrets(scoreFailure(score, minScore, grades))),
         },
   }
 }
@@ -119,7 +117,7 @@ export function applyRegrades(record: RunRecord, regrades: readonly RegradeRecor
         if (at < 0) grades.push(now)
         else grades[at] = now
       }
-      Object.assign(a, { grades, ...gradedOutcome(grades, e.target) })
+      Object.assign(a, { grades, ...gradedOutcome(grades, e.minScore) })
       a.regraded = r.id
       changed.push(a.key)
     }

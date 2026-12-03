@@ -8,7 +8,7 @@ const sandbox =
 
 export const tokens = defineEnvironment('tokens', ({ secret }) => ({
   sandbox,
-  env: { CHECK_TOKEN: secret.fromEnv('REEVAL_FIXTURE_TOKEN', { to: 'checks' }) },
+  env: { CHECK_TOKEN: secret.fromEnv('REEVAL_FIXTURE_TOKEN', { to: 'graders' }) },
 }))
 
 const token = () => process.env.REEVAL_FIXTURE_TOKEN

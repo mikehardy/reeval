@@ -1,43 +1,32 @@
-✗ greets-in-the-house-style  mean 50% · 4/8 trials at 100%, worst 0%  regression(1)
+✗ greets-in-the-house-style  mean 50% · 4/8 trials at 100%, worst 0%  allPass()
     #1–4 · with-skill  100%
-    #1–4 · with-doc    0%    "house greeting" failed
-      expected command to succeed, exit code 1 · evals/greets-in-the-house-style.eval.ts:21
-  environment      pass            vs baseline
+    #1–4 · with-doc    0%    succeeded:house greeting 0% (required), succeeded:exclaims errored
+  environment      pass
   plain            0 of 4
-  with-skill       4 of 4  helped  "house greeting" +100 pts
+    error  score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:exclaims errored: the task ran no c.exec labeled or running "exclaims" (it ran… (4 trials)
+  with-skill       4 of 4  helped
     difference +100 points, 95% interval +31…+100
   with-doc         0 of 4  same
     difference +0 points, 95% interval −49…+49
-  check            plain    with-skill  with-doc
-  house greeting   0 of 4   4 of 4      0 of 4
-    expected command to succeed, exit code 1
-  exclaims         not run  4 of 4      not run
-  +1 more passed
   effort           tools  time
   plain            1      <0.1s
   with-skill       1      <0.1s
   with-doc         1      <0.1s
 
-· greets-once                100%                                     metric()
+· greets-once                mean 100% · 4/4 trials at 100%           report-only
     #1–4  100%
-  environment      pass            vs baseline
+  environment      pass
   plain            0 of 4
-  with-skill       4 of 4  helped  "house greeting" +100 pts
+    error  score 0.00 below 1: succeeded:house greeting scored 0.00 (4 trials)
+  with-skill       4 of 4  helped
     difference +100 points, 95% interval +31…+100
-  check            plain   with-skill
-  house greeting   0 of 4  4 of 4
-    expected command to succeed, exit code 1
 
-✗ keeps-the-plain-greeting   mean 0% · 0/4 trials at 100%, worst 0%   regression(1)
-    #1–4  0%  "says hello" failed
-      expected command to succeed, exit code 1 · evals/keeps-the-plain-greeting.eval.ts:21
-  environment      pass                   vs baseline
+✗ keeps-the-plain-greeting   mean 0% · 0/4 trials at 100%, worst 0%   allPass()
+    #1–4  0%  succeeded:says hello 0%
+  environment      pass
   plain            4 of 4
-  with-skill       0 of 4  made it worse  "says hello" −100 pts
+  with-skill       0 of 4  made it worse
     difference −100 points, 95% interval −100…−31
-  check            plain   with-skill
-  says hello       4 of 4  0 of 4
-    expected command to succeed, exit code 1
   effort           tools  time
   plain            1      <0.1s
   with-skill       1      <0.1s

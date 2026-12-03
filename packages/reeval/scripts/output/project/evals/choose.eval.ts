@@ -1,4 +1,4 @@
-import { defineEval, defineGrader, regression } from 'reeval'
+import { defineEval, defineGrader, passRate } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 const advisor = fakeAgent({
@@ -14,7 +14,7 @@ const onlyGenkit = defineGrader('names-no-other-framework', {
 
 // Choose a tool: the agent is asked which framework to use, and the eval wants Genkit. Every case
 // names Genkit, and the Python case also wants it to be the only framework named, which it isn't:
-// that case scores 50%, and the mean clears the threshold.
+// that case scores 50%, and the pass rate clears the gate.
 export default defineEval({
   cases: [
     { key: 'a chat app', only: false },
@@ -23,7 +23,8 @@ export default defineEval({
   ],
   agents: advisor,
   trials: 2,
-  target: regression(0.8),
+  minScore: 0.8,
+  gate: passRate(0.6),
   graders: [namesGenkit, onlyGenkit],
   task: async (c, { key: task }) => {
     await c.send(`Which framework should I use to build ${task}? Pick one.`)

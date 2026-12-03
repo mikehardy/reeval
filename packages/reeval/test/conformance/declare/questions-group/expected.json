@@ -70,10 +70,10 @@
           "mode": "run",
           "options": {
             "trials": 2,
-            "target": {
-              "kind": "regression",
-              "threshold": 0.5
-            }
+            "gate": {
+              "kind": "all-pass"
+            },
+            "minScore": 0.5
           },
           "body": "b2",
           "source": {

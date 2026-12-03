@@ -16,7 +16,7 @@ import type { SubagentRun, SubagentUsage, TokenUsage, TrajectoryEvent } from '@r
 import { redactSecrets } from '../redact.ts'
 import { sha256Hex } from '../sha256.ts'
 import { clip } from '../text.ts'
-import type { EvalRecord, HarnessDescriptor } from '../types.ts'
+import type { Agent, EvalRecord } from '../types.ts'
 import type { RunSpan, SpanAttributes } from '../view/spans.ts'
 import { traceIdOf } from './run.ts'
 
@@ -31,7 +31,7 @@ export type AgentTrial = {
   key: string
   cell: string
   n: number
-  harness: HarnessDescriptor
+  harness: Agent
   record: EvalRecord
   /** The trial's span in the run's trace. */
   trialSpanId?: string
@@ -262,14 +262,14 @@ export function openAgentSpan(o: AgentTrial): AgentSpan {
   return {
     traceId,
     spanId: rootId,
-    name: `invoke_agent ${harness.kind}`,
+    name: `invoke_agent ${harness.harness}`,
     startMs,
     endMs: startMs,
     attributes: {
       ...commonOf(o),
       'gen_ai.operation.name': 'invoke_agent',
       'openinference.span.kind': 'AGENT',
-      'gen_ai.agent.name': harness.kind,
+      'gen_ai.agent.name': harness.harness,
       'gen_ai.conversation.id': o.key,
       ...(requested && { 'gen_ai.request.model': requested }),
       ...(effort && { 'gen_ai.request.reasoning.level': effort }),

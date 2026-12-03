@@ -19,7 +19,7 @@ import { CLOUD_TOKEN_VAR, type CloudToken, cloudToken } from './login/credential
 import type { PlanDocument } from './plan.ts'
 import { stripCredentials } from './redact.ts'
 import { formatDuration, plural } from './text.ts'
-import type { ResolvedConfig, ResolvedHistory, ResolvedProfile } from './types.ts'
+import type { ResolvedConfig, ResolvedHistory } from './types.ts'
 
 /** The platform's URL, as the cloud run and `reeval login` read it. */
 export const CLOUD_URL_VAR = 'REEVAL_CLOUD_URL'
@@ -50,26 +50,19 @@ export const redirected = (what: string) =>
 export type RunTarget = NonNullable<PlanDocument['target']>
 
 /**
- * Whether the run goes to the cloud platform: `--cloud` or `--local`, else the profile's
- * `cloud`, else the config's. Only these turn it on, so a CI job runs in the cloud only when its
- * config or command line says so.
+ * Whether the run goes to the cloud platform: `--cloud` or `--local`, else the config's `cloud`.
  */
-export function wantsCloud(
-  flags: Flags,
-  config: Pick<ResolvedConfig, 'cloud'>,
-  profile: Pick<ResolvedProfile, 'cloud'> | null,
-): boolean {
+export function wantsCloud(flags: Flags, config: Pick<ResolvedConfig, 'cloud'>): boolean {
   if (flags.cloud && flags.local) {
     throw new UsageError('--cloud and --local pick where the run goes: pass one of them.')
   }
   if (flags.cloud) return true
   if (flags.local) return false
-  return profile?.cloud ?? config.cloud
+  return config.cloud
 }
 
 /**
- * Whether `--cloud` or the config's `cloud` sends the run to the cloud, before a profile is picked:
- * what picks `defaultProfile.cloud`.
+ * Whether `--cloud` or the config's `cloud` sends the run to the cloud.
  */
 export const cloudAsked = (flags: Flags, config: Pick<ResolvedConfig, 'cloud'>) =>
   !flags.local && (!!flags.cloud || config.cloud)
@@ -80,7 +73,8 @@ export const cloudAsked = (flags: Flags, config: Pick<ResolvedConfig, 'cloud'>) 
  */
 const CLOUD_FLAGS = new Set<FlagName>([
   'resume',
-  'profile',
+  'suite',
+  'no-suite',
   'tag',
   'trait',
   'trials',
@@ -630,7 +624,7 @@ export type CloudRunOptions = {
    * `--download`: once the run ends, its files go into this project as a run here leaves them,
    * a recorded run's into `history`; `profile` is the profile that picked it.
    */
-  download?: { root: string; history: ResolvedHistory; profile?: string }
+  download?: { root: string; history: ResolvedHistory; suite?: string }
   /** The project `reeval link` linked, which the run is created in. */
   project: LinkedProject
   /** Asks a yes-or-no question; unset when there's no terminal to ask on. */
@@ -937,7 +931,7 @@ async function followCloudRun(
   }
   if (detached) {
     const again = options.download
-      ? `reeval attach --download${options.download.profile === undefined ? '' : ` --profile ${options.download.profile}`} ${attachTarget(runId, base)} follows it again and downloads its files once it ends`
+      ? `reeval attach --download${options.download.suite === undefined ? '' : ` --suite ${options.download.suite}`} ${attachTarget(runId, base)} follows it again and downloads its files once it ends`
       : `${reattach} follows it again`
     log(`Cloud run ${runId} goes on: ${again}; ${cancelHint(runId)}`)
     return INTERRUPTED

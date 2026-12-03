@@ -1,8 +1,8 @@
 import type { ArtifactLevel, RunRecord, RunScope } from '../../history/types.ts'
 import type { CompareCut, Outcome } from '../../types.ts'
-import type { ActionKind, Confidence } from '../analysis.ts'
 import type { TrialFacts } from '../classify.ts'
 import type { CompareStatus } from '../compare.ts'
+import type { ActionKind, Confidence } from '../explain.ts'
 import type { Remark } from '../remarks.ts'
 
 /** A displayed number: `value` for charts, `text` as every surface prints it (`461k`, `1m 05s`, `not reported`). */
@@ -44,7 +44,7 @@ export type MeasureCells = Record<MeasureKey, Spread | null>
 export type EvalShape = 'task' | 'ab' | 'discoverability' | 'regression'
 
 export type RunReport = {
-  reportVersion: 5
+  reportVersion: 6
   runId: string
   /** `evals.length === 1`: the eval is the `#` title and every block moves up one level. */
   single: boolean
@@ -80,7 +80,7 @@ export type RunHeader = {
   startedAt: string
   author: string
   reeval: string
-  profile: string | null
+  suite: string | null
   /** Which runs this one is like-with-like with (`runScope`); unset in reports built before it. */
   scope?: RunScope
   /** Null when cells ran different counts. */

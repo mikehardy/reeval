@@ -157,7 +157,7 @@ describe('sandbox kinds', () => {
     const allowance = (sandbox: SandboxDescriptor) =>
       setupAllowance({
         sandbox,
-        harness: fakeAgent(),
+        agent: fakeAgent(),
         environment: { layers: [] },
       } as unknown as PlannedTrial)
     const plain = allowance(docker())
@@ -294,17 +294,20 @@ describe('the Tart provider', () => {
   test('keys on the image, the user and the harness it bakes, and classes a full disk and a network error', () => {
     const provider = createProviders().tart
     const sandbox = tart({ image: 'a', cpus: 4 })
-    assert.equal(provider?.key(sandbox, { kind: 'fake' }), '{"image":"a","user":null,"bake":null}')
     assert.equal(
-      provider?.key(tart({ image: 'a', cpus: 8 }), { kind: 'fake' }),
-      provider?.key(sandbox, { kind: 'fake' }),
+      provider?.key(sandbox, { harness: 'fake' }),
+      '{"image":"a","user":null,"bake":null}',
+    )
+    assert.equal(
+      provider?.key(tart({ image: 'a', cpus: 8 }), { harness: 'fake' }),
+      provider?.key(sandbox, { harness: 'fake' }),
     )
     assert.match(
-      provider?.key(sandbox, { kind: 'pi' }) ?? '',
+      provider?.key(sandbox, { harness: 'pi' }) ?? '',
       /^\{"image":"a","user":null,"bake":"pi-\d+\.\d+\.\d+"\}$/,
     )
     assert.match(
-      provider?.key(sandbox, { kind: 'fake', bootstrap: 'true' }) ?? '',
+      provider?.key(sandbox, { harness: 'fake', bootstrap: 'true' }) ?? '',
       /"bake":"fake-[0-9a-f]{8}"/,
     )
     assert.equal(classifyTart(new Error('No space left on device')).cause, 'enospc')

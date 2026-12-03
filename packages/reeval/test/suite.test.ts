@@ -93,7 +93,7 @@ describe('suiteResult over the record corpus', () => {
     }
   }
 
-  for (const name of ['fake-matrix', 'with-families', 'real-harnesses']) {
+  for (const name of ['baseline', 'with-layouts']) {
     test(`${name} matches test/fixtures/suite/${name}.json`, () => {
       const entry = entries.find((e) => e.name === name)
       assert.ok(entry, name)
@@ -154,16 +154,45 @@ describe('effect', () => {
 })
 
 describe('a record with checks that never ran', () => {
-  const entry = entries.find((e) => e.name === 'with-named-checks')
-  const raw = entry?.runs[0]?.raw as Record<string, unknown>
+  const entry = entries.find((e) => e.name === 'with-layouts')
+  const raw = entry?.runs.at(-1)?.raw as Record<string, unknown>
+
+  /** A skill-compare record with named assertions and checks on both sides. */
+  function withChecks(): RunRecord {
+    const record = read(raw)
+    const e = record.evals.find((x) => x.name === 'greets-in-the-house-style')
+    assert.ok(e)
+    e.cells = e.cells.filter((c) => c.key === 'fake/plain/fake' || c.key === 'fake/with-skill/fake')
+    e.trials = e.trials.filter((a) => e.cells.some((c) => c.key === a.cell))
+    for (const c of e.cells) {
+      c.checks = [
+        {
+          label: 'house greeting',
+          pass: c.role === 'baseline' ? 0 : c.trials,
+          fail: c.role === 'baseline' ? c.trials : 0,
+          error: 0,
+          notRun: 0,
+        },
+      ]
+    }
+    for (const a of e.trials) {
+      a.assertions = [
+        {
+          label: 'house greeting',
+          matcher: 'toPass',
+          status: a.cell === 'fake/plain/fake' ? 'fail' : 'pass',
+          message: a.cell === 'fake/plain/fake' ? 'no Ahoy' : null,
+        },
+      ]
+    }
+    return record
+  }
 
   /** The skill compare, with 4 counted trials an environment and the baseline's checks never reached. */
   function fourEach(): RunRecord {
-    const record = read(raw)
-    const e = record.evals.find((x) => x.name === 'greets in the house style')
+    const record = withChecks()
+    const e = record.evals.find((x) => x.name === 'greets-in-the-house-style')
     assert.ok(e)
-    e.cells = e.cells.filter((c) => c.harness === 'fake')
-    e.trials = e.trials.filter((a) => e.cells.some((c) => c.key === a.cell))
     e.trials = e.trials.flatMap((a) => [1, 2, 3, 4].map((n) => ({ ...a, id: `${a.cell}#${n}`, n })))
     for (const c of e.cells) {
       const outcome = c.role === 'baseline' ? 'fail' : 'pass'
@@ -192,7 +221,7 @@ describe('a record with checks that never ran', () => {
 
   test('a check no trial reached is not run, never 0 of N', () => {
     const s = suiteResult(fourEach())
-    const e = s.files.flatMap((f) => f.evals).find((x) => x.name === 'greets in the house style')
+    const e = s.files.flatMap((f) => f.evals).find((x) => x.name === 'greets-in-the-house-style')
     const [baseline, variant] = e?.cells ?? []
     assert.ok(baseline && variant)
     assert.equal(e?.across, 'change')
@@ -211,19 +240,23 @@ describe('a record with checks that never ran', () => {
   })
 
   test('a baseline with no counted trial gives each variant check no effect', () => {
-    const record = read(raw)
-    const e = record.evals.find((x) => x.name === 'greets in the house style')
-    const baseline = e?.cells.find((c) => c.key === 'fake/plain/docker')
+    const record = withChecks()
+    const e = record.evals.find((x) => x.name === 'greets-in-the-house-style')
+    const baseline = e?.cells.find((c) => c.key === 'fake/plain/fake')
     assert.ok(e && baseline)
     delete baseline.checks
     Object.assign(baseline, { pass: 0, fail: 0, infraError: baseline.trials })
     for (const a of e.trials) if (a.cell === baseline.key) a.outcome = 'infra_error'
     const s = suiteResult(record)
-    const variant = cellsOf(s).find((c) => c.key === 'fake/with-house-greeting/docker')
+    const variant = cellsOf(s).find(
+      (c) => c.key === 'fake/with-skill/fake' && c.path.includes('greets-in-the-house-style/'),
+    )
     assert.ok(variant?.checks.length)
     assert.equal(variant.vs, baseline.key)
     for (const k of variant.checks) assert.equal(k.effect, null, k.label)
-    const shown = cellsOf(s).find((c) => c.key === baseline.key)
+    const shown = cellsOf(s).find(
+      (c) => c.key === baseline.key && c.path.includes('greets-in-the-house-style/'),
+    )
     assert.deepEqual(
       shown?.checks.map((k) => [k.label, k.outcome.status]),
       variant.checks.map((k) => [k.label, 'not run']),
@@ -232,9 +265,9 @@ describe('a record with checks that never ran', () => {
   })
 
   test("a check's assertion is a failure's message before an error's", () => {
-    const record = read(raw)
-    const e = record.evals.find((x) => x.name === 'greets in the house style')
-    const baseline = e?.cells.find((c) => c.key === 'fake/plain/docker')
+    const record = withChecks()
+    const e = record.evals.find((x) => x.name === 'greets-in-the-house-style')
+    const baseline = e?.cells.find((c) => c.key === 'fake/plain/fake')
     const trial = e?.trials.find((a) => a.cell === baseline?.key)
     const check = baseline?.checks?.[0]
     assert.ok(e && baseline && trial && check)
@@ -246,7 +279,7 @@ describe('a record with checks that never ran', () => {
     e.trials.unshift(errored)
     const s = suiteResult(record)
     const k = cellsOf(s)
-      .find((c) => c.key === baseline.key)
+      .find((c) => c.key === baseline.key && c.path.includes('greets-in-the-house-style/'))
       ?.checks.find((x) => x.label === check.label)
     assert.equal(k?.outcome.status === 'ran' && k.outcome.assertion, 'expected it to pass')
   })
@@ -254,23 +287,26 @@ describe('a record with checks that never ran', () => {
   test('effort is set only from 4 counted trials', () => {
     const s = suiteResult(fourEach())
     const four = cellsOf(s).filter(
-      (c) => c.harness === 'fake' && c.path.includes('greets in the house style'),
+      (c) => c.harness === 'fake' && c.path.includes('greets-in-the-house-style/'),
     )
     assert.ok(four.length)
     for (const c of four) assert.notEqual(c.effort, null, c.path)
-    const one = suiteResult(read(raw))
-    assert.ok(cellsOf(one).every((c) => c.effort === null))
+    const one = withChecks()
+    const ev = one.evals.find((x) => x.name === 'greets-in-the-house-style')!
+    for (const c of ev.cells) Object.assign(c, { trials: 1, pass: 1, fail: 0 })
+    ev.trials = ev.cells.map((c) => ev.trials.find((t) => t.cell === c.key)!)
+    const oneSuite = suiteResult({ ...one, evals: [ev] })
+    assert.ok(cellsOf(oneSuite).every((c) => c.effort === null))
   })
 
   test('a path segment escapes %, / and +', () => {
     assert.equal(factSegment('a/b+c%d'), 'a%2Fb%2Bc%25d')
-    const s = suiteResult(read(raw))
-    const cell = cellsOf(s).find((c) => c.key === 'fake/plain/docker')
-    assert.ok(cell)
-    assert.equal(
-      cell.path,
-      'evals%2Fskill.eval.ts › house greeting › greets in the house style/fake+plain+docker',
+    const s = suiteResult(withChecks())
+    const cell = cellsOf(s).find(
+      (c) => c.key === 'fake/plain/fake' && c.path.includes('greets-in-the-house-style/'),
     )
+    assert.ok(cell)
+    assert.equal(cell.path, 'greets-in-the-house-style/fake+plain+fake')
   })
 })
 
@@ -281,11 +317,11 @@ describe('outcomes the record alone has', () => {
     s.files.flatMap((f) => f.evals).find((e) => e.name === name || e.template === name)
   const text = (s: SuiteResult) => render(s, null, { color: false, verbose: false }).join('\n')
 
-  /** An interrupted run, its `writes greet.js` trial canceled mid-turn. */
+  /** An interrupted run, its `writes-greet-js` trial canceled mid-turn. */
   function interrupted(): RunRecord {
     const record = read(raw)
     record.status = 'interrupted'
-    const e = record.evals.find((x) => x.name === 'writes greet.js')
+    const e = record.evals.find((x) => x.name === 'writes-greet-js')
     const [cell] = e?.cells ?? []
     const [trial] = e?.trials ?? []
     assert.ok(e && cell && trial)
@@ -302,27 +338,27 @@ describe('outcomes the record alone has', () => {
   test('an eval whose only failed trials were canceled is canceled, not a fail', () => {
     const before = suiteResult(read(raw)).tally
     const s = suiteResult(interrupted())
-    assert.equal(evalOf(s, 'writes greet.js')?.outcome, 'canceled')
+    assert.equal(evalOf(s, 'writes-greet-js')?.outcome, 'canceled')
     assert.equal(s.tally.canceled, 1)
     assert.equal(s.tally.below, before.below, 'canary: the real misses still count as misses')
     assert.equal(s.tally.onTarget + s.tally.reportOnly, before.onTarget + before.reportOnly - 1)
     assert.equal(s.outcome, 'skipped', 'an interrupted run, as its exit code 130 has it')
-    assert.match(text(s), /^○ writes greet\.js +canceled$/m)
+    assert.match(text(s), /^○ writes-greet-js +canceled$/m)
     assert.match(text(s), /^\d+ evals · .* · 1 canceled · \d+ skipped$/m)
   })
 
   test('a real failure beside a canceled trial is still a fail', () => {
     const record = interrupted()
-    const e = record.evals.find((x) => x.name === 'writes greet.js')
+    const e = record.evals.find((x) => x.name === 'writes-greet-js')
     const [trial] = e?.trials ?? []
     assert.ok(e && trial)
     e.trials.push({
       ...trial,
       id: `${trial.id}-2`,
       n: 2,
-      error: { kind: 'assertion', message: 'writes greet.js: expected it to exist' },
+      error: { kind: 'assertion', message: 'writes-greet-js: expected it to exist' },
     })
-    assert.equal(evalOf(suiteResult(record), 'writes greet.js')?.outcome, 'fail')
+    assert.equal(evalOf(suiteResult(record), 'writes-greet-js')?.outcome, 'fail')
   })
 
   test('an error outside any trial fails the outcome, is listed and leads the tally', () => {
@@ -338,14 +374,30 @@ describe('outcomes the record alone has', () => {
     assert.match(lines.at(-1) ?? '', /^1 run error · \d+ evals · /)
   })
 
-  const family = 'greets %s in the house style'
-  const familyId = 'greets in the house style'
+  const family = 'greets-in-the-house-style-2'
+  const familyId = 'greets-in-the-house-style-2'
 
   test("a family's first case with no counted trial lists the checks its other cases ran", () => {
     const record = unfoldCases(read(raw))
-    const [first] = record.evals.filter(
-      (e) => e.family?.id.endsWith(familyId) && e.family.case === 0,
-    )
+    const cases = record.evals.filter((e) => e.family?.id === familyId)
+    for (const c of cases) {
+      for (const cell of c.cells) {
+        cell.checks = [
+          { label: 'house greeting', pass: cell.pass, fail: cell.fail, error: 0, notRun: 0 },
+        ]
+      }
+      for (const a of c.trials) {
+        a.assertions = [
+          {
+            label: 'house greeting',
+            matcher: 'toPass',
+            status: a.outcome === 'pass' ? 'pass' : 'fail',
+            message: null,
+          },
+        ]
+      }
+    }
+    const [first] = cases.filter((e) => e.family?.case === 0)
     assert.ok(first)
     for (const a of first.trials) {
       Object.assign(a, { outcome: 'infra_error', assertions: [] })
@@ -369,9 +421,7 @@ describe('outcomes the record alone has', () => {
   test("a family's case that hasn't run in a stopped run says not run; a declared skip doesn't", () => {
     const record = unfoldCases(read(raw))
     record.status = 'budget'
-    const [first] = record.evals.filter(
-      (e) => e.family?.id.endsWith(familyId) && e.family.case === 0,
-    )
+    const [first] = record.evals.filter((e) => e.family?.id === familyId && e.family.case === 0)
     assert.ok(first)
     first.outcome = 'skipped'
     for (const a of first.trials) Object.assign(a, { outcome: 'skipped', error: null })
@@ -385,9 +435,7 @@ describe('outcomes the record alone has', () => {
 
   test("a family's pooled environment and columns come from any case, not only the first", () => {
     const record = unfoldCases(read(raw))
-    const [first] = record.evals.filter(
-      (e) => e.family?.id.endsWith(familyId) && e.family.case === 0,
-    )
+    const [first] = record.evals.filter((e) => e.family?.id === familyId && e.family.case === 0)
     assert.ok(first)
     const variant = 'fake/with-skill/fake'
     first.cells = first.cells.filter((c) => c.key !== variant)
@@ -407,13 +455,18 @@ describe('outcomes the record alone has', () => {
   })
 
   test("a family's questions are every case's, summed over the cases that answered them", () => {
-    const answers = entries.find((x) => x.name === 'with-answers')
-    const asked = read(answers?.runs[0]?.raw as Record<string, unknown>).evals.find(
-      (x) => x.name === 'writes a greeting',
-    )?.answers
-    assert.ok(asked?.length)
+    const asked = [
+      {
+        question: 'Which approach was clearer?',
+        votes: [
+          { trial: 't1', cell: 'fake/plain/fake', choice: 'with-skill', reason: 'cleaner' },
+          { trial: 't2', cell: 'fake/with-skill/fake', choice: 'with-skill', reason: 'simpler' },
+        ],
+        rates: [{ cut: 'environment' as const, name: 'with-skill', wins: 2, n: 2 }],
+      },
+    ]
     const record = unfoldCases(read(raw))
-    const cases = record.evals.filter((e) => e.family?.id.endsWith(familyId))
+    const cases = record.evals.filter((e) => e.family?.id === familyId)
     for (const c of cases.filter((x) => (x.family?.case ?? 0) >= 2)) c.answers = asked
     const [question] = evalOf(suiteResult(record), family)?.questions ?? []
     const [one] = asked

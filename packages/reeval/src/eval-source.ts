@@ -12,20 +12,13 @@ import { relativeFile, sha256 } from './ids.ts'
 import { isObjectLike } from './object.ts'
 import { harnessId, sandboxId } from './options.ts'
 import { redactJsonText } from './redact.ts'
-import type {
-  EvalOptions,
-  EvalSource,
-  HarnessDescriptor,
-  Revision,
-  SandboxDescriptor,
-} from './types.ts'
+import type { Agent, EvalOptions, EvalSource, Revision, SandboxDescriptor } from './types.ts'
 
 /**
  * Kept out of the options hash: `tags` (selection), `trials` and `timeout` (how much and how long,
- * not what a trial measures), `revision`'s own part, the target, which compare reads as a
- * policy change, and `snapshot`, what reeval keeps after the trial.
+ * not what a trial measures), `revision`'s own part, `gate` (policy), and `snapshot`.
  */
-const UNHASHED = new Set(['tags', 'trials', 'timeout', 'revision', 'target', 'snapshot'])
+const UNHASHED = new Set(['tags', 'trials', 'timeout', 'revision', 'gate', 'snapshot'])
 
 /**
  * The `sources` fingerprint part. A trial without a source (one kept from a record that had
@@ -110,7 +103,7 @@ function canonicalOptions(options: EvalOptions): Record<string, unknown> {
   for (const [key, value] of Object.entries(options)) {
     if (value === undefined || UNHASHED.has(key)) continue
     if (key === 'agents') out.harness = harnessForm(value)
-    else if (key === 'environments') out.environment = oneOrList(value)
+    else if (key === 'environment') out.environment = oneOrList(value)
     else if (key === 'sandbox') out[key] = sandboxId(value as SandboxDescriptor)
     else if (key === 'judge' && isObjectLike(value)) {
       out[key] = { ...value, ...('model' in value ? { model: modelId(value.model) } : {}) }
@@ -142,7 +135,7 @@ function harnessForm(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(harnessForm)
   if (isObjectLike(value) && 'add' in value) return { add: harnessForm(value.add) }
   if (isObjectLike(value) && 'only' in value) return value
-  return harnessId(value as HarnessDescriptor)
+  return harnessId(value as Agent)
 }
 
 function modelId(model: unknown): unknown {

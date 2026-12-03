@@ -1,6 +1,6 @@
-no profile · 3 evals · 4 cells · 10 trials
-compared             a/plain/fake    baseline         ungated    ×4  trials 4 (compare default)
-                     a/skilled/fake  variant skilled  gated any  ×4
-inherits             a/base/fake     baseline         gated any  ×1  files README.md
-slow [nightly-only]  a/base/fake     baseline         gated any  ×1  files README.md
+no suite · 3 evals · 4 cells · 10 trials
+compared             a/plain/fake    baseline         ungated  ×4  trials 4 (compare default)
+                     a/skilled/fake  variant skilled  ungated  ×4
+inherits             a/base/fake     baseline         ungated  ×1  files README.md
+slow [nightly-only]  a/base/fake     baseline         ungated  ×1  files README.md
 excluded: —

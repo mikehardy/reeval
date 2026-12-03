@@ -49,9 +49,11 @@ export function realTrials(only?: RealEntry): RealTrial[] {
             record,
             eval: e,
             trial: a,
-            harness: cell?.harnessKind ?? 'unknown',
-            ...(a.files.trajectory && { trajectory: join(dir, a.files.trajectory.path) }),
-            ...(a.files.diff && { diff: join(dir, a.files.diff.path) }),
+            harness: cell?.agent.harness ?? 'unknown',
+            ...(a.finalState.files.trajectory && {
+              trajectory: join(dir, a.finalState.files.trajectory.path),
+            }),
+            ...(a.finalState.files.diff && { diff: join(dir, a.finalState.files.diff.path) }),
           })
         }
       }

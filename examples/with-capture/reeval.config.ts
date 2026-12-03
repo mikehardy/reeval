@@ -3,10 +3,12 @@ import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeJudge } from 'reeval/judge'
 import { docker, fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
+
+const preset = process.env.REEVAL_AGENT === 'docker' ? { sandbox: docker() } : realAgent()
 
 export default defineConfig({
   include: ['*.eval.ts'],
@@ -18,11 +20,5 @@ export default defineConfig({
   }),
   sandbox: fakeSandbox(),
   judge: { model: fakeJudge({ score: 0.9 }) },
-  profiles: {
-    // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-    // profiles go beside them.
-    ...profiles,
-    // The fake agent in Docker, where Chrome takes the real screenshot; no keys.
-    docker: { defaults: { sandbox: docker() } },
-  },
+  ...preset,
 })

@@ -60,7 +60,7 @@ export type ReportBundle = {
     optionKeys: string[]
     harnesses: string[]
     sandboxes: string[]
-    profiles: Array<{ name: string; keys: string[]; defaults: string[] }>
+    suites: Array<{ name: string; keys: string[] }>
   } | null
   configError: string | null
   run: {

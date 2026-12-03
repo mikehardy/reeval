@@ -1,11 +1,11 @@
-from reeval_python import evaluate, group, regression
+from reeval_python import evaluate, group
 
 
 @evaluate("best of 3", {"trials": {"best_of": 3}})
 def best_of_3(c): ...
 
 
-@evaluate("best of 5 over a gate", {"trials": {"best_of": 5}, "target": regression()})
+@evaluate("best of 5 over a gate", {"trials": {"best_of": 5}, "gate": {"kind": "all-pass"}})
 def best_of_5(c): ...
 
 

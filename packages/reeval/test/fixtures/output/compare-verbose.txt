@@ -1,44 +1,37 @@
-can't compare    bills in minor units with the billing doc
+can't compare    billing
   changed          environment
-  base             20261020T230147Z_958e309_cursor-agent_aamj  pass
-  head             20261020T230148Z_958e309_cursor-agent_qghb  fail
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe  pass
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
   fake/with-doc/fake  tools 0 → 0 (×–) · agent <0.1s → <0.1s
-    #1  0%  "amount in minor units" failed
-      expected command to succeed, exit code 1
+    #1  0%  succeeded:amount in minor units 0%
 
-fixed            adds a $name button that builds
+fixed            buttons
   fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
   same             reset
     fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
   fixed            double
-    build            fail → pass
-    types            not run → pass
     fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
   same             clear
     fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
 
-regressed        greets in the house style
-  base             20261020T230147Z_958e309_cursor-agent_aamj
-  head             20261020T230148Z_958e309_cursor-agent_qghb
-  house greeting   pass → fail
-    expected command to succeed, exit code 1
-  sign-off         not run
-  +1 more passed
+same             greets-in-french
   fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
 
-same             writes greet.js
+regressed        greets-in-the-house-style
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2
+  error            score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:sign-off errored: the task ran no c.exec labeled or running "sign-off" (it ran…
   fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
 
-same             greets in French
+removed          side-base
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe  fail
+
+new              side-head
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2  fail
+    #1  0%  succeeded:spanish greeting 0%
+
+same             writes-greet-js
   fake/-/fake      tools 0 → 0 (×–) · agent <0.1s → <0.1s
-
-removed          greets in German
-  base             20261020T230147Z_958e309_cursor-agent_aamj  fail
-
-new              greets in Spanish
-  head             20261020T230148Z_958e309_cursor-agent_qghb  fail
-    #1  0%  "spanish greeting" failed
-      expected command to succeed, exit code 1
 
 stack changed: environments with-doc@007345e67fac → with-doc@26d7ac38e3f5
 1 regressed · 1 fixed · 1 can't compare · 1 new · 1 removed · 2 same

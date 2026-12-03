@@ -286,7 +286,7 @@ describe('where each harness reads what the environment gives it', () => {
 describe('the Claude Code harness', () => {
   test('is plain data with its own cell id, and needs a model', () => {
     const h = claudeCode({ model: 'claude-opus-5-5' })
-    assert.deepEqual(h, { kind: 'claude-code', model: 'claude-opus-5-5' })
+    assert.deepEqual(h, { harness: 'claude-code', model: 'claude-opus-5-5' })
     assert.deepEqual(JSON.parse(JSON.stringify(h)), h)
     assert.equal(harnessId(h), 'claude-code:claude-opus-5-5')
     assert.equal(
@@ -307,7 +307,7 @@ describe('the Claude Code harness', () => {
       '/p',
     )
     assert.deepEqual(
-      config.harness.map((h) => h.kind),
+      config.agents.map((h) => h.harness),
       ['cursor', 'claude-code'],
     )
     assert.deepEqual(missingCredentials(config, {}), [
@@ -408,9 +408,9 @@ describe('the Claude Code harness', () => {
       grokBuild({ model: 'm' }),
       fx({ model: 'm' }),
     ]) {
-      const fake = fakeAgent({ layout: real.kind })
-      assert.deepEqual(layoutOf(fake), layoutOf(real), real.kind)
-      assert.equal(imageHarness(fake), imageHarness(real), real.kind)
+      const fake = fakeAgent({ layout: real.harness })
+      assert.deepEqual(layoutOf(fake), layoutOf(real), real.harness)
+      assert.equal(imageHarness(fake), imageHarness(real), real.harness)
     }
     assert.throws(
       () => fakeAgent({ layout: 'cline' as never }),
@@ -496,7 +496,7 @@ describe('the Antigravity harness', () => {
 
   test('is plain data with its own cell id, and needs a model', () => {
     const h = antigravity({ model: 'gemini-3.8-flash-medium' })
-    assert.deepEqual(h, { kind: 'antigravity', model: 'gemini-3.8-flash-medium' })
+    assert.deepEqual(h, { harness: 'antigravity', model: 'gemini-3.8-flash-medium' })
     assert.equal(harnessId(h), 'antigravity:gemini-3.8-flash-medium')
     assert.equal(harnessId(antigravity({ model: 'gemini-3.8-flash-low', id: 'agy' })), 'agy')
     assert.throws(
@@ -547,7 +547,7 @@ describe('the Antigravity harness', () => {
 describe('the OpenCode harness', () => {
   test('is plain data with its own cell id, and needs a <provider>/<model>', () => {
     const h = opencode({ model: 'google/gemini-3.8-flash' })
-    assert.deepEqual(h, { kind: 'opencode', model: 'google/gemini-3.8-flash' })
+    assert.deepEqual(h, { harness: 'opencode', model: 'google/gemini-3.8-flash' })
     assert.equal(harnessId(h), 'opencode:gemini-3.8-flash')
     assert.equal(
       harnessId(opencode({ model: 'amazon-bedrock/global.anthropic.claude-haiku-4-5' })),
@@ -796,7 +796,7 @@ describe('the OpenCode harness', () => {
 describe('the Goose harness', () => {
   test('is plain data with its own cell id, and needs a model id', () => {
     const h = goose({ model: 'google/gemini-3.8-flash' })
-    assert.deepEqual(h, { kind: 'goose', model: 'google/gemini-3.8-flash' })
+    assert.deepEqual(h, { harness: 'goose', model: 'google/gemini-3.8-flash' })
     assert.equal(harnessId(h), 'goose:gemini-3.8-flash')
     assert.equal(
       harnessId(goose({ model: 'anthropic/claude-haiku-4-5' })),
@@ -846,7 +846,7 @@ describe('the Goose harness', () => {
 describe('the fx harness', () => {
   test('is plain data with its own cell id, and needs a model', () => {
     const h = fx({ model: 'gpt-4.1-mini' })
-    assert.deepEqual(h, { kind: 'fx', model: 'gpt-4.1-mini' })
+    assert.deepEqual(h, { harness: 'fx', model: 'gpt-4.1-mini' })
     assert.deepEqual(JSON.parse(JSON.stringify(h)), h)
     assert.equal(harnessId(h), 'fx:gpt-4.1-mini')
     assert.equal(harnessId(fx({ model: 'anthropic/claude-sonnet-5' })), 'fx:claude-sonnet-5')
@@ -902,7 +902,7 @@ describe('the fx harness', () => {
 describe('the Grok Build harness', () => {
   test('is plain data with its own cell id, and needs an xAI model id', () => {
     const h = grokBuild({ model: 'grok-4.6' })
-    assert.deepEqual(h, { kind: 'grok-build', model: 'grok-4.6' })
+    assert.deepEqual(h, { harness: 'grok-build', model: 'grok-4.6' })
     assert.equal(harnessId(h), 'grok-build:grok-4.6')
     assert.equal(
       harnessId(grokBuild({ model: 'grok-4.6', effort: 'high' })),
@@ -985,7 +985,7 @@ describe('mcp.sse', () => {
 describe('the pi harness', () => {
   test('is plain data with its own cell id, and needs a model id', () => {
     const h = pi({ model: 'google/gemini-3.8-flash' })
-    assert.deepEqual(h, { kind: 'pi', model: 'google/gemini-3.8-flash' })
+    assert.deepEqual(h, { harness: 'pi', model: 'google/gemini-3.8-flash' })
     assert.equal(harnessId(h), 'pi:gemini-3.8-flash')
     assert.throws(
       () => pi({ model: 'gemini-3.8-flash' }),
@@ -1107,7 +1107,7 @@ describe('the pi harness', () => {
 describe('the Codex harness', () => {
   test('is plain data with its own cell id, and needs an OpenAI model id', () => {
     const h = codex({ model: 'gpt-5.6-luna' })
-    assert.deepEqual(h, { kind: 'codex', model: 'gpt-5.6-luna' })
+    assert.deepEqual(h, { harness: 'codex', model: 'gpt-5.6-luna' })
     assert.equal(harnessId(h), 'codex:gpt-5.6-luna')
     assert.throws(
       () => codex({ model: 'openai/gpt-5.6-luna' }),
@@ -1267,7 +1267,7 @@ describe('harness effort', () => {
 describe('the Cursor harness', () => {
   test('is plain data with its own cell id, and needs a model', () => {
     const h = cursor({ model: 'composer-2.5', params: { fast: 'false' } })
-    assert.deepEqual(h, { kind: 'cursor', model: 'composer-2.5', params: { fast: 'false' } })
+    assert.deepEqual(h, { harness: 'cursor', model: 'composer-2.5', params: { fast: 'false' } })
     assert.deepEqual(JSON.parse(JSON.stringify(h)), h)
     assert.equal(harnessId(h), 'cursor:composer-2.5')
     assert.throws(
@@ -1287,7 +1287,7 @@ describe('the Cursor harness', () => {
   })
 
   test("is the default harness, on Cursor's own model", () => {
-    assert.deepEqual(resolveConfig({}, '/p').harness, [cursor({ model: 'composer-2.5' })])
+    assert.deepEqual(resolveConfig({}, '/p').agents, [cursor({ model: 'composer-2.5' })])
   })
 
   test("unpacks a plugin's hooks into .cursor/hooks.json, for every event the SDK runs", () => {
@@ -1428,7 +1428,7 @@ const HOST_CREDENTIALS = [
  */
 async function adapterRules(kind: AgentKind, env: Record<string, string>, model = 'm') {
   return withHostEnv(env, async () => {
-    const descriptor = { kind, model } as AgentHarnessDescriptor
+    const descriptor = { harness: kind, model } as AgentHarnessDescriptor
     const agent = agentFor(descriptor)
     const adapter = await harnessAdapter(descriptor, {
       auth: agentAuth(agent),
@@ -1472,7 +1472,7 @@ describe('credential brokering per agent', () => {
   // its own key, in its own header, to its own API (never a host proxy or the AI Gateway).
   const ONLY: {
     name: string
-    kind: AgentKind
+    harness: AgentKind
     model?: string
     env: Record<string, string>
     credential: string
@@ -1480,28 +1480,28 @@ describe('credential brokering per agent', () => {
   }[] = [
     {
       name: 'Claude Code: the API key to Anthropic',
-      kind: 'claude-code',
+      harness: 'claude-code',
       env: everything,
       credential: 'ANTHROPIC_API_KEY',
       rules: [['api.anthropic.com', { 'x-api-key': 'sk-ant-real-key-for-tests' }]],
     },
     {
       name: 'Claude Code: with no API key, the subscription token to Anthropic as a Bearer token',
-      kind: 'claude-code',
+      harness: 'claude-code',
       env: { ...everything, ANTHROPIC_API_KEY: '' },
       credential: 'CLAUDE_CODE_OAUTH_TOKEN',
       rules: [['api.anthropic.com', { Authorization: 'Bearer host-oauth' }]],
     },
     {
       name: 'Cursor: the API key to its exchange',
-      kind: 'cursor',
+      harness: 'cursor',
       env: { ...everything, CURSOR_API_KEY: 'crsr_real' },
       credential: 'CURSOR_API_KEY',
       rules: [['api2.cursor.sh', { Authorization: 'Bearer crsr_real' }]],
     },
     {
       name: 'Antigravity: GEMINI_API_KEY to the Gemini API',
-      kind: 'antigravity',
+      harness: 'antigravity',
       env: {
         ...everything,
         GEMINI_API_KEY: 'AIza-real',
@@ -1514,7 +1514,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: "OpenCode: the model's provider's key, Google's",
-      kind: 'opencode',
+      harness: 'opencode',
       model: 'google/gemini-3.8-flash',
       env: {
         ...everything,
@@ -1527,7 +1527,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: "OpenCode: the model's provider's key, Anthropic's",
-      kind: 'opencode',
+      harness: 'opencode',
       model: 'anthropic/claude-haiku-4-5',
       env: { ...everything, ANTHROPIC_API_KEY: 'sk-ant-real' },
       credential: 'ANTHROPIC_API_KEY',
@@ -1535,7 +1535,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: "OpenCode: the model's provider's key, OpenAI's, as a Bearer token",
-      kind: 'opencode',
+      harness: 'opencode',
       model: 'openai/gpt-5.4-mini',
       env: { ...everything, OPENAI_API_KEY: 'sk-real' },
       credential: 'OPENAI_API_KEY',
@@ -1543,7 +1543,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: "OpenCode: Bedrock's key to AWS_REGION's hosts",
-      kind: 'opencode',
+      harness: 'opencode',
       model: 'amazon-bedrock/global.anthropic.claude-haiku-4-5',
       env: { ...everything, AWS_BEARER_TOKEN_BEDROCK: 'ABSK-real', AWS_REGION: 'eu-west-1' },
       credential: 'AWS_BEARER_TOKEN_BEDROCK',
@@ -1554,7 +1554,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'Goose: the Gemini key, as GOOGLE_API_KEY, to the Gemini API',
-      kind: 'goose',
+      harness: 'goose',
       model: 'google/m',
       env: {
         ...everything,
@@ -1567,7 +1567,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'fx: a bare id’s OpenAI key, as a Bearer token, to OpenAI',
-      kind: 'fx',
+      harness: 'fx',
       model: 'gpt-4.1-mini',
       env: { ...everything, OPENAI_API_KEY: 'sk-real' },
       credential: 'OPENAI_API_KEY',
@@ -1575,7 +1575,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'fx: a gateway id’s AI Gateway key, as a Bearer token, to the AI Gateway',
-      kind: 'fx',
+      harness: 'fx',
       model: 'anthropic/claude-sonnet-5',
       env: { ...everything, OPENAI_API_KEY: 'sk-real', AI_GATEWAY_API_KEY: 'vck-real' },
       credential: 'AI_GATEWAY_API_KEY',
@@ -1583,14 +1583,14 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'Grok Build: the xAI key, on Authorization, to the xAI API',
-      kind: 'grok-build',
+      harness: 'grok-build',
       env: { ...everything, XAI_API_KEY: 'xai-real' },
       credential: 'XAI_API_KEY',
       rules: [['api.x.ai', { Authorization: 'Bearer xai-real' }]],
     },
     {
       name: 'pi: the Gemini key, as GEMINI_API_KEY, to the Gemini API',
-      kind: 'pi',
+      harness: 'pi',
       model: 'google/m',
       env: {
         ...everything,
@@ -1603,13 +1603,13 @@ describe('credential brokering per agent', () => {
   ]
   for (const row of ONLY) {
     test(`each adapter brokers only its key, whatever else the host has: ${row.name}`, async () => {
-      const descriptor = { kind: row.kind, model: row.model ?? 'm' } as AgentHarnessDescriptor
+      const descriptor = { harness: row.harness, model: row.model ?? 'm' } as AgentHarnessDescriptor
       const credential = await withHostEnv(
         row.env,
         async () => brokeringFor(descriptor)?.credential,
       )
       assert.equal(credential, row.credential)
-      const rules = await adapterRules(row.kind, row.env, descriptor.model)
+      const rules = await adapterRules(row.harness, row.env, descriptor.model)
       assert.deepEqual(
         rules.map((r) => [r.match.host, r.transform.headers]),
         row.rules,
@@ -1622,7 +1622,7 @@ describe('credential brokering per agent', () => {
   // any other request with the placeholder keeps the placeholder.
   const ENDPOINTS: {
     name: string
-    kind: AgentKind
+    harness: AgentKind
     model?: string
     env: Record<string, string>
     header: string
@@ -1633,7 +1633,7 @@ describe('credential brokering per agent', () => {
   }[] = [
     {
       name: 'Claude Code',
-      kind: 'claude-code',
+      harness: 'claude-code',
       model: 'opus',
       env: { ANTHROPIC_API_KEY: 'sk-ant-real' },
       header: 'x-api-key',
@@ -1657,7 +1657,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'Claude Code on a subscription token',
-      kind: 'claude-code',
+      harness: 'claude-code',
       model: 'opus',
       env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-real' },
       header: 'authorization',
@@ -1678,7 +1678,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'Antigravity',
-      kind: 'antigravity',
+      harness: 'antigravity',
       env: { GEMINI_API_KEY: 'AIza-real' },
       header: 'x-goog-api-key',
       real: 'AIza-real',
@@ -1706,7 +1706,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'OpenCode',
-      kind: 'opencode',
+      harness: 'opencode',
       model: 'google/m',
       env: { GOOGLE_GENERATIVE_AI_API_KEY: 'AIza-real' },
       header: 'x-goog-api-key',
@@ -1721,7 +1721,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'Cursor',
-      kind: 'cursor',
+      harness: 'cursor',
       env: { CURSOR_API_KEY: 'crsr_real' },
       header: 'authorization',
       real: 'Bearer crsr_real',
@@ -1731,7 +1731,7 @@ describe('credential brokering per agent', () => {
     },
     {
       name: 'Grok Build',
-      kind: 'grok-build',
+      harness: 'grok-build',
       env: { XAI_API_KEY: 'xai-real' },
       header: 'authorization',
       real: 'Bearer xai-real',
@@ -1751,8 +1751,8 @@ describe('credential brokering per agent', () => {
   ]
   for (const row of ENDPOINTS) {
     test(`the key is swapped in on the agent's endpoints only: ${row.name}`, async () => {
-      const descriptor = { kind: row.kind, model: row.model ?? 'm' } as AgentHarnessDescriptor
-      const rules = await adapterRules(row.kind, row.env, descriptor.model)
+      const descriptor = { harness: row.harness, model: row.model ?? 'm' } as AgentHarnessDescriptor
+      const rules = await adapterRules(row.harness, row.env, descriptor.model)
       const placeholder = placeholderOf(rules[0])
       const send = (method: string, path: string, host = row.host) =>
         applyTransformations(
@@ -1835,9 +1835,9 @@ describe('credential brokering per agent', () => {
             sandboxSession: { ...plain, run: start, spawn: start },
           }),
           new RegExp(`can't broker ${credential}`),
-          descriptor.kind,
+          descriptor.harness,
         )
-        assert.equal(started, false, descriptor.kind)
+        assert.equal(started, false, descriptor.harness)
       })
     }
   })
@@ -2540,7 +2540,7 @@ describe('tools that wait on a person are off', () => {
       grokBuild({ model: 'grok-build' }),
     ]
     assert.deepEqual(
-      new Set(descriptors.map((d) => d.kind)),
+      new Set(descriptors.map((d) => d.harness)),
       new Set(Object.keys(AGENTS)),
       'every agent is checked',
     )
@@ -2554,8 +2554,8 @@ describe('tools that wait on a person are off', () => {
         })
         assert.deepEqual(
           interactiveTools(adapter as HarnessV1),
-          descriptor.kind === 'claude-code' ? ['askUserQuestions'] : [],
-          descriptor.kind,
+          descriptor.harness === 'claude-code' ? ['askUserQuestions'] : [],
+          descriptor.harness,
         )
       }
     })
@@ -3139,7 +3139,7 @@ describe('harness options', () => {
       { instructions: 'Be brief.' },
     )
     assert.deepEqual(
-      agents.map((a) => [a.kind, a.instructions, harnessId(a)]),
+      agents.map((a) => [a.harness, a.instructions, harnessId(a)]),
       [
         [
           'claude-code',

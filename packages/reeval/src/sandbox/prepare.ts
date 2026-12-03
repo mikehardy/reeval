@@ -36,8 +36,8 @@ import { buildSteps, pluginBuildId, pluginCall } from '../environment/plugins.ts
 import { stepCommand } from '../environment.ts'
 import { ownFile } from '../root.ts'
 import type {
+  Agent,
   DockerSandboxDescriptor,
-  HarnessDescriptor,
   PluginBuild,
   PluginSource,
   TrialImage,
@@ -46,8 +46,8 @@ import { PrepareError } from './provider.ts'
 import { bakedKey, harnessRecipe, installLayer, installSteps, pluginLayer } from './recipe.ts'
 
 /** Whose CLI a harness's image carries. The fake harness runs in its `layout`'s, else Cursor's. */
-export const imageHarness = (harness: HarnessDescriptor): BakedHarness =>
-  harness.kind === 'fake' ? (harness.layout ?? 'cursor') : harness.kind
+export const imageHarness = (harness: Agent): BakedHarness =>
+  harness.harness === 'fake' ? (harness.layout ?? 'cursor') : harness.harness
 
 export { usesReevalBase }
 

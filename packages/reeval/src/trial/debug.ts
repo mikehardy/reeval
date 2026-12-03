@@ -4,36 +4,36 @@ import type { EndpointMatch } from '@reeval/sandbox-docker'
 import type { TrialDebug } from '../debug/trial.ts'
 import { egressLabel } from '../egress.ts'
 import type { ResolvedEnvironment } from '../environment/resolve.ts'
+import { gatesLabel } from '../gate.ts'
 import { brokeringFor } from '../harness/agents.ts'
 import { harnessId, sandboxId } from '../options.ts'
-import { targetLabel } from '../target.ts'
 import { formatDuration } from '../text.ts'
 import type { RunContext } from '../types.ts'
 import type { TrialSpec } from './state.ts'
 
-/** Which config and profile the trial runs under, and where each resolved option came from. */
+/** Which config and suite the trial runs under, and where each resolved option came from. */
 export function tracePlan(debug: TrialDebug, spec: TrialSpec, ctx: RunContext): void {
   const config = ctx.configFile ?? 'none (no config file found)'
   const from = (key: string, fallback = ctx.configFile ? `${config} or its default` : 'default') =>
     `(${spec.sources[key] ?? fallback})`
-  const profile = ctx.profile ? `profile ${ctx.profile.name} (${ctx.profile.reason})` : 'no profile'
+  const suite = ctx.suite ? `suite ${ctx.suite.name} (${ctx.suite.reason})` : 'no suite'
   debug.log(
     'plan',
-    `config ${config} · ${profile} · run ${ctx.runId} · trial ${spec.cell.key}#${spec.n}`,
+    `config ${config} · ${suite} · run ${ctx.runId} · trial ${spec.cell.key}#${spec.n}`,
   )
-  debug.log('plan', `harness ${harnessId(spec.harness)} ${from('agents')}`)
+  debug.log('plan', `agent ${harnessId(spec.agent)} ${from('agents')}`)
   debug.log('plan', `sandbox ${sandboxId(spec.sandbox)} ${from('sandbox')}`)
   const env = spec.environment
   const role = spec.cell.role === 'variant' ? ` · variant ${spec.cell.variant}` : ''
   const envFrom =
     spec.cell.role === 'variant' || spec.sources.compare
       ? from('compare')
-      : from('environments', 'none set')
+      : from('environment', 'none set')
   debug.log('plan', `environment ${env.name}${role} ${envFrom}`)
   debug.log('plan', `egress ${egressLabel(spec.egress) || 'proxy'} ${from('egress')}`)
   debug.log(
     'plan',
-    `run ${spec.n} · trials ${ctx.trials !== undefined ? '(--trials)' : from('trials')} · target ${targetLabel(spec.target)} ${from('target')} · timeout ${formatDuration(spec.timeoutMs)} ${from('timeout', 'config.timeout or 15m')}`,
+    `run ${spec.n} · trials ${ctx.trials !== undefined ? '(--trials)' : from('trials')} · gate ${gatesLabel(spec.gates)} ${from('gate')} · timeout ${formatDuration(spec.timeoutMs)} ${from('timeout', 'config.timeout or 15m')}`,
   )
   const judge = spec.judge
   const model =
@@ -45,19 +45,20 @@ export function tracePlan(debug: TrialDebug, spec: TrialSpec, ctx: RunContext): 
           ? 'a model object'
           : 'none'
   debug.log('plan', `judge ${model} ${from('judge')}`)
-  for (const note of spec.notes) debug.log('plan', `profile: ${note}`)
-  debug.trace('plan', 'config', { config: ctx.config, profile: ctx.profile }, 'resolved config')
+  for (const note of spec.notes) debug.log('plan', `suite: ${note}`)
+  debug.trace('plan', 'config', { config: ctx.config, suite: ctx.suite }, 'resolved config')
   debug.trace(
     'plan',
     'trial',
     {
       cell: spec.cell,
       n: spec.n,
-      harness: spec.harness,
+      agent: spec.agent,
       sandbox: spec.sandbox,
       egress: spec.egress,
-      gate: spec.gate,
-      target: spec.target,
+      minScore: spec.minScore,
+      gated: spec.gated,
+      gates: spec.gates,
       timeoutMs: spec.timeoutMs,
       judge: spec.judge,
       sources: spec.sources,
@@ -101,7 +102,7 @@ export function traceEnvironment(
       `${s.name} is a placeholder in the sandbox · swapped in on HTTPS to ${s.hosts.join(', ')} in the ${s.in.join(', ')} · for ${s.phase === 'checks' ? 'checks and setup only' : 'the agent and checks'}`,
     )
   }
-  const brokering = brokeringFor(spec.harness, spec.vertex)
+  const brokering = brokeringFor(spec.agent, spec.vertex)
   if (brokering) {
     const endpoints = brokering.endpoints.map(endpointLabel).join(', ')
     debug.log(

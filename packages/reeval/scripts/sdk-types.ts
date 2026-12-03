@@ -82,7 +82,7 @@ const pascal = (s: string) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join('')
 
-const DISCRIMINATORS = ['op', 'type', 't', 'kind']
+const DISCRIMINATORS = ['op', 'type', 't', 'kind', 'harness']
 
 const isIdentifier = (key: string) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !PY_KEYWORDS.has(key)
 

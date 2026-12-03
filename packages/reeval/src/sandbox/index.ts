@@ -3,7 +3,7 @@ import type { Brokering } from '../harness/agents.ts'
 import type { SecretWarning } from '../history/types.ts'
 import { withoutOtel } from '../otel-env.ts'
 import type {
-  HarnessDescriptor,
+  Agent,
   PlannedEgress,
   PluginSource,
   SandboxBase,
@@ -30,7 +30,7 @@ export type SandboxOptions = {
   /** The plugins with a `build`, which a sandbox that prepares its image on its machine builds there. */
   pluginBuilds?: readonly PluginSource[]
   /** The trial's harness, whose CLI `boat()` installs before the session's start is timed. */
-  harness?: HarnessDescriptor
+  harness?: Agent
   /** The harness's credential, which the Docker egress gateway keeps out of the sandbox. */
   brokering?: Brokering
   /** The harness's CLI trusts only the keychain's CAs on macOS (its catalog's `keychainTrust`). */

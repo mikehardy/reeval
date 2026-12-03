@@ -1,9 +1,9 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { resume } from './evals/env.ts'
 
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({}),
-  environments: resume,
+  environment: resume,
 })

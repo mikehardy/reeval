@@ -1,4 +1,4 @@
-import { regression } from 'reeval'
+import { allPass } from 'reeval'
 import { evaluate } from 'reeval/legacy'
 import { base, skilled } from '../../../plan/compare/evals/envs.ts'
 
@@ -12,7 +12,8 @@ evaluate(
   'with choices',
   {
     trials: 2,
-    target: regression(0.5),
+    gate: allPass(),
+    minScore: 0.5,
     questions: [
       {
         question: 'Did the agent run the tests first?',

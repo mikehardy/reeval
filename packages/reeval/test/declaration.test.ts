@@ -279,7 +279,7 @@ function relativeTree(): DeclarationTree['children'] {
       name: 'fake',
       mode: 'run',
       options: { agents: { only: 'fake' }, sandbox: { kind: 'fake', dir: './sandboxes' } },
-      children: [eval_('context', { environments: context })],
+      children: [eval_('context', { environment: context })],
     },
     eval_('compare', {
       compare: {
@@ -338,11 +338,11 @@ test("a tree's relative host paths resolve against the declaring file's director
   const tree = JSON.parse(JSON.stringify(declaredTree(file))) as DeclarationTree
   assert.deepEqual(hostPaths(tree.children), {
     'fake.sandbox.dir': join(evals, 'sandboxes'),
-    'context.environments.layers.0.spec.files.a.txt.path': join(evals, 'fixtures/a.txt'),
-    'context.environments.layers.0.spec.rules.path': join(root, 'RULES.md'),
-    'context.environments.layers.0.spec.skills.0.path': join(evals, 'skills'),
-    'context.environments.layers.0.spec.skills.1.spec': join(root, 'pkg.tgz'),
-    'context.environments.layers.0.spec.workspace.url': join(root, 'app'),
+    'context.environment.layers.0.spec.files.a.txt.path': join(evals, 'fixtures/a.txt'),
+    'context.environment.layers.0.spec.rules.path': join(root, 'RULES.md'),
+    'context.environment.layers.0.spec.skills.0.path': join(evals, 'skills'),
+    'context.environment.layers.0.spec.skills.1.spec': join(root, 'pkg.tgz'),
+    'context.environment.layers.0.spec.workspace.url': join(root, 'app'),
     'compare.compare.baseline.layers.0.spec.sandbox.dockerfile': join(evals, 'images/Dockerfile'),
     'compare.compare.variants.0.layers.0.spec.sandbox.dockerfile': join(root, 'docker/Dockerfile'),
     'case 0.sandbox.dockerfile': join(evals, 'images/Dockerfile'),
@@ -387,7 +387,7 @@ test("a tree's missing Dockerfile is refused at its absolute path, naming the fi
   const full = join(root, 'evals', 'Dockerfile')
   for (const [options, field] of [
     [{ sandbox }, 'sandbox.dockerfile'],
-    [{ environments: env }, 'environments.layers[0].spec.sandbox.dockerfile'],
+    [{ environment: env }, 'environment.layers[0].spec.sandbox.dockerfile'],
     [
       { compare: { baseline: env, variants: [] } },
       'compare.baseline.layers[0].spec.sandbox.dockerfile',
@@ -466,7 +466,7 @@ test('planEval is pure: the same declaration and context give the same tests, ga
     JSON.parse(JSON.stringify(once)),
   )
   assert.equal(once?.length, 4)
-  assert.deepEqual(harnesses, run.config.harness.map(harnessId))
+  assert.deepEqual(harnesses, run.config.agents.map(harnessId))
   assert.deepEqual(once?.[0]?.gate, {
     limits: { trials: 4 },
     rank: { eval: 'p', file: 'evals/p.eval.ts', order: 3, n: 1, cell: 0 },
@@ -474,7 +474,7 @@ test('planEval is pure: the same declaration and context give the same tests, ga
   assert.deepEqual(
     planEval({ ...declaration, options: { tags: ['x'] } }, { ...ctx, tags: ['y'] }),
     { tests: null, harnesses, traits: [] },
-    'an eval the tags leave out still names its harnesses, and no trait keys',
+    'an eval the tags leave out still names its agents, and no trait keys',
   )
 })
 
@@ -488,7 +488,7 @@ test("planEval holds the engine's backstop to the longest timer Node can set", (
         name: 'p',
         mode: 'run',
         groups: [],
-        options: { timeout, environments: environment },
+        options: { timeout, environment },
         source: { body: '0'.repeat(64) },
       },
       ctx,

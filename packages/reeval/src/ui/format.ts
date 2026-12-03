@@ -43,7 +43,7 @@ export function outcomeOf(e: EvalResult): Outcome {
 
 /** What tells an eval's trials apart: the axes that vary (`cursor:composer-2.5 · with-skill`), else the harness. */
 export function trialAxes(a: TrialMeta | undefined, fallback: string): string {
-  return a?.label.replace(/\s*#\d+$/, '') || a?.harness.kind || fallback
+  return a?.label.replace(/\s*#\d+$/, '') || a?.agent.harness || fallback
 }
 
 /** A command on one line: the first line, cut to 80 characters at a word boundary. */

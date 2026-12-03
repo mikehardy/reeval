@@ -28,7 +28,6 @@ export type {
   SandboxWarning,
   TrajectoryEvent,
 } from '../types.ts'
-export * from './analysis.ts'
 export * from './api.ts'
 export * from './capture.ts'
 export { type TrialFacts, trialFacts } from './classify.ts'
@@ -36,6 +35,7 @@ export * from './compare.ts'
 export * from './cost.ts'
 export * from './debug.ts'
 export * from './effort.ts'
+export * from './explain.ts'
 export * from './family.ts'
 export { runHeader } from './header.ts'
 export * from './judgments.ts'
@@ -45,8 +45,8 @@ export * from './observations.ts'
 export * from './patch.ts'
 export {
   NewerSchemaError,
-  readableAnalysis,
   readableCapturePage,
+  readableExplanation,
   readableRecord,
   readableRemarks,
   readableTrajectoryLine,

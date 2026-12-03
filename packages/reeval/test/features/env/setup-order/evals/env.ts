@@ -12,6 +12,6 @@ const base = defineEnvironment('base', {
 })
 
 /** An extending environment's steps run after its parent's. */
-export const ordered = base.extendEnvironment('ordered', {
+export const ordered = base.extend('ordered', {
   setup: [{ run: 'echo two >> order.txt' }],
 })

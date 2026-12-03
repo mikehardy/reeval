@@ -5,7 +5,4 @@ import { fakeAgent } from 'reeval/agent'
 export default defineConfig({
   agents: fakeAgent(),
   sandbox: { kind: 'docker', dockerfile: 'docker/Dockerfile' },
-  profiles: {
-    nightly: { defaults: { sandbox: { kind: 'docker', dockerfile: './nightly/Dockerfile' } } },
-  },
 })

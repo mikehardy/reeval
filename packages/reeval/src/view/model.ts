@@ -7,7 +7,6 @@ import type {
   RunRecord,
   TrialRecord,
 } from '../history/types.ts'
-import { blocks } from '../target.ts'
 import { plural } from '../text.ts'
 import type { DecisionRecord, Outcome, TokenUsage, TrajectoryEvent, TurnStatus } from '../types.ts'
 import { formatTokens, promptTokens } from '../usage.ts'
@@ -21,6 +20,7 @@ import {
   stackChanges,
 } from './compare.ts'
 import { type CellEffort, cellContrast, cellEffort, type EffortContrast } from './effort.ts'
+import { cellIsGated } from './gate.ts'
 import { cellJudgeRates, cellUsage, type JudgeKeyRate, uniqueJudgeLabels } from './judgments.ts'
 import { readableTrajectoryLine } from './record.ts'
 
@@ -107,14 +107,12 @@ export function activityLabel(
  */
 export function runOutcome(run: {
   status: RunRecord['status']
-  evals: ReadonlyArray<Pick<EvalEntry, 'outcome' | 'target'>>
+  evals: ReadonlyArray<Pick<EvalEntry, 'outcome' | 'gated'>>
   errors?: readonly string[]
 }): Outcome {
   if (run.status === 'interrupted') return 'skipped'
   if (run.errors?.length) return 'fail'
-  const failed = run.evals.some(
-    (e) => e.outcome === 'fail' && (e.target === undefined || blocks(e.target)),
-  )
+  const failed = run.evals.some((e) => e.outcome === 'fail' && e.gated)
   const outcomes = run.evals.map((e) => e.outcome)
   if (failed || run.status === 'budget') return 'fail'
   if (outcomes.includes('infra_error')) return 'infra_error'
@@ -300,9 +298,8 @@ export type CellRow = {
   environment: string
   sandbox: string
   role: CellRecord['role']
-  /** Whether the cell's failures fail the eval: its gate isn't `'none'`. */
+  /** Whether the cell's failures fail the eval. */
   gated: boolean
-  gate: CellRecord['gate']
   overrides: string[]
   /** The reasoning effort the harness factory asked for; null when it left it unset. */
   reasoningEffort: string | null
@@ -340,8 +337,7 @@ export function cellRows(e: EvalEntry): CellRow[] {
     environment: cell.environment,
     sandbox: cell.sandbox,
     role: cell.role,
-    gated: cell.gate !== 'none',
-    gate: cell.gate,
+    gated: cellIsGated(e.cells, cell, e.gated),
     overrides: cell.overrides,
     reasoningEffort: cell.effort ?? null,
     trialCount: cell.trials,
@@ -538,27 +534,27 @@ export const COMPARE_ORDER: CompareStatus[] = [
 ]
 
 /**
- * Whether some of an eval's cells aren't gated (`gate: 'none'`, e.g. a compare's baselines). Its pass@1 then covers fewer trials than its pass count, so
- * the eval line labels it `gated`: `2/4 · pass@1 100% gated`.
+ * Whether some of an eval's cells aren't gated (e.g. a compare's baselines, or an ungated eval).
  */
-export const hasUngatedCells = (cells: readonly Pick<HistoryCell, 'gate'>[]) =>
-  cells.some((c) => c.gate === 'none')
+export const hasUngatedCells = (cells: readonly Pick<HistoryCell, 'role'>[], evalGated = true) =>
+  cells.some((c) => !cellIsGated(cells, c, evalGated))
 
 /**
  * An expected miss: a failed trial in an ungated cell (a baseline, by default). It's reported
  * apart from failures, since it fails neither its eval nor the run.
  */
 export const isUngatedMiss = (
-  e: { cells: readonly Pick<HistoryCell, 'key' | 'gate'>[] },
+  e: { gated: boolean; cells: readonly Pick<HistoryCell, 'key' | 'role'>[] },
   a: Pick<TrialRecord, 'cell' | 'outcome' | 'error'>,
-) =>
-  a.outcome === 'fail' &&
-  a.error?.kind !== 'aborted' &&
-  e.cells.find((c) => c.key === a.cell)?.gate === 'none'
+) => {
+  if (a.outcome !== 'fail' || a.error?.kind === 'aborted') return false
+  const cell = e.cells.find((c) => c.key === a.cell)
+  return cell !== undefined && !cellIsGated(e.cells, cell, e.gated)
+}
 
 /**
  * The outcome an eval's mark shows. A pass needs a counted (passed or failed) trial and no infra
- * error: a gate that lets those through, such as `gate: 'none'`, still shows `!`, not `✓`.
+ * error: an ungated eval still shows `!`, not `✓`.
  */
 export function evalMarkOutcome(e: Pick<EvalEntry, 'outcome' | 'trials'>): Outcome {
   if (e.outcome !== 'pass') return e.outcome
@@ -569,15 +565,15 @@ export function evalMarkOutcome(e: Pick<EvalEntry, 'outcome' | 'trials'>): Outco
     : 'pass'
 }
 
-/** pass@1 in the gated cells, as an eval's `passRate` counts it. */
-function gatedPassAt1(cells: HistoryCell[]): number | null {
-  const gated = cells.filter((c) => c.gate !== 'none')
+/** pass rate in the gated cells, as an eval's `passRate` counts it. */
+function gatedPassAt1(cells: HistoryCell[], evalGated: boolean): number | null {
+  const gated = cells.filter((c) => cellIsGated(cells, c, evalGated))
   const pass = gated.reduce((n, c) => n + c.pass, 0)
   const counted = pass + gated.reduce((n, c) => n + c.fail, 0)
   return counted ? pass / counted : null
 }
 
-/** `reeval compare`'s classification, plus pass@1 and judge-score deltas from the records. */
+/** `reeval diff`'s classification, plus pass rate and judge-score deltas from the records. */
 export function compareView(
   base: HistoryEntry,
   head: HistoryEntry,
@@ -592,7 +588,12 @@ export function compareView(
       row.cells && new Set(h?.cells.filter((c) => baseKeys.has(c.key)).map((c) => c.key))
     const passAt1 = (e: typeof b) => {
       if (!e) return null
-      return shared ? gatedPassAt1(e.cells.filter((c) => shared.has(c.key))) : e.passRate
+      return shared
+        ? gatedPassAt1(
+            e.cells.filter((c) => shared.has(c.key)),
+            e.gated,
+          )
+        : e.passRate
     }
     return {
       ...row,

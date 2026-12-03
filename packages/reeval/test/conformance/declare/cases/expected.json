@@ -43,13 +43,17 @@
                 }
               ]
             }
-          ],
-          "minLift": 0.2
+          ]
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 1
-        }
+        "gate": [
+          {
+            "kind": "all-pass"
+          },
+          {
+            "kind": "min-lift",
+            "min": 0.2
+          }
+        ]
       },
       "body": "b1",
       "source": {
@@ -105,13 +109,17 @@
                 }
               ]
             }
-          ],
-          "minLift": 0.2
+          ]
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 1
-        }
+        "gate": [
+          {
+            "kind": "all-pass"
+          },
+          {
+            "kind": "min-lift",
+            "min": 0.2
+          }
+        ]
       },
       "body": "b2",
       "source": {
@@ -167,13 +175,17 @@
                 }
               ]
             }
-          ],
-          "minLift": 0.2
+          ]
         },
-        "target": {
-          "kind": "regression",
-          "threshold": 1
-        }
+        "gate": [
+          {
+            "kind": "all-pass"
+          },
+          {
+            "kind": "min-lift",
+            "min": 0.2
+          }
+        ]
       },
       "body": "b3",
       "source": {

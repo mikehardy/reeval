@@ -5,7 +5,7 @@
  ██     ██   ▄ ██   ▄  ████  ██  ██ ██
  ██      ▀▀▀▀   ▀▀▀▀    ▀▀    ▀▀▀▀▀ ▀▀
 
- Evaluation runner for SDKs, CLIs, MCP servers, and docs.
+ Evaluation harness for SDKs, CLIs, MCP servers, and docs.
 
  # Get started using the `/setup` skill:
  npx skills add reeval-ai/reeval --skill setup
@@ -21,7 +21,7 @@
 
 reeval is an open-source evaluation runner for developer tools. It gives a real coding agent a task in a fresh sandbox, then checks the result with assertions on files, commands, and the trajectory, and with an LLM judge where an assertion can't decide. Run the same task with and without a skill, doc, or MCP server, and reeval reports whether the change helped.
 
-Evals are TypeScript files in `evals/`, next to the tool they test. Each run writes a JSON record, and recorded runs commit to Git, so `reeval compare` can diff a pull request's run against the last recorded one and fail the job when an eval regresses.
+Evals are TypeScript files in `evals/`, next to the tool they test. Each run writes a JSON record, and recorded runs commit to Git, so `reeval diff` can diff a pull request's run against the last recorded one and fail the job when an eval regresses.
 
 ## Features
 

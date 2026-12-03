@@ -46,12 +46,13 @@ describe('antigravity in docker', () => {
     agyImage,
     async () => {
       const agyConfig = (sandbox: string) => `
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { antigravity } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-export default defineConfig({ target: regression(),
+export default defineConfig({
+  gate: allPass(),
   agents: antigravity({ model: 'gemini-3.8-flash-low' }),
-  environments: defineEnvironment('box', { sandbox: ${sandbox} }),
+  environment: defineEnvironment('box', { sandbox: ${sandbox} }),
   timeout: '90s',
 })
 `
@@ -144,9 +145,10 @@ export default defineEval({
       )
       const p = await project('docker-agy-real', {
         'reeval.config.ts': `
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { antigravity } from 'reeval/agent'
-export default defineConfig({ target: regression(),
+export default defineConfig({
+  gate: allPass(),
   agents: antigravity({ model: 'gemini-3.8-flash-low' }),
   timeout: '5m',
 })

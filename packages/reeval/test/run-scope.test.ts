@@ -12,25 +12,20 @@ import { runScope } from '../src/view/scope.ts'
 import { sha256Hex } from '../src/view/sha256.ts'
 
 type Scoped = RunRecord & {
-  profile: NonNullable<RunRecord['profile']>
+  suite: string | null
   invocation: RunInvocation
 }
 
 function base(): Scoped {
   const file = corpusEntries()
-    .find((e) => e.name === 'fake-matrix')
+    .find((e) => e.name === 'baseline')
     ?.runs.at(-1)?.file
-  assert.ok(file, 'fake-matrix has a run')
+  assert.ok(file, 'baseline has a run')
   const record = readableRecord(JSON.parse(readFileSync(file, 'utf8')) as RunRecord)
   return {
     ...record,
-    profile: {
-      name: 'smoke',
-      reason: '--profile',
-      defaults: { harness: ['a', 'b'], trials: 2 },
-      limit: { harness: ['a', 'b'], traits: { os: ['linux', 'mac'] } },
-    },
-    invocation: { profile: 'smoke', filters: [], tags: [] },
+    suite: 'smoke',
+    invocation: { suite: 'smoke', filters: [], tags: [] },
   }
 }
 
@@ -71,7 +66,7 @@ describe('sha256Hex', () => {
 
 describe('runScope', () => {
   test('the key is pinned: a change to its inputs bumps CONFIG_KEY_VERSION and this value', () => {
-    assert.equal(key(base()), 'c70e242930c0aa8152a621622d1ffc84e6123c5886429870db81c37ba1481985')
+    assert.equal(key(base()), 'd2ee1f36807c1dd8b83b0e00fa5643fb5849a7b1d435df93ace9f009284ebd91')
   })
 
   test('the same config with other evals, author, git, time or concurrency keeps the key', () => {
@@ -93,12 +88,10 @@ describe('runScope', () => {
     )
   })
 
-  test('a different profile, --trials, filter, tag, trait or judge model changes the key', () => {
+  test('a different suite, --trials, filter, tag, trait or judge model changes the key', () => {
     const k = key(base())
     const changes: Array<[string, (r: Scoped) => void]> = [
-      ['profile name', (r) => (r.profile.name = 'full')],
-      ['profile defaults', (r) => (r.profile.defaults.trials = 5)],
-      ['profile limit', (r) => (r.profile.limit.trials = 1)],
+      ['suite name', (r) => (r.suite = 'full')],
       ['--trials', (r) => (r.invocation.trials = 1)],
       ['filter', (r) => (r.invocation.filters = ['greet'])],
       ['tag', (r) => (r.invocation.tags = ['smoke'])],
@@ -106,7 +99,6 @@ describe('runScope', () => {
       ['judge model', (r) => (r.config.judgeModel = 'other')],
       ['threshold', (r) => (r.config.threshold = 0.5)],
       ['timeout', (r) => (r.config.timeoutMs = 60_000)],
-      ['profile timeout', (r) => (r.profile.defaults.timeout = '10m')],
       ['config trials', (r) => (r.config.trials = 3)],
       ['bestOf', (r) => (r.config.bestOf = 3)],
       ['environment', (r) => (r.config.environment = 'skill')],
@@ -118,8 +110,8 @@ describe('runScope', () => {
       assert.notEqual(changed, k, what)
       keys.add(changed)
     }
-    keys.add(key({ ...base(), profile: null }))
-    assert.equal(keys.size, changes.length + 2, 'every change, and no profile, gives its own key')
+    keys.add(key({ ...base(), suite: null }))
+    assert.equal(keys.size, changes.length + 2, 'every change, and no suite, gives its own key')
   })
 
   test("the run's sandboxes, which a retry, a rename or a new eval changes, keep the key", () => {
@@ -129,7 +121,7 @@ describe('runScope', () => {
     }
   })
 
-  test('the order of filters, tags, traits and set-like profile lists does not matter', () => {
+  test('the order of filters, tags, traits and fingerprintScope does not matter', () => {
     const a = edited((r) => {
       r.invocation = {
         ...r.invocation,
@@ -145,24 +137,15 @@ describe('runScope', () => {
         tags: ['y', 'x'],
         traits: ['j=2', 'k=1'],
       }
-      r.profile.defaults.harness = ['b', 'a']
-      r.profile.limit = { traits: { os: ['mac', 'linux'] }, harness: ['b', 'a'] }
       r.stack.fingerprintScope.reverse()
     })
     assert.equal(key(a), key(b))
   })
 
-  test("a profile timeout hashes as its milliseconds, however it's written", () => {
-    const minutes = key(edited((r) => (r.profile.defaults.timeout = '10m')))
-    assert.equal(key(edited((r) => (r.profile.defaults.timeout = 600_000))), minutes)
-    assert.equal(key(edited((r) => (r.profile.defaults.timeout = '600s'))), minutes)
-    assert.notEqual(key(edited((r) => (r.profile.defaults.timeout = '11m'))), minutes)
-  })
-
   test('subset: each narrowing argument sets it; none leaves it unset', () => {
     assert.deepEqual(
       { ...runScope(base()), configKey: '' },
-      { profile: 'smoke', subset: false, configKey: '' },
+      { suite: 'smoke', subset: false, configKey: '' },
     )
     const triggers: Array<[string, (r: Scoped) => void]> = [
       ['filter', (r) => (r.invocation.filters = ['greet'])],
@@ -193,7 +176,7 @@ describe('runScope', () => {
     const old: RunRecord = base()
     delete old.invocation
     assert.deepEqual(runScope(old), runScope(base()))
-    assert.equal(runScope({ ...base(), profile: null }).profile, null)
+    assert.equal(runScope({ ...base(), suite: null }).suite, null)
   })
 
   test('every corpus record derives a scope', () => {
@@ -203,7 +186,7 @@ describe('runScope', () => {
       const record = readableRecord(structuredClone(value) as RunRecord)
       const scope = runScope(record)
       assert.match(scope.configKey, /^[0-9a-f]{64}$/, file)
-      assert.equal(scope.profile, record.profile?.name ?? null, file)
+      assert.equal(scope.suite, record.suite ?? null, file)
       assert.equal(typeof scope.subset, 'boolean', file)
     }
   })

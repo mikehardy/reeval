@@ -1,6 +1,6 @@
-no profile · 1 evals · 2 cells · 2 trials
-namespaced  claude-code:claude-sonnet-5/review/docker  baseline  gated any  ×1  effort medium · plugins review (skills, agents, commands, hooks, mcp)
-            grok-build:grok-4.6/review/docker          baseline  gated any  ×1  effort medium · plugins review (skills, agents, commands, hooks, mcp)
+no suite · 1 evals · 2 cells · 2 trials
+namespaced  claude-code:claude-sonnet-5/review/docker  baseline  ungated  ×1  effort medium · plugins review (skills, agents, commands, hooks, mcp)
+            grok-build:grok-4.6/review/docker          baseline  ungated  ×1  effort medium · plugins review (skills, agents, commands, hooks, mcp)
 excluded: —
 image docker · claude-code · 1 evals
   base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)

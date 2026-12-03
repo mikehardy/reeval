@@ -1,9 +1,9 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { snapshots } from './evals/env.ts'
 
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({ files: { 'app/built.js': 'export const built = true\n' } }),
-  environments: snapshots,
+  environment: snapshots,
 })

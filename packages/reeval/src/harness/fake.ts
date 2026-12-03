@@ -14,7 +14,7 @@ import { type ResolvedMcpServer, skillFiles } from '../environment/resolve.ts'
 import { redactSecrets } from '../redact.ts'
 import { hasNetworkSession, InfraError, type Sandbox } from '../sandbox/types.ts'
 import { hostEnv } from '../secrets-file.ts'
-import type { FakeHarnessDescriptor, TrajectoryEvent } from '../types.ts'
+import type { FakeAgent, TrajectoryEvent } from '../types.ts'
 import { AGENTS, fakeBrokering, keyRejected, layoutOf, writePluginFiles } from './agents.ts'
 import { fakeBootstrapScript } from './fake-bootstrap.ts'
 import type { Harness } from './types.ts'
@@ -30,7 +30,7 @@ const lineCount = (text: string) =>
  * Where it takes them namespaced, it writes its layout's plugin files (Claude Code's settings)
  * and leaves the plugins' MCP servers to the plugins, as that agent does.
  */
-export const createFakeHarness = (descriptor: FakeHarnessDescriptor): Harness => {
+export const createFakeHarness = (descriptor: FakeAgent): Harness => {
   let starts = 0
   return {
     async start(sandbox, signal, { skills, workspaceSkills, mcp: all, plugins }, log) {
@@ -50,7 +50,7 @@ export const createFakeHarness = (descriptor: FakeHarnessDescriptor): Harness =>
       }
       const layout = layoutOf(descriptor)
       const brokered = descriptor.brokers ? await brokerKey(descriptor, sandbox, log) : undefined
-      if (descriptor.brokers && AGENTS[descriptor.layout ?? 'cursor'].bridgePort) {
+      if (descriptor.brokers && AGENTS[descriptor.layout ?? 'cursor']?.bridgePort) {
         await reachBridge(sandbox, signal, log)
       }
       const mcp = agentMcp(layout, all, plugins)
@@ -299,7 +299,7 @@ export const createFakeHarness = (descriptor: FakeHarnessDescriptor): Harness =>
  * endpoints, as a real adapter does, and returns the variable its `exec` steps get it in.
  */
 async function brokerKey(
-  descriptor: FakeHarnessDescriptor,
+  descriptor: FakeAgent,
   sandbox: Sandbox,
   log: AgentLog,
 ): Promise<Record<string, string>> {

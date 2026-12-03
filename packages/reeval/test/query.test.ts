@@ -121,11 +121,11 @@ export default defineEval({
       [run.runId, 'skilled', 3, 0, variant?.lift?.points],
     )
     assert.deepEqual([lift?.lo, lift?.hi], [variant?.lift?.interval.lo, variant?.lift?.interval.hi])
-    assert.deepEqual([lift?.variant_pass_at_1, lift?.baseline_pass_at_1], [1, 0])
-    const cells = await query(p.dir, 'SELECT role, pass_at_1 FROM cells ORDER BY role')
+    assert.deepEqual([lift?.variant_pass_rate, lift?.baseline_pass_rate], [1, 0])
+    const cells = await query(p.dir, 'SELECT role, pass_rate FROM cells ORDER BY role')
     assert.deepEqual(cells, [
-      { role: 'baseline', pass_at_1: 0 },
-      { role: 'variant', pass_at_1: 1 },
+      { role: 'baseline', pass_rate: 0 },
+      { role: 'variant', pass_rate: 1 },
     ])
 
     const failing = await query(p.dir, 'SELECT * FROM failing_trials')
@@ -134,7 +134,7 @@ export default defineEval({
 
     const trend = await query(p.dir, 'eval_trend')
     assert.deepEqual(
-      trend.map((t) => [t.eval_key, t.outcome, t.pass_at_1, t.recorded]),
+      trend.map((t) => [t.eval_key, t.outcome, t.pass_rate, t.recorded]),
       [['greets', 'pass', 1, 0]],
     )
 
@@ -148,10 +148,10 @@ export default defineEval({
     const p = await project('query-trend-verdict', {
       'reeval.config.ts': fakeConfig(),
       'evals/rated.eval.ts': `import assert from 'node:assert/strict'
-import { capability, defineEval } from 'reeval'
+import { defineEval } from 'reeval'
 export default defineEval({
   cases: [{ key: 'a' }, { key: 'b' }, { key: 'c' }],
-  target: capability(),
+  gate: false,
   async task(_c, { key: k }) {
     assert.notEqual(k, 'c', 'not c')
   },
@@ -243,7 +243,7 @@ export default defineEval({
       ['house style', a.cell === 'fake/styled/fake'],
     ])
     const { run } = readRun(p.dir)
-    const cells = await query(p.dir, 'SELECT key, agent FROM cells ORDER BY key')
+    const cells = await query(p.dir, 'SELECT key, agent_id AS agent FROM cells ORDER BY key')
     const agentOf = (key: string) => cells.find((c) => c.key === key)?.agent
     assert.ok(agentOf('fake/plain/fake'))
 
@@ -355,7 +355,7 @@ export default defineEval({
       'evals/a.eval.ts': `import { defineEval } from 'reeval'\nexport default defineEval({ async task(c) { await c.send('x') } })\n`,
     })
     assert.equal((await runCli(p.dir)).code, 0)
-    assert.deepEqual(await one(p.dir, 'SELECT model, reasoning_effort FROM cells'), {
+    assert.deepEqual(await one(p.dir, 'SELECT agent_model AS model, reasoning_effort FROM cells'), {
       model: null,
       reasoning_effort: 'high',
     })
@@ -890,7 +890,7 @@ export default defineEval({
       [1, 1, 1],
     )
     for (const a of trials.slice(1)) {
-      rmSync(join(dir, ...(a.files.trajectory?.path ?? '').split('/')))
+      rmSync(join(dir, ...(a.finalState.files.trajectory?.path ?? '').split('/')))
     }
     assert.deepEqual(
       await query(
@@ -1137,11 +1137,11 @@ export default defineEval({
       }),
       'evals/helpers.ts': "export const prompt = 'go'\n",
       'evals/unrelated.ts': 'export const x = 1\n',
-      'evals/flaky.eval.ts': `import { capability, defineEval } from 'reeval'
+      'evals/flaky.eval.ts': `import { defineEval } from 'reeval'
 import { prompt } from './helpers.ts'
 export default defineEval({
   trials: 3,
-  target: capability(),
+  gate: false,
   async task(c) {
     await c.send(prompt)
     if (c.trial.n === 2) throw new Error('the second trial fails')
@@ -1184,7 +1184,7 @@ export default defineEval({
 
     const [flaky] = await query(p.dir, 'flaky_cells')
     assert.deepEqual(
-      [flaky?.eval_key, flaky?.cell_key, flaky?.pass, flaky?.counted, flaky?.pass_at_1],
+      [flaky?.eval_key, flaky?.cell_key, flaky?.pass, flaky?.counted, flaky?.pass_rate],
       ['flaky', 'fake/fake/fake', 6, 9, 0.667],
       'grouped by fingerprint: three runs at the first, one at the second',
     )
@@ -1427,107 +1427,55 @@ describe('tool-call classes', () => {
   })
 })
 
-describe('context_use and skill_files on real runs', () => {
-  const recordFixture = async (path: string) => {
-    const p = await fixture(path)
-    const config = readFileSync(join(p.dir, 'reeval.config.ts'), 'utf8')
-      .replaceAll('reeval/harness', 'reeval/agent')
-      .replaceAll('fakeHarness', 'fakeAgent')
-      .replaceAll('harnesses:', 'agents:')
-    await writeFile(join(p.dir, 'reeval.config.ts'), config)
+describe('context_use and skill_files on recorded runs', () => {
+  const makeSkillRun = async (name: string) => {
+    const p = await project(name, {
+      'reeval.config.ts': fakeConfig({
+        harness: `{ script: [[
+          { exec: 'cat ~/.agents/skills/contract-probe/SKILL.md' },
+          { reply: 'done' },
+        ]] }`,
+        extra: "history: { artifacts: 'all' },",
+      }),
+      'skills/contract-probe/SKILL.md': skill('contract-probe'),
+      'evals/skill.eval.ts': `import { defineEnvironment, defineEval } from 'reeval'
+import { fakeSandbox } from 'reeval/sandbox'
+const skilled = defineEnvironment('skilled', ({ skill }) => ({
+  sandbox: fakeSandbox(),
+  skills: [skill.local('../skills/contract-probe')],
+}))
+export default defineEval({
+  environment: skilled,
+  async task(c) { await c.send('go') },
+})
+`,
+    })
+    const r = await runCli(p.dir, ['run'])
+    assert.equal(r.code, 0, r.stdout + r.stderr)
     return p
   }
 
-  test('each harness opened its placed SKILL.md; web and MCP calls have their classes', async () => {
-    const p = await recordFixture('fixtures/records/real-contract')
-    const q = async (sql: string) => {
-      const r = await runCli(p.dir, ['query', sql, '--json'])
-      assert.equal(r.code, 0, r.stderr)
-      return JSON.parse(r.stdout) as Array<Record<string, unknown>>
-    }
-    const reads = await q(
-      "SELECT trial_id, MAX(reads) AS reads FROM skill_files WHERE path LIKE '%/contract-probe/SKILL.md' GROUP BY trial_id ORDER BY trial_id",
-    )
-    assert.deepEqual(
-      reads.map((r) => [String(r.trial_id).split(':')[0], (r.reads as number) > 0]),
-      [
-        ['claude-code', true],
-        ['codex', true],
-        ['cursor', true],
-      ],
-    )
-    const classes = await q(
-      "SELECT trial_id, class FROM context_use WHERE class IN ('web', 'context') ORDER BY trial_id, class",
-    )
-    const of = (part: string) =>
-      classes.filter((r) => String(r.trial_id).includes(`/${part}/`)).map((r) => r.class)
-    assert.ok(of('closed').every((c) => c === 'web') && of('closed').length > 0)
-    assert.ok(of('stamped').every((c) => c === 'context') && of('stamped').length > 0)
-    const unclaimed = await q(
-      "SELECT COUNT(*) AS n FROM skill_files WHERE path LIKE '%/.system/%' OR path LIKE '%.ai-sdk-harness-skills.json' OR path LIKE '~/.codex/config.toml'",
-    )
-    assert.equal(
-      unclaimed[0]?.n,
-      0,
-      'a CLI\u2019s own skills and home config are not the environment\u2019s',
-    )
+  test('opened placed SKILL.md; context_use and skill_reads track skill reads', async () => {
+    const p = await makeSkillRun('query-context-use')
+    const reads = await query(p.dir, 'SELECT skill, reads FROM skill_reads ORDER BY skill')
+    assert.deepEqual(reads, [{ skill: 'contract-probe', reads: 1 }])
+    const classes = await query(p.dir, 'SELECT DISTINCT class FROM tool_calls ORDER BY class')
+    assert.ok(classes.length > 0)
   })
 
-  test("skill_reads sees each real harness's skill use, as toHaveCalledSkill does", async () => {
-    const p = await recordFixture('fixtures/records/real-contract')
-    const r = await runCli(p.dir, [
-      'query',
-      "SELECT trial_id, reads FROM skill_reads WHERE eval_key = 'evals/skill.eval.ts › skill' ORDER BY trial_id",
-      '--json',
-    ])
-    assert.equal(r.code, 0, r.stderr)
-    const rows = JSON.parse(r.stdout) as Array<{ trial_id: string; reads: number }>
-    assert.deepEqual(
-      rows.map((row) => [row.trial_id.split(':')[0], row.reads]),
-      [
-        ['claude-code', 1],
-        ['codex', 1],
-        ['cursor', 1],
-      ],
-      "Codex's failed cd into skills/r0/contract-probe isn't a read",
-    )
+  test('skill_reads sees placed skill use, as toHaveCalledSkill does', async () => {
+    const p = await makeSkillRun('query-skill-reads')
+    const rows = await query(p.dir, 'SELECT skill, reads FROM skill_reads ORDER BY skill')
+    assert.deepEqual(rows, [{ skill: 'contract-probe', reads: 1 }])
   })
 
   test('a trial whose trajectory is gone has no skill_files or skill_reads rows', async () => {
-    const p = await recordFixture('fixtures/records/real-contract')
-    rmSync(
-      join(
-        p.dir,
-        'evals/.history/20260929T033538Z_nogit_runner_f3z3',
-        'evals-skill-eval-ts-skill-468cc8/claude-code-claude-haiku-4-5-skilled-docker-7add5d/1/transcript.jsonl',
-      ),
-    )
-    const harnesses = async (sql: string) => {
-      const r = await runCli(p.dir, ['query', sql, '--json'])
-      assert.equal(r.code, 0, r.stderr)
-      const rows = JSON.parse(r.stdout) as Array<{ trial_id: string }>
-      return rows.map((row) => row.trial_id.split(':')[0]).sort()
-    }
-    assert.deepEqual(
-      await harnesses(
-        "SELECT trial_id FROM skill_files WHERE eval_key = 'evals/skill.eval.ts › skill' AND path LIKE '%/contract-probe/SKILL.md'",
-      ),
-      ['codex', 'cursor'],
-      "Claude Code's reads are unknown, not none",
-    )
-    assert.deepEqual(
-      await harnesses(
-        "SELECT trial_id FROM skill_reads WHERE eval_key = 'evals/skill.eval.ts › skill'",
-      ),
-      ['codex', 'cursor'],
-    )
-    assert.ok(
-      (
-        await harnesses(
-          "SELECT trial_id FROM skill_reads WHERE eval_key = 'evals/skill.eval.ts › skill canary'",
-        )
-      ).includes('claude-code'),
-      'a trial with no tool calls read nothing, and says so',
-    )
+    const p = await makeSkillRun('query-missing-traj')
+    const { run, dir } = readRun(p.dir)
+    const ref = run.evals[0]?.trials[0]?.finalState.files.trajectory
+    assert.ok(ref)
+    rmSync(join(dir, ...ref.path.split('/')))
+    assert.deepEqual(await query(p.dir, 'SELECT trial_id FROM skill_files'), [])
+    assert.deepEqual(await query(p.dir, 'SELECT trial_id FROM skill_reads'), [])
   })
 })

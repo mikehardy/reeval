@@ -1,4 +1,4 @@
-no profile · 2 evals · 2 cells · 2 trials
-greets  a/-/fake  baseline  gated any  ×1  gateway: a → direct
-pinned  b/-/fake  baseline  gated any  ×1  gateway: b → direct
+no suite · 2 evals · 2 cells · 2 trials
+greets  a/-/fake  baseline  ungated  ×1  gateway: a → direct
+pinned  b/-/fake  baseline  ungated  ×1  gateway: b → direct
 excluded: —

@@ -12,7 +12,7 @@ import {
 } from '@reeval/sandbox-docker'
 import { shellQuote as q } from '@reeval/sandbox-docker/process'
 import { fakeBootstrapId, fakeBootstrapScript } from '../harness/fake-bootstrap.ts'
-import type { HarnessDescriptor } from '../types.ts'
+import type { Agent } from '../types.ts'
 
 /**
  * What a harness bakes into a Tart image, or installs in a `boat()` VM as it starts: its name in
@@ -34,8 +34,8 @@ export type HarnessBake = {
 }
 
 /** The bake `harness` needs in `tart()` or `boat()`; null for a fake agent with nothing to install. */
-export function harnessBake(harness: HarnessDescriptor): HarnessBake | null {
-  if (harness.kind === 'fake') {
+export function harnessBake(harness: Agent): HarnessBake | null {
+  if (harness.harness === 'fake') {
     const command = harness.bootstrap
     if (!command) return null
     return {
@@ -55,7 +55,7 @@ export function harnessBake(harness: HarnessDescriptor): HarnessBake | null {
       },
     }
   }
-  const kind = harness.kind
+  const kind = harness.harness
   if (!isBakedHarness(kind)) return null
   const setup = setupOf(kind)
   return {

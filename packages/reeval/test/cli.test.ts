@@ -135,7 +135,7 @@ describe('cli', () => {
 
   test('only the commands that take a run say how to name one', () => {
     const ref = /^A run is latest, latest~N, /m
-    for (const path of [['show'], ['compare'], ['explain'], ['studio'], ['studio', 'share']]) {
+    for (const path of [['show'], ['diff'], ['explain'], ['studio'], ['studio', 'share']]) {
       assert.match(commandHelpText('V', path), ref, path.join(' '))
     }
     for (const path of [['run'], ['doctor'], ['image', 'build'], ['query']]) {
@@ -159,7 +159,7 @@ describe('cli', () => {
     const status = { signedIn: { email: 'ada@example.com' }, project: 'prj_1', config: false }
     const wide = homeScreen('1.2.3', status, { tty: true, color: false, columns: 100 })
     assert.match(wide, /^███ .* {4}reeval v1\.2\.3$/m)
-    assert.match(wide, /^███ .* {4}Evaluation runner for SDKs, CLIs, MCP servers, and docs\.$/m)
+    assert.match(wide, /^███ .* {4}Evaluation harness for SDKs, CLIs, MCP servers, and docs\.$/m)
     assert.match(wide, /^ {2}Signed in as ada@example\.com\n {2}Linked to project prj_1$/m)
     assert.match(wide, /^ {2}reeval doctor {4}Check your environment setup$/m)
     assert.match(wide, /\nRun reeval --help to see every command$/)
@@ -171,7 +171,7 @@ describe('cli', () => {
       assert.doesNotMatch(plain, /█/)
       assert.match(
         plain,
-        /^reeval v1\.2\.3\nEvaluation runner for SDKs, CLIs, MCP servers, and docs\.\n/,
+        /^reeval v1\.2\.3\nEvaluation harness for SDKs, CLIs, MCP servers, and docs\.\n/,
       )
     }
     assert.match(wide, /^\n {8}▄▄████▄▄\n/)
@@ -206,7 +206,7 @@ describe('cli', () => {
     assert.doesNotMatch(hidden, /login|whoami|link|signed in/i)
     assert.match(
       hidden,
-      /^Evaluation runner for SDKs, CLIs, MCP servers, and docs\.\n\nTry next\n/m,
+      /^Evaluation harness for SDKs, CLIs, MCP servers, and docs\.\n\nTry next\n/m,
     )
   })
 
@@ -245,7 +245,7 @@ describe('cli', () => {
     assert.equal(
       bare.stdout,
       `reeval v${version}
-Evaluation runner for SDKs, CLIs, MCP servers, and docs.
+Evaluation harness for SDKs, CLIs, MCP servers, and docs.
 
 Try next
   reeval run       Run the evals
@@ -316,14 +316,22 @@ Run reeval --help to see every command
       positionals: ['query', sql],
       values: { json: true },
     })
-    assert.deepEqual(parseCli(['compare', 'a', 'b']).positionals, ['compare', 'a', 'b'])
+    assert.deepEqual(parseCli(['diff', 'a', 'b']).positionals, ['diff', 'a', 'b'])
     assert.deepEqual(parseCli(['image', 'build', 'x', 'y', '--dry-run']), {
       positionals: ['image', 'build', 'x', 'y'],
       values: { 'dry-run': true },
     })
-    assert.deepEqual(parseCli(['image', 'build', 'x', '--profile', 'nightly', '--dry-run']), {
+    assert.deepEqual(parseCli(['image', 'build', 'x', '--suite', 'nightly', '--dry-run']), {
       positionals: ['image', 'build', 'x'],
-      values: { profile: 'nightly', 'dry-run': true },
+      values: { suite: 'nightly', 'dry-run': true },
+    })
+    assert.deepEqual(parseCli(['run', '-s', 'smoke']), {
+      positionals: ['run'],
+      values: { suite: 'smoke' },
+    })
+    assert.deepEqual(parseCli(['run', '--no-suite']), {
+      positionals: ['run'],
+      values: { 'no-suite': true },
     })
     assert.deepEqual(
       parseCli(['image', 'clean', '--provider', 'boat', '--older-than', '14d', '--all']),
@@ -419,7 +427,8 @@ Run reeval --help to see every command
     usage(['studio', '--no-token'], /^Unknown option '--no-token'\. Did you mean --no-open\?/)
     usage(['clean', 'extra'], /^reeval clean takes no arguments \(got extra\)$/)
     usage(['show', 'a', 'b'], /^reeval show takes at most 1 argument \(got a b\)$/)
-    usage(['compare', 'a', 'b', 'c'], /^reeval compare takes at most 2 arguments \(got a b c\)$/)
+    usage(['diff', 'a', 'b', 'c'], /^reeval diff takes at most 2 arguments \(got a b c\)$/)
+    usage(['run', '--profile', 'nightly'], /^--profile was removed in favor of --suite/)
     usage(['studio', 'a', 'b'], /^reeval studio takes at most 1 argument \(got a b\)$/)
     usage(['mcp', 'x'], /^reeval mcp takes no arguments \(got x\)$/)
     usage(['mcp', '--json'], /^--json isn't an option of reeval mcp\b/)
@@ -474,6 +483,8 @@ Run reeval --help to see every command
         /^reeval: --port isn't an option of reeval run\. Run reeval --help\.\n$/,
       ],
       [['show', 'a', 'b'], /^reeval: reeval show takes at most 1 argument \(got a b\)\n$/],
+      [['compare', 'a', 'b'], /Unknown command "compare"\. Use "reeval diff" to compare runs\./],
+      [['run', '--profile', 'ci'], /--profile was removed in favor of --suite/],
     ]
     await Promise.all(
       cases.map(async ([argv, stderr]) => {
@@ -482,6 +493,11 @@ Run reeval --help to see every command
         assert.match(r.stderr, stderr, argv.join(' '))
       }),
     )
+    const envProfile = await runCli(p.dir, ['run', '--dry-run'], {
+      env: { REEVAL_PROFILE: 'ci' },
+    })
+    assert.equal(envProfile.code, 2, envProfile.stderr)
+    assert.match(envProfile.stderr, /REEVAL_PROFILE was removed/)
   })
 
   test('run and image build without a config file exit 2', async () => {

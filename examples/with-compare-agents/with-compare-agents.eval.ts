@@ -3,7 +3,7 @@ import { claudeCode, codex } from 'reeval/agent'
 import { hasFile, succeeded } from 'reeval/graders'
 
 const math = defineEnvironment('math', ({ directory }) => ({ files: directory('./project') }))
-const withJsdoc = math.extendEnvironment('jsdoc', ({ skill }) => ({
+const withJsdoc = math.extend('jsdoc', ({ skill }) => ({
   skills: [skill.local('./skills/jsdoc')],
 }))
 

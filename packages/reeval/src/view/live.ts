@@ -8,7 +8,7 @@ import { fillDefaults, upgradedLiveProgress } from './record.ts'
 
 /** The progress file's name inside the run's staging directory. */
 export const LIVE_FILE = 'live.json'
-export const LIVE_SCHEMA_VERSION = 2
+export const LIVE_SCHEMA_VERSION = 3
 
 /** Where a trial is: waiting, running, or finished with its outcome. */
 export type LiveStatus = 'queued' | 'running' | 'pass' | 'fail' | 'infra_error' | 'skipped'
@@ -41,7 +41,7 @@ export type LiveCounts = {
 export type LivePhase = 'running' | 'cancelling' | 'finishing'
 
 export type LiveProgress = {
-  schemaVersion: 2
+  schemaVersion: 3
   runId: string
   startedAt: string
   /** The `reeval run` process and the host it runs on, so a killed run can be told apart. */
@@ -118,15 +118,15 @@ const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str)
 /** A saved invocation, or undefined when it isn't one; its numbers are whole and at least 1. */
 export function readableInvocation(v: unknown): RunInvocation | undefined {
   if (!isObj(v)) return undefined
-  const { trials, profile, concurrency, filters, tags, traits, events } = v
+  const { trials, suite, concurrency, filters, tags, traits, events } = v
   const count = (n: unknown) => n === undefined || (Number.isInteger(n) && (n as number) >= 1)
-  if (!count(trials) || !count(concurrency) || !(profile === undefined || str(profile)))
+  if (!count(trials) || !count(concurrency) || !(suite === undefined || str(suite)))
     return undefined
   if (!strings(filters) || !strings(tags)) return undefined
   if (!(traits === undefined || strings(traits))) return undefined
   return {
     ...(trials === undefined ? {} : { trials: trials as number }),
-    ...(profile === undefined ? {} : { profile }),
+    ...(suite === undefined ? {} : { suite }),
     ...(concurrency === undefined ? {} : { concurrency: concurrency as number }),
     filters,
     tags,

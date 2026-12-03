@@ -942,7 +942,7 @@ describe('reeval cloud push --out and --json', () => {
     writeFileSync(
       join(staging, 'live.json'),
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 3,
         runId: id,
         startedAt: now,
         pid: process.pid,
@@ -1223,11 +1223,9 @@ describe('reeval studio share from a remote history store', () => {
     s3 = await fakeS3()
     dir = await linkedProject(
       'studio-share-store',
-      `profiles: {
-    ci: { history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'ci' } } },
-  },`,
+      `history: { store: { kind: 's3', bucket: '${s3.bucket}', endpoint: '${s3.url}', prefix: 'ci' } },`,
     )
-    const run = await runCli(dir, ['run', '--profile', 'ci', '--record'], { env: keys() })
+    const run = await runCli(dir, ['run', '--record'], { env: keys() })
     assert.equal(run.code, 0, run.stdout + run.stderr)
     runId = readdirSync(join(dir, '.reeval', 'runs'))
       .find((f) => f.endsWith('.json'))
@@ -1242,13 +1240,13 @@ describe('reeval studio share from a remote history store', () => {
     try {
       const env = { ...envFor(p.base), ...keys() }
       const pulled = s3.requests.length
-      const offline = await runCli(dir, ['studio', 'share', '--profile', 'ci', '--offline'], {
+      const offline = await runCli(dir, ['studio', 'share', '--offline'], {
         env,
       })
       assert.equal(offline.code, 2, offline.stdout + offline.stderr)
       assert.equal(s3.requests.length, pulled, 'no request to the store')
       assert.deepEqual(p.seen, [])
-      const r = await runCli(dir, ['studio', 'share', '--profile', 'ci'], { env })
+      const r = await runCli(dir, ['studio', 'share'], { env })
       assert.equal(r.code, 0, r.stdout + r.stderr)
       assert.ok(s3.requests.length > pulled)
       assert.match(r.stdout, new RegExp(`Shared ${runId} \\(report, team\\)`))
@@ -1263,15 +1261,11 @@ describe('reeval studio share from a remote history store', () => {
       const env = { ...envFor(p.base), ...keys() }
       rmSync(join(dir, '.reeval/store'), { recursive: true, force: true })
       const before = s3.requests.length
-      const listed = await runCli(dir, ['studio', 'share', '--profile', 'ci', '--list'], { env })
+      const listed = await runCli(dir, ['studio', 'share', '--list'], { env })
       assert.equal(listed.code, 0, listed.stdout + listed.stderr)
-      const revoked = await runCli(
-        dir,
-        ['studio', 'share', '--profile', 'ci', '--revoke', 'nope'],
-        {
-          env,
-        },
-      )
+      const revoked = await runCli(dir, ['studio', 'share', '--revoke', 'nope'], {
+        env,
+      })
       assert.equal(revoked.code, 2, revoked.stdout + revoked.stderr)
       assert.match(revoked.stderr, /refused to revoke share nope: No such share\./)
       assert.equal(s3.requests.length, before)

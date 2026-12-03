@@ -8,7 +8,7 @@ import { configPathFor, loadConfig } from '../config.ts'
 import { parseTrialKey, trialDebugDir } from '../debug/files.ts'
 import type { DoctorReport } from '../doctor.ts'
 import { inCI, loadEnvFiles } from '../env.ts'
-import { environmentSandbox, placedSandbox, profileSandbox } from '../environment.ts'
+import { environmentSandbox, placedSandbox } from '../environment.ts'
 import { UsageError } from '../errors.ts'
 import type { RunRecord, TrialRecord } from '../history/types.ts'
 import { SECRET_NAME } from '../redact.ts'
@@ -83,25 +83,25 @@ function placedKind(...args: Parameters<typeof placedSandbox>): string {
 
 /** The config's keys and the kinds it uses; no value, model or path from it. */
 export function configShape(config: ResolvedConfig): NonNullable<ReportBundle['config']> {
-  const harnesses = new Set(config.harness.map((h) => h.kind))
+  const harnesses = new Set(config.agents.map((h) => h.harness))
   const sandboxes = new Set(
-    (config.environments.length ? config.environments : [undefined]).map((e) =>
+    (config.environment.length ? config.environment : [undefined]).map((e) =>
       placedKind(environmentSandbox(e, config.sandbox), config),
     ),
   )
-  for (const profile of Object.values(config.profiles)) {
-    for (const h of [profile.defaults?.agents ?? []].flat()) harnesses.add(h.kind)
-    sandboxes.add(placedKind(profileSandbox(config, profile.defaults), config, profile))
+  for (const suite of Object.values(config.suites)) {
+    if (suite.agents?.kind === 'descriptors') {
+      for (const h of suite.agents.agents) harnesses.add(h.harness)
+    }
   }
   return {
     file: config.file,
     optionKeys: [...(config.optionKeys ?? [])].sort(),
     harnesses: [...harnesses],
     sandboxes: [...sandboxes],
-    profiles: Object.entries(config.profiles).map(([name, p]) => ({
+    suites: Object.entries(config.suites).map(([name, s]) => ({
       name,
-      keys: Object.keys(p).sort(),
-      defaults: Object.keys(p.defaults ?? {}).sort(),
+      keys: Object.keys(s).sort(),
     })),
   }
 }

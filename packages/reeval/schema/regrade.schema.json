@@ -529,7 +529,7 @@
           "type": "string"
         },
         "schemaVersion": {
-          "const": 2
+          "const": 3
         },
         "trials": {
           "type": "array",
@@ -618,5 +618,5 @@
       "required": ["kind", "message"]
     }
   },
-  "x-schemaVersion": 2
+  "x-schemaVersion": 3
 }

@@ -1,0 +1,25 @@
+{
+  "kind": "reeval-remarks",
+  "schemaVersion": 2,
+  "runId": "20261202T162059Z_67e0d3a_cursor-agent_r29a",
+  "createdAt": "2026-12-02T16:21:11.720Z",
+  "remarks": [
+    {
+      "id": "4b9d0ead79fb8404ef354c0d494996f5da2675532b63a858b51add0e61225ca2",
+      "evalId": "cases",
+      "kind": "too-few-trials",
+      "severity": "concern",
+      "text": "The with-house-greeting variant, paired over 2 cases: better, but a paired lift needs 6 cases that differ between the environments to hold. It runs 2.3× faster, but 2 cases can't confirm it; 5 is the least that can.",
+      "brief": "Too few cases differ between the environments for the paired lift to hold; add cases at evals/cases.eval.ts to confirm it. So far, with-house-greeting runs 2.3× faster.",
+      "evidence": [
+        "cases/fake+with-house-greeting+docker"
+      ],
+      "fix": {
+        "at": "source:evals/cases.eval.ts",
+        "edit": "add cases, so 6 or more can differ between the environments"
+      },
+      "firstSeenRun": "20261202T162059Z_67e0d3a_cursor-agent_r29a",
+      "printed": true
+    }
+  ]
+}

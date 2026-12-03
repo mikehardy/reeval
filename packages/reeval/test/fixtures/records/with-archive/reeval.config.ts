@@ -1,15 +1,15 @@
 import { defineConfig, defineEnvironment } from 'reeval'
-import { fakeHarness } from 'reeval/harness'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeAgent } from 'reeval/agent'
+import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 
-// A record corpus entry (the corpus recipe with each run's history archive), recorded by reeval 0.22.0 at baf4529f.
+// A record corpus entry (v1.0 with archive), recorded by reeval 0.31.0 at dcb68e1f6.
 // Don't re-record it: test/corpus.test.ts reads it to prove this shape still loads.
 export default defineConfig({
-  harnesses: fakeHarness(),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  analysis: {
-    model: fakeAnalysis({
+  agents: fakeAgent(),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  explain: {
+    model: fakeExplain({
       output: () => ({
         tldr: 'corpus',
         whatHappened: [],

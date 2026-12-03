@@ -1,4 +1,3 @@
-import { blocks } from '../target.ts'
 import { formatDuration } from '../text.ts'
 import type { Outcome } from '../types.ts'
 import { render } from '../ui/layout.ts'
@@ -132,7 +131,7 @@ export function history(
       const seen = new Map<string, string>()
       runs.forEach((run, i) => {
         const e = run.evals.find((x) => x.id === id)
-        const notGated = (e?.outcome === 'pass' || e?.outcome === 'fail') && !blocks(e.target)
+        const notGated = (e?.outcome === 'pass' || e?.outcome === 'fail') && !e.gated
         row.outcomes.push(notGated ? 'not_gated' : (e?.outcome ?? null))
         if (!e) return
         if (cellsChanged(seen, id, e.cells)) row.drift.push(i)

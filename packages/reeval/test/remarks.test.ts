@@ -96,10 +96,10 @@ export default defineEval({
 `
 
 /** An eval whose target only reports, whose body throws on every trial but the last of 3. */
-const throwingEval = `import { capability, defineEval } from 'reeval'
+const throwingEval = `import { defineEval } from 'reeval'
 export default defineEval({
   trials: 3,
-  target: capability(),
+  gate: false,
   async task(c) {
     await c.send('go')
     if (c.trial.n < 3) throw new Error('no pick file')
@@ -269,7 +269,7 @@ export default defineEval({
       'evals/serves.eval.ts': `import assert from 'node:assert/strict'
 import { defineEnvironment, defineEval } from 'reeval'
 const server = defineEnvironment('server', ({ secret }) => ({
-  env: { CHECK_TOKEN: secret({ to: 'checks', optional: true }) },
+  env: { CHECK_TOKEN: secret({ to: 'graders', optional: true }) },
 }))
 export default defineEval({
   trials: 2,
@@ -619,7 +619,7 @@ describe('remark thresholds', () => {
     assert.equal(remark?.severity, 'concern')
     assert.equal(
       remark?.text,
-      `Setup left "sleep 600" running with CHECK_TOKEN, a to: 'checks' secret without hosts, in its environment, so the agent can read the real value from that process.`,
+      `Setup left "sleep 600" running with CHECK_TOKEN, a to: 'graders' secret without hosts, in its environment, so the agent can read the real value from that process.`,
     )
     assert.match(
       remark?.fix.edit ?? '',
@@ -630,7 +630,7 @@ describe('remark thresholds', () => {
     const [both] = raise(left([sleep], [server]), NO_HISTORY)
     assert.equal(
       both?.text,
-      `Setup left "sleep 600" (and 1 more) running with CHECK_TOKEN, API_TOKEN, to: 'checks' secrets without hosts, in their environment in 2 trials, so the agent can read the real value from those processes.`,
+      `Setup left "sleep 600" (and 1 more) running with CHECK_TOKEN, API_TOKEN, to: 'graders' secrets without hosts, in their environment in 2 trials, so the agent can read the real value from those processes.`,
     )
     assert.equal(both?.evidence.length, 2)
   })
@@ -721,7 +721,10 @@ describe('remark thresholds', () => {
     )
     const gated = structuredClone(record)
     for (const c of gated.evals[0]?.cells ?? []) c.gate = 'all'
-    if (gated.evals[0]) gated.evals[0].target = { kind: 'regression', threshold: 1 }
+    if (gated.evals[0]) {
+      gated.evals[0].gated = true
+      gated.evals[0].gates = [{ kind: 'all-pass', label: 'allPass()', source: 'eval' }]
+    }
     assert.deepEqual(kinds(gated, NO_HISTORY), [], 'a blocking eval fails on it instead')
   })
 

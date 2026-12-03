@@ -31,7 +31,7 @@ const unreachable = (id: string): RemoteEngine =>
 
 test("a machine that can't be reached is its own infra error, not the recipe's", async () => {
   const recipe = { install: ['true'] }
-  const harness = { kind: 'fake' } as const
+  const harness = { harness: 'fake' } as const
   const fail = (id: string) =>
     imageOnMachine(
       recipe,

@@ -23,7 +23,6 @@ import { handshakeTimeoutLines, timeoutRun } from '../src/studio/command.ts'
 import { startStudio } from '../src/studio/index.ts'
 import { createStudioApi } from '../src/studio/server.ts'
 import { listHeaders, type StudioSource } from '../src/studio/source.ts'
-import { capability } from '../src/target.ts'
 import {
   activityLabel,
   answerRows,
@@ -66,7 +65,6 @@ import {
 } from '../src/view/index.ts'
 import { readableRunReport } from '../src/view/report/index.ts'
 import { baseEnv, fakeConfig, pkgRoot, project, runCli } from './helpers.ts'
-import { e2eNewlineAnswer, realTrials } from './support/real-runs.ts'
 
 const RUN = '20260924T220414Z_f7e1b53_elliot-hesp_k3f9'
 
@@ -112,7 +110,7 @@ before(async () => {
     'reeval.config.ts': fakeConfig({
       harness: agent,
       extra:
-        "analysis: { model: { kind: 'fake-analysis', vote: 'A' } }, history: { artifacts: 'all' },",
+        "explain: { model: { kind: 'fake-explain', vote: 'A' } }, history: { artifacts: 'all' },",
     }),
     'evals/hello.eval.ts': evalFile,
     'reeval.fail.config.ts': fakeConfig({
@@ -203,30 +201,25 @@ export default defineEval({
   })
 
   test('the outcome follows the status too', () => {
-    const pass = [{ outcome: 'pass' as const }]
+    const pass = [{ outcome: 'pass' as const, gated: true }]
     assert.equal(runOutcome({ status: 'complete', evals: pass }), 'pass')
     assert.equal(runOutcome({ status: 'budget', evals: pass }), 'fail')
     assert.equal(runOutcome({ status: 'interrupted', evals: pass }), 'skipped')
-    const missed = { outcome: 'fail' as const, target: capability() }
     assert.equal(
-      runOutcome({ status: 'complete', evals: [missed] }),
-      'pass',
-      "a target that doesn't block",
-    )
-    assert.equal(
-      runOutcome({
-        status: 'complete',
-        evals: [{ ...missed, target: capability(1, { blocking: true }) }],
-      }),
+      runOutcome({ status: 'complete', evals: [{ outcome: 'fail' as const, gated: true }] }),
       'fail',
     )
     assert.equal(
-      runOutcome({ status: 'complete', evals: [...pass, { outcome: 'infra_error' }] }),
+      runOutcome({ status: 'complete', evals: [...pass, { outcome: 'infra_error', gated: true }] }),
       'infra_error',
     )
     const errors = ['stray rejection']
     assert.equal(
-      runOutcome({ status: 'complete', evals: [...pass, { outcome: 'infra_error' }], errors }),
+      runOutcome({
+        status: 'complete',
+        evals: [...pass, { outcome: 'infra_error', gated: true }],
+        errors,
+      }),
       'fail',
     )
     assert.equal(runOutcome({ status: 'interrupted', evals: pass, errors }), 'skipped')
@@ -461,7 +454,7 @@ describe('view-models over a real history', () => {
         n,
         outcome,
         usage,
-        changedFiles: [],
+        finalState: { changedFiles: [], files: {} },
         judgements: [
           j('login', login, login === 'pass' ? 0.9 : 0.2, '0:login'),
           j('checkout', 'fail', 0.1, '1:checkout'),
@@ -712,13 +705,43 @@ describe('view-models over a real history', () => {
     assert.equal(rows[0]?.answers[0]?.input, 'e/c/1/questions/1.json')
   })
 
-  test("compare answers over real harnesses' diffs (real-e2e-pairs), a failed one and one with no pairs", async () => {
-    const [real] = realTrials('real-e2e-pairs')
-    assert.ok(real)
-    const answer = await e2eNewlineAnswer()
+  test('compare answers over multi-harness diffs, a failed one and one with no pairs', async () => {
+    const { pairsOf } = await import('../src/compare/pairs.ts')
+    const { answerQuestion } = await import('../src/compare/questions.ts')
+    const noNewline =
+      '--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hello\n\\ No newline at end of file\n'
+    const withNewline = '--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hello\n'
+    const sides = (['cursor', 'codex', 'claude-code'] as const).flatMap((harness) =>
+      (['first-run', 'second-run'] as const).map((environment) => ({
+        harness,
+        environment,
+        run: 1,
+        diff: harness === 'codex' ? withNewline : noNewline,
+        checksPassed: true,
+        turns: [{ prompt: 'say hello' }],
+        id: `${harness}/${environment}#1`,
+      })),
+    )
+    const answer = await answerQuestion({
+      question: 'Which ends hello.txt with a newline?',
+      model: {
+        kind: 'fake-explain',
+        vote: (p) => {
+          const a = !(p.a.diff ?? '').includes('No newline at end of file')
+          const b = !(p.b.diff ?? '').includes('No newline at end of file')
+          return a === b ? 'tie' : a ? 'A' : 'B'
+        },
+      },
+      pairs: pairsOf(sides),
+      maxInputTokens: 20_000,
+      maxOutputTokens: 100,
+      state: { task: true, diff: true },
+    })
     const failed = { ...answer, question: 'Which is shorter?', votes: [], rates: [], error: '429' }
     const none = { ...answer, question: 'Which is kinder?', votes: [], rates: [] }
-    const rows = answerRows({ ...real.eval, answers: [answer, failed, none] })
+    const sampleEval = (records.get(headers[0]?.runId as string) as RunRecord)
+      .evals[0] as RunRecord['evals'][number]
+    const rows = answerRows({ ...sampleEval, answers: [answer, failed, none] })
     assert.deepEqual(
       rows.map((r) => [r.question, r.votes, r.ties, r.error, r.noPairs]),
       [
@@ -765,7 +788,7 @@ describe('view-models over a real history', () => {
 
   test('trajectories parse into turns and events, skipping broken lines', async () => {
     const run = records.get(headers[0]?.runId as string) as RunRecord
-    const ref = run.evals[0]?.trials[0]?.files.trajectory
+    const ref = run.evals[0]?.trials[0]?.finalState.files.trajectory
     assert.ok(ref)
     const text = await readFile(join(source.historyDir, run.runId, ref.path), 'utf8')
     const items = trajectoryItems(parseTrajectory(`${text}{"truncated`))
@@ -1073,7 +1096,7 @@ describe('studio data server', () => {
     const api = await paired()
     const runId = headers[0]?.runId as string
     const record = records.get(runId) as RunRecord
-    const trajectory = record.evals[0]?.trials[0]?.files.trajectory?.path as string
+    const trajectory = record.evals[0]?.trials[0]?.finalState.files.trajectory?.path as string
     const routes = [
       studioPaths.handshake(),
       studioPaths.runs(),
@@ -1435,31 +1458,67 @@ describe('studio data server', () => {
   })
 
   test('the report reads no sidecar through a symlink, as the artifacts route serves none', async () => {
-    const corpusRun = (entry: string, run: string) =>
-      join(pkgRoot, 'test/fixtures/records', entry, 'evals/.history', run)
     const root = await mkdtemp(join(tmpdir(), 'reeval-studio-inputs-'))
     const history = join(root, 'evals/.history')
     const runDir = join(history, 'run')
-    await cp(corpusRun('with-capture-page', '20261029T001335Z_nogit_cursor-agent_y6rf'), runDir, {
-      recursive: true,
-    })
+    mkdirSync(join(runDir, 'e/c/1'), { recursive: true })
+    const page = (url: string) =>
+      JSON.stringify({
+        kind: 'reeval-capture-page',
+        schemaVersion: 1,
+        url,
+        status: 200,
+        title: 'ok',
+        console: [],
+        pageErrors: [],
+        failedRequests: [],
+        viewport: { width: 1280, height: 720 },
+      })
+    writeFileSync(join(runDir, 'e/c/1/a.capture.json'), page('http://127.0.0.1/a'))
+    writeFileSync(join(runDir, 'e/c/1/b.capture.json'), page('http://127.0.0.1/b'))
     const outside = join(root, 'outside')
-    mkdirSync(join(outside, 'analysis'), { recursive: true })
-    await cp(
-      join(
-        corpusRun('with-observations', '20261030T183503Z_7e9208f_cursor-agent_c479'),
-        'remarks.json',
-      ),
+    mkdirSync(join(outside, 'explain'), { recursive: true })
+    writeFileSync(
       join(outside, 'remarks.json'),
+      JSON.stringify({ kind: 'reeval-remarks', schemaVersion: 1, runId: 'run', remarks: [] }),
     )
-    const analysis = '20260928T070751Z_cursor-agent_8d27d0ce.json'
-    await cp(
-      join(
-        corpusRun('before-workspace', '20260928T070748Z_37aef1d_cursor-agent_h9qy'),
-        'analysis',
-        analysis,
-      ),
-      join(outside, 'analysis', analysis),
+    const explanation = '20260928T070751Z_cursor-agent_8d27d0ce.json'
+    writeFileSync(
+      join(outside, 'explain', explanation),
+      JSON.stringify({
+        kind: 'reeval-explain',
+        schemaVersion: 3,
+        scope: { kind: 'run', head: 'run', base: null, evals: null },
+        anchor: 'run',
+        inputs: { records: [], digestVersion: 16, digestHash: '0'.repeat(64) },
+        promptVersion: 'explain-v15',
+        model: 'fake',
+        resolvedModel: null,
+        route: 'fake',
+        usage: { inputTokens: null, outputTokens: null },
+        latencyMs: 1,
+        createdAt: '2026-09-28T07:07:51.000Z',
+        author: 'test',
+        validation: {
+          citations: 0,
+          invalid: [],
+          dropped: 0,
+          commands: 0,
+          invalidCommands: [],
+          unverifiedNumbers: 0,
+        },
+        explain: {
+          tldr: 'ok',
+          whatHappened: [],
+          results: [],
+          why: [],
+          anomalies: [],
+          actions: [],
+          confidence: { overall: 'high', why: 'ok' },
+        },
+        trials: {},
+        cited: {},
+      }),
     )
     const captures = readdirSync(runDir, { recursive: true, encoding: 'utf8' }).filter((f) =>
       f.endsWith('.capture.json'),
@@ -1470,31 +1529,31 @@ describe('studio data server', () => {
     const inside = await readReportInputs(runDir)
     assert.equal(inside.pages?.size, captures.length)
     await cp(join(outside, 'remarks.json'), join(runDir, 'remarks.json'))
-    await cp(join(outside, 'analysis'), join(runDir, 'analysis'), { recursive: true })
+    await cp(join(outside, 'explain'), join(runDir, 'explain'), { recursive: true })
     const real = await readReportInputs(runDir)
     assert.ok(real.remarks, 'remarks in the run are read')
-    assert.ok(real.analysis, 'an analysis in the run is read')
+    assert.ok(real.explanation, 'an explanation in the run is read')
 
     rmSync(join(runDir, 'remarks.json'))
-    rmSync(join(runDir, 'analysis'), { recursive: true })
+    rmSync(join(runDir, 'explain'), { recursive: true })
     await symlink(join(outside, 'remarks.json'), join(runDir, 'remarks.json'))
-    await symlink(join(outside, 'analysis'), join(runDir, 'analysis'))
+    await symlink(join(outside, 'explain'), join(runDir, 'explain'))
     await cp(join(runDir, linkedCapture), join(outside, 'page.capture.json'))
     rmSync(join(runDir, linkedCapture))
     await symlink(join(outside, 'page.capture.json'), join(runDir, linkedCapture))
     const linked = await readReportInputs(runDir)
     assert.equal(linked.remarks, null, 'remarks through a symlink')
-    assert.equal(linked.analysis, null, 'an analysis folder through a symlink')
+    assert.equal(linked.explanation, null, 'an explain folder through a symlink')
     assert.equal(linked.pages?.size, captures.length - 1, 'a capture page through a symlink')
     assert.equal(linked.pages?.has(linkedCapture.split('\\').join('/')), false)
 
-    rmSync(join(runDir, 'analysis'))
-    mkdirSync(join(runDir, 'analysis'))
-    await symlink(join(outside, 'analysis', analysis), join(runDir, 'analysis', analysis))
+    rmSync(join(runDir, 'explain'))
+    mkdirSync(join(runDir, 'explain'))
+    await symlink(join(outside, 'explain', explanation), join(runDir, 'explain', explanation))
     assert.equal(
-      (await readReportInputs(runDir)).analysis,
+      (await readReportInputs(runDir)).explanation,
       null,
-      'an analysis file through a symlink',
+      'an explain file through a symlink',
     )
 
     const linkedRun = join(history, 'linked')
@@ -1512,18 +1571,18 @@ describe('studio data server', () => {
     const runId = headers.find((h) => existsSync(join(source.historyDir, `${h.runId}.json`)))
       ?.runId as string
     assert.ok(runId, 'a recorded run')
-    const folder = join(fresh.historyDir, runId, 'analysis')
+    const folder = join(fresh.historyDir, runId, 'explain')
     mkdirSync(folder, { recursive: true })
     for (const [name, text] of Object.entries({
       'a.json': '{}',
       'b.json': '[]',
       'c.json': 'null',
-      'd.json': '{"kind": "reeval-analysis"}',
-      'e.json': '{"kind": "reeval-analysis", "schemaVersion": 1, "analysis": {}}',
+      'd.json': '{"kind": "reeval-explain"}',
+      'e.json': '{"kind": "reeval-explain", "schemaVersion": 3, "explain": {}}',
     })) {
       writeFileSync(join(folder, name), text)
     }
-    assert.equal((await readReportInputs(join(fresh.historyDir, runId))).analysis, null)
+    assert.equal((await readReportInputs(join(fresh.historyDir, runId))).explanation, null)
     const api = await paired(fresh)
     const { index } = await servedReport(api.get, runId)
     assert.equal(index.runId, runId)

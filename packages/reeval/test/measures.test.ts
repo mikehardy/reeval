@@ -25,7 +25,7 @@ const trial = (cell: string, t: Try, i: number) => ({
   outcome: t.pass === false ? 'fail' : 'pass',
   timings: { agentMs: t.ms ?? 1000 },
   activity: { tools: t.tools ?? 5, fileEdits: 1 },
-  changedFiles: [],
+  finalState: { changedFiles: [], files: {} },
   usage: { input: t.tokens ?? 1000, output: 0, cacheRead: 0, cacheWrite: 0 },
   judgements:
     t.score === undefined

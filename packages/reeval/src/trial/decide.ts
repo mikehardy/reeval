@@ -58,7 +58,7 @@ function modelOf(call: DecideModel | undefined): DecideModel | undefined {
   const { config } = getRunContext()
   if (call !== undefined) return call
   if (config.decide.model !== undefined) return config.decide.model
-  return typeof config.analysis.model === 'string' ? config.analysis.model : undefined
+  return typeof config.explain.model === 'string' ? config.explain.model : undefined
 }
 
 /** Bytes of a file part's data, when it carries them rather than a URL or a provider reference. */
@@ -177,7 +177,7 @@ export function decider(a: Trial): TrialContext['decide'] {
     if (a.signal.aborted) {
       throw new UsageError('c.decide() came after the trial timed out or was canceled')
     }
-    const { config, profile } = getRunContext()
+    const { config } = getRunContext()
     const model = modelOf(call.model)
     if (model === undefined) throw new UsageError(noDecideModel(config.file))
     if (typeof model === 'string') {
@@ -189,7 +189,7 @@ export function decider(a: Trial): TrialContext['decide'] {
       )
     }
     const name = nameOf(model)
-    const scope = gatewayScope(config, profile)
+    const scope = gatewayScope(config)
     const gateway =
       typeof model === 'string'
         ? resolveModelGateway(model, undefined, scope, 'decide model')

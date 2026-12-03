@@ -16,18 +16,15 @@ import {
 import { compare } from '../scripts/schema/compat.ts'
 import { generate, type Schema, type ShapeSchema } from '../scripts/schema/generate.ts'
 import { SHAPES } from '../scripts/schema/shapes.ts'
-import { readableEventLine } from '../src/view/events.ts'
 import {
-  fillDefaults,
   MIGRATIONS,
   NewerSchemaError,
   READ_DEFAULTS,
-  readableAnalysis,
+  readableExplanation,
   readableRecord,
   type ShapeName,
 } from '../src/view/record.ts'
 import { corpus } from './support/corpus.ts'
-import { testDir } from './support/fixture.ts'
 
 const shape = (name: string) => SHAPES.find((s) => s.name === name) as (typeof SHAPES)[number]
 const snapshot = (name: string): ShapeSchema =>
@@ -96,41 +93,6 @@ describe('persisted shapes', () => {
       compare(old, optional, none).map((c) => c.kind),
       ['added-optional'],
     )
-  })
-
-  test('the guard names the fields the before-80 snapshot lacks', () => {
-    const before80: ShapeSchema = JSON.parse(
-      readFileSync(join(testDir, 'fixtures/schema/before-80/run-record.schema.json'), 'utf8'),
-    )
-    const bare = compare(before80, snapshot('run-record'), none).filter(
-      (c) => c.breaking && c.path !== 'schemaVersion',
-    )
-    assert.deepEqual(bare.map((c) => c.path).sort(), [
-      'budget.attempts',
-      'config.runs',
-      'config.trials',
-      'evals[].attempts',
-      'evals[].cells[].effort',
-      'evals[].cells[].lift.baseline',
-      'evals[].cells[].lift.control',
-      'evals[].cells[].role',
-      'evals[].cells[].runs',
-      'evals[].cells[].trials',
-      'evals[].todo',
-      'evals[].trials',
-      'plan.attempts',
-      'plan.sandboxWarnings',
-      'plan.trials',
-      'profile.defaults.runs',
-      'profile.limit.runs',
-      'stack.harnesses[].effort',
-      'stack.harnesses[].resolvedEffort',
-      'stack.harnesses[].resolvedModels',
-      'summary.attempts',
-      'summary.trials',
-    ])
-    const report = checkShape(shape('run-record'), snapshot('run-record'), before80)
-    assert.equal(explain([report]), '', 'READ_DEFAULTS covers every added required field')
   })
 
   test('a removed or renamed field fails', () => {
@@ -275,13 +237,13 @@ describe('persisted shapes', () => {
   test('a schemaVersion bump makes breaking changes pass only with a migration from the old version', () => {
     const old = without('EvalEntry', 'todo')
     const bumped = copy(snapshot('run-record'))
-    bumped['x-schemaVersion'] = 4
+    bumped['x-schemaVersion'] = 5
     const unmigrated = compare(old, bumped, none)
     assert.deepEqual(
       unmigrated.filter((c) => c.breaking).map((c) => c.kind),
       ['added-required', 'version'],
     )
-    const migrated = compare(old, bumped, { defaults: [], migrations: [3] })
+    const migrated = compare(old, bumped, { defaults: [], migrations: [4] })
     assert.deepEqual(
       migrated.filter((c) => c.breaking),
       [],
@@ -387,8 +349,8 @@ describe('read defaults', () => {
     const files: Record<string, unknown[]> = {
       'run-record': records.map((r) => r.value),
       'trajectory-line': lines,
-      analysis: analyses.map((a) => a.value),
-      'analysis-note': [],
+      explanation: analyses.map((a) => a.value),
+      'explanation-note': [],
       remarks: [],
       'debug-request': [],
       'live-progress': [],
@@ -413,76 +375,25 @@ describe('read defaults', () => {
     }
   })
 
-  test('every corpus record, trajectory line and saved analysis, read, fits the current schema', async () => {
+  test('every corpus record, trajectory line and saved explanation, read, fits the current schema', async () => {
     assert.ok(records.length > 0 && lines.length > 0 && analyses.length > 0)
     const current = new Map(SHAPES.map((s) => [s.name, snapshot(s.name)]))
     assert.equal((await checkCorpus(current)).join('\n'), '')
   })
 
-  test('a default fills in only what is missing, through arrays and union variants', () => {
-    const record = {
-      schemaVersion: 1,
-      plan: {},
-      stack: { harnesses: [{}, { resolvedModels: ['m'] }] },
-      evals: [{ todo: true }, {}],
-    }
-    fillDefaults('run-record', record)
-    assert.deepEqual(record.plan, { sandboxWarnings: [] })
-    assert.deepEqual(record.stack.harnesses, [
-      { resolvedModels: [], effort: null, resolvedEffort: [] },
-      { resolvedModels: ['m'], effort: null, resolvedEffort: [] },
-    ])
-    assert.deepEqual(record.evals, [{ todo: true }, { todo: false }])
-  })
-
-  test("a real harness's reasoning time of 0 from before turns recorded it reads as unknown", () => {
-    const before = records.filter((r) => r.file.includes('/before-reasoning-unknown/'))
-    assert.ok(before.length > 0)
-    const read = new Map<string, number | null>()
-    for (const r of before)
-      for (const e of readableRecord(copy(r.value) as never).evals)
-        for (const a of e.trials)
-          read.set(`${e.key} ${a.cell.split(':')[0]}`, a.activity.reasoningMs)
-    const edit = (h: string) => read.get(`edit.eval.ts › edits and reasons ${h}`)
-    for (const h of ['codex', 'antigravity', 'opencode', 'fx']) assert.equal(edit(h), null, h)
-    for (const h of ['cursor', 'claude-code', 'goose', 'pi', 'grok-build']) {
-      const ms = edit(h)
-      assert.ok(typeof ms === 'number' && ms > 0, `${h}: ${ms}`)
-    }
-  })
-
-  test("twin: a 0 the turns recorded, the fake harness's, or one with no reasoning tokens stays 0", () => {
-    const trial = (turns: object[], usage: object | null = null) => ({
-      cell: 'c',
-      turns,
-      usage,
-      activity: { reasoningMs: 0 },
-    })
-    const record = (harnessKind: string, a: ReturnType<typeof trial>) =>
-      readableRecord({
-        schemaVersion: 1,
-        evals: [{ cells: [{ key: 'c', harnessKind }], trials: [a] }],
-      } as never).evals[0]?.trials[0]?.activity.reasoningMs
-    assert.equal(record('codex', trial([{ reasoningMs: 0 }])), 0)
-    assert.equal(record('fake', trial([{}])), 0)
-    assert.equal(record('cursor', trial([{}], { reasoning: 0 })), 0)
-    assert.equal(record('cursor', trial([{}])), null)
-    assert.equal(record('fake', trial([])), null)
-  })
-
   test('a file from a newer reeval throws NewerSchemaError naming both versions', () => {
     const record = copy(records[0]?.value) as Record<string, unknown>
-    record.schemaVersion = 4
+    record.schemaVersion = 5
     assert.throws(
       () => readableRecord(record as never),
       (e: Error) =>
         e instanceof NewerSchemaError &&
-        /written by a newer reeval \(schemaVersion 4; this reeval reads up to 3\)\. Upgrade reeval to read it\./.test(
+        /written by a newer reeval \(schemaVersion 5; this reeval reads up to 4\)\. Upgrade reeval to read it\./.test(
           e.message,
         ),
     )
     assert.throws(
-      () => readableAnalysis({ kind: 'reeval-analysis', schemaVersion: 4 } as never),
+      () => readableExplanation({ kind: 'reeval-explanation', schemaVersion: 5 } as never),
       NewerSchemaError,
     )
   })
@@ -514,30 +425,5 @@ describe('schema:update', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
-})
-
-describe('version 1 runs read with trajectory fields', () => {
-  test('an event stream: the header, a question state and the run-end record', () => {
-    const read = (line: object) =>
-      readableEventLine(line as never) as unknown as Record<string, any>
-    assert.equal(read({ type: 'header', schemaVersion: 1, runId: 'r' }).schemaVersion, 3)
-    const start = read({
-      type: 'eval-start',
-      attempt: { plan: { runs: 2, questions: [{ state: { transcript: 'full' } }] } },
-    })
-    assert.deepEqual(start.trial.plan.questions[0].state, { trajectory: 'full' })
-    assert.equal(start.trial.plan.trials, 2)
-    const end = read({
-      type: 'run-end',
-      record: {
-        schemaVersion: 1,
-        evals: [{ attempts: [{ files: { transcript: { path: 'a/transcript.jsonl' } } }] }],
-      },
-    })
-    assert.equal(end.record.schemaVersion, 3)
-    assert.deepEqual(end.record.evals[0].trials[0].files, {
-      trajectory: { path: 'a/transcript.jsonl' },
-    })
   })
 })

@@ -1,6 +1,6 @@
-· greets-in-the-house-style-2  mean 100% · 4/4 cases hit 100% (pass@1)  capability(1)
-  environment      pass            vs baseline
+· greets-in-the-house-style-2  mean 100% · 4/4 trials at 100%  report-only
+  environment      pass
   plain            0 of 4
-  with-skill       4 of 4  helped  "house greeting" +100 pts
+  with-skill       4 of 4  helped
 
 1 eval · 1 report only

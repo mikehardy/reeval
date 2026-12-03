@@ -1,6 +1,6 @@
-no profile · 1 evals · 2 cells · 2 trials
+no suite · 1 evals · 2 cells · 2 trials
 WARNING: running as root in the sandbox: evals/docker.eval.ts (docker({ root: true })) [eval evals/docker.eval.ts]
-docker  fake/plain/docker             baseline  gated any  ×1
-        fake/rooted/docker:debian:12  baseline  gated any  ×1
+docker  fake/plain/docker             baseline  ungated  ×1
+        fake/rooted/docker:debian:12  baseline  ungated  ×1
 excluded: —
 target cloud

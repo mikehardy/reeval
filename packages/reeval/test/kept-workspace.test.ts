@@ -313,18 +313,20 @@ describe('readStoredTrial', () => {
     await keepWorkspace(a, box, join(run, 'staged'))
     const trial = {
       observations: [{ name: 'orm', value: 'drizzle', turn: 1, sha256: sha256('"drizzle"') }],
-      changedFiles: [{ path: 'src/app.js', status: 'modified', added: 1, removed: 0 }],
-      files: {
-        diff: ref('1/diff.patch', '+export {}\n'),
-        execs: ref('1/execs.jsonl', lines.map((l) => `${JSON.stringify(l)}\n`).join('')),
-        workspace: ref('1/workspace.tar.gz', readFileSync(join(run, 'staged/workspace.tar.gz'))),
-        workspaceManifest: ref(
-          '1/workspace.json',
-          readFileSync(join(run, 'staged/workspace.json'), 'utf8'),
-        ),
+      finalState: {
+        changedFiles: [{ path: 'src/app.js', status: 'modified', added: 1, removed: 0 }],
         artifacts: [
           { ...ref('1/artifacts/home.png', 'png'), name: 'home', mediaType: 'image/png' },
         ],
+        files: {
+          diff: ref('1/diff.patch', '+export {}\n'),
+          execs: ref('1/execs.jsonl', lines.map((l) => `${JSON.stringify(l)}\n`).join('')),
+          workspace: ref('1/workspace.tar.gz', readFileSync(join(run, 'staged/workspace.tar.gz'))),
+          workspaceManifest: ref(
+            '1/workspace.json',
+            readFileSync(join(run, 'staged/workspace.json'), 'utf8'),
+          ),
+        },
       },
     } as unknown as TrialRecord
     const t = await readStoredTrial(run, trial)
@@ -348,8 +350,7 @@ describe('readStoredTrial', () => {
       /1\/execs\.jsonl changed since the run wrote it/,
     )
     const bare = await readStoredTrial(run, {
-      files: {},
-      changedFiles: [],
+      finalState: { files: {}, changedFiles: [] },
     } as unknown as TrialRecord)
     assert.deepEqual(
       [bare.execs, bare.observations, bare.workspace, bare.diff],
@@ -365,8 +366,7 @@ describe('readStoredTrial', () => {
     const file = { path: '1/observations/1.json', sha256: sha256(json), bytes: json.length }
     const trial = {
       observations: [{ name: 'rows', value: null, turn: 1, sha256: file.sha256, file }],
-      files: {},
-      changedFiles: [],
+      finalState: { files: {}, changedFiles: [] },
     } as unknown as TrialRecord
     const t = await readStoredTrial(run, trial)
     assert.deepEqual(t.observations[0]?.value, value)
@@ -400,12 +400,15 @@ describe('readStoredTrial', () => {
     write(run, '1/workspace.json', manifest)
     const workspace = { path: '1/workspace.tar.gz', sha256: sha256(archive), bytes: archive.length }
     const trial = {
-      files: {
-        workspace,
-        workspaceManifest: {
-          path: '1/workspace.json',
-          sha256: sha256(manifest),
-          bytes: manifest.length,
+      finalState: {
+        changedFiles: [],
+        files: {
+          workspace,
+          workspaceManifest: {
+            path: '1/workspace.json',
+            sha256: sha256(manifest),
+            bytes: manifest.length,
+          },
         },
       },
     } as unknown as TrialRecord
@@ -424,7 +427,13 @@ describe('readStoredTrial', () => {
       assert.equal(await kept?.readFile(path), null, path)
     }
     const bad = await readKeptFiles(tempDir('stored-bad-fetch'), {
-      files: { ...trial.files, workspaceManifest: trial.files.workspaceManifest },
+      finalState: {
+        ...trial.finalState,
+        files: {
+          ...trial.finalState.files,
+          workspaceManifest: trial.finalState.files.workspaceManifest,
+        },
+      },
     } as unknown as TrialRecord).catch((error: Error) => error)
     assert.ok(bad instanceof Error, 'no manifest in that run')
     const wrong = tempDir('stored-wrong-fetch')
@@ -455,7 +464,7 @@ describe('recording a kept workspace', () => {
     const runs = join(p.dir, '.reeval/runs')
     const runId = (readdirSync(runs).find((f) => f.endsWith('.json')) ?? '').replace(/\.json$/, '')
     const record = JSON.parse(readFileSync(join(runs, `${runId}.json`), 'utf8'))
-    const ref = record.evals[0].trials[0].files.workspace
+    const ref = record.evals[0].trials[0].finalState.files.workspace
     assert.ok(ref, 'the trial kept its workspace')
     const leak = gzipSync(
       writeTar([

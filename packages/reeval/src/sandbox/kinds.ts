@@ -6,9 +6,9 @@ import { DOCKER_EGRESS, type EgressCapabilities } from '@reeval/sandbox-docker'
 import type { Check, DoctorDeps } from '../doctor.ts'
 import type { ListenerSource } from '../trial/serve.ts'
 import type {
+  Agent,
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
-  HarnessDescriptor,
   SandboxDescriptor,
 } from '../types.ts'
 import { createFakeSandbox, FAKE_EGRESS } from './fake.ts'
@@ -101,9 +101,7 @@ export type SandboxHooks<D extends SandboxDescriptor> = {
    */
   trialCap?(
     sandbox: D,
-  ):
-    | ((o: { harness: HarnessDescriptor; root: string; runId: string }) => Promise<number | null>)
-    | null
+  ): ((o: { harness: Agent; root: string; runId: string }) => Promise<number | null>) | null
 }
 
 export type SandboxKind<D extends SandboxDescriptor = SandboxDescriptor> = SandboxHooks<D> & {

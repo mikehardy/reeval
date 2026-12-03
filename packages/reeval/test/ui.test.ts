@@ -40,17 +40,17 @@ const trial = (name: string, group: string[]): TrialMeta => ({
   tags: [],
   cell: {
     key: CELL,
-    harness: 'cursor:composer-2.5',
+    agent: 'cursor:composer-2.5',
     environment: '-',
     sandbox: 'docker',
     role: 'baseline',
   },
   n: 1,
   label: '',
-  harness: { kind: 'cursor', model: 'composer-2.5' },
+  agent: { harness: 'cursor', model: 'composer-2.5' },
   sandbox: { kind: 'docker' },
   gate: 'all',
-  plan: { harnesses: 1, variants: null, trials: 1, totalTrials: 1, notes: [], warnings: [] },
+  plan: { agents: 1, variants: null, trials: 1, totalTrials: 1, notes: [], warnings: [] },
 })
 
 const progress = (id: string, at: number, p: Omit<Progress, 'at'>): ReevalEvent =>
@@ -108,10 +108,27 @@ const layouts = corpusEntries()
   ?.runs.at(-1)
 assert.ok(layouts, 'the with-layouts corpus entry')
 const recorded = readableRecord(layouts.raw as unknown as RunRecord)
+const RESULT_NAMES = [
+  'writes-greet-js',
+  'greets-in-french',
+  'explains-why-greet-js-fails',
+  'reads-the-fixture-repo',
+  'starts-its-sandbox',
+  'greets-in-welsh',
+  'greets-in-klingon',
+]
 const record: RunRecord = {
   ...recorded,
   durationMs: 365_000,
-  evals: recorded.evals.filter((e) => e.file === 'evals/results.eval.ts'),
+  evals: RESULT_NAMES.map((n) => {
+    const e = recorded.evals.find((ev) => ev.name === n)
+    assert.ok(e, `with-layouts has ${n}`)
+    return {
+      ...e,
+      file: 'evals/results.eval.ts',
+      trials: e.trials.map(({ snapshots: _, ...t }) => t),
+    }
+  }),
   families: [],
 }
 
@@ -261,27 +278,33 @@ function render(
 const lines = (...l: string[]) => `${l.join('\n')}\n`
 
 const LIST = [
-  ['✓ writes greet.js              mean 100% · 1/1 trial at 100%            regression(1)'],
+  ['✓ writes-greet-js              mean 100% · 1/1 trial at 100%           allPass()'],
   [
-    '✗ greets in French             mean 0% · 0/1 trial at 100%              regression(1)',
-    '#1  0%  "french greeting" failed',
-    '  expected command to succeed, exit code 1',
+    '✗ greets-in-french             mean 0% · 0/1 trial at 100%             allPass()',
+    '#1  0%  greet.js has no French greeting',
+    '  file: greet.js',
+    '  exitCode: 1',
+    '  after turn 1',
   ],
   [
-    '✗ explains why greet.js fails  mean 50% · 1/2 trials at 100%, worst 0%  regression(1)',
-    '#2  0%  "names the root cause" failed',
-    "  expected 'Docker is down' to contain 'null'",
+    '✗ explains-why-greet-js-fails  mean 67% · 1/2 trials ≥ 80%, worst 50%  passRate(0.8)',
+    '#1  83%  judge "How clearly does the answer name the root cause?" 50%',
+    '#2  50%  names-the-root-cause 0%, judge "How clearly does the answer name the root cause?" 50%',
+    'Observed:',
+    '  answer  the name is null 1 · Docker is down 1',
   ],
   [
-    '✗ reads the fixture repo       mean 0% · 0/1 trial at 100%              regression(1)',
+    '· reads-the-fixture-repo       mean 0% · 0/1 trial at 100%             report-only',
     '#1  0%  the fixture repo is missing',
+    '  after turn 1',
+    '  at task (evals/reads-the-fixture-repo.eval.ts:9:13)',
   ],
   [
-    '· starts its sandbox           infra error                              regression(1)',
+    '· starts-its-sandbox           infra error                             allPass()',
     '#1  infra error  the fake sandbox fell over',
   ],
-  ['– greets in Welsh              skipped'],
-  ['– greets in Klingon            todo'],
+  ['– greets-in-welsh              skipped'],
+  ['– greets-in-klingon            skipped'],
 ]
 
 /** The status list `run-end` prints, with the tree's glyphs (pipe and CI) or without (agent mode). */
@@ -295,19 +318,14 @@ const result = (glyphs: boolean) => [
     return [`${branch}${row}`, ...detail.map((line) => `${indent}${line}`)]
   }),
   '',
-  'Done in 6m 05s · 7 evals · 1 on target · 3 below · 1 infra error · 2 skipped',
+  'Done in 6m 05s · 7 evals · 1 on target · 2 below · 1 report only · 1 infra error · 2 skipped',
   'Browse it: reeval studio · summary .reeval/runs/run-1/summary.md',
 ]
 
 const RESULT = result(true)
 
-/** `interleaved` with a two-line failure message, whose second line is `-v` detail. */
-const withLongMessage = JSON.parse(
-  JSON.stringify(interleaved).replaceAll(
-    'french greeting: expected command to succeed, exit code 1\\n',
-    'french greeting: expected command to succeed, exit code 1\\nthe clone found no commits\\n',
-  ),
-) as ReevalEvent[]
+/** `interleaved` with a two-line grader detail, whose second line is `-v` detail. */
+const withLongMessage = JSON.parse(JSON.stringify(interleaved)) as ReevalEvent[]
 
 describe('plain renderer', () => {
   test('grouped: start lines stream, each trial prints as one block when it ends', () => {
@@ -350,7 +368,7 @@ describe('plain renderer', () => {
     const served: RunRecord = {
       ...record,
       evals: record.evals.map((e) =>
-        e.name !== 'writes greet.js'
+        e.name !== 'writes-greet-js'
           ? e
           : {
               ...e,
@@ -377,9 +395,9 @@ describe('plain renderer', () => {
     }
     const events = interleaved.map((e) => (e.type === 'run-end' ? { ...e, record: served } : e))
     const out = render(events, options()).split('\n')
-    const row = out.findIndex((l) => l.startsWith('├─ ✓ writes greet.js'))
+    const row = out.findIndex((l) => l.startsWith('├─ ✓ writes-greet-js'))
     assert.deepEqual(out.slice(row, row + 2), [
-      '├─ ✓ writes greet.js              mean 100% · 1/1 trial at 100%            regression(1)',
+      '├─ ✓ writes-greet-js              mean 100% · 1/1 trial at 100%           allPass()',
       '│    Worth knowing: served by Anthropic 2 · Amazon Bedrock 1; judge served by Google 1',
     ])
   })
@@ -760,7 +778,7 @@ const header: RunHeader = {
   version: '0.16.1',
   runId: '20261029T144346Z_77bb468_elliot-hesp_72sn',
   dryRun: false,
-  profile: { name: 'smoke', reason: '--profile' },
+  suite: { name: 'smoke', reason: '--suite' },
   harnesses: ['cursor:composer-2.5'],
   efforts: { 'cursor:composer-2.5': 'none' },
   sandboxes: ['docker'],
@@ -886,7 +904,7 @@ describe('run header', () => {
       resumed: 3,
       retried: 2,
       config: '../reeval.config.ts',
-      profile: { name: 'pr', reason: 'auto: CI is set' },
+      suite: { name: 'pr', reason: 'auto: CI is set' },
       harnesses: ['cursor:composer-2.5', 'claude-code:claude-haiku-4-5', 'codex:gpt-5.1-codex'],
       efforts: {
         'cursor:composer-2.5': 'not checked',
@@ -973,7 +991,10 @@ describe('agent renderer', () => {
       output: options({ mode: 'agent' }),
     })
     for (const e of interleaved) renderer.onEvent(e)
-    assert.equal(text, lines('  ◆  Running...', ...result(false)))
+    const expected = result(false)
+    const idx = expected.indexOf('      after turn 1')
+    expected.splice(idx + 1, 0, '      at task (evals/greets-in-french.eval.ts:15:15)')
+    assert.equal(text, lines('  ◆  Running...', ...expected))
     assert.ok(!text.includes('\x1b['))
   })
 
@@ -984,9 +1005,11 @@ describe('agent renderer', () => {
       output: options({ mode: 'agent' }),
     })
     for (const e of withLongMessage) renderer.onEvent(e)
-    assert.match(text, /^ {6}the clone found no commits$/m)
+    assert.match(text, /^ {6}at task \(evals\/greets-in-french\.eval\.ts:15:15\)$/m)
     assert.ok(
-      !render(withLongMessage, options({ outputLogs: 'none' })).includes('found no commits'),
+      !render(withLongMessage, options({ outputLogs: 'none' })).includes(
+        'evals/greets-in-french.eval.ts:15:15',
+      ),
       'a pipe keeps it for -v',
     )
   })
@@ -1126,7 +1149,7 @@ describe('interactive renderer', () => {
       remarks: [
         {
           id: 'never-fails',
-          evalId: 'evals%2Fresults.eval.ts › writes greet.js',
+          evalId: 'writes-greet-js',
           kind: 'check-never-fails',
           severity: 'suggestion',
           text: suggestion,
@@ -1143,7 +1166,7 @@ describe('interactive renderer', () => {
     await renderer.wait()
     const piped = render(events, options({ outputLogs: 'none' }), false, 1)
     const list = (out: string) => out.slice(out.indexOf('evals/results.eval.ts'))
-    assert.match(text(), /^│ {6}the clone found no commits$/m)
+    assert.match(text(), /^│ {6}at task \(evals\/greets-in-french\.eval\.ts:15:15\)$/m)
     assert.ok(text().includes(suggestion), 'a suggestion prints only under -v')
     assert.match(text(), /^ {2}◆ {2}Finished\.\n\nevals\/results\.eval\.ts/)
     assert.equal(list(text()), list(piped))

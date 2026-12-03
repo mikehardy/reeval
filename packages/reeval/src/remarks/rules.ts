@@ -16,7 +16,6 @@ import {
   TRIALS_TO_HOLD_MAX,
   trialsToHold,
 } from '../stats.ts'
-import { blocks } from '../target.ts'
 import { clip } from '../text.ts'
 import {
   boundOf,
@@ -736,7 +735,7 @@ function setupProcessSecret(e: EvalResult, entries: EvalEntry[], ctx: RemarkCont
   const ofTrials = hits.length > 1 ? ` in ${hits.length} trials` : ''
   const [secret = ''] = secrets
   const list = secrets.join(', ')
-  const which = secrets.length > 1 ? "to: 'checks' secrets" : "a to: 'checks' secret"
+  const which = secrets.length > 1 ? "to: 'graders' secrets" : "a to: 'graders' secret"
   const [its, those] = commands.length > 1 ? ['their', 'those processes'] : ['its', 'that process']
   return [
     {
@@ -750,7 +749,7 @@ function setupProcessSecret(e: EvalResult, entries: EvalEntry[], ctx: RemarkCont
       ),
       fix: {
         at: ctx.locate(first.entry, secret),
-        edit: `broker ${secret} with the hosts the process sends it to, e.g. secret({ to: 'checks', hosts: ['api.example.com'] }), so it holds a placeholder, or start the process from c.exec after the agent's turn`,
+        edit: `broker ${secret} with the hosts the process sends it to, e.g. secret({ to: 'graders', hosts: ['api.example.com'] }), so it holds a placeholder, or start the process from c.exec after the agent's turn`,
       },
     },
   ]
@@ -840,7 +839,7 @@ function snapshotTooLarge(e: EvalResult, entries: EvalEntry[], ctx: RemarkContex
  * trials record the eval's error, not what the agent did. One per eval.
  */
 function observeThrows(e: EvalResult, entries: EvalEntry[], ctx: RemarkContext): Candidate[] {
-  if (entries.some((entry) => blocks(entry.target))) return []
+  if (entries.some((entry) => entry.gated)) return []
   const cellPaths = new Map<string, string>()
   for (const u of units(e)) for (const c of u.cells) cellPaths.set(`${u.id}\0${c.key}`, c.path)
   const counted = entries.flatMap((entry) =>

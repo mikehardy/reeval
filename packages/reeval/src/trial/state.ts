@@ -10,11 +10,11 @@ import type { ResourceMeter } from '../sandbox/resources.ts'
 import type { PreparedHost } from '../sandbox/tart-hosts.ts'
 import { childSpan } from '../trace/spans.ts'
 import type {
+  Agent,
   BackgroundHandle,
   CaptureOptions,
   EnvVars,
   EvalRecord,
-  HarnessDescriptor,
   JudgeOptions,
   ResolvedSnapshot,
   SandboxBase,
@@ -199,7 +199,7 @@ export function createTrial(
 /** How long a harness session may take to become ready, unless its `startTimeout` says. */
 export const DEFAULT_START_TIMEOUT = '90s'
 
-export const startTimeoutMs = (harness: HarnessDescriptor): number =>
+export const startTimeoutMs = (harness: Agent): number =>
   parseDuration(harness.startTimeout ?? DEFAULT_START_TIMEOUT)
 
 /**
@@ -215,7 +215,7 @@ export function setupAllowance(planned: PlannedTrial): number {
   )
   const { sandbox } = planned
   const building = sandboxKind(sandbox).buildsAtStart(sandbox)
-  return setupMs + (building ? SETUP_BUDGET_MS : 0) + 2 * startTimeoutMs(planned.harness)
+  return setupMs + (building ? SETUP_BUDGET_MS : 0) + 2 * startTimeoutMs(planned.agent)
 }
 
 /** The eval's timer, paused while the sandbox and its setup steps start. */

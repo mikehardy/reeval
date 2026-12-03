@@ -311,9 +311,7 @@ export const inventory: InventoryFeature[] = [
     name: "One path rule for reeval.yaml, TypeScript and declaration trees: a relative host path (files, rules, skills, a local repository, a Dockerfile, a fake sandbox's `dir`), from a helper or its data form, resolves against the directory of the file it's written in",
     plan: [
       'yaml-paths/from-above',
-      'yaml-paths/profile-from-above',
       'ts-paths/from-above',
-      'ts-paths/profile-from-above',
       'tree-paths/tree-from-above',
       'tree-paths/helpers-from-above',
     ],
@@ -409,16 +407,10 @@ export const inventory: InventoryFeature[] = [
     ],
   },
   {
-    id: 'profiles.max-variants',
-    area: 'Config and selection',
-    name: '`limit.compare.maxVariants`',
-    plan: ['compare/max-variants'],
-  },
-  {
     id: 'profiles.compare-off',
     area: 'Config and selection',
-    name: '`limit.compare: false`, or `maxVariants` leaving none: the lone baseline gates like an eval without compare',
-    plan: ['compare/off-study', 'compare/zero-variants', 'compare/baseline-off'],
+    name: 'Suite `compare: false`: the lone baseline gates like an eval without compare',
+    plan: ['compare/off-study', 'compare/baseline-off'],
   },
   {
     id: 'profiles.limit-harness-drops-compare',
@@ -453,9 +445,7 @@ export const inventory: InventoryFeature[] = [
     plan: [
       'cloud/config',
       'cloud/local-flag',
-      'cloud/profile-off',
       'cloud/profile-keeps',
-      'cloud/profile-on',
       'cloud/ci-without',
       'cloud/ci-flag',
     ],
@@ -637,7 +627,7 @@ export const inventory: InventoryFeature[] = [
     id: 'selection.traits',
     area: 'Config and selection',
     name: "Traits: `--trait key=value` and a profile's `limit.traits` narrow the planned cells after `where` and the cascade by their environment's traits (with `compare`, the baseline's), listed in `--dry-run` apart from `where`'s pairs; a key no environment defines is refused",
-    plan: ['where/trait', 'where/trait-list', 'where/trait-none', 'where/limit-traits'],
+    plan: ['where/trait', 'where/trait-list', 'where/trait-none'],
     fixtures: ['run/trait'],
     unit: [
       'reeval/test/refusals.test.ts',
@@ -964,14 +954,14 @@ export const inventory: InventoryFeature[] = [
   {
     id: 'secret.checks',
     area: 'Environments',
-    name: "`to: 'checks'` secrets: hidden from the agent",
+    name: "`to: 'graders'` secrets: hidden from the agent",
     fixtures: ['secrets/checks-hidden-from-agent'],
     unit: ['reeval/test/secrets.test.ts'],
   },
   {
     id: 'secret.checks-setup-processes',
     area: 'Environments',
-    name: "Processes setup leaves running with a `to: 'checks'` secret without `hosts`: `setupProcesses` and the `setup-process-secret` remark",
+    name: "Processes setup leaves running with a `to: 'graders'` secret without `hosts`: `setupProcesses` and the `setup-process-secret` remark",
     fixtures: ['secrets/checks-setup-background', 'secrets/checks-setup-finishes'],
     unit: [
       'reeval/test/remarks.test.ts',

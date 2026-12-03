@@ -242,11 +242,11 @@ describe('resolving brokered secrets', () => {
     assert.notEqual(await digest({ hosts: ['api.example.com'], in: ['header', 'body'] }), base)
   })
 
-  test("a to: 'checks' secret gives the checks a placeholder, brokered in the checks phase", async () => {
+  test("a to: 'graders' secret gives the graders a placeholder, brokered in the checks phase", async () => {
     const r = await resolve(({ secret }) => ({
       env: {
         CHECK_KEY: secret.fromEnv('REEVAL_UNIT_BROKERED', {
-          to: 'checks',
+          to: 'graders',
           hosts: ['api.example.com'],
         }),
       },
@@ -653,7 +653,7 @@ describe('unbrokered secrets', () => {
 
   test('a later layer that brokers a variable leaves nothing unbrokered', () => {
     const parent = defineEnvironment('parent', ({ secret }) => ({ env: { KEY: secret() } }))
-    const child = parent.extendEnvironment('child', ({ secret }) => ({
+    const child = parent.extend('child', ({ secret }) => ({
       env: { KEY: secret({ hosts: ['api.example.com'] }) },
     }))
     assert.deepEqual(unbrokeredSecrets({}, child.layers), [])
@@ -663,16 +663,16 @@ describe('unbrokered secrets', () => {
     const parent = defineEnvironment('parent', ({ secret }) => ({
       env: { KEY: secret({ hosts: ['api.example.com'] }) },
     }))
-    const child = parent.extendEnvironment('child', ({ secret }) => ({ env: { KEY: secret() } }))
+    const child = parent.extend('child', ({ secret }) => ({ env: { KEY: secret() } }))
     assert.deepEqual(unbrokeredSecrets({}, child.layers), [{ label: 'KEY', from: 'KEY' }])
   })
 
-  test("a to: 'checks' secret's warning says what keeps it from the agent and what doesn't", () => {
+  test("a to: 'graders' secret's warning says what keeps it from the agent and what doesn't", () => {
     assert.equal(
       unbrokeredWarning({ label: 'CHECK_TOKEN', from: 'CHECK_TOKEN', checksOnly: true }),
-      "CHECK_TOKEN reaches the checks (c.exec, setup steps) as its real value. It's never in the agent's own environment, but a process a setup step leaves running holds it while the agent works. To give the checks only a placeholder, add the hosts it's sent to, e.g. secret.fromEnv('CHECK_TOKEN', { hosts: ['api.example.com'] }).",
+      "CHECK_TOKEN reaches the graders (c.exec, setup steps) as its real value. It's never in the agent's own environment, but a process a setup step leaves running holds it while the agent works. To give the graders only a placeholder, add the hosts it's sent to, e.g. secret.fromEnv('CHECK_TOKEN', { hosts: ['api.example.com'] }).",
     )
-    const env = { CHECK_TOKEN: { kind: 'secret' as const, to: 'checks' as const } }
+    const env = { CHECK_TOKEN: { kind: 'secret' as const, to: 'graders' as const } }
     const [found] = unbrokeredSecrets(env, [])
     assert.deepEqual(found, { label: 'CHECK_TOKEN', from: 'CHECK_TOKEN', checksOnly: true })
     assert.match(
@@ -746,7 +746,7 @@ describe('env written as plain strings', () => {
     const parent = defineEnvironment('parent', () => ({
       env: { UPSTREAM: 'xoxb-0123456789-abcdefghij' },
     }))
-    const child = parent.extendEnvironment('child', ({ secret }) => ({
+    const child = parent.extend('child', ({ secret }) => ({
       env: { UPSTREAM: secret() },
     }))
     assert.equal(plainCredentialEnv({}, parent.layers).length, 1)
@@ -895,7 +895,7 @@ describe('MCP headers written as plain strings', () => {
     const parent = defineEnvironment('parent', ({ mcp }) => ({
       mcp: { docs: mcp.http('https://mcp.example.com', { headers: { Authorization: 'x' } }) },
     }))
-    const child = parent.extendEnvironment('child', ({ mcp, secret }) => ({
+    const child = parent.extend('child', ({ mcp, secret }) => ({
       mcp: {
         docs: mcp.http('https://mcp.example.com', { headers: { Authorization: secret() } }),
       },
@@ -2185,7 +2185,7 @@ describe('redacting the strings in a value', () => {
 
 test("a fake agent's failed bootstrap quotes its output's end masked before it's cut", async () => {
   const token = ['ghp_A1b2C3d4E5f6G7h8', 'I9j0K1l2M3n4O5p6Q7r8'].join('')
-  const harness = createFakeHarness({ kind: 'fake', bootstrap: 'exit 7' })
+  const harness = createFakeHarness({ harness: 'fake', bootstrap: 'exit 7' })
   const sandbox = {
     exec: async () => ({ exitCode: 7, stdout: '', stderr: `${token} ${'w'.repeat(480)}` }),
   }

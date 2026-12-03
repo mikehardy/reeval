@@ -7,4 +7,4 @@ const mac = defineEnvironment('mac', {
   sandbox: tart({ image: 'ghcr.io/cirruslabs/macos-sequoia-base:latest' }),
 })
 
-export default defineConfig({ agents: fakeAgent(), environments: mac, egress: 'allow-all' })
+export default defineConfig({ agents: fakeAgent(), environment: mac, egress: 'allow-all' })

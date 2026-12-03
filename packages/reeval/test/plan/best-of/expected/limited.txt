@@ -1,14 +1,14 @@
-profile pr (--profile) · 5 evals · 10 cells · 10 trials · budget trials 20 ✓
-best-of-3        a/-/docker  baseline  gated any  ×1  trials best of 3 → 1 (profile pr)
-                 b/-/docker  baseline  gated any  ×1
-best-of-5-gated  a/-/docker  baseline  gated      ×1  target regression(1) · trials best of 5 → 1 (profile pr)
-                 b/-/docker  baseline  gated      ×1
-fixed            a/-/docker  baseline  gated any  ×1
-                 b/-/docker  baseline  gated any  ×1
-inherits-it      a/-/docker  baseline  gated any  ×1  trials best of 3 → 1 (profile pr)
-                 b/-/docker  baseline  gated any  ×1
-trials-2         a/-/docker  baseline  gated any  ×1  trials 2 → 1 (profile pr)
-                 b/-/docker  baseline  gated any  ×1
+suite pr (--suite) · 5 evals · 10 cells · 10 trials · budget trials 20 ✓
+best-of-3        a/-/docker  baseline  ungated  ×1  trials best of 3 → 1 (suite pr)
+                 b/-/docker  baseline  ungated  ×1
+best-of-5-gated  a/-/docker  baseline  gated    ×1  gate allPass() · trials best of 5 → 1 (suite pr)
+                 b/-/docker  baseline  gated    ×1
+fixed            a/-/docker  baseline  ungated  ×1
+                 b/-/docker  baseline  ungated  ×1
+inherits-it      a/-/docker  baseline  ungated  ×1  trials best of 3 → 1 (suite pr)
+                 b/-/docker  baseline  ungated  ×1
+trials-2         a/-/docker  baseline  ungated  ×1  trials 2 → 1 (suite pr)
+                 b/-/docker  baseline  ungated  ×1
 excluded: —
 image docker · cursor · 5 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

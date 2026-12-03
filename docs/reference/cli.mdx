@@ -78,7 +78,8 @@ Usage: reeval run [filter...] [options]
 Run evals matching path, name or cell filters
 
 Options:
-  --profile <name>          Profile from reeval.config.ts (default: defaultProfile)
+  -s, --suite <name>        Suite from reeval.config.ts (default: defaultSuite)
+  --no-suite                Run without any suite, bypassing defaultSuite and REEVAL_SUITE
   --dry-run                 Show the plan without running
   --json                    Print results as JSON on stdout
   --force                   Run even when over budget.trials
@@ -119,13 +120,13 @@ A resume plans with the settings the run started with, which its record and prog
 
 | Setting | Left out | Given again |
 |---|---|---|
-| `--trials`, the profile (`--profile` or `REEVAL_PROFILE`) | The run's | Exits 2 unless it's the run's |
+| `--trials`, the suite (`--suite` or `REEVAL_SUITE`) | The run's | Exits 2 unless it's the run's |
 | filters, `--tag`, `--trait` | The run's | Replaces the run's for this resume, so it can leave evals out or add ones the run didn't plan |
 | `--concurrency` (or `REEVAL_CONCURRENCY`) | The run's | Wins, with a note in the plan |
 
 Trials the run planned that a resume's filters, `--tag` or `--trait` leave out stay in the record, as they finished or as `skipped`, with a warning in the plan. While any hasn't run, the run stays `interrupted` and exits on the trials it ran, which is the outcome `--json` gives, without being recorded (`--record` prints `Not recorded`), or stays `budget` and exits 1. A `.todo` or `.skip` counts as done, whatever the resume's filters pick: the record marks it (`todo`, `skip`). A later `reeval run --resume` runs the rest.
 
-`REEVAL_PROFILE` and `REEVAL_CONCURRENCY` count from a `.env` file too. A run with no profile resumes with none, whatever `defaultProfile` picks now. A run an older reeval started saved no `invocation`: its resume plans with the flags given, with a note.
+`REEVAL_SUITE` and `REEVAL_CONCURRENCY` count from a `.env` file too. A run with no suite resumes with none, whatever `defaultSuite` picks now. A run an older reeval started saved no `invocation`: its resume plans with the flags given, with a note.
 
 A filter that names a path on disk, or any absolute filter, is saved relative to the project root in posix form, with its trailing `/` kept, so the resume picks the same files from any directory. For example, `./a` typed in `evals/` is saved as `evals/a`.
 
@@ -213,7 +214,7 @@ Options:
   --artifacts <level>       Artifacts to include: all, evidence, failures or none
   --allow-incomplete        Allow an incomplete run with --artifacts
   --skip-secret-scan        Record despite secret scan findings
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:record)
@@ -236,7 +237,7 @@ Options:
   --original                Show grades as recorded, without regrades
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:history)
@@ -261,7 +262,7 @@ Options:
   --regrades                List the run's regrades
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:show)
@@ -291,34 +292,34 @@ Options:
   --out <path>              The zip or a directory for it, or the directory for --format (default: <run>.zip, <run>.<format>)
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:export)
 
-## `reeval compare`
+## `reeval diff`
 
-The `reeval compare` command diffs two runs. An omitted head is `latest`. The default base is the newest complete recorded run on the closest commit in the head's Git ancestry that has one; if no ancestral commit has one, it is the previous complete recorded run.
+The `reeval diff` command diffs two runs. An omitted head is `latest`. The default base is the newest complete recorded run on the closest commit in the head's Git ancestry that has one; if no ancestral commit has one, it is the previous complete recorded run.
 
-[//]: # (generated:cli-help:compare)
+[//]: # (generated:cli-help:diff)
 
 ```text
-Usage: reeval compare [base] [head] [options]
+Usage: reeval diff [base] [head] [options]
 
-Compare two runs (default base: nearest recorded ancestor)
+Diff two runs (default base: nearest recorded ancestor)
 
 Options:
   --md                      Output as Markdown
   --json                    Output as JSON
   --fail-on-regression      Exit 1 on a regression
   -v, --verbose             Also show lift, effort and variant comparisons
-  --original                Compare grades as recorded, without regrades
+  --original                Diff grades as recorded, without regrades
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
-[//]: # (/generated:cli-help:compare)
+[//]: # (/generated:cli-help:diff)
 
 ## `reeval regrade`
 
@@ -336,7 +337,7 @@ Options:
   --at <ref>                The runs at a git ref: a tag, a branch or a SHA
   --dry-run                 Show the plan without regrading
   -y, --yes                 Regrade without asking
-  --profile <name>          Profile whose graders and judge to use
+  -s, --suite <name>        Suite whose graders and history to use
   --all-branches            Include every branch's runs, not only HEAD's
 ```
 
@@ -356,7 +357,7 @@ Check out a run's code as a git worktree (default dir: .reeval/checkouts/<run>)
 Options:
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:checkout)
@@ -373,7 +374,7 @@ Sync runs with the history store
 Options:
   --debug                   Also download the runs' debug data (default: latest)
   --push-only               Upload only
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:sync)
@@ -395,7 +396,7 @@ Options:
   --schema                  List every table and column
   --rebuild                 Rebuild the history database
   --offline                 Read the history store's local copy without pulling
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:query)
@@ -416,7 +417,7 @@ Explain a run with an LLM
 Options:
   --vs <run>                Run to compare with, or none (default: nearest recorded ancestor)
   --eval <filter>           Only matching evals
-  --save                    Save the analysis to the run's history folder
+  --save                    Save the explanation to the run's history folder
   --push                    With --save, also upload it to the cloud studio
   --context                 Print the digest for your own agent, without calling a model
   --dry-run                 Show the digest size and cache key
@@ -425,7 +426,7 @@ Options:
   --no-cache                Call the model even when cached
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:explain)
@@ -448,7 +449,7 @@ Options:
   --token <value>           Require this bearer token with --http
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:mcp)
@@ -470,7 +471,7 @@ Options:
   --port <n>                First port to try (default: 4984)
   --no-open                 Print the URL without opening a browser
   --no-scratch              Hide unrecorded runs
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 
 Commands:
   share [run]               Share a run's report with your org
@@ -498,7 +499,7 @@ Options:
   --project <slug>          Project slug or id (default: linked)
   --offline                 Read the history store's local copy without pulling
   --all-branches            Include every branch's runs, not only HEAD's
-  --profile <name>          Profile whose history store to use
+  -s, --suite <name>        Suite whose history store to use
 ```
 
 [//]: # (/generated:cli-help:studio-share)
@@ -536,7 +537,8 @@ Usage: reeval image build [filter...] [options]
 Build the sandbox images the evals need
 
 Options:
-  --profile <name>          Profile to plan with
+  -s, --suite <name>        Suite to plan with
+  --no-suite                Plan without any suite
   --force                   Rebuild every image
   --registry <prefix>       Registry to pull images from before building
   --push                    Push built images to --registry
@@ -557,7 +559,7 @@ Usage: reeval image list [filter...] [options]
 List saved boat() and daytona() image snapshots
 
 Options:
-  --profile <name>          Profile to plan with
+  -s, --suite <name>        Suite to plan with
   --json                    Output as JSON
 ```
 
@@ -573,7 +575,7 @@ Usage: reeval image clean [options]
 Delete unused boat() and daytona() image snapshots
 
 Options:
-  --profile <name>          Profile to plan with
+  -s, --suite <name>        Suite to plan with
   --provider <name>         Only boat or daytona
   --older-than <duration>   Only snapshots unused this long (default: 14d)
   --all                     Also delete snapshots in use

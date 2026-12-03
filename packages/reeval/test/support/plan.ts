@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type CostPart, costLine, type Range } from '../../src/cost.ts'
+import { gateLabel } from '../../src/gate.ts'
 import type { PlanDocument } from '../../src/plan.ts'
-import { targetLabel } from '../../src/target.ts'
 import { runCli } from '../helpers.ts'
 import { fixture, testDir } from './fixture.ts'
 
@@ -66,7 +66,7 @@ export function renderPlan(
 ): string {
   const { totals, budget } = plan
   const head = [
-    plan.profile ? `profile ${plan.profile.name} (${plan.profile.reason})` : 'no profile',
+    plan.suite ? `suite ${plan.suite.name} (${plan.suite.reason})` : 'no suite',
     `${totals.evals} evals${totals.skipped ? ` (${totals.skipped} skipped)` : ''}`,
     `${totals.cells} cells`,
     totals.fewest === totals.trials
@@ -91,24 +91,22 @@ export function renderPlan(
       rows.push([`${e.id}${tags}`, `skipped: ${e.skip}`])
       continue
     }
-    const target = targetLabel(e.target)
+    const gateDesc = e.gated
+      ? `gate ${e.gates.map((g) => `${gateLabel(g)}${g.source === 'suite' ? ' [suite]' : ''}`).join(' · ')}`
+      : ''
+    const hasCompare = e.cells.some((c) => c.role === 'variant')
     e.cells.forEach((c, i) => {
+      const cellGated = e.gated && (!hasCompare || c.role === 'variant')
       rows.push([
         i === 0 ? `${e.id}${tags}` : '',
         c.key,
         c.role === 'variant' ? `variant ${c.variant}` : 'baseline',
-        c.gate === 'none'
-          ? 'ungated'
-          : c.gate === 'all'
-            ? 'gated'
-            : c.gate === 'any'
-              ? 'gated any'
-              : `gated passRate ${c.gate.passRate}`,
+        cellGated ? 'gated' : 'ungated',
         c.bestOf === undefined ? `×${c.trials}` : `best of ${c.bestOf}`,
         [
-          i === 0 && target !== 'capability(1)' ? `target ${target}` : '',
+          i === 0 && gateDesc ? gateDesc : '',
+          i === 0 && e.minScore !== 1 ? `minScore ${e.minScore}` : '',
           c.effort && !c.key.includes('[effort=') ? `effort ${c.effort}` : '',
-          c.minLift === undefined ? '' : `minLift ${c.minLift}`,
           i === 0 && e.cases
             ? `${e.cases.length === e.caseCount ? '' : `${e.cases.length} of `}${e.caseCount} ${e.caseCount === 1 ? 'case' : 'cases'}`
             : '',

@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
 import { bakeKey, PNPM_VERSION } from '@reeval/sandbox-docker'
 import { shellQuote as q } from '@reeval/sandbox-docker/process'
-import type { HarnessDescriptor, TartSandboxDescriptor } from '../types.ts'
+import type { Agent, TartSandboxDescriptor } from '../types.ts'
 import { type HarnessBake, harnessBake, installHarness } from './harness-install.ts'
 import type { TartTarget } from './tart-cli.ts'
 
@@ -26,7 +26,7 @@ const BAKE_VM = /^reeval-sandbox-.+-bake-([0-9a-z]{8,})-[0-9a-f]{4}$/
  * Which preflight target `sandbox` and `harness` are: one per image, user (the home a bake
  * installs into), harness bake and the hosts it bakes on.
  */
-export const tartBakeKey = (sandbox: TartSandboxDescriptor, harness: HarnessDescriptor) =>
+export const tartBakeKey = (sandbox: TartSandboxDescriptor, harness: Agent) =>
   JSON.stringify({
     image: sandbox.image,
     user: sandbox.ssh?.user ?? null,

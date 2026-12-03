@@ -27,6 +27,7 @@ import { DEFAULT_GATEWAYS, gatewayHelper } from './gateway/resolve.ts'
 import { VERTEX_PROJECT_ENV } from './gateway/vertex.ts'
 import { builtinFromData } from './grade/builtins.ts'
 import { graderDef } from './grade/define.ts'
+import type { Grader } from './grade/types.ts'
 import {
   AGENTS,
   DEFAULT_HARNESS,
@@ -45,31 +46,32 @@ import {
 } from './judge/index.ts'
 import { defaultIncludeGlobs } from './language-runner/adapter.ts'
 import { isObjectLike } from './object.ts'
-import { checkHarnesses, checkOptions, mergeSnapshot, profileJudge } from './options.ts'
+import { checkGate, checkHarnesses, checkOptions, checkTrials, mergeSnapshot } from './options.ts'
 import { badCharacterAt } from './redact.ts'
 import { ownFileURL } from './root.ts'
 import { type Credential, isSandboxKind, sandboxKind } from './sandbox/kinds.ts'
 import { docker } from './sandbox.ts'
 import { resolveHistory } from './store/resolve.ts'
 import type {
+  Agent,
   Budget,
   BuiltinGraderData,
   ConfigHelpers,
   Duration,
   EnvVars,
-  FakeAnalysisModel,
+  FakeExplainModel,
   FakeJudgeModel,
   GatewayDescriptor,
   GatewayName,
-  HarnessDescriptor,
-  Profile,
-  ProfileData,
+  PlannedGrader,
   ReevalConfig,
   ReevalConfigData,
   ResolvedConfig,
   ResolvedHistory,
-  ResolvedProfile,
+  ResolvedSuite,
   SandboxDescriptor,
+  SerializedEvalMatcher,
+  Suite,
   TrialMeta,
 } from './types.ts'
 
@@ -81,9 +83,10 @@ const CONFIG_KEYS = [
   'gateway',
   'agents',
   'sandbox',
-  'environments',
+  'environment',
   'trials',
-  'target',
+  'minScore',
+  'gate',
   'env',
   'egress',
   'judge',
@@ -97,42 +100,42 @@ const CONFIG_KEYS = [
   'exports',
   'history',
   'budget',
-  'profiles',
-  'defaultProfile',
+  'suites',
+  'defaultSuite',
   'secrets',
   'debug',
-  'analysis',
+  'explain',
   'cloud',
   'provider',
 ]
-const PROFILE_KEYS = [
-  'defaults',
-  'limit',
-  'judge',
+const SUITE_KEYS = [
+  'kind',
+  'name',
+  'files',
+  'tags',
+  'evals',
+  'trials',
+  'maxTrials',
+  'compare',
+  'agents',
   'budget',
   'record',
-  'tags',
-  'gateway',
   'history',
-  'cloud',
-  'provider',
-]
-const DEFAULTS_KEYS = [
-  'agents',
   'graders',
-  'sandbox',
-  'environments',
-  'trials',
-  'target',
-  'env',
-  'egress',
-  'judge',
-  'capture',
-  'question',
-  'timeout',
-  'snapshot',
+  'gate',
 ]
-const LIMIT_KEYS = ['trials', 'compare', 'agents', 'traits']
+const REMOVED_PROFILE_SUITE_KEYS = new Set([
+  'defaults',
+  'limit',
+  'provider',
+  'cloud',
+  'gateway',
+  'judge',
+  'sandbox',
+  'environment',
+  'environments',
+  'traits',
+])
 
 export type ConfigInput = ReevalConfig | ((helpers: ConfigHelpers) => ReevalConfig)
 
@@ -220,7 +223,7 @@ export const configLabel = (path: string): string => fromCwd(path) || path
 export async function loadConfig(
   path: string | undefined,
   command = 'run',
-  profile: string | undefined = undefined,
+  suite: string | undefined = undefined,
 ): Promise<ResolvedConfig> {
   if (path === undefined) return resolveConfig({}, process.cwd(), DEFAULT_CONFIG_FILE)
   const root = dirname(path)
@@ -233,6 +236,19 @@ export async function loadConfig(
       configPath,
     )
   }
+  const exported = await importScriptConfig(path, root, configPath, command, suite)
+  const resolved = resolveConfig(exported, root, configPath)
+  resolved.configPath = resolve(path)
+  return resolved
+}
+
+async function importScriptConfig(
+  path: string,
+  root: string,
+  configPath: string,
+  command: string,
+  suite: string | undefined,
+): Promise<ReevalConfig> {
   const jiti = await reevalJiti(ownFileURL('dist/cli.js').href, { moduleCache: false })
   const module = (await jiti.import(path)) as Record<string, unknown>
   // Without this, a config that forgets `export default` would run the default harness for real.
@@ -246,7 +262,7 @@ export async function loadConfig(
   let exported = module.default as ConfigInput | Promise<ReevalConfig>
   if (typeof exported === 'function') {
     const hostEnv = process.env
-    exported = exported({ ...helpersFor(root), ci: inCI(hostEnv), command, hostEnv, profile })
+    exported = exported({ ...helpersFor(root), ci: inCI(hostEnv), command, hostEnv, suite })
     if (exported instanceof Promise) {
       throw new UsageError(
         `The defineConfig callback in ${configPath} returned a Promise. It runs once when the config loads and must return the config synchronously.`,
@@ -258,7 +274,38 @@ export async function loadConfig(
       `${configPath}'s default export must be defineConfig({…}) (got ${exported instanceof Promise ? 'a Promise' : JSON.stringify(exported)}). Write export default defineConfig({…}).`,
     )
   }
-  return resolveConfig(exported, root, configPath)
+  return exported
+}
+
+/**
+ * Load live `Grader[]` (including `defineGrader()` and `judge()`) from a TS/JS config file in a
+ * worker process, where `ResolvedConfig` arrived over IPC without functions.
+ */
+export async function loadConfigGraders(
+  absConfigPath: string,
+  command = 'run',
+  suiteName?: string,
+): Promise<Grader[]> {
+  const root = dirname(absConfigPath)
+  const configPath = configLabel(absConfigPath)
+  const exported = await importScriptConfig(absConfigPath, root, configPath, command, suiteName)
+  const out: Grader[] = []
+  const append = (list: ReadonlyArray<Grader | BuiltinGraderData> | undefined, where: string) => {
+    if (!list?.length) return
+    const { runtime } = parseGraders(list, where, true)
+    for (const g of runtime) {
+      const def = graderDef(g)
+      const i = out.findIndex((existing) => graderDef(existing)?.name === def?.name)
+      if (i >= 0) out[i] = g
+      else out.push(g)
+    }
+  }
+  append(exported.graders, `graders in ${configPath}`)
+  if (suiteName && Array.isArray(exported.suites)) {
+    const found = exported.suites.find((s) => s?.name === suiteName)
+    if (found?.graders) append(found.graders, `suites.${suiteName}.graders in ${configPath}`)
+  }
+  return out
 }
 
 /** A `reeval.yaml`'s text as data: an empty file is an empty config. */
@@ -282,64 +329,40 @@ const missingIn =
   }
 
 /**
- * The config with `sandbox` and each profile's `defaults.sandbox`, when written as data, given
- * absolute host paths against `root`. With `environments`, an environment written as data (a
- * `reeval.yaml`'s) gets its layers' paths resolved too; a script config's come from
- * `defineEnvironment`, which resolves them against its own file.
+ * The config with `sandbox`, when written as data, given absolute host paths against `root`.
+ * With `environment`, an environment written as data (a `reeval.yaml`'s) gets its layers' paths
+ * resolved too; a script config's come from `defineEnvironment`, which resolves them against its
+ * own file.
  */
 function withHostPaths<T extends object>(
   config: T,
   root: string,
   file: string,
-  { environments = false } = {},
+  { environment = false } = {},
 ): T {
   const missing = missingIn(file)
-  const options = (value: unknown, prefix: string) => {
-    if (!isRecord(value)) return value
-    const out = { ...value }
-    if ('sandbox' in value) {
-      out.sandbox = sandboxPaths(value.sandbox, root, `${prefix}sandbox`, missing)
-    }
-    if (environments && 'environments' in value) {
-      const field = `${prefix}environments`
-      out.environments = Array.isArray(value.environments)
-        ? value.environments.map((e, i) => environmentPaths(e, root, `${field}[${i}]`, missing))
-        : environmentPaths(value.environments, root, field, missing)
-    }
-    return out
+  if (!isRecord(config)) return config
+  const out = { ...config } as Record<string, unknown>
+  if ('sandbox' in out) {
+    out.sandbox = sandboxPaths(out.sandbox, root, 'sandbox', missing)
   }
-  const out = options(config, '') as Record<string, unknown>
-  const { profiles } = out
-  if (!isRecord(profiles)) return out as T
-  const each = Object.entries(profiles).map(([name, profile]) =>
-    isRecord(profile) && 'defaults' in profile
-      ? [name, { ...profile, defaults: options(profile.defaults, `profiles.${name}.defaults.`) }]
-      : [name, profile],
-  )
-  return { ...out, profiles: Object.fromEntries(each) } as T
+  if (environment && 'environment' in out) {
+    out.environment = Array.isArray(out.environment)
+      ? out.environment.map((e, i) => environmentPaths(e, root, `environment[${i}]`, missing))
+      : environmentPaths(out.environment, root, 'environment', missing)
+  }
+  return out as T
 }
 
 /** The config from its data form: each environment's data becomes an `Environment` again. */
 function configFromData(data: Record<string, unknown>): ReevalConfig {
-  const withEnvironment = (options: unknown) => {
-    if (!isObjectLike(options)) return options
-    const { environments } = options
-    const from = (e: unknown) => (isEnvironment(e) ? environmentFrom(e) : e)
-    if (Array.isArray(environments)) return { ...options, environments: environments.map(from) }
-    return isEnvironment(environments) ? { ...options, environments: from(environments) } : options
-  }
-  const config = withEnvironment(data) as Record<string, unknown>
-  const { profiles } = config
-  if (typeof profiles !== 'object' || profiles === null || Array.isArray(profiles)) return config
-  const each = Object.entries(profiles).map(([name, profile]) => {
-    if (!isObjectLike(profile)) return [name, profile]
-    const { defaults } = profile
-    return [
-      name,
-      defaults === undefined ? profile : { ...profile, defaults: withEnvironment(defaults) },
-    ]
-  })
-  return { ...config, profiles: Object.fromEntries(each) }
+  const { environment } = data
+  const from = (e: unknown) => (isEnvironment(e) ? environmentFrom(e) : e)
+  if (Array.isArray(environment))
+    return { ...data, environment: environment.map(from) } as ReevalConfig
+  return (
+    isEnvironment(environment) ? { ...data, environment: from(environment) } : data
+  ) as ReevalConfig
 }
 
 /**
@@ -354,22 +377,16 @@ export function resolveConfigData(input: unknown, root: string, file: string): R
       `${file} must be a mapping of config keys, like agents: and judge: (got ${JSON.stringify(input)})`,
     )
   }
-  const data = withHostPaths(input, root, file, { environments: true })
+  const data = withHostPaths(input, root, file, { environment: true })
   // `resolveConfig` would ask for `defineEnvironment(…)`, which a data config can't call.
-  const { environments: environment, profiles } = data as ReevalConfigData
-  const environments = [
-    environment,
-    ...Object.values(typeof profiles === 'object' && profiles ? profiles : {}).map(
-      (p) => (p as ProfileData | null)?.defaults?.environments,
-    ),
-  ]
-  if (environments.flat().some((e) => e !== undefined && !isEnvironment(e))) {
+  const { environment } = data as ReevalConfigData
+  if ([environment].flat().some((e) => e !== undefined && !isEnvironment(e))) {
     const problem = configDataProblem(data, file)
     if (problem) throw new UsageError(problem)
   }
   let resolved: ResolvedConfig
   try {
-    resolved = resolveConfig(configFromData(data), root, file)
+    resolved = resolveConfig(configFromData(data), root, file, { allowRuntimeGraders: false })
   } catch (error) {
     if (error instanceof UsageError) throw error
     const problem = configDataProblem(data, file)
@@ -383,13 +400,22 @@ export function resolveConfigData(input: unknown, root: string, file: string): R
 
 const RECORD = ['manual', 'ci', 'always'] as const
 
+const REMOVED_PROFILE_HINT =
+  'profiles was removed in favor of suites (defineSuite(name, spec)). Infra and routing fields (provider, cloud, gateway, judge) now live at top-level defineConfig or CLI flags.'
+
 const unknownKey = (value: object, allowed: string[], where: string, file: string) => {
   const key = Object.keys(value).find((k) => !allowed.includes(k))
   if (key === undefined) return
   const hints: Record<string, string> = {
     reuse: 'Reusing baseline results from .history isn’t built yet; every run runs its baselines.',
-    compare: 'compare only goes on an eval; a profile can narrow it with limit.compare.',
+    compare: 'compare only goes on an eval; a suite can turn it off with compare: false.',
     harnesses: 'Did you mean "agents"?',
+    profiles: REMOVED_PROFILE_HINT,
+    defaultProfile: 'defaultProfile was removed in favor of defaultSuite.',
+    environments: 'Did you mean "environment"?',
+    target:
+      'target was removed in favor of gate (allPass(), anyPass(), passRate(), minLift()) and minScore.',
+    analysis: 'analysis was renamed to explain.',
   }
   const near = key === 'runs' && allowed.includes('trials') ? 'trials' : closest(key, allowed)
   const hint = hints[key] ?? (near ? `Did you mean "${near}"?` : `Use ${allowed.join(', ')}.`)
@@ -421,96 +447,235 @@ export function checkBudget(budget: unknown, where: string, file: string): Budge
 
 const describeValue = (v: unknown) => {
   if (!isObjectLike(v)) return JSON.stringify(v)
-  const { kind } = v
-  if (kind === 'fake') return 'fakeAgent({ … })'
-  return isAgentKind(kind) ? `${AGENTS[kind].factory}({ … })` : 'an object'
+  const { harness } = v
+  if (harness === 'fake') return 'fakeAgent({ … })'
+  return isAgentKind(harness) ? `${AGENTS[harness]?.factory ?? harness}({ … })` : 'an object'
 }
 
-function checkProfile(name: string, profile: unknown, file: string): Profile {
-  const where = `profiles.${name}`
-  if (typeof profile !== 'object' || profile === null) {
+type ParsedGraders = {
+  data: BuiltinGraderData[]
+  planned: PlannedGrader[]
+  runtime: Grader[]
+  hasRuntime: boolean
+}
+
+function plannedFromDef(def: NonNullable<ReturnType<typeof graderDef>>): PlannedGrader {
+  return {
+    name: def.name,
+    kind: def.builtin ? 'builtin' : def.run.kind,
+    weight: def.weight,
+    required: def.required,
+    ...(!def.score && (def.run.kind === 'judge' || (def.builtin && def.builtin.kind !== 'observed'))
+      ? { recordsOnly: true as const }
+      : {}),
+  }
+}
+
+function parseGraders(value: unknown, where: string, allowRuntime: boolean): ParsedGraders {
+  if (!Array.isArray(value)) {
     throw new UsageError(
-      `${where} in ${file} must be an object of profile settings, e.g. { limit: { trials: 1 } } (got ${JSON.stringify(profile)})`,
+      `${where} must be a list of graders, e.g. graders: [noPageErrors('home')] (got ${typeof value})`,
     )
   }
-  unknownKey(profile, PROFILE_KEYS, where, file)
-  const p = profile as Profile
-  if (p.defaults !== undefined) {
-    unknownKey(p.defaults, DEFAULTS_KEYS, `${where}.defaults`, file)
-    const { graders, ...defaults } = p.defaults
-    checkOptions(defaults, `${where}.defaults in ${file}`)
-    if (graders !== undefined) {
-      p.defaults = {
-        ...p.defaults,
-        graders: configGraders(graders, `${where}.defaults.graders in ${file}`),
-      }
+  const data: BuiltinGraderData[] = []
+  const planned: PlannedGrader[] = []
+  const runtime: Grader[] = []
+  let hasRuntime = false
+  const names: string[] = []
+
+  for (const item of value) {
+    const existing = graderDef(item)
+    const hydrated = existing ? (item as Grader) : builtinFromData(item, where)
+    const def = existing ?? graderDef(hydrated)
+    if (!def) {
+      throw new UsageError(`${where} contains an invalid grader (got ${describeValue(item)})`)
+    }
+    if (def.builtin?.data) {
+      data.push(def.builtin.data)
+    } else if (!allowRuntime) {
+      throw new UsageError(
+        `${where} in YAML takes only reeval/graders' built-ins with plain data options: ${def.name} requires a TypeScript config.`,
+      )
+    } else {
+      hasRuntime = true
+    }
+    planned.push(plannedFromDef(def))
+    runtime.push(hydrated)
+    names.push(def.name)
+  }
+
+  const twice = names.find((n, i) => names.indexOf(n) !== i)
+  if (twice) {
+    throw new UsageError(`${where} has two graders named ${twice}. Pass name to tell them apart.`)
+  }
+  return { data, planned, runtime, hasRuntime }
+}
+
+function checkSuite(
+  raw: unknown,
+  index: number,
+  file: string,
+  allowRuntimeGraders: boolean,
+): {
+  suite: Omit<ResolvedSuite, 'reason'>
+  rawHistory: Suite['history']
+  runtimeGraders: Grader[]
+  hasRuntimeGraders: boolean
+} {
+  const label = `suites[${index}]`
+  if (!isObjectLike(raw)) {
+    throw new UsageError(
+      `${label} in ${file} must be a suite from defineSuite(name, spec) (got ${JSON.stringify(raw)})`,
+    )
+  }
+  const name = raw.name
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new UsageError(
+      `${label}.name in ${file} must be a non-empty string (got ${JSON.stringify(name)})`,
+    )
+  }
+  const where = `suites.${name}`
+  if ('kind' in raw && raw.kind !== undefined && raw.kind !== 'suite') {
+    throw new UsageError(
+      `${where}.kind in ${file} must be 'suite' (got ${JSON.stringify(raw.kind)})`,
+    )
+  }
+  for (const key of Object.keys(raw)) {
+    if (REMOVED_PROFILE_SUITE_KEYS.has(key)) {
+      const hint =
+        key === 'limit'
+          ? 'Put trials, maxTrials, compare: false, or agents directly on the suite instead of under limit.'
+          : `${key} does not belong on a suite; configure infra and routing at top-level defineConfig or via CLI flags.`
+      throw new UsageError(`Option "${key}" is not allowed in ${where} in ${file}. ${hint}`)
     }
   }
-  if (p.limit !== undefined) {
-    unknownKey(p.limit, LIMIT_KEYS, `${where}.limit`, file)
-    const { trials, compare, agents: harness, traits } = p.limit
-    if (trials !== undefined && !(Number.isInteger(trials) && trials >= 1)) {
-      throw new UsageError(
-        `${where}.limit.trials in ${file} must be a whole number of at least 1 (got ${JSON.stringify(trials)})`,
-      )
-    }
-    if (
-      compare !== undefined &&
-      compare !== false &&
-      !(Number.isInteger(compare?.maxVariants) && compare.maxVariants >= 0)
-    ) {
-      throw new UsageError(
-        `${where}.limit.compare in ${file} must be false or { maxVariants: n }, e.g. { maxVariants: 1 } (got ${JSON.stringify(compare)})`,
-      )
-    }
-    if (harness !== undefined) {
-      const bad = Array.isArray(harness) ? harness.find((h) => typeof h !== 'string') : harness
-      if (bad !== undefined) {
-        throw new UsageError(
-          `${where}.limit.agents in ${file} can only list agent ids to allow (got ${describeValue(bad)}). To add agents, use ${where}.defaults.agents.`,
-        )
-      }
-    }
-    if (traits !== undefined) {
-      const ok = (v: unknown) =>
-        typeof v === 'string' ||
-        (Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string'))
-      const entries =
-        typeof traits === 'object' && traits !== null && !Array.isArray(traits)
-          ? Object.entries(traits)
-          : null
-      const bad = entries?.find(([, v]) => !ok(v))
-      if (!entries || bad) {
-        throw new UsageError(
-          `${where}.limit.traits in ${file} must map each trait key to a value or a list of values a cell's environment has, e.g. { lang: 'ts' } or { lang: ['ts', 'py'] } (got ${bad ? `${bad[0]}: ${JSON.stringify(bad[1])}` : JSON.stringify(traits)})`,
-        )
-      }
-    }
-  }
+  unknownKey(raw, SUITE_KEYS, where, file)
+  const s = raw as Suite
+
   if (
-    p.tags !== undefined &&
-    (!Array.isArray(p.tags) || p.tags.some((t) => typeof t !== 'string'))
+    s.files !== undefined &&
+    (!Array.isArray(s.files) ||
+      s.files.length === 0 ||
+      s.files.some((f) => typeof f !== 'string' || !f))
   ) {
     throw new UsageError(
-      `${where}.tags in ${file} must be a list of tag filters, e.g. tags: ['smoke'] (got ${JSON.stringify(p.tags)})`,
+      `${where}.files in ${file} must be a non-empty list of file glob patterns (got ${JSON.stringify(s.files)})`,
     )
   }
-  if (p.record !== undefined && !RECORD.includes(p.record)) {
+  if (
+    s.tags !== undefined &&
+    (!Array.isArray(s.tags) || s.tags.some((t) => typeof t !== 'string'))
+  ) {
     throw new UsageError(
-      `${where}.record in ${file} is ${oneOf(RECORD)} (got ${JSON.stringify(p.record)})`,
+      `${where}.tags in ${file} must be a list of tag filters, e.g. tags: ['smoke'] (got ${JSON.stringify(s.tags)})`,
     )
   }
-  if (p.cloud !== undefined && typeof p.cloud !== 'boolean') {
+
+  let evals: SerializedEvalMatcher[] | undefined
+  if (s.evals !== undefined) {
+    if (!Array.isArray(s.evals) || s.evals.length === 0) {
+      throw new UsageError(
+        `${where}.evals in ${file} must be a non-empty list of eval names or regular expressions (got ${JSON.stringify(s.evals)})`,
+      )
+    }
+    evals = s.evals.map((entry, i): SerializedEvalMatcher => {
+      if (typeof entry === 'string') return entry
+      if (entry instanceof RegExp) {
+        return { regexp: entry.source, flags: entry.flags }
+      }
+      if (isObjectLike(entry) && typeof (entry as { regexp?: unknown }).regexp === 'string') {
+        const obj = entry as { regexp: string; flags?: unknown }
+        const flags = typeof obj.flags === 'string' ? obj.flags : ''
+        try {
+          new RegExp(obj.regexp, flags)
+        } catch (err) {
+          throw new UsageError(
+            `${where}.evals[${i}] in ${file} is not a valid regular expression: ${(err as Error).message}`,
+          )
+        }
+        return { regexp: obj.regexp, flags }
+      }
+      throw new UsageError(
+        `${where}.evals[${i}] in ${file} must be a string or RegExp (got ${JSON.stringify(entry)})`,
+      )
+    })
+  }
+
+  if (s.trials !== undefined) checkTrials(s.trials, `${where}.trials in ${file}`)
+  if (s.maxTrials !== undefined && !(Number.isInteger(s.maxTrials) && s.maxTrials >= 1)) {
     throw new UsageError(
-      `${where}.cloud in ${file} is true or false (got ${JSON.stringify(p.cloud)})`,
+      `${where}.maxTrials in ${file} must be a whole number of at least 1 (got ${JSON.stringify(s.maxTrials)})`,
     )
   }
-  if (p.provider !== undefined) checkProvider(p.provider, `${where}.provider`, file)
-  if (p.judge !== undefined) resolveJudge(p.judge, file, `${where}.judge`)
-  checkBudget(p.budget, `${where}.budget`, file)
-  if (p.gateway !== undefined)
-    return { ...p, gateway: checkGateways(p.gateway, `${where}.gateway`, file) }
-  return p
+  if (s.compare !== undefined && s.compare !== false) {
+    throw new UsageError(
+      `${where}.compare in ${file} can only be false (got ${JSON.stringify(s.compare)})`,
+    )
+  }
+
+  let agents: ResolvedSuite['agents']
+  if (s.agents !== undefined) {
+    const list = Array.isArray(s.agents) ? s.agents : isObjectLike(s.agents) ? [s.agents] : null
+    if (!list || list.length === 0) {
+      throw new UsageError(
+        `${where}.agents in ${file} must be a non-empty list of agents or agent ids (got ${JSON.stringify(s.agents)})`,
+      )
+    }
+    const allStrings = list.every((a) => typeof a === 'string')
+    const anyStrings = list.some((a) => typeof a === 'string')
+    if (allStrings) {
+      agents = { kind: 'ids', ids: list as string[] }
+    } else if (anyStrings) {
+      throw new UsageError(
+        `${where}.agents in ${file} cannot mix agent descriptors and agent id strings. List either agents (e.g. [claudeCode(…)]) or agent ids (e.g. ['claude-code:…']).`,
+      )
+    } else {
+      const descriptors = list as Agent[]
+      checkHarnesses(descriptors, `${where} in ${file}`)
+      agents = { kind: 'descriptors', agents: descriptors }
+    }
+  }
+
+  if (s.record !== undefined && !RECORD.includes(s.record)) {
+    throw new UsageError(
+      `${where}.record in ${file} is ${oneOf(RECORD)} (got ${JSON.stringify(s.record)})`,
+    )
+  }
+  const budget = checkBudget(s.budget, `${where}.budget`, file)
+
+  const parsedGraders =
+    s.graders !== undefined
+      ? parseGraders(s.graders, `${where}.graders in ${file}`, allowRuntimeGraders)
+      : { data: [], planned: [], runtime: [], hasRuntime: false }
+
+  if (s.gate !== undefined && s.gate !== false) {
+    checkGate(s.gate, `${where} in ${file}`)
+  }
+
+  const suite: Omit<ResolvedSuite, 'reason'> = {
+    name,
+    ...(s.files ? { files: s.files } : {}),
+    tags: s.tags ?? [],
+    ...(evals ? { evals } : {}),
+    ...(s.trials !== undefined ? { trials: s.trials } : {}),
+    ...(s.maxTrials !== undefined ? { maxTrials: s.maxTrials } : {}),
+    ...(s.compare === false ? { compare: false as const } : {}),
+    ...(agents ? { agents } : {}),
+    budget,
+    ...(s.record !== undefined ? { record: s.record } : {}),
+    ...(s.history === false ? { history: false as const } : {}),
+    ...(parsedGraders.data.length ? { graders: parsedGraders.data } : {}),
+    ...(parsedGraders.planned.length ? { plannedGraders: parsedGraders.planned } : {}),
+    ...(parsedGraders.hasRuntime ? { hasRuntimeGraders: true } : {}),
+    ...(s.gate !== undefined ? { gate: s.gate } : {}),
+  }
+
+  return {
+    suite,
+    rawHistory: s.history,
+    runtimeGraders: parsedGraders.runtime,
+    hasRuntimeGraders: parsedGraders.hasRuntime,
+  }
 }
 
 const GATEWAY_EXAMPLE = 'gateway: [vercel()]'
@@ -595,57 +760,61 @@ export function checkGateways(value: unknown, where: string, file: string): Gate
 }
 
 /**
- * `--profile`, then `REEVAL_PROFILE`, then `defaultProfile.cloud` for a run going to the cloud, then
- * `defaultProfile.ci` in CI (or `.local`), then none.
+ * `--suite`, then `REEVAL_SUITE`, then `defaultSuite.ci` in CI (or `.local`), then none.
+ * Passing `noSuite: true` (`--no-suite`) bypasses `defaultSuite` and `REEVAL_SUITE`.
+ * Setting `REEVAL_PROFILE` fails fast with a migration message.
  */
-export function selectProfile(
+export function selectSuite(
   config: ResolvedConfig,
   flag: string | undefined,
   env = process.env,
-  cloud = false,
-): ResolvedProfile | null {
+  { noSuite = false, cloud = false } = {},
+): ResolvedSuite | null {
+  if (env.REEVAL_PROFILE) {
+    throw new UsageError(
+      'REEVAL_PROFILE was removed in favor of REEVAL_SUITE (and --suite / -s). Set REEVAL_SUITE or pass --suite <name> instead.',
+    )
+  }
+  if (noSuite && flag) {
+    throw new UsageError('--suite and --no-suite cannot both be passed.')
+  }
+  if (noSuite) return null
   const pick = (): [string, string] | null => {
-    if (flag) return [flag, '--profile']
-    if (env.REEVAL_PROFILE) return [env.REEVAL_PROFILE, 'REEVAL_PROFILE']
-    if (cloud && config.defaultProfile.cloud)
-      return [config.defaultProfile.cloud, 'auto: cloud run']
+    if (flag) return [flag, '--suite']
+    if (env.REEVAL_SUITE) return [env.REEVAL_SUITE, 'REEVAL_SUITE']
+    if (cloud && config.defaultSuite.cloud) return [config.defaultSuite.cloud, 'auto: cloud run']
     const ci = inCI(env)
-    if (ci && config.defaultProfile.ci) return [config.defaultProfile.ci, 'auto: CI is set']
-    if (!ci && config.defaultProfile.local) return [config.defaultProfile.local, 'default']
+    if (ci && config.defaultSuite.ci) return [config.defaultSuite.ci, 'auto: CI is set']
+    if (!ci && config.defaultSuite.local) return [config.defaultSuite.local, 'default']
     return null
   }
   const picked = pick()
   if (!picked) return null
   const [name, reason] = picked
-  const profile = config.profiles[name]
-  if (!profile) {
-    const names = Object.keys(config.profiles)
+  const suite = config.suites[name]
+  if (!suite) {
+    const names = Object.keys(config.suites)
     throw new UsageError(
-      `Unknown profile "${name}". ${names.length ? `Profiles in ${config.file}: ${names.join(', ')}.` : `${config.file} defines no profiles.`}`,
+      `Unknown suite "${name}". ${names.length ? `Suites in ${config.file}: ${names.join(', ')}.` : `${config.file} defines no suites.`}`,
     )
   }
+  const history = suite.history === false ? false : (config.suiteHistory[name] ?? undefined)
   return {
-    name,
+    ...suite,
     reason,
-    defaults: profile.defaults ?? {},
-    limit: profile.limit ?? {},
-    judge: profile.judge ?? {},
-    tags: profile.tags ?? [],
-    budget: { ...config.budget, ...profile.budget },
-    ...(profile.record ? { record: profile.record } : {}),
-    ...(profile.gateway ? { gateway: profile.gateway } : {}),
-    ...(profile.cloud !== undefined ? { cloud: profile.cloud } : {}),
-    ...(profile.provider !== undefined ? { provider: profile.provider } : {}),
-    ...(config.profileHistory[name] ? { history: config.profileHistory[name] } : {}),
+    ...(suite.budget || Object.keys(config.budget).length
+      ? { budget: { ...config.budget, ...suite.budget } }
+      : {}),
+    ...(history !== undefined ? { history } : {}),
   }
 }
 
-/** The config with the profile's `history` in place of its own, when the profile sets one. */
-export function withProfileHistory(
+/** The config with the suite's `history` in place of its own, when the suite sets one. */
+export function withSuiteHistory(
   config: ResolvedConfig,
-  profile: ResolvedProfile | null,
+  suite: ResolvedSuite | null,
 ): ResolvedConfig {
-  return profile?.history ? { ...config, history: profile.history } : config
+  return suite?.history ? { ...config, history: suite.history } : config
 }
 
 /**
@@ -656,6 +825,7 @@ export function resolveConfig(
   input: ReevalConfig,
   root: string,
   file: string = DEFAULT_CONFIG_FILE,
+  { allowRuntimeGraders = true } = {},
 ): ResolvedConfig {
   const user = withHostPaths(input, root, file)
   if ('compare' in user) {
@@ -668,9 +838,17 @@ export function resolveConfig(
       `questions can't be set in ${file}: each is about one eval's task. Put them on the group or eval they ask about; question: { model } in ${file} sets every question's model.`,
     )
   }
+  if ('profiles' in user) {
+    throw new UsageError(`${file}: ${REMOVED_PROFILE_HINT}`)
+  }
+  if ('defaultProfile' in user) {
+    throw new UsageError(`${file}: defaultProfile was removed in favor of defaultSuite.`)
+  }
   checkOptions(user, file, CONFIG_KEYS)
-  const graders =
-    user.graders === undefined ? [] : configGraders(user.graders, `graders in ${file}`)
+  const parsedGraders =
+    user.graders === undefined
+      ? { data: [], planned: [], runtime: [], hasRuntime: false }
+      : parseGraders(user.graders, `graders in ${file}`, allowRuntimeGraders)
   const include = user.include ?? defaultIncludeGlobs()
   if (!Array.isArray(include) || include.some((p) => typeof p !== 'string')) {
     throw new UsageError(
@@ -687,69 +865,101 @@ export function resolveConfig(
   if (user.provider !== undefined) checkProvider(user.provider, 'provider', file)
   const historyDefault = join(evalRoot(include), '.history')
   const history = resolveHistory(user.history, 'history', file, root, historyDefault)
-  const harness = user.agents === undefined ? [DEFAULT_HARNESS] : [user.agents].flat()
-  if (harness.length === 0) {
+  const agents = user.agents === undefined ? [DEFAULT_HARNESS] : [user.agents].flat()
+  if (agents.length === 0) {
     throw new UsageError(
       `agents is an empty list in ${file}. Give at least one, e.g. agents: ${HARNESS_EXAMPLE}`,
     )
   }
-  checkHarnesses(harness, file)
-  const profiles: Record<string, Omit<Profile, 'history'>> = {}
-  const profileHistory: Record<string, ResolvedHistory> = {}
-  if (user.profiles !== undefined) {
-    if (typeof user.profiles !== 'object' || user.profiles === null) {
+  checkHarnesses(agents, file)
+
+  const suites: Record<string, Omit<ResolvedSuite, 'reason'>> = {}
+  const suiteHistory: Record<string, ResolvedHistory> = {}
+  if (user.suites !== undefined) {
+    if (!Array.isArray(user.suites)) {
       throw new UsageError(
-        `profiles in ${file} must be an object of named profiles, e.g. profiles: { pr: { limit: { trials: 1 } } } (got ${JSON.stringify(user.profiles)})`,
+        `suites in ${file} must be a list of suites from defineSuite(name, spec) (got ${JSON.stringify(user.suites)})`,
       )
     }
-    for (const [name, profile] of Object.entries(user.profiles)) {
-      const { history: own, ...checked } = checkProfile(name, profile, file)
-      profiles[name] = checked
-      if (own !== undefined) {
-        const where = `profiles.${name}.history`
-        profileHistory[name] = resolveHistory(own, where, file, root, historyDefault, history)
+    user.suites.forEach((rawSuite, i) => {
+      const { suite, rawHistory } = checkSuite(rawSuite, i, file, allowRuntimeGraders)
+      if (suites[suite.name]) {
+        throw new UsageError(
+          `suites in ${file} defines "${suite.name}" more than once. Give each suite a unique name.`,
+        )
+      }
+      suites[suite.name] = suite
+      if (rawHistory !== undefined && rawHistory !== false) {
+        const where = `suites.${suite.name}.history`
+        suiteHistory[suite.name] = resolveHistory(
+          rawHistory,
+          where,
+          file,
+          root,
+          historyDefault,
+          history,
+        )
+      }
+    })
+  }
+
+  let defaultSuite: { ci?: string; local?: string; cloud?: string } = {}
+  if (user.defaultSuite !== undefined) {
+    if (typeof user.defaultSuite === 'string') {
+      defaultSuite = {
+        ci: user.defaultSuite,
+        local: user.defaultSuite,
+        cloud: user.defaultSuite,
+      }
+    } else if (isObjectLike(user.defaultSuite)) {
+      unknownKey(user.defaultSuite, ['ci', 'local', 'cloud'], 'defaultSuite', file)
+      defaultSuite = {
+        ...(user.defaultSuite.ci !== undefined ? { ci: user.defaultSuite.ci } : {}),
+        ...(user.defaultSuite.local !== undefined ? { local: user.defaultSuite.local } : {}),
+        ...(user.defaultSuite.cloud !== undefined ? { cloud: user.defaultSuite.cloud } : {}),
+      }
+    } else {
+      throw new UsageError(
+        `defaultSuite in ${file} must be a suite name or { ci?, local?, cloud? } (got ${JSON.stringify(user.defaultSuite)})`,
+      )
+    }
+    for (const key of ['ci', 'local', 'cloud'] as const) {
+      const name = defaultSuite[key]
+      if (name !== undefined && !suites[name]) {
+        const names = Object.keys(suites)
+        throw new UsageError(
+          `defaultSuite.${key} in ${file} names "${name}", which isn't a suite (${names.length ? `suites: ${names.join(', ')}` : 'it defines none'}). Add it under suites, or name one that's there.`,
+        )
       }
     }
   }
-  const defaultProfile = user.defaultProfile ?? {}
-  unknownKey(defaultProfile, ['ci', 'local', 'cloud'], 'defaultProfile', file)
-  for (const key of ['ci', 'local', 'cloud'] as const) {
-    const name = defaultProfile[key]
-    if (name !== undefined && !profiles[name]) {
-      const names = Object.keys(profiles)
-      throw new UsageError(
-        `defaultProfile.${key} in ${file} names "${name}", which isn't a profile (${names.length ? `profiles: ${names.join(', ')}` : 'it defines none'}). Add it under profiles, or name one that's there.`,
-      )
-    }
-  }
-  const cloudDefault = defaultProfile.cloud
-  if (cloudDefault !== undefined && profiles[cloudDefault]?.cloud === false) {
-    throw new UsageError(
-      `defaultProfile.cloud in ${file} names "${cloudDefault}", whose cloud: false would keep a run the config's cloud: true sends to the cloud on this machine. Name a profile that leaves the cloud on, or take cloud: false out of it.`,
-    )
-  }
-  return {
+
+  const resolved: ResolvedConfig = {
     root,
     file,
     optionKeys: Object.keys(user),
     include,
-    harness,
+    agents,
     sandbox: user.sandbox ?? docker(),
-    environments: user.environments === undefined ? [] : [user.environments].flat(),
+    environment: user.environment === undefined ? [] : [user.environment].flat(),
     trials: user.trials,
-    target: user.target,
+    ...(user.minScore !== undefined ? { minScore: user.minScore } : {}),
+    ...(user.gate !== undefined ? { gate: user.gate } : {}),
     env: user.env ?? {},
     ...(user.egress !== undefined ? { egress: user.egress } : {}),
     budget: checkBudget(user.budget, 'budget', file),
-    profiles,
-    defaultProfile,
+    suites,
+    suiteHistory,
+    defaultSuite,
     judge: resolveJudge(user.judge, file),
     capture: user.capture ?? {},
     question: user.question ?? {},
     decide: checkDecide(user.decide, file),
     timeoutMs: parseDuration(user.timeout ?? '15m'),
     snapshot: mergeSnapshot({ when: true, compress: false }, user.snapshot),
-    ...(graders.length ? { graders } : {}),
+    ...(parsedGraders.data.length ? { graders: parsedGraders.data } : {}),
+    ...(parsedGraders.planned.length ? { plannedGraders: parsedGraders.planned } : {}),
+    ...(parsedGraders.hasRuntime ? { hasRuntimeGraders: true } : {}),
     concurrency:
       user.concurrency === undefined
         ? undefined
@@ -757,48 +967,16 @@ export function resolveConfig(
     record,
     exports: checkExports(user.exports, file),
     history,
-    profileHistory,
     secrets: checkSecrets(user.secrets, file),
     debug: checkDebug(user.debug, file),
-    analysis: checkAnalysis(user.analysis, file),
+    explain: checkExplain(user.explain, file),
     gateway:
       user.gateway === undefined ? DEFAULT_GATEWAYS : checkGateways(user.gateway, 'gateway', file),
     gatewaySet: user.gateway !== undefined,
     cloud: user.cloud ?? false,
     ...(user.provider !== undefined ? { provider: user.provider } : {}),
   }
-}
-
-/**
- * The config's or a profile's `graders` as data, which the run carries to every eval: only
- * `reeval/graders`' built-ins whose options are data, each name once.
- */
-function configGraders(value: unknown, where: string): BuiltinGraderData[] {
-  if (!Array.isArray(value)) {
-    throw new UsageError(
-      `${where} must be a list of reeval/graders' built-ins, e.g. graders: [noPageErrors('home')] (got ${typeof value})`,
-    )
-  }
-  const defs = value.map((g) => graderDef(g) ?? graderDef(builtinFromData(g, where)))
-  const data = defs.map((def): BuiltinGraderData => {
-    if (!def?.builtin) {
-      throw new UsageError(
-        `${where} takes reeval/graders' built-ins: ${def?.name} is a ${def?.run.kind === 'judge' ? 'judge' : 'defineGrader'} grader, which goes in an eval's graders.`,
-      )
-    }
-    if (!def.builtin.data) {
-      throw new UsageError(
-        `${where}: ${def.name} has a function (score or a predicate), which a config's graders can't carry to every eval. Give it in the eval's graders.`,
-      )
-    }
-    return def.builtin.data
-  })
-  const names = defs.map((d) => d?.name)
-  const twice = names.find((n, i) => names.indexOf(n) !== i)
-  if (twice) {
-    throw new UsageError(`${where} has two graders named ${twice}. Pass name to tell them apart.`)
-  }
-  return data
+  return resolved
 }
 
 const PROVIDER_EXAMPLE = "provider: boat() (from 'reeval/provider/boat') or daytona()"
@@ -818,7 +996,7 @@ function checkProvider(value: unknown, where: string, file: string): void {
   if (problem) throw new UsageError(`${where} in ${file}: ${problem}`)
 }
 
-export const ANALYSIS_DEFAULTS = {
+export const EXPLAIN_DEFAULTS = {
   maxInputTokens: 20_000,
   maxOutputTokens: 32_000,
 } as const
@@ -855,53 +1033,50 @@ function checkDecide(decide: ReevalConfig['decide'], file: string): ResolvedConf
   }
 }
 
-function checkAnalysis(
-  analysis: ReevalConfig['analysis'],
-  file: string,
-): ResolvedConfig['analysis'] {
-  if (analysis === undefined) return { ...ANALYSIS_DEFAULTS }
-  if (typeof analysis !== 'object' || analysis === null) {
+function checkExplain(explain: ReevalConfig['explain'], file: string): ResolvedConfig['explain'] {
+  if (explain === undefined) return { ...EXPLAIN_DEFAULTS }
+  if (typeof explain !== 'object' || explain === null) {
     throw new UsageError(
-      `analysis in ${file} must be an object like { model: 'google/gemini-3.8-flash' } (got ${JSON.stringify(analysis)})`,
+      `explain in ${file} must be an object like { model: 'google/gemini-3.8-flash' } (got ${JSON.stringify(explain)})`,
     )
   }
   unknownKey(
-    analysis,
+    explain,
     ['model', 'instructions', 'maxInputTokens', 'maxOutputTokens'],
-    'analysis',
+    'explain',
     file,
   )
   const {
     model,
     instructions,
-    maxInputTokens = ANALYSIS_DEFAULTS.maxInputTokens,
-    maxOutputTokens = ANALYSIS_DEFAULTS.maxOutputTokens,
-  } = analysis
+    maxInputTokens = EXPLAIN_DEFAULTS.maxInputTokens,
+    maxOutputTokens = EXPLAIN_DEFAULTS.maxOutputTokens,
+  } = explain
   if (typeof model === 'string') {
-    const problem = checkModelString(model, `analysis.model in ${file}`, [`google/${model}`])
+    const problem = checkModelString(model, `explain.model in ${file}`, [`google/${model}`])
     if (problem) throw new UsageError(problem)
-  } else if (model !== undefined && !(isObjectLike(model) && model.kind === 'fake-analysis')) {
+  } else if (model !== undefined && !(isObjectLike(model) && model.kind === 'fake-explain')) {
     throw new UsageError(
-      `analysis.model in ${file} must be a 'provider/model' string, e.g. 'google/gemini-3.8-flash' (got ${JSON.stringify(model)})`,
+      `explain.model in ${file} must be a 'provider/model' string, e.g. 'google/gemini-3.8-flash' (got ${JSON.stringify(model)})`,
     )
   }
   if (instructions !== undefined && typeof instructions !== 'string') {
     throw new UsageError(
-      `analysis.instructions in ${file} must be a string (got ${JSON.stringify(instructions)})`,
+      `explain.instructions in ${file} must be a string (got ${JSON.stringify(instructions)})`,
     )
   }
   if (!(Number.isInteger(maxInputTokens) && maxInputTokens >= 1000)) {
     throw new UsageError(
-      `analysis.maxInputTokens in ${file} must be a whole number of at least 1000 (got ${maxInputTokens})`,
+      `explain.maxInputTokens in ${file} must be a whole number of at least 1000 (got ${maxInputTokens})`,
     )
   }
   if (!(Number.isInteger(maxOutputTokens) && maxOutputTokens >= 500)) {
     throw new UsageError(
-      `analysis.maxOutputTokens in ${file} must be a whole number of at least 500 (got ${maxOutputTokens})`,
+      `explain.maxOutputTokens in ${file} must be a whole number of at least 500 (got ${maxOutputTokens})`,
     )
   }
   return {
-    ...analysis,
+    ...explain,
     maxInputTokens,
     maxOutputTokens,
   }
@@ -1033,36 +1208,26 @@ export function secretSources(env: EnvVars): Array<[string, string]> {
   )
 }
 
-/** The model that answers what each eval asks: `analysis.model` only, never the judge's. */
-export const analysisModelOf = (config: ResolvedConfig): string | FakeAnalysisModel | undefined =>
-  config.analysis.model
+/** The model that answers what each eval asks: `explain.model` only, never the judge's. */
+export const explainModelOf = (config: ResolvedConfig): string | FakeExplainModel | undefined =>
+  config.explain.model
 
-/** The run's judge model: the profile's when it sets one, else the config's. */
-export function runJudgeModel(config: ResolvedConfig, profile: ResolvedProfile | null | undefined) {
-  return profile ? (profileJudge(profile).model ?? config.judge.model) : config.judge.model
+/** The run's judge model from config. */
+export function runJudgeModel(config: ResolvedConfig) {
+  return config.judge.model
 }
 
 /** The gateway a model the run calls itself goes through, as the plan resolves it. */
-function runModelGateway(
-  config: ResolvedConfig,
-  profile: ResolvedProfile | null | undefined,
-  model: string | FakeJudgeModel,
-  judge = false,
-) {
-  const pin = judge
-    ? profile
-      ? (profileJudge(profile).gateway ?? config.judge.gateway)
-      : config.judge.gateway
-    : undefined
-  return modelGatewayOrNone(model, pin, gatewayScope(config, profile))
+function runModelGateway(config: ResolvedConfig, model: string | FakeJudgeModel, judge = false) {
+  const pin = judge ? config.judge.gateway : undefined
+  return modelGatewayOrNone(model, pin, gatewayScope(config))
 }
 
 /** A judge a trial resolves: its `'provider/model'` and the gateway its calls go through. */
 export type PlannedJudge = NonNullable<TrialMeta['judge']>
 
 type CredentialOptions = {
-  harnesses?: HarnessDescriptor[]
-  profile?: ResolvedProfile | null
+  harnesses?: Agent[]
   /** The `'provider/model'`s that answer questions. */
   questionModels?: string[]
   /** The judges the planned trials resolve, each with the gateway it goes through. */
@@ -1072,9 +1237,9 @@ type CredentialOptions = {
 }
 
 /**
- * Names the environment variables the run's providers need but don't have: the harnesses it
+ * Names the environment variables the run's providers need but don't have: the agents it
  * plans (default: the config's), the run's judge and the judges its trials resolve, the models
- * that answer questions, `decide.model`, and required config and profile secrets.
+ * that answer questions, `decide.model`, and required config secrets.
  */
 export function missingCredentials(
   config: ResolvedConfig,
@@ -1105,16 +1270,16 @@ export function neededCredentials(
   }
   // A harness that takes any one of several keys (Claude Code's API key or subscription token)
   // names them all.
-  for (const names of (options.harnesses ?? config.harness).map(harnessCredentials)) {
+  for (const names of (options.harnesses ?? config.agents).map(harnessCredentials)) {
     if (names.length) add(names, names.join(' or '))
   }
-  const judge = runJudgeModel(config, options.profile)
+  const judge = runJudgeModel(config)
   const models = [
     ...(typeof judge === 'string'
       ? [
           {
             model: judge,
-            gateway: runModelGateway(config, options.profile, judge, true),
+            gateway: runModelGateway(config, judge, true),
             what: 'the judge model',
           },
         ]
@@ -1122,14 +1287,14 @@ export function neededCredentials(
     ...(options.judges ?? []).map((j) => ({ ...j, what: 'the judge model' })),
     ...(options.questionModels ?? []).map((model) => ({
       model,
-      gateway: runModelGateway(config, options.profile, model),
+      gateway: runModelGateway(config, model),
       what: 'questions',
     })),
     ...(config.decide.model !== undefined
       ? [
           {
             model: config.decide.model,
-            gateway: runModelGateway(config, options.profile, config.decide.model),
+            gateway: runModelGateway(config, config.decide.model),
             what: 'decide.model',
           },
         ]
@@ -1138,7 +1303,7 @@ export function neededCredentials(
   const named = new Set<string>()
   for (const { model, gateway, what } of models) {
     if (gateway === 'vertex') {
-      const gateways = gatewayScope(config, options.profile).gateways
+      const gateways = gatewayScope(config).gateways
       const hasProject = gateways.some((g) => g.kind === 'vertex' && g.project)
       if (!hasProject) {
         add([VERTEX_PROJECT_ENV], `${VERTEX_PROJECT_ENV} (for vertex()) for ${what}, "${model}"`)
@@ -1151,8 +1316,7 @@ export function neededCredentials(
     named.add(once)
     add(keys, `${modelKeyOptions(model, gateway)} for ${what}, "${model}"`)
   }
-  const vars = { ...config.env, ...options.profile?.defaults.env }
-  for (const [name, from] of secretSources(vars)) {
+  for (const [name, from] of secretSources(config.env)) {
     add([from], from === name ? name : `${from} (for ${name})`)
   }
   return needed
@@ -1168,25 +1332,24 @@ export function malformedCredentials(
   config: ResolvedConfig,
   env = process.env,
   options: {
-    harnesses?: HarnessDescriptor[]
-    profile?: ResolvedProfile | null
+    harnesses?: Agent[]
     questionModels?: string[]
     judges?: PlannedJudge[]
   } = {},
 ): string[] {
   // The key each harness authenticates with: the first of its keys that's set.
-  const names = (options.harnesses ?? config.harness).flatMap(
+  const names = (options.harnesses ?? config.agents).flatMap(
     (h) => harnessCredentials(h).find((name) => env[name]) ?? [],
   )
-  const judge = runJudgeModel(config, options.profile)
+  const judge = runJudgeModel(config)
   if (judge !== undefined) {
-    names.push(...judgeCredentials(judge, runModelGateway(config, options.profile, judge, true)))
+    names.push(...judgeCredentials(judge, runModelGateway(config, judge, true)))
   }
   for (const { model, gateway } of options.judges ?? []) {
     names.push(...judgeCredentials(model, gateway))
   }
   for (const model of [...(options.questionModels ?? []), config.decide.model ?? []].flat()) {
-    names.push(...judgeCredentials(model, runModelGateway(config, options.profile, model)))
+    names.push(...judgeCredentials(model, runModelGateway(config, model)))
   }
   return [...new Set(names)].flatMap((name) => {
     const at = badCharacterAt(env[name] ?? '')

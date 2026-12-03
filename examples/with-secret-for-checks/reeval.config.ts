@@ -1,7 +1,7 @@
 import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 export default defineConfig({
   include: ['*.eval.ts'],
@@ -11,7 +11,6 @@ export default defineConfig({
   }),
   // fakeSandbox() runs everything on the host, so its agent would see the token too.
   sandbox: docker(),
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: { ...profiles },
+  // Real agents: `REEVAL_AGENT=claude-code pnpm eval`, or any other in ../agents.ts.
+  ...realAgent(),
 })

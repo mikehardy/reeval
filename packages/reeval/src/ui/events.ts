@@ -116,7 +116,7 @@ export type RunHeader = {
   retried?: number
   /** The config file, when it isn't in the current directory. */
   config?: string
-  profile?: { name: string; reason: string }
+  suite?: { name: string; reason: string }
   harnesses: string[]
   /** The effort each harness runs at, by id (its level, `none` or `not checked`); unset with only the fake harness. */
   efforts?: Record<string, string>

@@ -10,9 +10,13 @@ import type {
   EgressPolicy,
   EnvValue,
   EnvVars,
+  Gate,
+  GateOption,
   GitWorkspace,
   HostFile,
+  LiftGate,
   McpServer,
+  NonCompareGate,
   PhasedEgress,
   PluginMarketplace,
   PluginPart,
@@ -23,7 +27,6 @@ import type {
   SkillSource,
   SnapshotOption,
   SubstituteIn,
-  Target,
 } from '../types.ts'
 import {
   type Assert,
@@ -95,12 +98,27 @@ const host = z.string().superRefine((value, ctx) => {
   if (bad) ctx.addIssue({ code: 'custom', message: bad })
 })
 
-const threshold = z.number().min(0).max(1)
+const unitInterval = z.number().min(0).max(1)
 
-export const targetSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('regression'), threshold }),
-  z.strictObject({ kind: z.literal('capability'), threshold, blocking: z.boolean() }),
+export const nonCompareGateSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('all-pass') }),
+  z.strictObject({ kind: z.literal('any-pass') }),
+  z.strictObject({ kind: z.literal('pass-rate'), rate: unitInterval }),
 ])
+
+export const liftGateSchema = z.strictObject({
+  kind: z.literal('min-lift'),
+  min: unitInterval,
+})
+
+export const gateSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('all-pass') }),
+  z.strictObject({ kind: z.literal('any-pass') }),
+  z.strictObject({ kind: z.literal('pass-rate'), rate: unitInterval }),
+  liftGateSchema,
+])
+
+export const gateOptionSchema = z.union([gateSchema, z.array(gateSchema), z.literal(false)])
 
 const snapshotWhen = z.union([z.boolean(), z.literal('turns')])
 
@@ -132,7 +150,7 @@ export const secretSchema = z
     kind: z.literal('secret'),
     from: z.string().regex(VAR, 'needs a host variable name').optional(),
     optional: z.boolean().optional(),
-    to: z.enum(['agent', 'checks']).optional(),
+    to: z.enum(['agent', 'graders']).optional(),
     hosts: z.array(host).min(1).optional(),
     in: z.array(substituteInSchema).min(1).optional(),
   })
@@ -298,7 +316,10 @@ export const gitWorkspaceSchema = z.strictObject({
 })
 
 export type _SameAsSchema = [
-  Assert<Same<z.infer<typeof targetSchema>, Target>>,
+  Assert<Same<z.infer<typeof nonCompareGateSchema>, NonCompareGate>>,
+  Assert<Same<z.infer<typeof liftGateSchema>, LiftGate>>,
+  Assert<Same<z.infer<typeof gateSchema>, Gate>>,
+  Assert<Same<z.infer<typeof gateOptionSchema>, GateOption>>,
   Assert<Same<z.infer<typeof snapshotOptionSchema>, SnapshotOption>>,
   Assert<Same<z.infer<typeof egressPolicySchema>, EgressPolicy>>,
   Assert<Same<z.infer<typeof phasedEgressSchema>, PhasedEgress>>,
@@ -357,12 +378,20 @@ export function descriptorProblem(
   })
 }
 
-const TARGET_SHAPE =
-  "is regression() or capability() from 'reeval', each with an optional threshold from 0 to 1, e.g. target: regression(0.8)"
+const GATE_SHAPE =
+  'is allPass(), anyPass(), passRate(rate), minLift(min), a list of them, or false, e.g. gate: allPass()'
 
-/** reeval's sentence for a target that isn't one, or undefined. */
-export const targetProblem = (value: unknown, where: string) =>
-  refusal(targetSchema, value, () => `target in ${where} ${TARGET_SHAPE} (got ${got(value)})`)
+/** reeval's sentence for a gate that isn't one, or undefined. */
+export const gateProblem = (value: unknown, where: string) =>
+  refusal(gateOptionSchema, value, () => `gate in ${where} ${GATE_SHAPE} (got ${got(value)})`)
+
+/** reeval's sentence for a `minScore` that isn't a number from 0 to 1, or undefined. */
+export const minScoreProblem = (value: unknown, where: string) =>
+  refusal(
+    unitInterval,
+    value,
+    () => `minScore in ${where} is a number from 0 to 1, e.g. minScore: 0.8 (got ${got(value)})`,
+  )
 
 const SNAPSHOT_SHAPE =
   "is true (after the checks), 'turns' (after each c.send too), false, or { when, compress }, e.g. snapshot: { compress: true }"

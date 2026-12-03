@@ -1,4 +1,4 @@
-profile pinned (--profile) · 2 evals · 2 cells · 2 trials
-greets  p/-/fake  baseline  gated any  ×1  gateway: p → direct
-pinned  p/-/fake  baseline  gated any  ×1  agents set by profile pinned · gateway: p → direct
+suite pinned (--suite) · 2 evals · 2 cells · 2 trials
+greets  p/-/fake  baseline  ungated  ×1  gateway: p → direct
+pinned  p/-/fake  baseline  ungated  ×1  agents set by suite pinned · gateway: p → direct
 excluded: —

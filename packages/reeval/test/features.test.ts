@@ -1598,7 +1598,7 @@ export const features: Feature[] = [
       assert.equal(boatCreates(run, sandbox), 1, 'both trials ran on one machine')
       // Whichever trial ran second, the canary's or lands', found nothing the first left.
       const saw = run.evals.map((e) => {
-        const path = e.trials[0]?.files.trajectory?.path ?? ''
+        const path = e.trials[0]?.finalState.files.trajectory?.path ?? ''
         const shell = readFileSync(join(runDir, path), 'utf8')
           .trim()
           .split('\n')
@@ -2001,7 +2001,7 @@ export const features: Feature[] = [
       ])
       assert.match(
         stdout,
-        /Setup left "[^"]+" \(and 2 more\) running with CHECK_TOKEN, a to: 'checks' secret without hosts, in their environment, so the agent can read the real value from those processes\./,
+        /Setup left "[^"]+" \(and 2 more\) running with CHECK_TOKEN, a to: 'graders' secret without hosts, in their environment, so the agent can read the real value from those processes\./,
       )
       // Twin: brokered with hosts, the same process holds a placeholder and nothing is recorded.
       const canary = run.evals.find((e) => e.name === 'canary')?.trials[0]
@@ -2018,7 +2018,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:agent-saw'),
     canarySaw: { 'agent-saw': '' },
     record: ({ run, stdout }) => {
-      assert.ok(landed(run)?.files.setupLog, 'the setup step ran')
+      assert.ok(landed(run)?.finalState.files.setupLog, 'the setup step ran')
       assert.equal(landed(run)?.setupProcesses, undefined)
       assert.doesNotMatch(stdout, /Setup left/)
     },
@@ -2113,7 +2113,10 @@ export const features: Feature[] = [
     async record({ run, project, runDir }) {
       const trial = landed(run)
       assert.equal(trial?.error, null)
-      const lines = readFileSync(join(runDir, trial?.files.trajectory?.path ?? ''), 'utf8')
+      const lines = readFileSync(
+        join(runDir, trial?.finalState.files.trajectory?.path ?? ''),
+        'utf8',
+      )
         .trim()
         .split('\n')
         .map((l) => JSON.parse(l))
@@ -2786,7 +2789,8 @@ export const features: Feature[] = [
       const kept = history.run.evals.flatMap((e) =>
         e.trials.map((a) => {
           const refs = [
-            ...Object.values(a.files).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : [])),
+            ...Object.values(a.finalState.files).flatMap((v) => (v ? [v] : [])),
+            ...a.finalState.artifacts,
             ...a.checks.flatMap((c) => (c.log ? [c.log] : [])),
           ]
           for (const ref of refs) assert.ok(existsSync(join(history.dir, ref.path)), ref.path)
@@ -2988,7 +2992,7 @@ export const features: Feature[] = [
       const landing = (environment: string) =>
         entry?.trials
           .find((a) => a.cell.includes(`/${environment}/`))
-          ?.files.artifacts?.find((a) => a.name === 'landing')?.path
+          ?.finalState.artifacts.find((a) => a.name === 'landing')?.path
       for (const call of input.calls) {
         assert.match(call.prompt, /^Question: Which page looks better\?/)
         assert.match(call.prompt, /write the page for \[REDACTED\]/)
@@ -3443,7 +3447,7 @@ export const features: Feature[] = [
       )
       // Unpacked before the snapshot: the diff has only what the agent wrote.
       assert.deepEqual(
-        landed(run)?.changedFiles.map((f) => f.path),
+        landed(run)?.finalState.changedFiles.map((f) => f.path),
         ['codeword.txt'],
       )
       if (tier === 'fake') return
@@ -3474,7 +3478,7 @@ export const features: Feature[] = [
         [['house-style', 'house']],
       )
       assert.deepEqual(
-        landed(run)?.changedFiles.map((f) => f.path),
+        landed(run)?.finalState.changedFiles.map((f) => f.path),
         ['review.txt'],
       )
       if (tier === 'fake') return
@@ -3500,7 +3504,7 @@ export const features: Feature[] = [
         [['house-style', 'house']],
       )
       assert.deepEqual(
-        landed(run)?.changedFiles.map((f) => f.path),
+        landed(run)?.finalState.changedFiles.map((f) => f.path),
         ['release.txt'],
       )
       if (tier === 'fake') return
@@ -3592,7 +3596,7 @@ export const features: Feature[] = [
     canary: zeroBy('shell-output'),
     canaryGraded: { 'shell-output': { outputView: 'model', whole: true } },
     record: ({ run, runDir }) => {
-      const trajectory = landed(run)?.files.trajectory?.path ?? ''
+      const trajectory = landed(run)?.finalState.files.trajectory?.path ?? ''
       const shell = readFileSync(join(runDir, trajectory), 'utf8')
         .trim()
         .split('\n')
@@ -3618,7 +3622,7 @@ export const features: Feature[] = [
       },
     },
     record: ({ run, runDir }) => {
-      const trajectory = landed(run)?.files.trajectory?.path ?? ''
+      const trajectory = landed(run)?.finalState.files.trajectory?.path ?? ''
       const edit = readFileSync(join(runDir, trajectory), 'utf8')
         .trim()
         .split('\n')
@@ -3670,7 +3674,10 @@ export const features: Feature[] = [
         usage: { ...own, input: 20, output: 2 },
       }
       assert.deepEqual(pick(unstreamed, Object.keys(unstreamedWant)), unstreamedWant)
-      const lines = readFileSync(join(runDir, trial?.files.trajectory?.path ?? ''), 'utf8')
+      const lines = readFileSync(
+        join(runDir, trial?.finalState.files.trajectory?.path ?? ''),
+        'utf8',
+      )
         .trim()
         .split('\n')
         .map((l) => JSON.parse(l))
@@ -3715,7 +3722,10 @@ export const features: Feature[] = [
         cacheWrite: 0,
         reasoning: 10,
       })
-      const lines = readFileSync(join(runDir, trial?.files.trajectory?.path ?? ''), 'utf8')
+      const lines = readFileSync(
+        join(runDir, trial?.finalState.files.trajectory?.path ?? ''),
+        'utf8',
+      )
         .trim()
         .split('\n')
         .map((l) => JSON.parse(l))
@@ -3859,7 +3869,7 @@ export const features: Feature[] = [
           ['noted', 2, 1],
         ],
       )
-      const path = trial?.files.trajectory?.path
+      const path = trial?.finalState.files.trajectory?.path
       assert.ok(path, 'lands wrote its trajectory')
       const lines = readFileSync(join(runDir, path), 'utf8')
         .trim()
@@ -3896,7 +3906,7 @@ export const features: Feature[] = [
     record: ({ run, runDir }) => {
       const trial = run.evals.find((e) => e.name === 'lands')?.trials[0]
       assert.deepEqual(trial?.decisionUse, { calls: 1, usage: null })
-      const path = trial?.files.trajectory?.path
+      const path = trial?.finalState.files.trajectory?.path
       assert.ok(path)
       const line = readFileSync(join(runDir, path), 'utf8')
         .trim()
@@ -4028,7 +4038,7 @@ export const features: Feature[] = [
           ['cat out.txt', 'after', 0, 1],
         ],
       )
-      const ref = trial?.files.execs
+      const ref = trial?.finalState.files.execs
       assert.ok(ref, 'files.execs')
       const lines = readFileSync(join(runDir, ref.path), 'utf8')
         .trim()
@@ -4054,7 +4064,7 @@ export const features: Feature[] = [
     canary: zeroBy('has-file:lib/app.js'),
     record: ({ run, runDir, stdout }) => {
       const trial = run.evals.find((e) => e.name === 'lands')?.trials[0]
-      const { workspace, workspaceManifest } = trial?.files ?? {}
+      const { workspace, workspaceManifest } = trial?.finalState.files ?? {}
       assert.ok(workspace && workspaceManifest, 'files.workspace and files.workspaceManifest')
       const archive = readFileSync(join(runDir, workspace.path))
       assert.equal(sha256(archive), workspace.sha256)
@@ -4683,7 +4693,7 @@ export const features: Feature[] = [
     canary: zeroBy('not-in-diff:notes/café.txt'),
     canaryGraded: { 'not-in-diff:notes/café.txt': ['notes/café.txt'] },
     record: ({ run }) =>
-      assert.deepEqual(landed(run)?.changedFiles, [
+      assert.deepEqual(landed(run)?.finalState.changedFiles, [
         { path: 'notes/café.txt', status: 'added', added: 1, removed: 0 },
       ]),
   },
@@ -4727,7 +4737,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:home'),
     canarySaw: { home: { path: 'artifacts/home.png' } },
     record: ({ run, runDir, tier }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.ok(art, 'files.artifacts names the PNG')
       assert.match(art.path, /artifacts\/home\.png$/)
       assert.equal(art.name, 'home')
@@ -4750,7 +4760,7 @@ export const features: Feature[] = [
     args: ['-v'],
     canary: zeroBy('no-page-errors:home'),
     record: ({ run, runDir, stdout }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.equal(art?.capture?.status, 200)
       assert.equal(art?.capture?.pageErrors, 2)
       const ref = art?.capture?.page
@@ -4781,7 +4791,7 @@ export const features: Feature[] = [
     env: 'ui',
     canary: zeroBy('has-page-errors'),
     record: ({ run, runDir }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.equal(art?.capture?.pageErrors, undefined)
       const page = JSON.parse(readFileSync(join(runDir, art?.capture?.page?.path ?? ''), 'utf8'))
       assert.equal(page.schemaVersion, 1)
@@ -4795,7 +4805,7 @@ export const features: Feature[] = [
     env: 'ui',
     canary: zeroBy('page-status:old'),
     record: ({ run, runDir, stdout }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.equal(art?.capture?.status, 404)
       assert.equal(art?.capture?.pageErrors, undefined)
       const page = JSON.parse(readFileSync(join(runDir, art?.capture?.page?.path ?? ''), 'utf8'))
@@ -4811,7 +4821,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:home'),
     canarySaw: { home: { path: 'artifacts/home.png' } },
     record: ({ run, runDir, tier }) => {
-      const arts = landed(run)?.files.artifacts ?? []
+      const arts = landed(run)?.finalState.artifacts ?? []
       assert.equal(arts.length, 2, 'both concurrent captures land')
       assert.deepEqual(arts.map((a) => a.name).sort(), ['about', 'home'])
       for (const art of arts) {
@@ -4878,7 +4888,7 @@ export const features: Feature[] = [
       assert.equal(serve.address, '::1')
       assert.equal(serve.port, 5173)
       assert.notEqual(serve.portEnv, 5173)
-      assert.equal(landed(run)?.files.artifacts?.[0]?.capture?.port, serve.port)
+      assert.equal(landed(run)?.finalState.artifacts?.[0]?.capture?.port, serve.port)
     },
   },
   {
@@ -5167,7 +5177,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:error'),
     canarySaw: { error: /^c\.capture\(\) is refused: capture\.browser is false/ },
     record: ({ run }) => {
-      assert.equal(landed(run)?.files.artifacts, undefined)
+      assert.deepEqual(landed(run)?.finalState.artifacts, [])
     },
   },
   {
@@ -5185,7 +5195,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:error'),
     canarySaw: { error: /^c\.capture\(\) is refused: REEVAL_CAPTURE_BROWSER=0/ },
     record: ({ run }) => {
-      assert.equal(landed(run)?.files.artifacts, undefined)
+      assert.deepEqual(landed(run)?.finalState.artifacts, [])
     },
   },
   {
@@ -5207,7 +5217,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:home'),
     canarySaw: { home: { path: 'artifacts/home.png' } },
     record: ({ run, runDir, tier }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.ok(art, 'files.artifacts names the PNG')
       assert.match(art.path, /artifacts\/home\.png$/)
       const bytes = readFileSync(join(runDir, art.path))
@@ -5236,7 +5246,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:error'),
     canarySaw: { error: /^c\.capture\(\) timed out on loading the / },
     record: ({ run }) => {
-      assert.equal(landed(run)?.files.artifacts, undefined)
+      assert.deepEqual(landed(run)?.finalState.artifacts, [])
     },
   },
   {
@@ -5246,7 +5256,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:after-submit'),
     canarySaw: { 'after-submit': { path: 'artifacts/after-submit.png' } },
     record: ({ run, runDir }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.ok(art, 'files.artifacts names the PNG')
       assert.match(art.path, /artifacts\/after-submit\.png$/)
       assert.deepEqual(art.capture?.instructions, ['Fill in the sign-in form and submit'])
@@ -5260,13 +5270,12 @@ export const features: Feature[] = [
     dir: 'ui/capture-use-judge',
     tiers: ['fake'],
     env: 'ui',
-    args: ['--profile', 'vision'],
     // The plan checks the judge's key; the fake sandbox drives no journey, so it's never sent.
     hostEnv: { GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-key' },
     canary: zeroBy('observed:journey'),
     canarySaw: { journey: { path: 'artifacts/journey.png' } },
     record: ({ run }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.ok(art, 'files.artifacts names the PNG')
       assert.deepEqual(art.capture?.use, { model: 'google/gemini-3.8-flash', moves: 0 })
     },
@@ -5278,7 +5287,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:tall'),
     canarySaw: { tall: { viewport: 'full-page' } },
     record: ({ run, runDir, tier }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.ok(art, 'files.artifacts names the PNG')
       assert.equal(art.capture?.fullPage, true)
       assert.deepEqual(art.capture?.viewport, { width: 1280, height: 720 })
@@ -5298,7 +5307,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:state'),
     canarySaw: { state: 'no' },
     record: ({ run }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.ok(art)
       assert.equal(art.capture?.use?.model, 'fake')
       assert.ok((art.capture?.use?.moves ?? 0) >= 1)
@@ -5314,7 +5323,7 @@ export const features: Feature[] = [
     record: ({ run }) => {
       const [api, page] = landed(run)?.serves ?? []
       assert.equal(api?.port, 9099)
-      assert.equal(landed(run)?.files.artifacts?.[0]?.capture?.port, page?.port)
+      assert.equal(landed(run)?.finalState.artifacts?.[0]?.capture?.port, page?.port)
     },
   },
   {
@@ -5324,7 +5333,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:state'),
     canarySaw: { state: 'no' },
     record: ({ run }) => {
-      assert.deepEqual(landed(run)?.files.artifacts?.[0]?.capture?.instructions, [
+      assert.deepEqual(landed(run)?.finalState.artifacts?.[0]?.capture?.instructions, [
         'fake[0]',
         'fake[1]',
       ])
@@ -5338,7 +5347,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:state'),
     canarySaw: { state: 'ada@example.com' },
     record: ({ run }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.deepEqual(art?.capture?.use, { model: 'anthropic/scripted-vision', moves: 5 })
       assert.ok(
         scriptedVision.prompts.some((p) =>
@@ -5387,7 +5396,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:error'),
     canarySaw: { error: /^c\.capture\(\) timed out on "fake\[0\]"/ },
     record: ({ run, runDir }) => {
-      const [step, ...rest] = landed(run)?.files.artifacts ?? []
+      const [step, ...rest] = landed(run)?.finalState.artifacts ?? []
       assert.equal(rest.length, 0, 'no PNG of the capture itself')
       assert.equal(step?.name, 'late.step-1')
       assert.deepEqual(step?.capture?.step && { ...step.capture.step, ms: 0 }, {
@@ -5412,7 +5421,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:state'),
     canarySaw: { state: 'no' },
     record: ({ run }) => {
-      const art = landed(run)?.files.artifacts?.[0]
+      const art = landed(run)?.finalState.artifacts?.[0]
       assert.deepEqual(art?.capture?.use, { model: 'fake', moves: 2 })
     },
   },
@@ -5423,7 +5432,7 @@ export const features: Feature[] = [
     canary: zeroBy('observed:state'),
     canarySaw: { state: 'no' },
     record: ({ run, runDir }) => {
-      const [capture, step] = landed(run)?.files.artifacts ?? []
+      const [capture, step] = landed(run)?.finalState.artifacts ?? []
       assert.deepEqual(capture?.capture?.use, { model: 'fake', moves: 1 })
       assert.equal(step?.name, 'after.step-1')
       assert.equal(step?.capture?.step?.ended, 'final')
@@ -5577,14 +5586,11 @@ export const features: Feature[] = [
     record: ({ run, stdout }) => {
       const lands = run.evals.find((e) => e.name === 'lands')
       assert.deepEqual(
-        [lands?.target, lands?.cells.map((c) => c.gate)],
-        [{ kind: 'capability', threshold: 1, blocking: false }, ['any']],
-        'no target is capability(), which never blocks',
+        [lands?.gated, lands?.gates],
+        [false, []],
+        'no gate is report-only, which never blocks',
       )
-      assert.match(
-        stdout,
-        /^└─ · lands {2}mean 0% · 0\/1 trial at 100% \(pass@1\) {2}capability\(1\)$/m,
-      )
+      assert.match(stdout, /^└─ · lands {2}mean 0% · 0\/1 trial at 100% {2}report-only$/m)
       assert.match(stdout, /^Done in \S+ · 2 evals · 1 below · 1 report only$/m)
     },
   },
@@ -5596,7 +5602,10 @@ export const features: Feature[] = [
     record: ({ run }) => {
       const lands = run.evals.find((e) => e.name === 'lands')
       assert.equal(lands?.trials[0]?.score, 0.75)
-      assert.deepEqual(lands?.target, { kind: 'regression', threshold: 0.7 })
+      assert.deepEqual(lands?.gates, [
+        { kind: 'all-pass', source: 'eval', outcome: 'pass', actual: 1 },
+      ])
+      assert.equal(lands?.minScore, 0.7)
       assert.deepEqual(lands?.scores, { meanScore: 0.75, passAtK: 1, passHatK: 1 })
       const canary = run.evals.find((e) => e.name === 'canary')
       assert.deepEqual(canary?.scores, { meanScore: 0.75, passAtK: 0, passHatK: 0 })
@@ -5624,8 +5633,11 @@ export const features: Feature[] = [
     record: ({ run }) => {
       const lands = run.evals.find((e) => e.name === 'lands')
       assert.deepEqual(
-        [lands?.cells[0]?.gate, lands?.scores],
-        ['any', { meanScore: 0.5, passAtK: 1, passHatK: 0 }],
+        [lands?.gates, lands?.scores],
+        [
+          [{ kind: 'any-pass', source: 'eval', outcome: 'pass', actual: 1 }],
+          { meanScore: 0.5, passAtK: 1, passHatK: 0 },
+        ],
         'one passing trial of two is pass@k',
       )
     },
@@ -5700,7 +5712,7 @@ export const features: Feature[] = [
       const trial = landed(run)
       assert.equal(trial?.activity.fileEdits, 0, 'the shell write is no edit tool call')
       assert.deepEqual(
-        trial?.changedFiles.map((f) => f.path),
+        trial?.finalState.changedFiles.map((f) => f.path),
         ['note.txt', 'setup.txt'],
       )
       const turn = stdout.split('\n').find((l) => l.includes('lands') && /turn 1 done/.test(l))
@@ -5794,15 +5806,14 @@ export const features: Feature[] = [
       ])
       for (const cell of run.evals.flatMap((e) => e.cells)) {
         assert.equal(cell.bestOf, 3)
-        assert.deepEqual(cell.gate, { passRate: 0.5 })
       }
       assert.match(
         entryOf(stdout, 'canary'),
-        /✗ canary {2}mean 0% · 0\/2 trials at 100% \(best of 3\) {2}regression\(1\)$/m,
+        /✗ canary {2}mean 0% · 0\/2 trials at 100% \(best of 3\) {2}allPass\(\)$/m,
       )
       assert.match(
         entryOf(stdout, 'lands'),
-        /✓ lands {2}mean \d+% · 2\/3 trials at 100% \(best of 3\) {2}regression\(1\)$/m,
+        /✓ lands {2}mean \d+% · 2\/3 trials at 100% \(best of 3\) {2}allPass\(\)$/m,
       )
     },
   },
@@ -5814,12 +5825,12 @@ export const features: Feature[] = [
     record: ({ stdout }) => {
       assert.equal(
         entryOf(stdout, 'lands').trim(),
-        '✓ lands  mean 100% · 1/1 trial at 100%  regression(1)',
+        '✓ lands  mean 100% · 1/1 trial at 100%  allPass()',
       )
       assert.equal(
         entryOf(stdout, 'canary'),
         [
-          '✗ canary  mean 0% · 0/1 trial at 100%  regression(1)',
+          '✗ canary  mean 0% · 0/1 trial at 100%  allPass()',
           '  #1  0%  second try 1 !== 2',
           '    before the first turn',
           '    at task (evals/canary.eval.ts:7:21)',
@@ -5843,7 +5854,7 @@ export const features: Feature[] = [
         .map((l) => JSON.parse(l) as { type: string; [k: string]: unknown })
       assert.deepEqual(
         [lines[0]?.type, lines[0]?.schemaVersion, lines[0]?.runId],
-        ['header', 3, run.runId],
+        ['header', 4, run.runId],
       )
       assert.deepEqual(lines.at(-1)?.type === 'exit' && lines.at(-1)?.code, 1)
       assert.ok(lines.some((l) => l.type === 'log' && l.text === 'streamed from lands\n'))
@@ -5882,7 +5893,7 @@ export const features: Feature[] = [
       assert.doesNotMatch(summary, /\b100% pass rate\b/)
       const recorded = await runCli(project, ['record'])
       assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr)
-      const compared = await runCli(project, ['compare'])
+      const compared = await runCli(project, ['diff'])
       assert.match(compared.stdout, /^2 new evals \(1 below · 1 report only\)$/m)
       const history = await runCli(project, ['history'])
       assert.match(
@@ -5907,7 +5918,7 @@ export const features: Feature[] = [
     record: ({ stdout }) => {
       assert.match(
         entryOf(stdout, 'lands'),
-        /✓ lands {2}mean 100% · 1\/1 trial at 100% {2}regression\(1\)\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
+        /✓ lands {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
       )
       assert.match(
         entryOf(stdout, 'lands'),
@@ -5941,11 +5952,11 @@ export const features: Feature[] = [
     record: ({ stdout }) => {
       assert.equal(
         entryOf(stdout, 'lands').trim(),
-        '✓ lands  mean 100% · 2/2 trials at 100%  regression(1)',
+        '✓ lands  mean 100% · 2/2 trials at 100%  allPass()',
       )
       assert.match(
         entryOf(stdout, 'canary'),
-        /✗ canary {2}mean \d+% · 1\/2 trials at 100%, worst 0% {2}regression\(1\)\n +idler {2}0% {2}has-file:out\.txt 0%$/,
+        /✗ canary {2}mean \d+% · 1\/2 trials at 100%, worst 0% {2}allPass\(\)\n +idler {2}0% {2}has-file:out\.txt 0%$/,
       )
     },
   },
@@ -5981,7 +5992,7 @@ export const features: Feature[] = [
       const lands = entryOf(stdout, 'lands')
       assert.match(
         lands,
-        /✓ lands {2}mean 100% · 2\/2 trials at 100% {2}regression\(1\)\n {2}writer\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
+        /✓ lands {2}mean 100% · 2\/2 trials at 100% {2}allPass\(\)\n {2}writer\n +environment +pass\n +plain +0 of 1\n +error {2}score 0\.00 below 1: has-file:marker\.txt scored 0\.00\n +marked +1 of 1 {2}helped\n/,
       )
       assert.match(
         lands,
@@ -6008,10 +6019,10 @@ export const features: Feature[] = [
       },
     },
     record: ({ stdout }) => {
-      assert.match(stdout, /✓ lands {2}mean 100% · 2\/2 trials at 100% {2}regression\(1\)\n\n/)
+      assert.match(stdout, /✓ lands {2}mean 100% · 2\/2 trials at 100% {2}allPass\(\)\n\n/)
       assert.match(
         stdout,
-        /✗ canary {2}mean \d+% · 1\/2 trials at 100%, worst 0% {2}regression\(1\)\n +#green {2}0% {2}is red 'green' !== 'red'\n +before the first turn\n +at task \(evals\/canary\.eval\.ts:8:21\)/,
+        /✗ canary {2}mean \d+% · 1\/2 trials at 100%, worst 0% {2}allPass\(\)\n +#green {2}0% {2}is red 'green' !== 'red'\n +before the first turn\n +at task \(evals\/canary\.eval\.ts:8:21\)/,
       )
       assert.match(stdout, /\nDone in \S+ · 2 evals · 1 on target · 1 below\n/)
     },
@@ -6030,7 +6041,7 @@ export const features: Feature[] = [
     record: ({ stdout }) => {
       assert.match(
         entryOf(stdout, 'lands'),
-        /· lands {2}infra error {2}regression\(1\)\n +#1 {2}infra error {2}setup step 1\/1 "touch ran"/,
+        /· lands {2}infra error {2}allPass\(\)\n +#1 {2}infra error {2}setup step 1\/1 "touch ran"/,
       )
       assert.match(stdout, /\nDone in \S+ · 2 evals · 1 below · 1 infra error\n/)
     },

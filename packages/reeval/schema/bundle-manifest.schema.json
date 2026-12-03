@@ -22,8 +22,12 @@
             "type": "string"
           }
         },
-        "profile": {
-          "description": "The profile the plan ran under, which `--profile`, `REEVAL_PROFILE` or `defaultProfile` picked.",
+        "noSuite": {
+          "description": "Set when `--no-suite` turned off `defaultSuite` so replaying in CI keeps no suite.",
+          "type": "boolean"
+        },
+        "suite": {
+          "description": "The suite the plan ran under, which `--suite`, `REEVAL_SUITE` or `defaultSuite` picked.",
           "type": "string"
         },
         "tags": {
@@ -227,7 +231,7 @@
           "type": "string"
         },
         "schemaVersion": {
-          "const": 2
+          "const": 3
         },
         "secretChoices": {
           "description": "The credentials the run reads that any one of several host variables provides, left out of `secrets`: each list is met when one of its names is set.",
@@ -262,5 +266,5 @@
       ]
     }
   },
-  "x-schemaVersion": 2
+  "x-schemaVersion": 3
 }

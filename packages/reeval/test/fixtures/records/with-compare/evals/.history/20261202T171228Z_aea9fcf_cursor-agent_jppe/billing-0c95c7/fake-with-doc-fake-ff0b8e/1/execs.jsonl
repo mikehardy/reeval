@@ -1,0 +1,1 @@
+{"command":"grep -q pence docs/billing.md","label":"amount in minor units","exitCode":0,"stdout":"","stderr":"","durationMs":3,"turn":1}

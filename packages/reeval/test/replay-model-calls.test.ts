@@ -32,15 +32,15 @@ const captures = readdirSync(dir)
   .map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Capture)
 
 const HARNESS: Record<string, HarnessDescriptor> = {
-  antigravity: { kind: 'antigravity', model: 'gemini-3.8-flash-high' },
-  'claude-code': { kind: 'claude-code', model: 'claude-sonnet-5-5' },
-  codex: { kind: 'codex', model: 'gpt-5.6-luna' },
-  fx: { kind: 'fx', model: 'gpt-5.5' },
-  goose: { kind: 'goose', model: 'google/gemini-3.8-flash' },
-  'grok-build': { kind: 'grok-build', model: 'grok-4.6' },
-  opencode: { kind: 'opencode', model: 'google/gemini-3.8-flash' },
-  'opencode-anthropic': { kind: 'opencode', model: 'anthropic/claude-sonnet-5-5' },
-  pi: { kind: 'pi', model: 'google/gemini-3.8-flash' },
+  antigravity: { harness: 'antigravity', model: 'gemini-3.8-flash-high' },
+  'claude-code': { harness: 'claude-code', model: 'claude-sonnet-5-5' },
+  codex: { harness: 'codex', model: 'gpt-5.6-luna' },
+  fx: { harness: 'fx', model: 'gpt-5.5' },
+  goose: { harness: 'goose', model: 'google/gemini-3.8-flash' },
+  'grok-build': { harness: 'grok-build', model: 'grok-4.6' },
+  opencode: { harness: 'opencode', model: 'google/gemini-3.8-flash' },
+  'opencode-anthropic': { harness: 'opencode', model: 'anthropic/claude-sonnet-5-5' },
+  pi: { harness: 'pi', model: 'google/gemini-3.8-flash' },
 } as Record<string, HarnessDescriptor>
 
 /** The body as the gateway reads it: in chunks that split its fields. */
@@ -130,7 +130,7 @@ for (const capture of captures) {
 
 test('a harness whose catalog counts its steps as model calls reported one step per main call', () => {
   for (const capture of captures) {
-    const kind = HARNESS[capture.harness]?.kind
+    const kind = HARNESS[capture.harness]?.harness
     for (const trial of capture.trials.filter((a) => a.eval !== 'aborted')) {
       const steps = trial.turns.reduce((n, t) => n + t.steps.length, 0)
       const main = trial.calls.filter((c) => c.expect.role === 'main').length

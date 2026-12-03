@@ -1,4 +1,4 @@
-import { defineEnvironment, defineEval, regression } from 'reeval'
+import { allPass, defineEnvironment, defineEval } from 'reeval'
 import { succeeded } from 'reeval/graders'
 
 const plain = defineEnvironment('plain', {})
@@ -14,7 +14,7 @@ const withDoc = defineEnvironment('with-doc', {
 // third has 1 trial a side, so its effect can't be told yet.
 
 export default defineEval({
-  target: regression(),
+  gate: allPass(),
   trials: 4,
   compare: { baseline: plain, variants: [withSkill] },
   graders: [succeeded('says hello')],

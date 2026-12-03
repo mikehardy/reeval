@@ -28,8 +28,8 @@ def remote_plugins():
     @evaluate("git and npm read at the trial")
     def git_and_npm(c): ...
 
-    @evaluate("a child adds another", {"environments": pinned})
+    @evaluate("a child adds another", {"environment": pinned})
     def child(c): ...
 
 
-group("remote plugins", {"environments": fetched}, remote_plugins)
+group("remote plugins", {"environment": fetched}, remote_plugins)

@@ -10,9 +10,8 @@ export const rooted = defineEnvironment('rooted', {
   sandbox: docker({ root: true }),
 })
 
-// The config environment adds a capability; the rooted profile replaces it entirely.
+// The config environment adds a capability; REEVAL_ROOTED=1 swaps to the rooted environment.
 export default defineConfig({
   agents: fakeAgent(),
-  environments: net,
-  profiles: { rooted: { defaults: { environments: rooted } } },
+  environment: process.env.REEVAL_ROOTED === '1' ? rooted : net,
 })

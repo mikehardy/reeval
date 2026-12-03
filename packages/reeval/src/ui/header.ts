@@ -62,14 +62,13 @@ export function headerLines(c: Colors, h: RunHeader, width: number): string[] {
     h.retried ? `${plural(h.retried, 'error')} to retry` : '',
   ].filter(Boolean)
   const resumed = continued.length ? c.dim(` (resumed, ${continued.join(', ')})`) : ''
-  const reason =
-    h.profile && h.profile.reason !== '--profile' ? c.dim(` (${h.profile.reason})`) : ''
+  const reason = h.suite && h.suite.reason !== '--suite' ? c.dim(` (${h.suite.reason})`) : ''
   return [
     h.dryRun ? `${title}  ${c.dim('dry run')}` : title,
     '',
     ...row('Run', `${h.runId}${resumed}`),
     ...(h.config ? row('Config', h.config) : []),
-    ...(h.profile ? row('Profile', `${h.profile.name}${reason}`) : []),
+    ...(h.suite ? row('Suite', `${h.suite.name}${reason}`) : []),
     ...row(
       many('Agent', h.harnesses.length, 'Agents'),
       h.harnesses.map((id) => harness(c, h, id)),

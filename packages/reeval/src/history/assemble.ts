@@ -9,7 +9,7 @@ import type {
 } from '../compare/questions.ts'
 import { UNRECORDED_QUESTION_STATE } from '../compare/state.ts'
 import type { EngineEval, EngineRun } from '../engine/node.ts'
-import { NO_ENVIRONMENT, profileSandbox } from '../environment.ts'
+import { NO_ENVIRONMENT } from '../environment.ts'
 import { evalFile, sourcesPart } from '../eval-source.ts'
 import { EXPORTERS } from '../exporters.ts'
 import { AGENTS, isAgentKind } from '../harness/agents.ts'
@@ -22,15 +22,7 @@ import {
 import { evalSlug, recordFileName, sha256, trialId, trialKey } from '../ids.ts'
 import { DEFAULT_THRESHOLD, judgeModelName } from '../judge/index.ts'
 import { collapseDependencies, patchForJudge } from '../judge/patch.ts'
-import { mergeJudge } from '../judge/state-options.ts'
-import {
-  harnessId,
-  majorityOf,
-  plannedSandboxes,
-  profileJudge,
-  sandboxId,
-  trialsOf,
-} from '../options.ts'
+import { majorityOf, plannedSandboxes, trialsOf } from '../options.ts'
 import type { RunPlan } from '../plan.ts'
 import type { SandboxVersions } from '../preflight.ts'
 import { redactJsonText, redactSecrets, redactSplitSecrets } from '../redact.ts'
@@ -42,11 +34,10 @@ import {
   readRetries,
 } from '../resume.ts'
 import { containsZero, liftInterval, round3 } from '../stats.ts'
-import { targetOfGates, thresholdOf } from '../target.ts'
 import { formatDuration } from '../text.ts'
 import type {
+  Agent,
   Cell,
-  CellGate,
   DecisionRecord,
   DecisionUseSpend,
   EnvironmentRecord,
@@ -55,14 +46,13 @@ import type {
   ExecResult,
   FamilyMeta,
   FileChange,
-  HarnessDescriptor,
   KeptWorkspace,
   Observation,
   Outcome,
   QuestionCall,
   QuestionInput,
   QuestionScreenshot,
-  RecordedTarget,
+  ResolvedGate,
   ResolvedGateway,
   RunContext,
   Snapshot,
@@ -74,13 +64,15 @@ import type {
 import { promptTokens, sumUsage } from '../usage.ts'
 import { formatBytes } from '../view/debug.ts'
 import {
+  cellMetrics,
   cellOutcome,
+  evaluateGates,
   gatePart,
+  liftPassesMin,
   meanScores,
   passRateOf,
   scoresOf,
   targetCells,
-  worstOutcome,
 } from '../view/gate.ts'
 import { checkTries } from '../view/judgments.ts'
 import { parseTrajectory } from '../view/model.ts'
@@ -89,7 +81,7 @@ import { SPANS_FILE } from '../view/spans.ts'
 import { turnErrorKind } from '../view/turn-error.ts'
 import { checkTallies, discrimination, foldCases, unfoldCases } from './cases.ts'
 import { withCosts } from './cost.ts'
-import { familiesOf, pooledPassRate } from './families.ts'
+import { familiesOf, pooledMinLift, pooledPassRate } from './families.ts'
 import { mergeOutcome } from './outcome.ts'
 import { FINGERPRINT_SCOPE, judgeVersion, packageVersions, WORKTREE_PATCH_LIMIT } from './state.ts'
 import {
@@ -100,6 +92,7 @@ import {
   type ExecLine,
   type ExportFormat,
   type FileRef,
+  type FinalState,
   type FingerprintParts,
   type GitInfo,
   type JudgmentRecord,
@@ -245,15 +238,15 @@ const withoutCaps = <
   ...rest
 }: T) => rest
 
-const harnessModel = (h: HarnessDescriptor) => (h.kind === 'fake' ? null : (h.model ?? null))
+const harnessModel = (h: Agent) => (h.harness === 'fake' ? null : (h.model ?? null))
 
 /**
- * The harness's part of a fingerprint: its descriptor, less the operational limits, and less the
- * fake harness's `failWith`, its stand-in for an outage, which a retry of the trial outlives.
+ * The agent's part of a fingerprint: its descriptor, less the operational limits, and less the
+ * fake agent's `failWith`, its stand-in for an outage, which a retry of the trial outlives.
  */
-export const harnessPart = (harness: HarnessDescriptor | undefined) => {
-  if (!harness) return sha256('null')
-  const { failWith: _, ...measured } = withoutCaps(harness) as typeof harness & {
+export const harnessPart = (agent: Agent | undefined) => {
+  if (!agent) return sha256('null')
+  const { failWith: _, ...measured } = withoutCaps(agent) as typeof agent & {
     failWith?: string
   }
   return sha256(JSON.stringify(measured))
@@ -263,17 +256,11 @@ export const harnessPart = (harness: HarnessDescriptor | undefined) => {
 export const fingerprintOf = (parts: FingerprintParts) => sha256(JSON.stringify(parts))
 
 /**
- * The score a `regression()` or `capability()` trial passes at, as a fingerprint part: it decides
- * each trial's outcome, which no gate re-scores. None at 1, so such a cell keeps its fingerprint;
- * an older record's `metric` threshold is its gate's.
+ * The per-trial minimum score (`minScore`), as a fingerprint part: it decides each trial's
+ * outcome, which no gate re-scores. Omitted at the default `1`.
  */
-export const thresholdPart = (
-  target: RecordedTarget | undefined,
-): Pick<FingerprintParts, 'threshold'> => {
-  if (!target || target.kind === 'metric') return {}
-  const threshold = thresholdOf(target)
-  return threshold === 1 ? {} : { threshold: String(threshold) }
-}
+export const thresholdPart = (minScore: number | undefined): Pick<FingerprintParts, 'threshold'> =>
+  minScore === undefined || minScore === 1 ? {} : { threshold: String(minScore) }
 
 /** The gateway's part of a fingerprint: none on `direct`, so a cell without a gateway keeps its fingerprint. */
 export const gatewayPart = (
@@ -331,7 +318,7 @@ export class Artifacts {
 function screenshotRef(s: AskedScreenshot, byId: Map<string, TrialRecord>): QuestionScreenshot {
   if ('missing' in s) return s
   const { trial, ...shot } = s
-  const ref = byId.get(trial)?.files.artifacts?.find((a) => a.name === s.name)
+  const ref = byId.get(trial)?.finalState.artifacts?.find((a) => a.name === s.name)
   return ref ? { ...shot, path: ref.path } : shot
 }
 
@@ -681,7 +668,7 @@ export function historyPatch(patch: string): string {
 export function changedFiles(
   files: FileChange[],
   patch?: string | null,
-): TrialRecord['changedFiles'] {
+): FinalState['changedFiles'] {
   const lines = new Map(
     (patch ? splitPatch(patch) : []).map((p) => [p.path, { added: p.added, removed: p.removed }]),
   )
@@ -748,10 +735,10 @@ class Seen {
       this.environments.set(key, record.environment)
     }
     if (e.trial) {
-      const h = e.trial.harness
+      const h = e.trial.agent
       this.harnesses.set(cell.harness, {
         id: cell.harness,
-        kind: h.kind,
+        kind: h.harness,
         model: harnessModel(h),
         effort: harnessEffort(h) ?? null,
       })
@@ -819,7 +806,9 @@ class Seen {
         outcome: 'skipped',
         todo: e.todo === true,
         ...(e.skip ? { skip: true as const } : {}),
-        ...(e.trial?.target ? { target: e.trial.target } : {}),
+        minScore: e.trial?.minScore ?? 1,
+        gated: (e.trial?.gates.length ?? 0) > 0,
+        gates: (e.trial?.gates ?? []).map((g) => ({ ...g, outcome: 'skipped' as const })),
         passRate: null,
         cells: [],
         trials: [],
@@ -856,9 +845,6 @@ const cellOfKey = (key: string): Cell => ({
   sandbox: key.split('/')[2]?.replace(/#\d+$/, '') ?? 'unknown',
 })
 
-/** minLift per cell, kept aside while trials are added; see `rollUp`. */
-const minLifts = new WeakMap<CellRecord, number>()
-
 /** Cells whose fingerprint came from a trial that ran, not one that was skipped. */
 const measured = new WeakSet<CellRecord>()
 
@@ -872,11 +858,12 @@ const EMPTY_PARTS: FingerprintParts = {
   context: '',
 }
 
+const EMPTY_METRICS = cellMetrics([])
+
 function cellOf(
   entry: EvalEntry,
   cell: Cell,
-  gate: CellGate,
-  harness: HarnessDescriptor | undefined,
+  agent: Agent | undefined,
   gateway?: ResolvedGateway,
   bestOf?: number,
 ): CellRecord {
@@ -889,10 +876,12 @@ function cellOf(
       fingerprint: '',
       fingerprintParts: EMPTY_PARTS,
       environmentDigest: null,
-      harnessKind: harness?.kind ?? 'unknown',
-      model: harness ? harnessModel(harness) : null,
-      effort: harness ? (harnessEffort(harness) ?? null) : null,
-      gate,
+      agent: {
+        id: cell.harness,
+        harness: agent?.harness ?? 'unknown',
+        model: agent ? harnessModel(agent) : null,
+      },
+      effort: agent ? (harnessEffort(agent) ?? null) : null,
       overrides: [],
       trials: 0,
       pass: 0,
@@ -900,6 +889,7 @@ function cellOf(
       infraError: 0,
       skipped: 0,
       passRate: null,
+      metrics: EMPTY_METRICS,
       outcome: 'skipped',
     }
     entry.cells.push(found)
@@ -973,60 +963,48 @@ async function addPreviousTrial(
   seen.add(null, cell, stub)
   seen.addKept(previous, kept, cell, beforeCell?.environmentDigest ?? null, e.trial !== undefined)
   const entry = seen.entry(stub, sources, { source, revision })
-  // Unplanned this time, the case keeps the pairs `where` left it out of.
-  if (!e.trial && !entry.excluded && before?.excluded) entry.excluded = before.excluded
-  if (!entry.target && before?.target) entry.target = before.target
+  // Unplanned this time, the case keeps the pairs `where` left it out of and its prior gates.
+  if (!e.trial && before) {
+    if (!entry.excluded && before.excluded) entry.excluded = before.excluded
+    entry.minScore = before.minScore
+    entry.gated = before.gated
+    entry.gates = before.gates.map((g) => ({ ...g }))
+  }
   const created = !entry.cells.some((c) => c.key === cell.key)
   const cellRecord = cellOf(
     entry,
     cell,
-    e.trial?.gate ?? beforeCell?.gate ?? 'all',
-    e.trial?.harness,
+    e.trial?.agent,
     e.trial?.gateway,
     e.trial ? e.trial.bestOf : beforeCell?.bestOf,
   )
   if (created && beforeCell && !e.trial) {
-    cellRecord.harnessKind = beforeCell.harnessKind
-    cellRecord.model = beforeCell.model
+    cellRecord.agent = { ...beforeCell.agent }
     cellRecord.effort = beforeCell.effort
     if (beforeCell.gateway !== undefined) cellRecord.gateway = beforeCell.gateway
   }
-  // Planned, the eval's own options decide; only an unplanned kept trial reads the old gate.
-  const minLift = e.trial
-    ? e.trial.minLift
-    : (beforeCell?.lift?.minLift ??
-      previous.families
-        ?.find((f) => f.id === before?.family?.id)
-        ?.lifts.find((l) => l.variant === kept.cell)?.minLift)
-  if (minLift !== undefined) minLifts.set(cellRecord, minLift)
   const files: TrialFiles = {}
-  for (const [name, ref] of Object.entries(kept.files) as Array<
+  for (const [name, ref] of Object.entries(kept.finalState.files) as Array<
     [keyof TrialFiles, TrialFiles[keyof TrialFiles]]
   >) {
     if (!ref) continue
-    if (Array.isArray(ref)) {
-      const copied = []
-      for (const art of ref) {
-        if (!previousArtifacts) {
-          copied.push(art)
-          continue
-        }
-        const bytes = await readFile(join(previousArtifacts, ...art.path.split('/'))).catch(
-          () => null,
-        )
-        const copy = { ...art, ...(bytes ? out.addBinary(art.path, bytes) : {}) }
-        if ('capture' in copy && copy.capture?.page) {
-          copy.capture = {
-            ...copy.capture,
-            page: await copyRef(copy.capture.page, previousArtifacts, out),
-          }
-        }
-        copied.push(copy)
-      }
-      if (copied.length) files[name] = copied as never
+    files[name] = (await copyRef(ref, previousArtifacts, out)) as never
+  }
+  const copiedArtifacts = []
+  for (const art of kept.finalState.artifacts ?? []) {
+    if (!previousArtifacts) {
+      copiedArtifacts.push(art)
       continue
     }
-    files[name] = (await copyRef(ref, previousArtifacts, out)) as never
+    const bytes = await readFile(join(previousArtifacts, ...art.path.split('/'))).catch(() => null)
+    const copy = { ...art, ...(bytes ? out.addBinary(art.path, bytes) : {}) }
+    if ('capture' in copy && copy.capture?.page) {
+      copy.capture = {
+        ...copy.capture,
+        page: await copyRef(copy.capture.page, previousArtifacts, out),
+      }
+    }
+    copiedArtifacts.push(copy)
   }
   const checks = []
   for (const c of kept.checks) {
@@ -1044,7 +1022,7 @@ async function addPreviousTrial(
     observations.push(o.file ? { ...o, file: await copyRef(o.file, previousArtifacts, out) } : o)
   }
   out.workspaceBytes += files.workspace?.bytes ?? 0
-  const { snapshots: keptSnapshots, ...rest } = kept
+  const { snapshots: keptSnapshots, finalState: keptFinalState, ...rest } = kept
   const snapshots = keptSnapshots
     ? await placeSnapshots(
         keptSnapshots,
@@ -1058,7 +1036,11 @@ async function addPreviousTrial(
   entry.trials.push({
     ...rest,
     seq: null,
-    files,
+    finalState: {
+      changedFiles: keptFinalState.changedFiles,
+      files,
+      artifacts: copiedArtifacts,
+    },
     checks,
     ...(answers.length ? { answers } : {}),
     ...(observations.length ? { observations } : {}),
@@ -1072,17 +1054,18 @@ async function addPreviousTrial(
     cellRecord.environmentDigest = beforeCell.environmentDigest
     if (cellRecord.overrides.length === 0) cellRecord.overrides = [...beforeCell.overrides]
   } else {
+    const resolvedGates: ResolvedGate[] = entry.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
     const parts: FingerprintParts = {
       sources: sourcesPart(source, revision, sources),
-      harness: harnessPart(e.trial?.harness),
+      harness: harnessPart(e.trial?.agent),
       environment: cellRecord.environmentDigest,
       image: kept.imageId,
       agentCli: null,
       judge,
       context: sha256(JSON.stringify(kept.context)),
       ...gatewayPart(e.trial?.gateway),
-      ...gatePart(cellRecord.gate),
-      ...thresholdPart(entry.target),
+      ...gatePart(resolvedGates),
+      ...thresholdPart(entry.minScore),
     }
     cellRecord.fingerprintParts = parts
     cellRecord.fingerprint = fingerprintOf(parts)
@@ -1146,15 +1129,7 @@ async function addTrial(
   const entry = seen.entry(e, sources, { source, revision })
   // A trial that ran now saw the files as they are; a kept one may have created the entry.
   if (record) entry.sources = sources
-  const cellRecord = cellOf(
-    entry,
-    cell,
-    e.trial?.gate ?? 'all',
-    e.trial?.harness,
-    e.trial?.gateway,
-    e.trial?.bestOf,
-  )
-  if (e.trial?.minLift !== undefined) minLifts.set(cellRecord, e.trial.minLift)
+  const cellRecord = cellOf(entry, cell, e.trial?.agent, e.trial?.gateway, e.trial?.bestOf)
   if (record?.environment?.overrides.length && cellRecord.overrides.length === 0) {
     cellRecord.overrides = [...record.environment.overrides]
   }
@@ -1165,22 +1140,23 @@ async function addTrial(
   // Skipped trials never ran, so they have no environment or image to fingerprint.
   if (!cellRecord.fingerprint || record) {
     if (record) measured.add(cellRecord)
+    const resolvedGates: ResolvedGate[] = entry.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
     const parts: FingerprintParts = {
       sources: sourcesPart(source, revision, sources),
-      harness: harnessPart(e.trial?.harness),
+      harness: harnessPart(e.trial?.agent),
       environment: environment?.digest ?? null,
       image: record?.image?.id ?? record?.vmImage?.digest ?? record?.sandboxBase?.key ?? null,
       agentCli: record?.image?.agentCli ?? null,
       judge,
       context: sha256(JSON.stringify(context)),
       ...gatewayPart(e.trial?.gateway),
-      ...gatePart(cellRecord.gate),
-      ...thresholdPart(e.trial?.target),
+      ...gatePart(resolvedGates),
+      ...thresholdPart(e.trial?.minScore),
     }
     cellRecord.fingerprintParts = parts
     cellRecord.fingerprint = fingerprintOf(parts)
   }
-  const kind = e.trial?.harness.kind
+  const kind = e.trial?.agent.harness
   entry.trials.push({
     key: trialKey(entry.key, cell.key, n),
     id: trialId(cell.key, n),
@@ -1200,7 +1176,7 @@ async function addTrial(
     ...(record?.upstreams?.length ? { upstreams: record.upstreams } : {}),
     ...(record?.reportedCostUsd !== undefined ? { reportedCostUsd: record.reportedCostUsd } : {}),
     ...(record?.secretWarnings?.length ? { secretWarnings: record.secretWarnings } : {}),
-    effort: e.trial ? (harnessEffort(e.trial.harness) ?? null) : null,
+    effort: e.trial ? (harnessEffort(e.trial.agent) ?? null) : null,
     servedEffort:
       servedEffortOf([
         ...(record?.servedModels ?? []),
@@ -1216,7 +1192,7 @@ async function addTrial(
       `${entry.slug}/${evalSlug(cell.key)}/${n}`,
       out,
       join(ctx.stagingDir, 'evals', recordFileName(e.key)),
-      isAgentKind(kind) && AGENTS[kind].stepPerCall === true,
+      isAgentKind(kind) && AGENTS[kind]?.stepPerCall === true,
     )),
   })
 }
@@ -1277,11 +1253,11 @@ async function trialEvidence(
     | 'workspace'
     | 'serves'
     | 'checks'
-    | 'changedFiles'
-    | 'files'
+    | 'finalState'
   >
 > {
   const files: TrialFiles = {}
+  const capturedArtifacts: NonNullable<FinalState['artifacts']> = []
   if (record?.setup?.length) {
     const log = record.setup
       .map(
@@ -1304,7 +1280,6 @@ async function trialEvidence(
   }
   if (record?.artifacts?.length && stagingRecord) {
     const sidecar = stagingRecord.replace(/\.json$/, '.artifacts')
-    const artifacts = []
     for (const art of record.artifacts) {
       const png = await readFile(join(sidecar, `${art.name}.png`)).catch(() => null)
       if (!png) continue
@@ -1320,14 +1295,13 @@ async function trialEvidence(
             ? meta
             : { ...meta, page: out.add(`${dir}/artifacts/${art.name}.capture.json`, page) }
       }
-      artifacts.push({
+      capturedArtifacts.push({
         ...out.addBinary(`${dir}/artifacts/${art.name}.png`, png),
         name: art.name,
         mediaType: art.mediaType,
         ...(capture ? { capture } : {}),
       })
     }
-    if (artifacts.length) files.artifacts = artifacts
   }
   const snapshots = record?.snapshots
     ? await placeSnapshots(
@@ -1443,16 +1417,21 @@ async function trialEvidence(
           }
         : {}),
     })),
-    changedFiles: changedFiles(record?.diff?.files ?? [], rawPatch),
-    files,
+    finalState: {
+      changedFiles: changedFiles(record?.diff?.files ?? [], rawPatch),
+      files,
+      artifacts: capturedArtifacts,
+    },
   }
 }
 
 /** Lift of a variant cell over the baseline on the same harness and sandbox, with its interval. */
-function liftOf(baseline: CellRecord, variant: CellRecord, pooled: boolean): Lift | undefined {
+function liftOf(
+  baseline: CellRecord,
+  variant: CellRecord,
+  minLift: number | undefined,
+): Lift | undefined {
   if (baseline.passRate === null || variant.passRate === null) return undefined
-  // A pooled family's minLift gates its pooled lift (`familiesOf`), not each case's.
-  const minLift = pooled ? undefined : minLifts.get(variant)
   const c = { pass: baseline.pass, counted: baseline.pass + baseline.fail }
   const v = { pass: variant.pass, counted: variant.pass + variant.fail }
   const scored = (cell: CellRecord, n: number) => (cell.scores?.meanScore ?? 0) * n
@@ -1496,6 +1475,9 @@ const pooled = (entry: EvalEntry) => (entry.family?.cases ?? 0) >= 2
 /** Per-cell and per-eval counts, pass rates, lift, outcomes and fingerprints, once every trial is in. */
 function rollUp(evals: EvalEntry[]): void {
   for (const entry of evals) {
+    const resolvedGates: ResolvedGate[] = entry.gates.map(({ outcome: _o, actual: _a, ...g }) => g)
+    const hasVariants = entry.cells.some((c) => c.role === 'variant')
+    const minLift = pooled(entry) ? undefined : pooledMinLift(resolvedGates)
     for (const c of entry.cells) {
       markBestOf(c, entry.trials)
       const trials = entry.trials.filter((a) => a.cell === c.key)
@@ -1507,11 +1489,12 @@ function rollUp(evals: EvalEntry[]): void {
       c.skipped = outcomes.filter((o) => o === 'skipped').length
       c.passRate = passRateOf(outcomes)
       c.scores = scoresOf(trials)
-      c.outcome = cellOutcome(
-        outcomes,
-        c.gate,
-        c.bestOf === undefined ? c.scores.meanScore : undefined,
-      )
+      c.metrics = cellMetrics(trials, c.cost)
+      c.outcome = cellOutcome(outcomes, resolvedGates, {
+        role: c.role,
+        hasVariants,
+        bestOf: c.bestOf,
+      })
     }
     checkTallies(entry)
     for (const c of entry.cells) {
@@ -1520,24 +1503,32 @@ function rollUp(evals: EvalEntry[]): void {
         (x) => x.role === 'baseline' && x.harness === c.harness && x.sandbox === c.sandbox,
       )
       if (baseline) discrimination(baseline, c)
-      const lift = baseline && liftOf(baseline, c, pooled(entry))
+      const lift = baseline && liftOf(baseline, c, minLift)
       if (!lift) continue
       c.lift = lift
-      if (lift.minLift !== undefined && lift.interval.lo < lift.minLift && c.outcome === 'pass') {
+      if (
+        lift.minLift !== undefined &&
+        !liftPassesMin(lift.interval.lo, lift.minLift) &&
+        c.outcome === 'pass'
+      ) {
         c.outcome = 'fail'
       }
     }
-    entry.outcome = worstOutcome(
-      entry.cells.map((c) => (c.gate === 'none' && c.outcome === 'fail' ? 'pass' : c.outcome)),
-    )
-    // Its family's rate over the cases gates a case's `{ passRate }` cells (`familiesOf`).
-    if (pooled(entry) && entry.cells.some((c) => pooledPassRate(c) !== undefined)) {
+    const evaluated = evaluateGates(resolvedGates, entry.cells, undefined, {
+      pooled: pooled(entry),
+    })
+    entry.gated = evaluated.gated
+    entry.gates = evaluated.results
+    entry.outcome = evaluated.outcome
+    // Its family's rate over the cases gates a case's `passRate` cells (`familiesOf`).
+    if (pooled(entry) && pooledPassRate(resolvedGates) !== undefined) {
       entry.verdict = 'family'
     } else delete entry.verdict
-    const gated = new Set(entry.cells.filter((c) => c.gate !== 'none').map((c) => c.key))
-    entry.passRate = passRateOf(entry.trials.filter((a) => gated.has(a.cell)).map((a) => a.outcome))
+    const targetKeys = new Set(targetCells(entry.cells).map((c) => c.key))
+    entry.passRate = passRateOf(
+      entry.trials.filter((a) => targetKeys.has(a.cell)).map((a) => a.outcome),
+    )
     entry.scores = meanScores(targetCells(entry.cells).map((c) => c.scores))
-    entry.target ??= targetOfGates(entry.cells.map((c) => c.gate))
     entry.fingerprint = sha256(
       JSON.stringify(entry.cells.map((c) => [c.key, c.fingerprint]).sort()),
     )
@@ -1560,7 +1551,10 @@ function summaryOf(evals: EvalEntry[]): RunSummary {
   const count = (o: Outcome) => trials.filter((a) => a.outcome === o).length
   const ungatedOf = (a: TrialRecord) => {
     const e = evals.find((x) => x.trials.includes(a))
-    return e?.cells.find((c) => c.key === a.cell)?.gate === 'none'
+    if (!e) return false
+    if (!e.gated) return true
+    const hasVariants = e.cells.some((c) => c.role === 'variant')
+    return hasVariants && e.cells.find((c) => c.key === a.cell)?.role === 'baseline'
   }
   const notGated = trials.filter((a) => ungatedOf(a) && a.outcome === 'fail').length
   const gatedPass = trials.filter((a) => !ungatedOf(a) && a.outcome === 'pass').length
@@ -1595,19 +1589,8 @@ function summaryOf(evals: EvalEntry[]): RunSummary {
 export function rerollRecord(record: RunRecord): RunRecord {
   const unfolded = unfoldCases(record)
   const { evals } = unfolded
-  for (const e of evals) {
-    const family = unfolded.families?.find((f) => f.id === e.family?.id)
-    for (const c of e.cells) {
-      const minLift = c.lift?.minLift ?? family?.lifts.find((l) => l.variant === c.key)?.minLift
-      if (minLift !== undefined) minLifts.set(c, minLift)
-    }
-  }
   rollUp(evals)
-  const families = familiesOf(
-    evals,
-    (cell) => minLifts.get(cell),
-    (id) => unfolded.families?.find((f) => f.id === id)?.excluded,
-  )
+  const families = familiesOf(evals, (id) => unfolded.families?.find((f) => f.id === id)?.excluded)
   const { families: _families, ...rest } = unfolded
   return foldCases({
     ...rest,
@@ -1728,12 +1711,10 @@ function stackOf(input: AssembleInput, seen: Seen, judgeModel: string | null): S
 /** The judge's part of every cell's fingerprint, and the judge model's name (null for none). */
 export function judgePart(
   config: RunContext['config'],
-  profile: RunContext['profile'],
   reeval: string,
   enginePackages: Record<string, string>,
 ): { part: string; model: string | null } {
-  const runJudge = profile ? mergeJudge(config.judge, profileJudge(profile)) : config.judge
-  const model = runJudge.model === undefined ? null : judgeModelName(runJudge.model)
+  const model = config.judge.model === undefined ? null : judgeModelName(config.judge.model)
   const part = sha256(
     JSON.stringify({
       model,
@@ -1746,17 +1727,16 @@ export function judgePart(
 
 export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   const { ctx, engine } = input
-  const { config, runId, profile } = ctx
+  const { config, runId, suite } = ctx
   const out = new Artifacts()
-  const runJudge = profile ? mergeJudge(config.judge, profileJudge(profile)) : config.judge
-  const judgeModel = runJudge.model === undefined ? null : judgeModelName(runJudge.model)
+  const judgeModel = config.judge.model === undefined ? null : judgeModelName(config.judge.model)
   const configHash = sha256(
     JSON.stringify({
       include: config.include,
-      harness: config.harness.map(withoutCaps),
+      agents: config.agents.map(withoutCaps),
       sandbox: withoutCaps(config.sandbox),
       environment:
-        config.environments.length > 1 ? config.environments : (config.environments[0] ?? null),
+        config.environment.length > 1 ? config.environment : (config.environment[0] ?? null),
       trials: config.trials,
       env: config.env,
       judge: withoutCaps(config.judge),
@@ -1765,7 +1745,7 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   )
   const seen = new Seen(input.sandbox)
   seen.retries = readRetries(ctx.stagingDir)
-  const { part: judge } = judgePart(config, profile, input.reeval, input.enginePackages)
+  const { part: judge } = judgePart(config, input.reeval, input.enginePackages)
   for (const e of engine.evals)
     await addTrial(e, ctx, seen, out, judge, input.previous, input.previousArtifacts)
   if (input.previous) {
@@ -1824,7 +1804,6 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   rollUp(evals)
   const families = familiesOf(
     evals,
-    (cell) => minLifts.get(cell),
     (id) =>
       seen.familyExcluded.get(id) ?? input.previous?.families?.find((f) => f.id === id)?.excluded,
   )
@@ -1852,8 +1831,6 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
   const trials = evals.flatMap((e) => e.trials)
   const retried = input.retry && input.previous ? input.previous : null
   const stack = stackOf(input, seen, judgeModel)
-  const ids = (list: HarnessDescriptor | HarnessDescriptor[] | undefined) =>
-    list === undefined ? undefined : [list].flat().map(harnessId)
   const spans = await spansFile(ctx.stagingDir, input.previous, input.previousArtifacts, out)
   const record: RunRecord = {
     kind: 'reeval-run',
@@ -1904,30 +1881,7 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
         }
       : stack,
     environments: [...seen.environments.values()].sort(byName((e) => e.name)),
-    profile: profile
-      ? {
-          name: profile.name,
-          reason: profile.reason,
-          defaults: JSON.parse(
-            JSON.stringify({
-              harness: ids(profile.defaults.agents),
-              environment:
-                profile.defaults.environments &&
-                [profile.defaults.environments]
-                  .flat()
-                  .map((e) => e.name)
-                  .join(', '),
-              sandbox:
-                (profile.defaults.environments || profile.defaults.sandbox) &&
-                sandboxId(profileSandbox(config, profile.defaults)),
-              ...(profile.defaults.trials !== undefined ? trialsOf(profile.defaults.trials) : {}),
-              timeout: profile.defaults.timeout,
-              env: profile.defaults.env && Object.keys(profile.defaults.env).sort(),
-            }),
-          ),
-          limit: profile.limit,
-        }
-      : null,
+    suite: suite ? suite.name : null,
     ...(input.invocation ? { invocation: input.invocation } : {}),
     plan: retried
       ? retried.plan
@@ -1940,8 +1894,8 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
         },
     budget: Object.keys(input.plan.budget).length ? input.plan.budget : null,
     config: {
-      sandbox: plannedSandboxes(input.plan.sandboxes, profileSandbox(config, profile?.defaults)),
-      environment: config.environments.map((e) => e.name).join(', ') || null,
+      sandbox: plannedSandboxes(input.plan.sandboxes, config.sandbox),
+      environment: config.environment.map((e) => e.name).join(', ') || null,
       ...(config.trials !== undefined ? trialsOf(config.trials) : { trials: 1 }),
       judgeModel,
       threshold: DEFAULT_THRESHOLD,
@@ -1969,13 +1923,13 @@ export async function assembleRun(input: AssembleInput): Promise<AssembledRun> {
 function writeExports(run: RunRecord, formats: ExportFormat[], out: Artifacts): void {
   if (!formats.length) return
   for (const trial of run.evals.flatMap((e) => e.trials)) {
-    const path = trial.files.trajectory?.path
+    const path = trial.finalState.files.trajectory?.path
     const bytes = path && out.files.get(path)
     if (!bytes) continue
     const lines = parseTrajectory(Buffer.from(bytes).toString('utf8'))
     for (const format of formats) {
       const { file, render } = EXPORTERS[format]
-      trial.files[format] = out.add(
+      trial.finalState.files[format] = out.add(
         posix.join(posix.dirname(path), file),
         render(run, trial, lines),
       )

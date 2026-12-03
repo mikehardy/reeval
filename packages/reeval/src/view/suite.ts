@@ -16,11 +16,10 @@ import type {
   UpstreamCount,
 } from '../history/types.ts'
 import { COMPARE_TRIALS } from '../stats.ts'
-import { blocks, DEFAULT_TARGET } from '../target.ts'
-import type { ErrorKind, Outcome, RecordedTarget, TrialFailure } from '../types.ts'
+import type { ErrorKind, GateResult, Outcome, TrialFailure } from '../types.ts'
 import { cellEffort } from './effort.ts'
 import { caseLabel } from './family.ts'
-import { targetCells } from './gate.ts'
+import { cellIsGated, targetCells } from './gate.ts'
 import { checksByLabel, checkTries, labeledJudgments } from './judgments.ts'
 import { cellMeasures, familyMeasures, type Measure } from './measures.ts'
 import { notRunYet, runOutcome, trialAnswerRows } from './model.ts'
@@ -143,9 +142,11 @@ export type EvalResult = {
   questions: Array<QuestionResult | TrialQuestionResult>
   /** Each name its trials observed with `c.observe`, tallied per cell; with cases, over every case. */
   observations: ObservedTally[]
-  /** What decides `outcome`. */
-  target: RecordedTarget
-  /** Whether a miss of its target fails the run. */
+  /** Per-trial passing score threshold. */
+  minScore: number
+  /** Evaluated gates and their outcomes. */
+  gates: GateResult[]
+  /** Whether failing a gate fails the run. */
   blocking: boolean
   /**
    * The mean score over its target's cells' counted trials (with cases, the mean of the cases');
@@ -694,7 +695,7 @@ function cellsOf(
       return path ? [`.reeval/runs/${record.runId}/${path}`] : []
     })
     const pageErrors = ran.flatMap((a) =>
-      (a.files.artifacts ?? []).flatMap(({ name, capture }) =>
+      a.finalState.artifacts.flatMap(({ name, capture }) =>
         capture?.pageErrors && capture.page
           ? [
               {
@@ -731,7 +732,7 @@ function cellsOf(
       baseline: hasVariants && cell.role === 'baseline',
       vs: baseline?.key ?? null,
       order,
-      gated: cell.gate !== 'none',
+      gated: cellIsGated(e.cells, cell, e.gated),
       outcome: cell.outcome,
       trials: cell.trials,
       passed: cell.pass,
@@ -796,11 +797,12 @@ function lostOf(a: TrialRecord): LostGrade[] {
   )
 }
 
-/** The eval's target and its target cells' trials, from its folded entry. */
+/** The eval's gates and its gated cells' trials, from its folded entry. */
 function targetOf(
   e: EvalEntry | undefined,
-): Pick<EvalResult, 'target' | 'blocking' | 'meanScore' | 'scored'> {
-  const target = e?.target ?? DEFAULT_TARGET
+): Pick<EvalResult, 'minScore' | 'gates' | 'blocking' | 'meanScore' | 'scored'> {
+  const minScore = e?.minScore ?? 1
+  const gates = e?.gates ?? []
   const cells = new Set(targetCells(e?.cells ?? []).map((c) => c.key))
   const order = new Map((e?.cases ?? []).map((k, i) => [k.key, i]))
   const scored = (e?.trials ?? [])
@@ -836,8 +838,9 @@ function targetOf(
     })
     .sort((x, y) => (order.get(x.case ?? '') ?? 0) - (order.get(y.case ?? '') ?? 0))
   return {
-    target,
-    blocking: blocks(target),
+    minScore,
+    gates,
+    blocking: e?.gated ?? false,
     meanScore: e?.scores?.meanScore ?? null,
     scored,
   }
@@ -846,7 +849,7 @@ function targetOf(
 /** The record's outcome, or `canceled` when every gated trial that failed was canceled. */
 function outcomeOf(e: EvalEntry): ResultOutcome {
   if (e.outcome !== 'fail') return e.outcome
-  const gated = new Set(e.cells.filter((c) => c.gate !== 'none').map((c) => c.key))
+  const gated = new Set(e.cells.filter((c) => cellIsGated(e.cells, c, e.gated)).map((c) => c.key))
   const failed = e.trials.filter((a) => a.outcome === 'fail' && gated.has(a.cell))
   return failed.length && failed.every((a) => a.error?.kind === 'aborted') ? 'canceled' : 'fail'
 }

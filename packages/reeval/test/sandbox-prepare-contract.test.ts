@@ -148,7 +148,7 @@ const harness = fakeAgent()
 const use = (sandbox: SandboxDescriptor, where = 'evals/x.eval.ts'): PrepareUse => ({
   harness,
   sandbox,
-  setBy: { sandbox: where, harness: 'reeval.config.ts' },
+  setBy: { sandbox: where, agent: 'reeval.config.ts' },
 })
 
 for (const row of [scripted.row, dockerRow]) {
@@ -267,7 +267,7 @@ describe('sandbox prepare contract: the generic layer', () => {
       plugins: [{ source: 'local', path: 'plugins/review', build: 'npm ci' }],
       setBy: {
         sandbox: 'reeval.config.ts',
-        harness: 'reeval.config.ts',
+        agent: 'reeval.config.ts',
         pluginBuilds: 'environment reviewed in evals/review.eval.ts',
       },
     } as PrepareUse

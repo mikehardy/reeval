@@ -1,4 +1,4 @@
-import { defineConfig, defineEnvironment, regression } from 'reeval'
+import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { docker, fakeSandbox } from 'reeval/sandbox'
 
@@ -14,11 +14,11 @@ const unused =
     : fakeSandbox({ dir: new URL('./sandboxes', import.meta.url), id: 'from-config-env' })
 
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({}),
   // One trial a cell, where a compare would otherwise run 4 a side.
   trials: 1,
   sandbox: root,
   // Present so the fixture can prove a named env does not inherit this sandbox.
-  environments: defineEnvironment('config', { sandbox: unused }),
+  environment: defineEnvironment('config', { sandbox: unused }),
 })

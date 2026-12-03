@@ -39,7 +39,7 @@ describe('engine', () => {
     })
     const r = await runCli(p.dir)
     assert.equal(r.code, 0, r.stderr)
-    assert.match(r.stdout, /^└─ ✓ math {2}mean 100% · 1\/1 trial at 100% {2}regression\(1\)$/m)
+    assert.match(r.stdout, /^└─ ✓ math {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
     assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 on target$/m)
     assert.match(
       r.stdout,
@@ -49,7 +49,7 @@ describe('engine', () => {
       assert.doesNotMatch(r.stdout + r.stderr, leak)
     }
     const { run } = readRun(p.dir)
-    assert.equal(run.schemaVersion, 3)
+    assert.equal(run.schemaVersion, 4)
     assert.equal(run.status, 'complete')
     assert.deepEqual(run.summary, {
       evals: 1,
@@ -78,7 +78,7 @@ describe('engine', () => {
     assert.equal(r.code, 1)
     assert.match(
       r.stdout,
-      /^└─ ✗ math {2}mean 0% · 0\/1 trial at 100% {2}regression\(1\)\n {5}#1 {2}0% {2}expected 1 to be 2\n {7}before the first turn$/m,
+      /^└─ ✗ math {2}mean 0% · 0\/1 trial at 100% {2}allPass\(\)\n {5}#1 {2}0% {2}expected 1 to be 2\n {7}before the first turn$/m,
     )
     assert.doesNotMatch(r.stdout + r.stderr, /vitest/i)
     const [e] = readRun(p.dir).evals
@@ -120,15 +120,12 @@ export default defineEval({ async task() {} })
     })
     const byPath = await runCli(p.dir, ['run', 'a.eval.ts'])
     assert.equal(byPath.code, 0)
-    assert.match(byPath.stdout, /^└─ ✓ a +mean 100% · 1\/1 trial at 100% +regression\(1\)$/m)
+    assert.match(byPath.stdout, /^└─ ✓ a +mean 100% · 1\/1 trial at 100% +allPass\(\)$/m)
     assert.doesNotMatch(byPath.stdout, /named thing/)
 
     const byName = await runCli(p.dir, ['run', 'named-thing'])
     assert.equal(byName.code, 0)
-    assert.match(
-      byName.stdout,
-      /^└─ ✓ named-thing +mean 100% · 1\/1 trial at 100% +regression\(1\)$/m,
-    )
+    assert.match(byName.stdout, /^└─ ✓ named-thing +mean 100% · 1\/1 trial at 100% +allPass\(\)$/m)
     assert.doesNotMatch(byName.stdout, / ✓ a /)
 
     const { runId } = readRun(p.dir).run
@@ -149,7 +146,7 @@ import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: [fakeAgent({ id: 'left' }), fakeAgent({ id: 'right' })],
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
 })
 `,
       'evals/scaffold.eval.ts': math(1),
@@ -172,7 +169,7 @@ import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: [fakeAgent({ id: 'left' }), fakeAgent({ id: 'right' })],
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
 })
 `,
       'evals/right/a.eval.ts': `import { defineEval } from 'reeval'\nexport default defineEval({ async task() {} })\n`,
@@ -265,14 +262,14 @@ export default defineConfig({
 
   test('.env.local wins over .env, the shell wins over both, and evals see them, past a byte-order mark', async () => {
     const p = await project('dotenv', {
-      'reeval.config.ts': `import { defineConfig, defineEnvironment, regression } from 'reeval'
+      'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 const id = (name: string) => process.env[name] ?? 'unset'
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: [fakeAgent({ id: id('REEVAL_T_BOTH') }), fakeAgent({ id: id('REEVAL_T_ENV') }), fakeAgent({ id: id('REEVAL_T_SHELL') })],
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }) }),
 })
 `,
       '.env': 'REEVAL_T_BOTH=from-env\nREEVAL_T_ENV=only-env\nREEVAL_T_SHELL=from-env\n',
@@ -706,7 +703,7 @@ export default defineEval({
     assert.equal(e.trial.turns[0]?.text, 'Wrote hello.txt')
     assert.equal(e.trial.turns[0]?.status, 'completed')
     const trajectory = e
-      .read(e.trial.files.trajectory?.path ?? '')
+      .read(e.trial.finalState.files.trajectory?.path ?? '')
       .trim()
       .split('\n')
       .map((l) => JSON.parse(l))
@@ -727,9 +724,9 @@ export default defineEval({
     )
     assert.equal(trajectory.at(-1).type, 'turn-end')
     assert.equal(trajectory.at(-1).durationMs, e.trial.turns[0]?.durationMs)
-    assert.match(e.read(e.trial.files.diff?.path ?? ''), /\+hi/)
+    assert.match(e.read(e.trial.finalState.files.diff?.path ?? ''), /\+hi/)
     assert.equal(e.trial.turns[0]?.text, 'Wrote hello.txt', 'the final message lives in the record')
-    assert.equal('final' in e.trial.files, false)
+    assert.equal('final' in e.trial.finalState.files, false)
     const t = e.trial.timings
     assert.ok(t.setupMs >= 0 && t.agentMs >= 0 && t.checksMs >= 0 && t.judgeMs >= 0)
     assert.equal(e.trial.activity.fileEdits, 2)
@@ -737,7 +734,10 @@ export default defineEval({
     assert.deepEqual(e.trial.turns[0]?.unreported, [])
     assert.equal(e.trial.activity.webFetches, 0)
     assert.equal(typeof e.trial.checks[0]?.durationMs, 'number')
-    assert.deepEqual(e.trial.changedFiles.map((f) => f.path).sort(), ['big.txt', 'hello.txt'])
+    assert.deepEqual(e.trial.finalState.changedFiles.map((f) => f.path).sort(), [
+      'big.txt',
+      'hello.txt',
+    ])
     assert.deepEqual(
       e.trial.checks.map(({ command, exitCode }) => ({ command, exitCode })),
       [{ command: 'cat hello.txt', exitCode: 0 }],
@@ -749,12 +749,12 @@ export default defineEval({
     assert.deepEqual(e.trial.judgements, [])
     assert.equal(e.trial.id, 'fake/fake/fake#1')
     assert.match(
-      e.trial.files.diff?.path ?? '',
+      e.trial.finalState.files.diff?.path ?? '',
       new RegExp(`^${e.slug}/fake-fake-fake-[0-9a-f]{6}/1/diff\\.patch$`),
     )
     assert.equal(
-      e.trial.files.trajectory?.path,
-      e.trial.files.diff?.path.replace('diff.patch', 'trajectory.jsonl'),
+      e.trial.finalState.files.trajectory?.path,
+      e.trial.finalState.files.diff?.path.replace('diff.patch', 'trajectory.jsonl'),
     )
     assert.deepEqual(liveSandboxes(p), [], 'sandbox destroyed')
   })
@@ -812,7 +812,7 @@ export default defineEval({
       ],
     )
     assert.match(r.stdout, /^\[agent#1 fake\] ▶ agent$/m)
-    assert.match(r.stdout, /^└─ ✓ agent {2}mean 100% · 1\/1 trial at 100% {2}regression\(1\)$/m)
+    assert.match(r.stdout, /^└─ ✓ agent {2}mean 100% · 1\/1 trial at 100% {2}allPass\(\)$/m)
   })
 
   test('--log-order, --log-prefix and --output-logs shape what reeval run prints', async () => {
@@ -920,14 +920,14 @@ export default defineEval({
       [
         '',
         'evals/agent.eval.ts',
-        '  ✗ agent  mean 0% · 0/1 trial at 100%  regression(1)',
+        '  ✗ agent  mean 0% · 0/1 trial at 100%  allPass()',
         '    #1  0%  not ok',
         '      after turn 1',
         '      at task (evals/agent.eval.ts:8:11)',
         '    Snapshot: <path>',
         '',
         'evals/passes.eval.ts',
-        '  ✓ passes  mean 100% · 1/1 trial at 100%  regression(1)',
+        '  ✓ passes  mean 100% · 1/1 trial at 100%  allPass()',
         '',
       ],
     )
@@ -1060,9 +1060,12 @@ export default defineEval({
     const seen: Array<{ url: string; headers: Record<string, unknown> }> = []
     const server = createServer((req, res) => {
       seen.push({ url: req.url ?? '', headers: req.headers })
-      res.statusCode = 401
-      res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ error: { type: 'authentication_error', message: 'test key' } }))
+      req.resume()
+      req.on('end', () => {
+        res.statusCode = 401
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ error: { type: 'authentication_error', message: 'test key' } }))
+      })
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const { port } = server.address() as AddressInfo
@@ -1290,12 +1293,12 @@ export default defineEval({
   },
 })
 `,
-      'evals/studied.eval.ts': `import { capability, defineEval } from 'reeval'
+      'evals/studied.eval.ts': `import { defineEval } from 'reeval'
 import { hasFile } from 'reeval/graders'
 import { plain, skilled } from './compare-env.ts'
 export default defineEval({
   compare: { baseline: plain, variants: [skilled] },
-  target: capability(),
+  gate: false,
   graders: [hasFile('nope.txt')],
   trials: 2,
   async task(c) {
@@ -1308,7 +1311,7 @@ export default defineEval({
     // The baseline's two failures don't fail it: only the gated variant's 2 of 2 gate.
     assert.match(
       r.stdout,
-      /evals\/compared\.eval\.ts\n└─ ✓ compared {2}mean 100% · 2\/2 trials at 100% {2}regression\(1\)$/m,
+      /evals\/compared\.eval\.ts\n└─ ✓ compared {2}mean 100% · 2\/2 trials at 100% {2}allPass\(\)$/m,
     )
     assert.match(
       r.stdout,
@@ -1316,16 +1319,16 @@ export default defineEval({
     )
     assert.match(
       r.stdout,
-      /evals\/repeated\.eval\.ts\n└─ ✗ repeated {2}mean \d+% · 3\/4 trials at 100%, worst 0% {2}regression\(1\)\n {5}#4 {2}0%/,
+      /evals\/repeated\.eval\.ts\n└─ ✗ repeated {2}mean \d+% · 3\/4 trials at 100%, worst 0% {2}allPass\(\)\n {5}#4 {2}0%/,
     )
-    // A target that only reports reads ·, never ✓ beside 0%.
+    // Report-only reads ·, never ✓ beside 0%.
     assert.match(
       r.stdout,
-      /evals\/studied\.eval\.ts\n└─ · studied {2}mean 0% · 0\/2 trials at 100% \(pass@2\) {2}capability\(1\)$/m,
+      /evals\/studied\.eval\.ts\n└─ · studied {2}mean 0% · 0\/2 trials at 100%, worst 0% {2}report-only$/m,
     )
     assert.match(
       r.stdout,
-      /studied {2}mean 0% · 0\/2 trials at 100% \(pass@2\) {2}capability\(1\)\n {5}#1–2 {2}0% {2}has-file:nope\.txt 0%\n {5}environment +pass\n {5}plain +0 of 2\n {7}error .*\n {5}skilled +0 of 2 {2}same$/m,
+      /studied {2}mean 0% · 0\/2 trials at 100%, worst 0% {2}report-only\n {5}#1–2 {2}0% {2}has-file:nope\.txt 0%\n {5}environment +pass\n {5}plain +0 of 2\n {7}error .*\n {5}skilled +0 of 2 {2}same$/m,
     )
   })
 
@@ -1420,7 +1423,7 @@ export default defineEval({
     assert.equal(r.code, 3, r.stdout)
     assert.match(
       r.stdout,
-      /^└─ · agent {2}infra error {2}regression\(1\)\n {5}#1 {2}infra error {2}agent CLI failed to start$/m,
+      /^└─ · agent {2}infra error {2}allPass\(\)\n {5}#1 {2}infra error {2}agent CLI failed to start$/m,
     )
     assert.match(r.stdout, /^Done in \S+ · 1 eval · 1 infra error$/m)
     const [e] = readRun(p.dir).evals
@@ -1913,4 +1916,45 @@ export default defineEval({ async task() {} })
       }
     })
   }
+
+  test('runtime defineGrader in config and suite runs inside the worker', async () => {
+    const p = await project('worker-runtime-graders', {
+      'reeval.config.ts': `import { allPass, defineConfig, defineEnvironment, defineGrader, defineSuite } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+import { fakeSandbox } from 'reeval/sandbox'
+const fromConfig = defineGrader('from-config', { grade: () => 1 })
+const fromSuite = defineGrader('from-suite', { grade: () => 1 })
+export default defineConfig({
+  gate: allPass(),
+  agents: fakeAgent(),
+  sandbox: fakeSandbox({ dir: new URL('./sandboxes', import.meta.url) }),
+  environment: defineEnvironment('fake', {}),
+  graders: process.env.ONLY_SUITE === '1' ? undefined : [fromConfig],
+  suites: [defineSuite('extra', { graders: [fromSuite] }), defineSuite('plain', {})],
+})
+`,
+      'evals/ok.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({ async task(c) { await c.send('go') } })
+`,
+    })
+    const fromCfg = await runCli(p.dir, ['run'])
+    assert.equal(fromCfg.code, 0, fromCfg.stdout + fromCfg.stderr)
+    assert.deepEqual(
+      readRun(p.dir).evals[0]?.trial.grades?.map((g) => g.grader),
+      ['from-config'],
+    )
+    const fromSte = await runCli(p.dir, ['run', '--suite', 'extra'], {
+      env: { ONLY_SUITE: '1' },
+    })
+    assert.equal(fromSte.code, 0, fromSte.stdout + fromSte.stderr)
+    assert.deepEqual(
+      readRun(p.dir).evals[0]?.trial.grades?.map((g) => g.grader),
+      ['from-suite'],
+    )
+    const plain = await runCli(p.dir, ['run', '--suite', 'plain'], {
+      env: { ONLY_SUITE: '1' },
+    })
+    assert.equal(plain.code, 0, plain.stdout + plain.stderr)
+    assert.deepEqual(readRun(p.dir).evals[0]?.trial.grades ?? [], [])
+  })
 })

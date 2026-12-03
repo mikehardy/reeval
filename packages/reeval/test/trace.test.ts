@@ -54,7 +54,7 @@ function stageLive(dir: string) {
   writeFileSync(
     join(staging, 'live.json'),
     JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 3,
       runId: liveId,
       startedAt: now,
       pid: process.pid,

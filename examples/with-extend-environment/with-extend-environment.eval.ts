@@ -8,7 +8,7 @@ const math = defineEnvironment('math', ({ directory }) => ({
 }))
 // The same package plus the API conventions. Files merge by path; the setup steps run the
 // parent's first.
-const withDocs = math.extendEnvironment('math-with-docs', ({ file }) => ({
+const withDocs = math.extend('math-with-docs', ({ file }) => ({
   files: { 'docs/api.md': file('./docs/api.md') },
   setup: ['test -f docs/api.md'],
 }))

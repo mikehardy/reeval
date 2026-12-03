@@ -3,7 +3,7 @@
 // `Environment` from `defineEnvironment`, or environment data from another language).
 import { z } from 'zod'
 import { isObjectLike } from '../object.ts'
-import type { CompareOptions, Environment, HarnessDescriptor } from '../types.ts'
+import type { Agent, CompareOptions, Environment } from '../types.ts'
 import { FACTORY, harnessDescriptorSchema, harnessProblem } from './harness.ts'
 import { type Assert, type Issue, refusal, type Same } from './shared.ts'
 
@@ -12,7 +12,6 @@ export const compareSchema = <E extends z.ZodType>(environment: E) =>
   z.strictObject({
     baseline: environment,
     variants: z.array(environment).min(1),
-    minLift: z.number().min(-1).max(1).optional(),
     agents: z.array(z.union([z.string(), harnessDescriptorSchema])).optional(),
   })
 
@@ -37,6 +36,9 @@ function explain(where: string) {
     const spec = value as Record<string, unknown>
     if (issue.code === 'unrecognized_keys' && issue.path.length === 0) {
       const key = issue.keys[0] as string
+      if (key === 'minLift') {
+        return `compare.minLift was removed in ${where}. Move it to the eval's gate: gate: minLift(${describe(spec.minLift)}).`
+      }
       return `Unknown compare option "${key}" in ${where}. compare takes ${Object.keys(compareSchema(z.any()).shape).join(', ')}.`
     }
     const [key, index] = issue.path as [string, number?]
@@ -45,16 +47,13 @@ function explain(where: string) {
       case 'baseline':
         if (v === undefined) return noBaseline(where)
         if (Array.isArray(v)) {
-          return `compare.baseline in ${where} takes one environment (got ${v.map((e) => (e as { name?: string } | null)?.name ?? describe(e)).join(', ')}). For a grid without a compare, use environments.`
+          return `compare.baseline in ${where} takes one environment (got ${v.map((e) => (e as { name?: string } | null)?.name ?? describe(e)).join(', ')}). For a grid without a compare, use environment.`
         }
         return `compare.baseline in ${where} must be an environment from defineEnvironment (got ${describe(v)}). It is what each variant is measured against; variants are not layered on it.`
-      case 'minLift':
-        return `compare.minLift in ${where} is points from -1 to 1, e.g. minLift: 0.1 (got ${describe(v)})`
       case 'agents': {
         const item = index === undefined ? undefined : (v as unknown[])[index]
-        const kind = (item as { kind?: string } | null)?.kind
-        const problem =
-          kind && kind in FACTORY ? harnessProblem(item as HarnessDescriptor) : undefined
+        const harness = (item as { harness?: string } | null)?.harness
+        const problem = harness && harness in FACTORY ? harnessProblem(item as Agent) : undefined
         return problem
           ? `compare.agents in ${where}: ${problem}`
           : `compare.agents in ${where} must be a list of agent ids, e.g. agents: ['cursor:composer-2.5'] (got ${describe(index === undefined ? v : item)})`
@@ -62,7 +61,7 @@ function explain(where: string) {
       default:
         return index === undefined
           ? `compare has no variants in ${where}. Give at least one environment.`
-          : `compare.variants in ${where} must be environments from defineEnvironment (got ${describe((v as unknown[])[index])}). Variants share the eval's prompt and checks; if a variant needs different checks, write a separate eval.`
+          : `compare.variants in ${where} must be environments from defineEnvironment (got ${describe((v as unknown[])[index])}). Variants share the eval's prompt and graders; if a variant needs different graders, write a separate eval.`
     }
   }
 }
@@ -85,7 +84,7 @@ export function compareProblem(value: unknown, where: string, environment: z.Zod
     return `Unknown compare option "control" in ${where}. Did you mean "baseline"?`
   }
   if (!isObjectLike(value) || !Array.isArray(value.variants)) {
-    return `compare in ${where} takes { baseline, variants } (got ${describe(value)}). Use compare: { baseline: a, variants: [b, c], gate?, minLift?, agents? }.`
+    return `compare in ${where} takes { baseline, variants } (got ${describe(value)}). Use compare: { baseline: a, variants: [b, c], agents? }.`
   }
   return refusal(compareSchema(environment), value, explain(where), { order: ORDER })
 }

@@ -1,7 +1,7 @@
-no profile · 5 evals · 5 cells · 6 trials
-cloud-in-an-image        fake/python/cloud:python:3.12+393c1c97  baseline  gated any  ×1
-cloud-medium             fake/medium/cloud:medium                baseline  gated any  ×1  egress "allow-all"
-cloud-on-a-real-harness  cursor:composer-2.5/small/cloud         baseline  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · egress "allow-all"
-cloud-shared             fake/shared/cloud:large                 baseline  gated any  ×2  egress "allow-all"
-cloud                    fake/small/cloud                        baseline  gated any  ×1  egress "allow-all"
+no suite · 5 evals · 5 cells · 6 trials
+cloud-in-an-image        fake/python/cloud:python:3.12+393c1c97  baseline  ungated  ×1
+cloud-medium             fake/medium/cloud:medium                baseline  ungated  ×1  egress "allow-all"
+cloud-on-a-real-harness  cursor:composer-2.5/small/cloud         baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · egress "allow-all"
+cloud-shared             fake/shared/cloud:large                 baseline  ungated  ×2  egress "allow-all"
+cloud                    fake/small/cloud                        baseline  ungated  ×1  egress "allow-all"
 excluded: —

@@ -23,7 +23,7 @@ import {
   toolchainDockerfile,
 } from '@reeval/sandbox-docker'
 import { shellQuote as q } from '@reeval/sandbox-docker/process'
-import type { DaytonaSandboxDescriptor, HarnessDescriptor } from '../types.ts'
+import type { Agent, DaytonaSandboxDescriptor } from '../types.ts'
 import { harnessBake } from './harness-install.ts'
 import { PrepareError } from './provider.ts'
 import {
@@ -63,7 +63,7 @@ export type DaytonaImage = {
  * is the sandbox user's. A probe that runs a binary it looked up runs `/bin/true` in the build,
  * so an install that left no CLI fails in the trial, not the build.
  */
-export async function harnessScript(harness: HarnessDescriptor): Promise<string | null> {
+export async function harnessScript(harness: Agent): Promise<string | null> {
   const bake = harnessBake(harness)
   if (!bake) return null
   const lines = [
@@ -166,14 +166,14 @@ function unpinnable(ref: string, now: { error: string; transient?: true }): Prep
  */
 export async function daytonaImage(
   sandbox: DaytonaSandboxDescriptor,
-  harness: HarnessDescriptor,
+  harness: Agent,
   o: { resolve?: ResolveDigest; signal?: AbortSignal } = {},
 ): Promise<DaytonaImage> {
   const { image, from, dockerfile, install } = sandbox
   const bake = harnessBake(harness)
   const script = image === undefined ? await harnessScript(harness) : null
   const harnessLines = script ? asSandboxUser(script) : []
-  const baked = isBakedHarness(harness.kind) ? harness.kind : undefined
+  const baked = isBakedHarness(harness.harness) ? harness.harness : undefined
   const asked = new Map<string, ReturnType<ResolveDigest>>()
   const outer = o.resolve ?? registryResolver()
   const resolve: ResolveDigest = (ref, signal) => {

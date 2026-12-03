@@ -12,6 +12,7 @@ export {
 export type { EvalErrorOptions } from './eval-error.ts'
 export { EvalError } from './eval-error.ts'
 export { defineEval } from './evaluate.ts'
+export { allPass, anyPass, minLift, passRate } from './gate.ts'
 export { defineGrader, defineGraders } from './grade/define.ts'
 export type {
   Grader,
@@ -29,17 +30,23 @@ export type {
   JudgeSpec,
 } from './grade/types.ts'
 export type {
+  CellMetrics,
   CellRecord,
   EvalEntry,
   ExecLine,
   FamilyRecord,
+  FinalState,
   RunRecord,
   TrialRecord,
 } from './history/types.ts'
 export type { ShellCommand } from './shell-commands.ts'
 export { shellCommands } from './shell-commands.ts'
-export { capability, regression } from './target.ts'
+export { defineSuite } from './suite.ts'
 export type {
+  Agent,
+  AgentEdit,
+  AgentsData,
+  AgentsOption,
   BackgroundHandle,
   Budget,
   Capture,
@@ -63,6 +70,7 @@ export type {
   CompareOptions,
   ConfigHelpers,
   DebugUpload,
+  DefaultSuite,
   Diff,
   DirectoryOptions,
   Duration,
@@ -71,6 +79,7 @@ export type {
   Environment,
   EnvironmentHelpers,
   EnvironmentInput,
+  EnvironmentOption,
   EnvironmentSpec,
   EnvVars,
   EvalFn,
@@ -79,12 +88,14 @@ export type {
   ExecEnv,
   ExecResult,
   ExecRetry,
+  ExplainConfig,
+  Gate,
+  GateOption,
+  GateResult,
+  GateSource,
   GradeFingerprint,
   GradeReads,
   GradeRecord,
-  HarnessData as AgentsData,
-  HarnessEdit as AgentEdit,
-  HarnessOption as AgentsOption,
   HistoryConfig,
   HistoryConfigData,
   HistoryStoreDescriptor,
@@ -93,27 +104,29 @@ export type {
   JudgeArtifactRef,
   JudgeInputs,
   JudgeOptions,
+  LiftGate,
   McpServer,
+  NonCompareGate,
+  NonCompareGateOption,
   Observation,
   PairFactor,
   PairVote,
   PinnableKey,
   PluginPart,
   PluginSource,
-  Profile,
-  ProfileDefaults,
-  ProfileLimit,
   Question,
   QuestionInputs,
   QuestionOptions,
   ReevalConfig,
+  ResolvedGate,
   Secret,
   SecretTemplate,
   ServeHandle,
   SetupStep,
   SkillSource,
   StatusRange,
-  Target,
+  Suite,
+  SuiteSpec,
   TrajectoryEvent,
   TrialAnswer,
   TrialContext,

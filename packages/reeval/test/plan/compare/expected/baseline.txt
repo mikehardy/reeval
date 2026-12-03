@@ -1,8 +1,8 @@
-no profile · 1 evals · 4 cells · 16 trials
-baseline  a/base/docker     baseline         ungated    ×4  trials 4 (compare default)
-          a/skilled/docker  variant skilled  gated any  ×4
-          b/base/docker     baseline         ungated    ×4
-          b/skilled/docker  variant skilled  gated any  ×4
+no suite · 1 evals · 4 cells · 16 trials
+baseline  a/base/docker     baseline         ungated  ×4  trials 4 (compare default)
+          a/skilled/docker  variant skilled  ungated  ×4
+          b/base/docker     baseline         ungated  ×4
+          b/skilled/docker  variant skilled  ungated  ×4
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

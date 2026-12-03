@@ -9,11 +9,11 @@ import { providerLimit, sandboxKind } from '../sandbox/kinds.ts'
 import { InfraError, type Sandbox } from '../sandbox/types.ts'
 import { acquire, type Lease } from '../scheduler/client.ts'
 import type { Limits } from '../scheduler/core.ts'
-import type { HarnessDescriptor, SandboxDescriptor } from '../types.ts'
+import type { Agent, SandboxDescriptor } from '../types.ts'
 import type { GradeRun, GraderEnv } from './define.ts'
 
 /** The harness a grader's image is prepared for: no agent runs in it, so every grader shares one. */
-export const GRADER_HARNESS: HarnessDescriptor = { kind: 'fake' }
+export const GRADER_HARNESS: Agent = { harness: 'fake' }
 
 /** A grader's sandbox while its grade runs, and its fingerprint's `image` part. */
 export type StartedSandbox = { box: Sandbox; image: string; close(): Promise<void> }

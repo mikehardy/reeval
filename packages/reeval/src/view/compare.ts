@@ -1,3 +1,4 @@
+import { gatesLabel } from '../gate.ts'
 import type {
   FamilyLiftSummary,
   FingerprintParts,
@@ -6,9 +7,8 @@ import type {
   ScoreSummary,
   StackSummary,
 } from '../history/types.ts'
-import { blocks } from '../target.ts'
-import type { Outcome } from '../types.ts'
-import { gateLabel, rescore } from './gate.ts'
+import type { GateResult, Outcome } from '../types.ts'
+import { cellIsGated, evaluateGates } from './gate.ts'
 
 export type CompareStatus =
   | 'regressed'
@@ -197,7 +197,9 @@ type ComparableEval = Pick<
   HistoryEval,
   'id' | 'fingerprint' | 'outcome' | 'sources' | 'source' | 'revision' | 'cells'
 > &
-  Partial<Pick<HistoryEval, 'cases' | 'lifts' | 'rates' | 'scores' | 'graders' | 'target'>> & {
+  Partial<
+    Pick<HistoryEval, 'cases' | 'lifts' | 'rates' | 'scores' | 'graders' | 'gates' | 'gated'>
+  > & {
     verdict?: 'family'
   }
 
@@ -267,7 +269,7 @@ export function whyChanged(base: ComparableEval, head: ComparableEval): string[]
     for (const part of Object.keys(PART_LABELS) as Array<keyof typeof PART_LABELS>) {
       if (b.fingerprintParts[part] !== h.fingerprintParts[part]) parts.add(PART_LABELS[part])
     }
-    if (gateLabel(b.gate) !== gateLabel(h.gate)) parts.add('gate')
+    if (b.fingerprintParts.gate !== h.fingerprintParts.gate) parts.add('gate')
   }
   return [...out, ...[...parts].map((p) => `${p} changed`)]
 }
@@ -304,30 +306,46 @@ function sameEval(b: ComparableEval, h: ComparableEval): boolean {
 }
 
 /**
- * When the gate of a cell both sides ran changed: each side's gates, and base's outcome over
- * those cells with each one's trials scored under head's gate.
+ * When the eval's gates changed: each side's gates label, and base's outcome over the shared cells
+ * rescored under head's gates.
  */
-function gateChange(base: Cells, head: Cells): CompareRow['gate'] | undefined {
-  const before = new Map(base.map((c) => [c.key, c]))
-  const pairs = head.flatMap((h): Array<[Cells[number], Cells[number]]> => {
-    const b = before.get(h.key)
-    return b ? [[b, h]] : []
+function gateChange(
+  baseGates: readonly GateResult[] | undefined,
+  headGates: readonly GateResult[] | undefined,
+  base: Cells,
+  baseLifts?: readonly FamilyLiftSummary[],
+  pooled = false,
+): CompareRow['gate'] | undefined {
+  const bLabel = gatesLabel(baseGates ?? []) || 'none'
+  const hLabel = gatesLabel(headGates ?? []) || 'none'
+  if (bLabel === hLabel) return undefined
+  const uncanceled = base.map((c) => {
+    const canceled = c.canceled ?? 0
+    const fail = Math.max(0, c.fail - canceled)
+    const counted = c.pass + fail
+    return {
+      ...c,
+      fail,
+      passRate: counted ? c.pass / counted : null,
+      ...(canceled > 0 ? { rate: undefined } : {}),
+    }
   })
-  const changed = pairs.filter(([b, h]) => gateLabel(b.gate) !== gateLabel(h.gate))
-  if (!changed.length) return undefined
-  const labels = (side: 0 | 1) =>
-    [...new Set(changed.map((p) => gateLabel(p[side].gate)))].join(', ')
+  const lifts = baseLifts?.length ? baseLifts.map((l) => ({ interval: { lo: l.lo } })) : undefined
   return {
-    base: labels(0),
-    head: labels(1),
-    rescored: outcomeOf(pairs.map(([b, h]) => ({ gate: h.gate, outcome: rescore(b, h.gate) }))),
+    base: bLabel,
+    head: hLabel,
+    rescored: evaluateGates(headGates ?? [], uncanceled, lifts, { pooled: pooled || !!lifts })
+      .outcome,
   }
 }
 
 /** An eval's outcome from some of its cells, as the run rolls it up: ungated failures pass. */
-function outcomeOf(cells: ReadonlyArray<Pick<HistoryCell, 'gate' | 'outcome'>>): Outcome {
+function outcomeOf(
+  cells: ReadonlyArray<Pick<HistoryCell, 'role' | 'outcome'>>,
+  evalGated = true,
+): Outcome {
   const outcomes = cells.map((c) =>
-    c.gate === 'none' && c.outcome === 'fail' ? 'pass' : c.outcome,
+    !cellIsGated(cells, c, evalGated) && c.outcome === 'fail' ? 'pass' : c.outcome,
   )
   if (outcomes.includes('fail')) return 'fail'
   if (outcomes.includes('infra_error')) return 'infra_error'
@@ -340,8 +358,8 @@ type Cells = ComparableEval['cells']
  * Whether a failing eval failed only on trials the run's interrupt canceled: every failed
  * trial in a gated cell was cut short, so the agent didn't fail it (`reeval show`'s `canceled`).
  */
-const canceledOn = (outcome: Outcome | null, cells: Cells) => {
-  const gated = cells.filter((c) => c.gate !== 'none')
+const canceledOn = (outcome: Outcome | null, cells: Cells, evalGated = true) => {
+  const gated = cells.filter((c) => cellIsGated(cells, c, evalGated))
   return (
     outcome === 'fail' &&
     gated.some((c) => c.fail > 0) &&
@@ -352,8 +370,11 @@ const canceledOn = (outcome: Outcome | null, cells: Cells) => {
 function canceledSides(
   outcomes: Pick<CompareRow, 'base' | 'head'>,
   cells: { base?: Cells; head?: Cells },
+  gated?: { base?: boolean; head?: boolean },
 ): Pick<CompareRow, 'canceled'> {
-  const sides = (['base', 'head'] as const).filter((s) => canceledOn(outcomes[s], cells[s] ?? []))
+  const sides = (['base', 'head'] as const).filter((s) =>
+    canceledOn(outcomes[s], cells[s] ?? [], gated?.[s] ?? true),
+  )
   return sides.length ? { canceled: sides } : {}
 }
 
@@ -395,7 +416,8 @@ const caseEvals = (e: ComparableEval): ComparableEval[] =>
     sources: e.sources,
     ...(e.source ? { source: { ...e.source, ...(k.hash ? { case: k.hash } : {}) } } : {}),
     ...(e.revision !== undefined ? { revision: e.revision } : {}),
-    ...(e.target ? { target: e.target } : {}),
+    ...(e.gates ? { gates: e.gates } : {}),
+    ...(e.gated !== undefined ? { gated: e.gated } : {}),
     cells: k.cells,
   }))
 
@@ -411,8 +433,8 @@ function sharedScope(b: ComparableEval, h: ComparableEval) {
   const keys = new Set(h.cells.map((c) => c.key))
   const baseCells = shared.map((c) => before.get(c.key) ?? c)
   return {
-    base: outcomeOf(baseCells),
-    head: outcomeOf(shared),
+    base: outcomeOf(baseCells, b.gated ?? true),
+    head: outcomeOf(shared, h.gated ?? true),
     cells: {
       added: h.cells.filter((c) => !before.has(c.key)).map((c) => c.key),
       removed: b.cells.filter((c) => !keys.has(c.key)).map((c) => c.key),
@@ -531,7 +553,8 @@ function casesRow(
   graderChanged: boolean,
   row: Omit<CompareRow, 'status'>,
 ): CompareRow {
-  const caseRows = evalRows(caseEvals(b), caseEvals(h), graderChanged)
+  const pooledCases = (b.cases?.length ?? 0) >= 2 || (h.cases?.length ?? 0) >= 2
+  const caseRows = evalRows(caseEvals(b), caseEvals(h), graderChanged, pooledCases)
   const shared = caseRows.filter((r) => r.base !== null && r.head !== null)
   const added = caseRows.filter((r) => r.base === null).map((r) => r.id)
   const removed = caseRows.filter((r) => r.head === null).map((r) => r.id)
@@ -558,7 +581,7 @@ function casesRow(
       const worst = (side: 'base' | 'head') =>
         outcomeOf(
           over(side).map((r) => ({
-            gate: 'all' as const,
+            role: 'baseline' as const,
             outcome: caseOutcome(r[side], r.verdict) ?? 'skipped',
           })),
         )
@@ -576,15 +599,15 @@ function casesRow(
     const worst = (side: 'base' | 'head', e: ComparableEval) =>
       outcomeOf([
         ...(shared.length ? over(side) : caseRows).map((r) => ({
-          gate: 'all' as const,
+          role: 'baseline' as const,
           outcome: caseOutcome(r[side], r.verdict) ?? 'skipped',
         })),
         ...(e.lifts ?? [])
           .filter((l) => variants.shared.includes(l.variant))
-          .map((l) => ({ gate: 'all' as const, outcome: l.outcome })),
+          .map((l) => ({ role: 'baseline' as const, outcome: l.outcome })),
         ...(e.rates ?? [])
           .filter((r) => !variants.added.includes(r.cell) && !variants.removed.includes(r.cell))
-          .map((r) => ({ gate: 'all' as const, outcome: r.outcome })),
+          .map((r) => ({ role: 'baseline' as const, outcome: r.outcome })),
       ])
     out.base = worst('base', b)
     out.head = worst('head', h)
@@ -607,20 +630,19 @@ function casesRow(
 }
 
 /**
- * A flip between pass and fail: `same` when neither run's target can fail the run, as `reeval run`
- * counts it report only either way. A target that stopped blocking still shows its flip.
+ * A flip between pass and fail: `same` when neither run's eval is gated.
  */
 const flipOf = (
   b: ComparableEval,
   h: ComparableEval,
   status: 'regressed' | 'fixed',
-): CompareStatus =>
-  b.target && h.target && !blocks(b.target) && !blocks(h.target) ? 'same' : status
+): CompareStatus => (b.gated === false && h.gated === false ? 'same' : status)
 
 function evalRows(
   baseEvals: readonly ComparableEval[],
   headEvals: readonly ComparableEval[],
   graderChanged: boolean,
+  pooledCases = false,
 ): CompareRow[] {
   const ids = [...new Set([...headEvals.map((e) => e.id), ...baseEvals.map((e) => e.id)])]
   return ids.map((id) => {
@@ -655,7 +677,7 @@ function evalRows(
       }
     }
     const over = scoped?.over ?? { base: b.cells ?? [], head: h.cells ?? [] }
-    const gate = gateChange(over.base, over.head)
+    const gate = gateChange(b.gates, h.gates, over.base, b.lifts, withCases || pooledCases)
     if (gate || graders) {
       Object.assign(row, { changes: [...(gate ? ['gate changed'] : []), ...graderNote] })
     }

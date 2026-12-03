@@ -2,7 +2,7 @@
 // tree glyphs), coding agents (without), and the interactive list's rows. `LiveList` builds the
 // rows a run in progress shows from its events, before the record exists.
 import { formatDuration, plural } from '../text.ts'
-import type { Cell, CellGate } from '../types.ts'
+import type { Cell, ResolvedGate } from '../types.ts'
 import { caseLabel } from '../view/family.ts'
 import type { Colors } from './colors.ts'
 import type { CollectedEval, EvalResult, Progress, TrialRef } from './events.ts'
@@ -179,9 +179,9 @@ type LiveTrial = {
   n: number
   state: 'queued' | 'running' | 'pass' | 'fail' | 'error' | 'skipped' | 'canceled'
   gated: boolean
-  /** Its cell's key and gate, as planned; a cell's trials decide it together. */
+  /** Its cell's key and gates, as planned; a cell's trials decide it together. */
   cell?: string
-  gate?: CellGate
+  gates?: ResolvedGate[]
   /** Its cell as planned, which heads its case table column as the finished table does. */
   place?: Cell
   phase: string
@@ -191,10 +191,8 @@ type LiveTrial = {
 }
 
 /**
- * Whether some cell's ended trials already miss its gate, whatever its other trials do: under
- * `all` any fail or error, under `any` once none passed and none is left, under `{ passRate }`
- * once the passes it can still reach fall short. A
- * `minLift` is decided only from the record.
+ * Whether some cell's ended trials already miss its gates, whatever its other trials do.
+ * `min-lift` is decided only from the record.
  */
 function gateMissed(trials: LiveTrial[]): boolean {
   // A trial not yet started has no cell yet; it may be any cell's, so each counts it as left.
@@ -202,15 +200,18 @@ function gateMissed(trials: LiveTrial[]): boolean {
   const cells = new Map<string, LiveTrial[]>()
   for (const a of trials) if (a.cell) cells.set(a.cell, [...(cells.get(a.cell) ?? []), a])
   return [...cells.values()].some((own) => {
-    const gate = own[0]?.gate ?? 'all'
+    const passGates = (own[0]?.gates ?? []).filter((g) => g.kind !== 'min-lift')
     const failed = own.filter((a) => a.state === 'fail').length
     const errored = own.filter((a) => a.state === 'error').length
-    if (gate === 'all' || gate === 'none') return failed + errored > 0
+    if (passGates.length === 0) return failed + errored > 0
     const passed = own.filter((a) => a.state === 'pass').length
     const left = own.filter((a) => a.state === 'running').length + unplaced
-    if (gate === 'any') return passed + left === 0 && failed + errored > 0
     const best = passed + left + failed
-    return best > 0 ? (passed + left) / best < gate.passRate : errored > 0
+    return passGates.some((gate) => {
+      if (gate.kind === 'all-pass') return failed + errored > 0
+      if (gate.kind === 'any-pass') return passed + left === 0 && failed + errored > 0
+      return best > 0 ? (passed + left) / best < gate.rate : errored > 0
+    })
   })
 }
 
@@ -336,12 +337,12 @@ export class LiveList {
         axes: planned ? trialAxes(planned, this.#harness) : '',
         n: planned?.n ?? e.trials.length + 1,
         state: 'queued',
-        gated: planned?.gate !== 'none',
+        gated: planned?.gated ?? true,
         phase: '',
         ...(planned
           ? {
               cell: planned.cell.key,
-              gate: planned.gate,
+              gates: planned.gates,
               place: planned.cell,
             }
           : {}),
@@ -359,10 +360,10 @@ export class LiveList {
     a.state = 'running'
     a.n = ref.trial?.n ?? a.n
     a.axes = trialAxes(ref.trial, this.#harness)
-    a.gated = ref.trial?.gate !== 'none'
+    a.gated = ref.trial?.gated ?? true
     if (ref.trial) {
       a.cell = ref.trial.cell.key
-      a.gate = ref.trial.gate
+      a.gates = ref.trial.gates
       a.place ??= ref.trial.cell
     }
     a.phase = phaseOf(undefined)
@@ -377,10 +378,10 @@ export class LiveList {
     const a = this.#byKey.get(result.key)
     if (!a) return
     const outcome = outcomeOf(result)
-    a.gated = result.trial?.gate !== 'none'
+    a.gated = result.trial?.gated ?? true
     if (result.trial) {
       a.cell = result.trial.cell.key
-      a.gate = result.trial.gate
+      a.gates = result.trial.gates
       a.place ??= result.trial.cell
     }
     a.state =

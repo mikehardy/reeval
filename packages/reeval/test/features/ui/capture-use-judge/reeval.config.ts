@@ -1,11 +1,11 @@
-import { defineConfig, regression } from 'reeval'
+import { allPass, defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 
 export default defineConfig({
-  target: regression(),
+  gate: allPass(),
   agents: fakeAgent({}),
-  // No capture.model, and analysis.model is an evaluation model that can't drive a journey: the
-  // profile's judge is the journey's model.
-  analysis: { model: 'typesafe-ai/jev-1.14.0' },
-  profiles: { vision: { judge: { model: 'google/gemini-3.8-flash' } } },
+  // No capture.model, and explain.model is an evaluation model that can't drive a journey: the
+  // config's judge is the journey's model.
+  explain: { model: 'typesafe-ai/jev-1.14.0' },
+  judge: { model: 'google/gemini-3.8-flash' },
 })

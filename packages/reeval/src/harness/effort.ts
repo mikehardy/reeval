@@ -1,10 +1,10 @@
-import type { HarnessDescriptor } from '../types.ts'
+import type { Agent } from '../types.ts'
 
 /**
- * The reasoning effort a harness asked for. Same user-facing name on every factory; the CLI's
+ * The reasoning effort an agent asked for. Same user-facing name on every factory; the CLI's
  * native flag may say thinking. Undefined when the factory left it unset. Fast is not this.
  */
-export function harnessEffort(h: HarnessDescriptor): string | undefined {
+export function harnessEffort(h: Agent): string | undefined {
   return 'effort' in h && typeof h.effort === 'string' ? h.effort : undefined
 }
 

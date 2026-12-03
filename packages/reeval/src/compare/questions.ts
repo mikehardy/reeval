@@ -6,8 +6,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { cannedModel, type HostModelSettings, hostModel, isFake } from '../analysis/model.ts'
 import type { EngineEval } from '../engine/node.ts'
+import { cannedModel, type HostModelSettings, hostModel, isFake } from '../explain/model.ts'
 import type { VertexSettings } from '../gateway/vertex.ts'
 import { mergeOutcome } from '../history/outcome.ts'
 import type { FileRef, RunRecord, TrialRecord } from '../history/types.ts'
@@ -25,8 +25,8 @@ import type {
   BlindTurn,
   CompareAnswer,
   EvalRecord,
-  FakeAnalysisModel,
   FakeAnswer,
+  FakeExplainModel,
   FakeVote,
   GatewayName,
   JSONValue,
@@ -331,9 +331,9 @@ export const blindPair = (
   shows: QuestionShows,
 ): BlindPair => blindInput(question, pair, swapped, maxInputTokens, shows).blind
 
-export type QuestionModel = string | FakeAnalysisModel
+export type QuestionModel = string | FakeExplainModel
 
-function fakeAnswer(fake: FakeAnalysisModel, pair: BlindPair) {
+function fakeAnswer(fake: FakeExplainModel, pair: BlindPair) {
   const vote = fake.vote ?? 'tie'
   if (typeof vote === 'object' && 'error' in vote) return cannedModel({ error: vote.error })
   const pick = typeof vote === 'function' ? vote(pair) : vote
@@ -634,7 +634,7 @@ export function trialInput(
   }
 }
 
-function fakeTrialAnswer(fake: FakeAnalysisModel, trial: BlindTrial) {
+function fakeTrialAnswer(fake: FakeExplainModel, trial: BlindTrial) {
   const answer = fake.answer
   if (answer && typeof answer === 'object' && 'error' in answer) {
     return cannedModel({ error: answer.error })
@@ -836,7 +836,7 @@ async function keptTrial(
   const text = (ref: FileRef | undefined) =>
     ref && artifacts ? readFile(path(ref), 'utf8').catch(() => null) : Promise.resolve(null)
   const events = new Map<number, TrajectoryEvent[]>()
-  for (const line of (await text(kept.files.trajectory))?.split('\n') ?? []) {
+  for (const line of (await text(kept.finalState.files.trajectory))?.split('\n') ?? []) {
     if (!line) continue
     const { turn, ...event } = JSON.parse(line) as { turn: number; type: string }
     if (event.type === 'prompt' || event.type === 'turn-end' || event.type === 'decision') continue
@@ -846,7 +846,7 @@ async function keptTrial(
   for (const c of kept.checks) {
     checks.push({ command: c.command, exitCode: c.exitCode, ...logOutput(await text(c.log)) })
   }
-  const read = captures && artifacts ? (kept.files.artifacts ?? []).filter(isCapture) : []
+  const read = captures && artifacts ? kept.finalState.artifacts.filter(isCapture) : []
   const shots = await Promise.all(
     read.map(async (a) => {
       const data = await readFile(path(a)).catch(() => null)
@@ -857,7 +857,7 @@ async function keptTrial(
     harness: cell.harness,
     environment: cell.environment,
     run: e.trial?.n ?? kept.n,
-    diff: (await text(kept.files.diff)) ?? '',
+    diff: (await text(kept.finalState.files.diff)) ?? '',
     checksPassed: checksHeld(kept.outcome, kept.error),
     baseline: cell.role === 'baseline',
     turns: kept.turns.map((t, i) => {

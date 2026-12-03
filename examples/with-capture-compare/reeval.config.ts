@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeExplain } from 'reeval/judge'
 import { docker, fakeSandbox } from 'reeval/sandbox'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
+
+const preset = process.env.REEVAL_AGENT === 'docker' ? { sandbox: docker() } : realAgent()
 
 export default defineConfig({
   include: ['*.eval.ts'],
@@ -25,14 +27,8 @@ export default defineConfig({
   // The model that answers the questions. This fake votes for the side whose diff has the
   // brand blue, without looking at the screenshots; set one that takes images, such as
   // 'anthropic/claude-sonnet-5', for real votes.
-  analysis: {
-    model: fakeAnalysis({ vote: (pair) => (pair.a.diff?.includes('#2563eb') ? 'A' : 'B') }),
+  explain: {
+    model: fakeExplain({ vote: (pair) => (pair.a.diff?.includes('#2563eb') ? 'A' : 'B') }),
   },
-  profiles: {
-    // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-    // profiles go beside them.
-    ...profiles,
-    // The fake agent in Docker, where Chrome takes the real screenshots; no keys.
-    docker: { defaults: { sandbox: docker() } },
-  },
+  ...preset,
 })

@@ -48,16 +48,18 @@ export type Example = {
    * that harness in Docker.
    */
   shared?: (harness: string) => Plan
-  /** What it plans under each of its own profiles. */
-  profiles?: Record<string, Plan>
+  /** What it plans under each of its own REEVAL_AGENT presets. */
+  agents?: Record<string, Plan>
+  /** What it plans under each of its own suites (`--suite <name>`). */
+  suites?: Record<string, Plan>
   /** `reeval run`'s exit code on the fake agent; default 0. */
   exit?: number
   /** Host variables its plans and run need, such as `vertex()`'s project. */
   env?: Record<string, string>
   /** Its eval files, when it has more than one; default `<name>.eval.ts`. */
   files?: string[]
-  /** Per-profile eval files, when tag or profile filters change the set; default `files`. */
-  filesByProfile?: Record<string, string[]>
+  /** Per-suite eval files, when suite filters change the set; default `files`. */
+  filesBySuite?: Record<string, string[]>
   /**
    * The fake agent flakes at random, so only each cell's trial count holds, every outcome is a
    * pass or a fail, and the run may exit 0 or 1.
@@ -82,7 +84,7 @@ export const EXAMPLES: Record<string, Example> = {
   'with-checks': { run: { 'fake/math/fake': pass(1) } },
   'with-checks-and-gates': { run: { 'fake/math/fake': pass(1) } },
   'with-hidden-tests': { run: { 'fake/slugify/fake': pass(1) }, docker: true },
-  'with-guarded-files': { run: { 'fake/math/fake': pass(1) }, profiles: { canary: fakePlan } },
+  'with-guarded-files': { run: { 'fake/math/fake': pass(1) }, suites: { canary: fakePlan } },
   'with-trajectory-matchers': { run: { 'fake/math/fake': pass(1) } },
   'with-web-matchers': {
     run: { needs: 'ANTHROPIC_API_KEY, Docker and the network' },
@@ -110,7 +112,7 @@ export const EXAMPLES: Record<string, Example> = {
   'with-many-agents': {
     run: { 'fake-quick/math/fake': pass(1), 'fake-careful/math/fake': pass(1) },
     plain: { harness: ['fake-careful', 'fake-quick'], sandbox: ['fake'] },
-    profiles: {
+    agents: {
       agents: {
         harness: ['claude-code:claude-sonnet-5', 'codex:gpt-5.6-luna', 'cursor:composer-2.5'],
         sandbox: ['docker'],
@@ -124,12 +126,13 @@ export const EXAMPLES: Record<string, Example> = {
       'oracle/math/fake': pass(1),
     },
     plain: { harness: ['fake-careful', 'fake-quick', 'oracle'], sandbox: ['fake'] },
+    shared: (h) => ({ harness: [h, 'oracle'].sort(), sandbox: ['docker'] }),
     files: ['adds-multiply.eval.ts', 'adds-subtract.eval.ts'],
   },
   'with-reasoning-effort': {
     run: { 'fake[effort=low]/math/fake': pass(1), 'fake[effort=high]/math/fake': pass(1) },
     plain: { harness: ['fake[effort=high]', 'fake[effort=low]'], sandbox: ['fake'] },
-    profiles: {
+    agents: {
       'claude-code-efforts': {
         harness: [
           'claude-code:claude-sonnet-5[effort=high]',
@@ -141,11 +144,11 @@ export const EXAMPLES: Record<string, Example> = {
   },
   'with-vercel-gateway': {
     run: { 'fake/math/fake': pass(1) },
-    profiles: { vercel: inDocker('claude-code:claude-sonnet-5') },
+    agents: { vercel: inDocker('claude-code:claude-sonnet-5') },
   },
   'with-vertex-gateway': {
     run: { 'fake/math/fake': pass(1) },
-    profiles: { vertex: inDocker('claude-code:claude-sonnet-5-5') },
+    agents: { vertex: inDocker('claude-code:claude-sonnet-5-5') },
     env: { GOOGLE_CLOUD_PROJECT: 'reeval-example' },
   },
   'with-fake-agent': { run: { 'fake/math/fake': pass(1) } },
@@ -153,7 +156,7 @@ export const EXAMPLES: Record<string, Example> = {
     run: { 'fake/math/docker': pass(1) },
     docker: true,
     plain: fakeInDocker,
-    profiles: { canary: fakeInDocker },
+    suites: { canary: fakeInDocker },
   },
 
   // Environments
@@ -187,7 +190,7 @@ export const EXAMPLES: Record<string, Example> = {
   'with-dart': {
     run: { needs: 'Docker, or BOAT_API_KEY or DAYTONA_API_KEY' },
     ...ownSandbox('docker:dart:3.5'),
-    profiles: {
+    agents: {
       boat: { harness: ['fake'], sandbox: ['docker:dart:3.5'] },
       daytona: { harness: ['fake'], sandbox: ['docker:dart:3.5'] },
     },
@@ -254,32 +257,32 @@ export const EXAMPLES: Record<string, Example> = {
   },
 
   // Web UIs
-  'with-capture': { run: { 'fake/site/fake': pass(1) }, profiles: { docker: fakeInDocker } },
+  'with-capture': { run: { 'fake/site/fake': pass(1) }, agents: { docker: fakeInDocker } },
   'with-capture-journey': {
     run: { 'fake/pricing/fake': pass(1) },
-    profiles: { docker: fakeInDocker },
+    agents: { docker: fakeInDocker },
   },
   'with-capture-compare': {
     run: { 'fake/site/fake': pass(4), 'fake/brand/fake': pass(4) },
-    profiles: { docker: fakeInDocker },
+    agents: { docker: fakeInDocker },
   },
 
   // Running
   'with-profiles': {
     run: { 'fake/math/fake': pass(2) },
-    profiles: { pr: fakePlan, nightly: fakePlan },
+    suites: { pr: fakePlan, nightly: fakePlan },
   },
   'with-budget': { run: { 'fake/math/fake': [...pass(1), 'skipped', 'skipped'] }, exit: 1 },
   'with-tags': {
     run: { 'fake/math/fake': pass(2) },
-    profiles: { smoke: fakePlan },
+    suites: { smoke: fakePlan },
     files: ['adds-a-tested-divide.eval.ts', 'adds-multiply.eval.ts'],
-    filesByProfile: { smoke: ['adds-multiply.eval.ts'] },
+    filesBySuite: { smoke: ['adds-multiply.eval.ts'] },
   },
   'with-history': { run: { 'fake/math/fake': pass(1) } },
   'with-github-pr-gate': {
     run: { 'fake/math/fake': pass(1) },
-    profiles: { pr: inDocker('claude-code:claude-sonnet-5') },
+    suites: { pr: fakePlan },
   },
   'with-concurrency': { run: { 'fake/math/fake': pass(8) } },
 
@@ -295,7 +298,7 @@ export const EXAMPLES: Record<string, Example> = {
   'with-test-writing': {
     run: { 'fake/duration/fake': pass(1) },
     docker: true,
-    profiles: { canary: fakePlan },
+    suites: { canary: fakePlan },
   },
   'with-framework-migration': { run: { 'fake/commonjs/fake': pass(1) } },
   'with-dependency-upgrade': { run: { 'fake/strfmt-1/fake': pass(1) } },
@@ -313,7 +316,7 @@ export const EXAMPLES: Record<string, Example> = {
   },
   'with-existing-codebase': { run: { needs: 'Docker and the network' } },
   'with-feedback-loop': { run: { 'fake/notes/fake': pass(1) } },
-  'with-code-review': { run: { 'fake/search/fake': pass(1) }, profiles: { canary: fakePlan } },
+  'with-code-review': { run: { 'fake/search/fake': pass(1) }, suites: { canary: fakePlan } },
   'with-security-fix': { run: { 'fake/users/fake': pass(1) }, docker: true },
 }
 
@@ -328,10 +331,10 @@ export async function copyOut(name: string): Promise<string> {
     recursive: true,
     filter: (src) => !/[/\\](node_modules|\.reeval)([/\\]|$)/.test(src.slice(from.length)),
   })
-  // The README's way out: the example takes its own copy of the shared profiles.
-  cpSync(join(examples, 'profiles.ts'), join(dir, 'profiles.ts'))
+  // The README's way out: the example takes its own copy of the shared agents helper.
+  cpSync(join(examples, 'agents.ts'), join(dir, 'agents.ts'))
   const config = join(dir, 'reeval.config.ts')
-  writeFileSync(config, readFileSync(config, 'utf8').replace("'../profiles.ts'", "'./profiles.ts'"))
+  writeFileSync(config, readFileSync(config, 'utf8').replace("'../agents.ts'", "'./agents.ts'"))
   await mkdir(join(dir, 'node_modules'))
   await symlink(pkgRoot, join(dir, 'node_modules/reeval'), 'dir')
   // examples/tsconfig.json is for the editor and `pnpm typecheck`; a copy runs without one.
@@ -356,15 +359,21 @@ async function pooled<T>(jobs: (() => Promise<T>)[], n: number): Promise<T[]> {
 type Cell = { harness: string; sandbox: string }
 const sorted = (xs: string[]) => [...new Set(xs)].sort()
 
-/** What `dir` plans under `profile` ('' for none): its eval files and its cells' harnesses and sandboxes. */
+type PlanCheck = { label: string; suite?: string; agent?: string; want: Plan; files?: string[] }
+
+/** What `dir` plans under a suite or REEVAL_AGENT preset. */
 async function planOf(
   dir: string,
-  profile: string,
+  check: PlanCheck,
   env?: Record<string, string>,
 ): Promise<{ files: string[]; plan: Plan }> {
-  const args = ['run', '--dry-run', '--json', ...(profile ? ['--profile', profile] : [])]
-  const r = await runCli(dir, args, { env })
-  assert.equal(r.code, 0, `${args.join(' ')}\n${r.stdout}${r.stderr}`)
+  const args = ['run', '--dry-run', '--json', ...(check.suite ? ['--suite', check.suite] : [])]
+  const runEnv = {
+    ...env,
+    ...(check.agent !== undefined ? { REEVAL_AGENT: check.agent } : {}),
+  }
+  const r = await runCli(dir, args, { env: runEnv })
+  assert.equal(r.code, 0, `${args.join(' ')} (${check.label})\n${r.stdout}${r.stderr}`)
   const evals: { file: string; cells: Cell[] }[] = JSON.parse(r.stdout).evals
   const cells = evals.flatMap((e) => e.cells)
   return {
@@ -379,10 +388,30 @@ async function planOf(
   }
 }
 
-/** Every profile `name` plans under, with what it should plan there. */
-function expected(e: Example): Record<string, Plan> {
-  const shared = Object.entries(SHARED).map(([p, h]) => [p, (e.shared ?? inDocker)(h)] as const)
-  return { '': e.plain ?? fakePlan, ...Object.fromEntries(shared), ...e.profiles }
+/** Every preset and suite `name` plans under, with what it should plan there. */
+function expected(name: string, e: Example): PlanCheck[] {
+  const defaultFiles = e.files ?? [`${name}.eval.ts`]
+  return [
+    { label: '(plain)', want: e.plain ?? fakePlan, files: defaultFiles },
+    ...Object.entries(SHARED).map(([a, h]) => ({
+      label: `REEVAL_AGENT=${a}`,
+      agent: a,
+      want: (e.shared ?? inDocker)(h),
+      files: defaultFiles,
+    })),
+    ...Object.entries(e.agents ?? {}).map(([a, want]) => ({
+      label: `REEVAL_AGENT=${a}`,
+      agent: a,
+      want,
+      files: defaultFiles,
+    })),
+    ...Object.entries(e.suites ?? {}).map(([s, want]) => ({
+      label: `--suite ${s}`,
+      suite: s,
+      want,
+      files: e.filesBySuite?.[s] ?? defaultFiles,
+    })),
+  ]
 }
 
 /** Plans and, where it's key-free and needs no Docker, runs `name` copied out of the repo. */
@@ -393,18 +422,17 @@ export async function checkExample(name: string, e: Example): Promise<void> {
   await runExample(dir, e, e.run)
 }
 
-/** Plans `dir`, a copy of `name`, under every profile, against its row. */
+/** Plans `dir`, a copy of `name`, under every preset and suite, against its row. */
 async function planExample(name: string, e: Example, dir: string): Promise<void> {
-  const want = expected(e)
+  const checks = expected(name, e)
   const got = await pooled(
-    Object.keys(want).map((p) => () => planOf(dir, p, e.env)),
+    checks.map((c) => () => planOf(dir, c, e.env)),
     Math.max(2, availableParallelism()),
   )
-  Object.keys(want).forEach((p, i) => {
+  checks.forEach((c, i) => {
     const { files, plan } = got[i] as { files: string[]; plan: Plan }
-    const wantFiles = e.filesByProfile?.[p] ?? e.files ?? [`${name}.eval.ts`]
-    assert.deepEqual(files, wantFiles, `${name} --profile ${p || '(none)'}`)
-    assert.deepEqual(plan, want[p], `${name} --profile ${p || '(none)'}`)
+    assert.deepEqual(files, c.files, `${name} ${c.label}`)
+    assert.deepEqual(plan, c.want, `${name} ${c.label}`)
   })
 }
 

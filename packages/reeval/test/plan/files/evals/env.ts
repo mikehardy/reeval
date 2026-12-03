@@ -18,6 +18,6 @@ export const everything = defineEnvironment('everything', ({ directory }) => ({
 }))
 
 // A later key overrides: a spread directory composes with literal files and other directories.
-export const composed = whole.extendEnvironment('composed', ({ directory }) => ({
+export const composed = whole.extend('composed', ({ directory }) => ({
   files: { ...directory('../fixture/py', { into: 'tools' }), 'NOTES.md': 'something' },
 }))

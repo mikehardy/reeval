@@ -3,7 +3,7 @@ import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
 import { fakeSandbox } from 'reeval/sandbox'
 import { local } from 'reeval/store/local'
-import { profiles } from '../profiles.ts'
+import { realAgent } from '../agents.ts'
 
 const fakeFile = (path: string) =>
   readFileSync(new URL(`./fake-agent/${path}`, import.meta.url), 'utf8')
@@ -24,7 +24,6 @@ export default defineConfig({
   // diffs and logs, which is history.artifacts' default.
   record: 'always',
   history: { store: local({ dir: 'history' }), artifacts: 'failures' },
-  // The real agents: `--profile claude-code`, or any other in ../profiles.ts. An example's own
-  // profiles go beside them.
-  profiles: { ...profiles },
+  // Real agents: `REEVAL_AGENT=claude-code pnpm eval`, or any other in ../agents.ts.
+  ...realAgent(),
 })

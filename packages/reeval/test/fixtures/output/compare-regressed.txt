@@ -1,9 +1,6 @@
-regressed        greets in the house style
-  base             20261020T230147Z_958e309_cursor-agent_aamj
-  head             20261020T230148Z_958e309_cursor-agent_qghb
-  house greeting   pass → fail
-    expected command to succeed, exit code 1
-  sign-off         not run
-  +1 more passed
+regressed        greets-in-the-house-style
+  base             20261202T171228Z_aea9fcf_cursor-agent_jppe
+  head             20261202T171231Z_aea9fcf_cursor-agent_skq2
+  error            score 0.00 below 1: succeeded:house greeting (required) scored 0.00; succeeded:sign-off errored: the task ran no c.exec labeled or running "sign-off" (it ran…
 
 1 regressed

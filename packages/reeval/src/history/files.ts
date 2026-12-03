@@ -530,14 +530,12 @@ const keeps = (x: { outcome: string }, level: ArtifactLevel) =>
  */
 const evidenceFiles = ({
   diff,
-  artifacts,
   execs,
   decisions,
   workspace,
   workspaceManifest,
 }: TrialFiles): TrialFiles => ({
   ...(diff ? { diff } : {}),
-  ...(artifacts?.length ? { artifacts } : {}),
   ...(execs ? { execs } : {}),
   ...(decisions ? { decisions } : {}),
   ...(workspace ? { workspace } : {}),
@@ -553,9 +551,10 @@ const withPages = (refs: ArtifactRef[]): FileRef[] =>
   refs.flatMap((r) => (r.capture?.page ? [r, r.capture.page] : [r]))
 
 const trialRefs = (a: TrialRecord, level: ArtifactLevel = 'all'): FileRef[] => {
-  const files = evidencePass(a, level) ? evidenceFiles(a.files) : a.files
+  const files = evidencePass(a, level) ? evidenceFiles(a.finalState.files) : a.finalState.files
   return [
-    ...Object.values(files).flatMap((v) => (Array.isArray(v) ? withPages(v) : v ? [v] : [])),
+    ...Object.values(files).flatMap((v) => (v ? [v] : [])),
+    ...withPages(a.finalState.artifacts),
     ...(evidencePass(a, level) ? [] : a.checks.flatMap((c) => (c.log ? [c.log] : []))),
     ...(a.answers ?? []).flatMap((q) => (q.input ? [q.input] : [])),
   ]
@@ -667,7 +666,7 @@ export async function sha256File(file: string): Promise<string> {
 }
 
 /** What a run's archive holds of `<runId>/`: everything but what's added after recording. */
-const archived = (path: string) => !path.startsWith('analysis/')
+const archived = (path: string) => !path.startsWith('explain/')
 
 /**
  * Writes an archive of `files`, unless the one at `path` already lists exactly them. A missing
@@ -952,7 +951,7 @@ async function leveled(
       if (level !== 'none' && (all || keeps(a, level))) {
         for (const ref of trialRefs(a, all ? 'all' : level)) await keep(ref)
         if (evidencePass(a, level) && !all) {
-          a.files = evidenceFiles(a.files)
+          a.finalState.files = evidenceFiles(a.finalState.files)
           for (const c of a.checks) delete c.log
         }
         continue
@@ -960,12 +959,10 @@ async function leveled(
       // Kept beside a failed trial of its cell and case: `flaky_cells`, per case, tells the
       // checks varying from the agent by whether a failed trial's diff matches a passing one's.
       const caseFailed = e.trials.some((b) => b.cell === a.cell && b.case === a.case && failed(b))
-      const diff = level !== 'none' && caseFailed ? a.files.diff : undefined
-      const screenshots = (a.files.artifacts ?? []).filter((r) => shown.has(r.path))
-      a.files = {
-        ...(diff ? { diff } : {}),
-        ...(screenshots.length ? { artifacts: screenshots } : {}),
-      }
+      const diff = level !== 'none' && caseFailed ? a.finalState.files.diff : undefined
+      const screenshots = a.finalState.artifacts.filter((r) => shown.has(r.path))
+      a.finalState.files = diff ? { diff } : {}
+      a.finalState.artifacts = screenshots
       for (const ref of [...(diff ? [diff] : []), ...withPages(screenshots)]) await keep(ref)
       for (const c of a.checks) delete c.log
       for (const q of a.answers ?? []) delete q.input

@@ -1,11 +1,11 @@
-no profile · 1 evals · 6 cells · 18 trials
+no suite · 1 evals · 6 cells · 18 trials
 hint: 1 compare runs 3 times per cell; below 4 trials a side its lift shows only a direction and its effort can't be tested (trials: 4)
-study  a/base/docker     baseline         ungated    ×3
-       a/skilled/docker  variant skilled  gated any  ×3
-       a/terse/docker    variant terse    gated any  ×3
-       b/base/docker     baseline         ungated    ×3
-       b/skilled/docker  variant skilled  gated any  ×3
-       b/terse/docker    variant terse    gated any  ×3
+study  a/base/docker     baseline         ungated  ×3
+       a/skilled/docker  variant skilled  ungated  ×3
+       a/terse/docker    variant terse    ungated  ×3
+       b/base/docker     baseline         ungated  ×3
+       b/skilled/docker  variant skilled  ungated  ×3
+       b/terse/docker    variant terse    ungated  ×3
 excluded: —
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

@@ -1,10 +1,10 @@
-no profile · 2 evals · 2 cells · 2 trials
+no suite · 2 evals · 2 cells · 2 trials
 warning: workspace git(../repo) uses no ref (the default branch): results aren't comparable over time. Pin a tag or SHA (the resolved commit is recorded either way).
 warning: skill skills/guide: skills/guide/more is a symlink to shared/more, outside its folder; reeval places only regular files, so the trial doesn't get it
 warning: skill skills/guide: skills/guide/references/broken.md is a broken symlink, and reeval doesn't place it
 warning: skill skills/guide: skills/guide/references/notes.md is a symlink to shared/notes.md, outside its folder; reeval places only regular files, so the trial doesn't get it
-guide-answer    fake/everything/docker:docker  baseline  gated any  ×1  workspace ../repo · files .env, a.txt, app/package.json, app/src/index.ts · plugins tool (skills)
-no-environment  fake/-/docker                  baseline  gated any  ×1
+guide-answer    fake/everything/docker:docker  baseline  ungated  ×1  workspace ../repo · files .env, a.txt, app/package.json, app/src/index.ts · plugins tool (skills)
+no-environment  fake/-/docker                  baseline  ungated  ×1
 excluded: —
 image docker:docker · cursor · 1 evals
   dockerfile docker/Dockerfile  reeval-dockerfile:docker-041abaa0fd4f5133  (docker build (layer cache), tagged by content hash)

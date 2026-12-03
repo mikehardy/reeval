@@ -16,7 +16,7 @@ import { UsageError } from '../errors.ts'
 import { harnessId } from '../options.ts'
 import { cacheDir } from '../root.ts'
 import { filledFetch } from '../secrets-file.ts'
-import type { CursorEfforts, CursorHarnessDescriptor, HarnessDescriptor } from '../types.ts'
+import type { Agent, CursorAgent, CursorEfforts } from '../types.ts'
 
 /** How long a catalog read for a key is reused, across runs. */
 const CATALOG_TTL_MS = 60 * 60 * 1000
@@ -92,7 +92,7 @@ const quoted = (values: readonly string[]) => values.map((v) => `'${v}'`).join('
  * that says what to change, or undefined when they do.
  */
 export function cursorCatalogProblem(
-  h: CursorHarnessDescriptor,
+  h: CursorAgent,
   catalog: readonly CursorSdkModelEntry[],
 ): string | undefined {
   const entry = cursorModelEntry(catalog, h.model)
@@ -142,11 +142,11 @@ export function cursorEfforts(
   return out
 }
 
-/** A planned trial's eval and harness, for {@link checkCursorCatalog}. */
-type Planned = { trial: { name: string; groups: string[]; harness: HarnessDescriptor } }
+/** A planned trial's eval and agent, for {@link checkCursorCatalog}. */
+type Planned = { trial: { name: string; groups: string[]; agent: Agent } }
 
 /**
- * Checks every planned Cursor harness against `catalog` and returns what it says of their
+ * Checks every planned Cursor agent against `catalog` and returns what it says of their
  * models' effort; throws a UsageError naming the first eval and cell that doesn't fit.
  */
 export function checkCursorCatalog(
@@ -156,8 +156,8 @@ export function checkCursorCatalog(
   const models = new Set<string>()
   const seen = new Set<string>()
   for (const { trial } of planned) {
-    const h = trial.harness
-    if (h.kind !== 'cursor') continue
+    const h = trial.agent
+    if (h.harness !== 'cursor') continue
     models.add(h.model)
     const id = harnessId(h)
     if (seen.has(id)) continue

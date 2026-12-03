@@ -1,10 +1,10 @@
-no profile · 2 evals · 6 cells · 6 trials
-fixes-bug  cursor:my-model/-/docker           baseline  gated any  ×1  effort: cursor:my-model not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: cursor:gpt-5.6-luna-high not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
-           cursor:gpt-5.6-luna-high/-/docker  baseline  gated any  ×1
-           fake/-/docker                      baseline  gated any  ×1
-greets     cursor:my-model/-/docker           baseline  gated any  ×1  effort: cursor:my-model not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: cursor:gpt-5.6-luna-high not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
-           cursor:gpt-5.6-luna-high/-/docker  baseline  gated any  ×1
-           fake/-/docker                      baseline  gated any  ×1
+no suite · 2 evals · 6 cells · 6 trials
+fixes-bug  cursor:my-model/-/docker           baseline  ungated  ×1  effort: cursor:my-model not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: cursor:gpt-5.6-luna-high not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+           cursor:gpt-5.6-luna-high/-/docker  baseline  ungated  ×1
+           fake/-/docker                      baseline  ungated  ×1
+greets     cursor:my-model/-/docker           baseline  ungated  ×1  effort: cursor:my-model not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · effort: cursor:gpt-5.6-luna-high not checked against Cursor's model catalog (CURSOR_API_KEY isn't set)
+           cursor:gpt-5.6-luna-high/-/docker  baseline  ungated  ×1
+           fake/-/docker                      baseline  ungated  ×1
 excluded: —
 image docker · cursor · 2 evals
   base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)

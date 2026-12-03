@@ -1,4 +1,4 @@
-import { defineEnvironment, type HarnessOption, type PluginPart, type Turn } from 'reeval'
+import { type AgentOption, defineEnvironment, type PluginPart, type Turn } from 'reeval'
 import {
   ALLOWED_COMMAND,
   BLOCKED_HOST,
@@ -45,7 +45,7 @@ export const notes = defineEnvironment('notes', { files: { 'notes.txt': 'status:
 export const scanned = defineEnvironment('scanned', ({ file }) => ({
   files: { '~/.reeval-contract/scan.mjs': file('../scan.mjs') },
 }))
-export const planted = scanned.extendEnvironment('planted', {
+export const planted = scanned.extend('planted', {
   env: { CONTRACT_PLANTED: PLANTED },
   files: { '~/.contract-planted': `${PLANTED}\n` },
 })
@@ -115,9 +115,9 @@ export const fakeScript = [
  * For the MCP eval: the fake agent also calls the stamp server's tool (other environments have no
  * server, so it can't be in every turn's script). Real harnesses are left as they are.
  */
-export const withFakeMcp: HarnessOption = (inherited) =>
+export const withFakeMcp: AgentOption = (inherited) =>
   inherited.map((h) =>
-    h.kind === 'fake' && h.script
+    h.harness === 'fake' && h.script
       ? { ...h, script: h.script.map((steps) => [{ mcp: 'stamp/house_stamp' }, ...steps]) }
       : h,
   )
@@ -126,9 +126,9 @@ export const withFakeMcp: HarnessOption = (inherited) =>
  * For the installed-skill eval: the fake agent also reads the skill from Cursor's workspace skill
  * directory (other environments have none, so it can't be in every turn's script).
  */
-export const withFakeInstalled: HarnessOption = (inherited) =>
+export const withFakeInstalled: AgentOption = (inherited) =>
   inherited.map((h) =>
-    h.kind === 'fake' && h.script
+    h.harness === 'fake' && h.script
       ? {
           ...h,
           script: h.script.map((steps) => [
@@ -147,11 +147,11 @@ export const withFakeInstalled: HarnessOption = (inherited) =>
  * placed: it reads the skill, calls the plugin's MCP server, runs the hook's command from the
  * placed hooks.json, reads the subagent and follows the rule. Real harnesses are left as they are.
  */
-export const withFakePlugin: HarnessOption = (inherited) =>
+export const withFakePlugin: AgentOption = (inherited) =>
   inherited.map((h) =>
-    h.kind === 'fake' && h.script
+    h.harness === 'fake' && h.script
       ? {
-          kind: 'fake',
+          harness: 'fake',
           script: [
             [
               {

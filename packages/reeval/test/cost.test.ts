@@ -100,7 +100,7 @@ describe('priceFor', () => {
         {
           id: 'e',
           cell: cell('cursor:composer-2.5'),
-          harness: { kind: 'cursor', model: 'composer-2.5', params: { fast: 'true' } },
+          harness: { harness: 'cursor', model: 'composer-2.5', params: { fast: 'true' } },
         },
       ],
       [],
@@ -117,7 +117,7 @@ describe('priceFor', () => {
         {
           id: 'e',
           cell: cell('fx:anthropic/claude-sonnet-5.5'),
-          harness: { kind: 'fx', model: 'anthropic/claude-sonnet-5.5' },
+          harness: { harness: 'fx', model: 'anthropic/claude-sonnet-5.5' },
         },
       ],
       [],
@@ -138,7 +138,7 @@ describe('priceFor', () => {
         {
           id: 'e',
           cell: cell('pi:gemini-3.8-flash'),
-          harness: { kind: 'pi', model: 'gemini-3.8-flash' },
+          harness: { harness: 'pi', model: 'gemini-3.8-flash' },
         },
       ],
       [],
@@ -157,7 +157,7 @@ describe('priceFor', () => {
         evals: [
           {
             id: 'e',
-            cells: [{ key: cell(harness).key, harness, model }],
+            cells: [{ key: cell(harness).key, agent: { harness: 'cursor', model } }],
             trials: [
               {
                 key,
@@ -179,7 +179,7 @@ describe('priceFor', () => {
       }) as unknown as RunRecord
     const plan = (records: RunRecord[], prices: Prices = PRICES) =>
       planCost(
-        [{ id: 'e', cell: cell(harness), harness: { kind: 'cursor', model: 'my-model' } }],
+        [{ id: 'e', cell: cell(harness), harness: { harness: 'cursor', model: 'my-model' } }],
         records,
         null,
         prices,
@@ -253,7 +253,7 @@ describe('priceFor', () => {
         {
           id: 'e',
           cell: cell('pi:gemini-3.8-flash'),
-          harness: { kind: 'pi', model: 'google/gemini-3.8-flash' },
+          harness: { harness: 'pi', model: 'google/gemini-3.8-flash' },
         },
       ],
       [],
@@ -831,7 +831,7 @@ describe('record costs', () => {
       cost: { inputTokens: null, outputTokens: null, usage: null, source: 'unreported' },
       evals: [
         {
-          cells: [{ key: 'a', model: 'claude-sonnet-5' }],
+          cells: [{ key: 'a', agent: { harness: 'claude-code', model: 'claude-sonnet-5' } }],
           trials: trials.map((a) => ({ cell: 'a', usage, judgements, ...a })),
         },
       ],
@@ -978,7 +978,7 @@ describe('record costs', () => {
         cost: { inputTokens: null, outputTokens: null, usage: null, source: 'unreported' },
         evals: [
           {
-            cells: [{ key: 'a', model: 'claude-haiku-5-5' }],
+            cells: [{ key: 'a', agent: { harness: 'claude-code', model: 'claude-haiku-5-5' } }],
             trials: [
               {
                 cell: 'a',

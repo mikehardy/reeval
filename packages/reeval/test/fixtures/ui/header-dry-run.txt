@@ -3,7 +3,7 @@ REEVAL v0.16.1  dry run
   ➜  Run:       20261029T144346Z_77bb468_elliot-hesp_72sn
                 (resumed, 3 trials done, 2 errors to retry)
   ➜  Config:    ../reeval.config.ts
-  ➜  Profile:   pr (auto: CI is set)
+  ➜  Suite:     pr (auto: CI is set)
   ➜  Agents:    cursor:composer-2.5 (effort: not checked)
                 claude-code:claude-haiku-4-5 (effort: none)
                 codex:gpt-5.1-codex (effort: medium)

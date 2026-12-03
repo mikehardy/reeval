@@ -34,7 +34,7 @@ export default defineEval({
 `
 
 const decisionLines = (dir: string, trial: TrialRecord) => {
-  const ref = trial.files.decisions
+  const ref = trial.finalState.files.decisions
   assert.ok(ref, 'files.decisions')
   return readFileSync(join(dir, ref.path), 'utf8')
     .trim()
@@ -57,12 +57,16 @@ describe('c.decide', () => {
     const { dir, evals } = readRun(p.dir, { history: 'evals/.history' })
     const trial = evals[0]?.trial as TrialRecord
     assert.equal(trial.outcome, 'pass')
-    assert.equal(trial.files.trajectory, undefined, 'a passing trial keeps no trajectory')
+    assert.equal(
+      trial.finalState.files.trajectory,
+      undefined,
+      'a passing trial keeps no trajectory',
+    )
     const t = await readStoredTrial(dir, trial)
     assert.equal(t.decisions.length, 1)
     assert.equal(t.decisions[0]?.model, 'fake/fake-decision')
     assert.equal(t.decisions[0]?.answers.done?.type, 'boolean')
-    const stored = readFileSync(join(dir, trial.files.decisions?.path ?? ''), 'utf8')
+    const stored = readFileSync(join(dir, trial.finalState.files.decisions?.path ?? ''), 'utf8')
     assert.match(stored, /"note":"/)
     assert.ok(!stored.includes(SECRET), 'the answers are masked')
   })

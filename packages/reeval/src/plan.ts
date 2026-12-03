@@ -6,6 +6,7 @@ import type { ExcludedEval, PlannedItem } from './engine/node.ts'
 import { inCI } from './env.ts'
 import { NO_ENVIRONMENT } from './environment.ts'
 import { UsageError } from './errors.ts'
+import { gatesLabel } from './gate.ts'
 import { fallbackHint } from './gateway/resolve.ts'
 import { noDefaultEffort } from './harness/default-effort.ts'
 import { harnessEffort } from './harness/effort.ts'
@@ -17,30 +18,28 @@ import { majorityOf } from './options.ts'
 import type { Prices } from './prices.ts'
 import { providerLimit, sandboxKind } from './sandbox/kinds.ts'
 import { COMPARE_TRIALS, PAIRED_MIN } from './stats.ts'
-import { blocks, DEFAULT_TARGET, targetLabel } from './target.ts'
 import { clip, formatDuration, plural } from './text.ts'
 import type {
+  Agent,
   Budget,
   Cell,
-  CellGate,
   CursorEfforts,
   Duration,
   EvalPlan,
   ExcludedPair,
   FamilyMeta,
-  HarnessDescriptor,
   LocalInput,
   LocalInputKind,
   PairFactor,
   PlannedEgress,
   PlannedGrader,
   PlannedQuestion,
+  ResolvedGate,
   ResolvedGateway,
-  ResolvedProfile,
+  ResolvedSuite,
   Revision,
   SandboxDescriptor,
   SandboxWarning,
-  Target,
 } from './types.ts'
 import type { RunHeader } from './ui/events.ts'
 import { EFFORT_MIN_TRIALS } from './view/effort.ts'
@@ -66,7 +65,7 @@ export type PlanRow = {
 }
 
 export type RunPlan = {
-  profile: ResolvedProfile | null
+  suite: ResolvedSuite | null
   rows: PlanRow[]
   /** Evals that run; an eval with cases is one, however many of its cases run. */
   evals: number
@@ -93,16 +92,15 @@ export type RunPlan = {
   sandboxes: SandboxDescriptor[]
   /** The sandboxes the planned trials' graders start, which a killed run's cleanup sweeps too. */
   graderSandboxes: SandboxDescriptor[]
-  /** The harnesses the planned trials run on, for their credentials. */
-  harnessDescriptors: HarnessDescriptor[]
-  /** The harness ids the planned trials run on, for the run header. */
+  /** The agents the planned trials run on, for their credentials. */
+  harnessDescriptors: Agent[]
+  /** The agent ids the planned trials run on, for the run header. */
   harnesses: string[]
   /**
-   * The effort each of those harnesses runs at, by id: its level, `none`, or `not checked` for
-   * a Cursor model whose catalog wasn't read. The fake harness has none.
+   * The effort each of those agents runs at, by id: its level, `none`, or `not checked` for
+   * a Cursor model whose catalog wasn't read. The fake agent has none.
    */
   efforts: Record<string, string>
-  /** The model that answers a question naming none; null when there's no language model. */
   /** The model that answers a question naming none; null when there's no language model. */
   questionModel: string | null
   /** The run this plan belongs to, minted or resumed before collect. */
@@ -122,7 +120,7 @@ const median = (values: number[]) => {
     : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
 
-/** Trial durations from the latest recorded and scratch runs, by eval and harness. */
+/** Trial durations from the latest recorded and scratch runs, by eval and agent. */
 function historyDurations(records: RunRecord[]) {
   const byEval = new Map<string, number[]>()
   const byHarness = new Map<string, number[]>()
@@ -132,17 +130,17 @@ function historyDurations(records: RunRecord[]) {
     for (const e of record.evals ?? []) {
       for (const a of e.trials ?? []) {
         if (a.outcome !== 'pass' && a.outcome !== 'fail') continue
-        const harness = e.cells?.find((c) => c.key === a.cell)?.harness
-        if (!harness) continue
-        push(byEval, `${e.id}\0${harness}`, a.durationMs)
-        push(byHarness, harness, a.durationMs)
+        const agent = e.cells?.find((c) => c.key === a.cell)?.agent.id
+        if (!agent) continue
+        push(byEval, `${e.id}\0${agent}`, a.durationMs)
+        push(byHarness, agent, a.durationMs)
       }
     }
   }
-  return (id: string, harness: string, kind: string, sandbox: string) => {
-    const own = byEval.get(`${id}\0${harness}`)
+  return (id: string, agent: string, kind: string, sandbox: string) => {
+    const own = byEval.get(`${id}\0${agent}`)
     if (own?.length) return median(own)
-    const any = byHarness.get(harness)
+    const any = byHarness.get(agent)
     if (any?.length) return median(any)
     if (kind !== 'fake') return DEFAULT_TRIAL_MS
     return sandbox === 'fake' ? DEFAULT_FAKE_MS : DEFAULT_SANDBOX_SETUP_MS
@@ -151,7 +149,7 @@ function historyDurations(records: RunRecord[]) {
 
 export async function buildPlan(options: {
   planned: PlannedItem[]
-  profile: ResolvedProfile | null
+  suite: ResolvedSuite | null
   budget: Budget
   concurrency: number
   root: string
@@ -174,7 +172,7 @@ export async function buildPlan(options: {
   const sandboxWarnings = new Map<string, SandboxWarning>()
   const sandboxes = new Map<string, SandboxDescriptor>()
   const graderSandboxes = new Map<string, SandboxDescriptor>()
-  const descriptors = new Map<string, HarnessDescriptor>()
+  const descriptors = new Map<string, Agent>()
   const harnesses = new Set<string>()
   // One harness id can run at two efforts when evals route it through different gateways.
   const efforts = new Map<string, Set<string>>()
@@ -212,22 +210,22 @@ export async function buildPlan(options: {
     trials++
     if (trial.bestOf === undefined || trial.n <= majorityOf(trial.bestOf)) fewest++
     cells.add(`${trial.family?.id ?? id}\0${trial.cell.key}`)
-    estimateMs += estimate(id, trial.cell.harness, trial.harness.kind, trial.sandbox.kind)
+    estimateMs += estimate(id, trial.cell.harness, trial.agent.harness, trial.sandbox.kind)
     const provider = sandboxKind(trial.sandbox).provider(trial.sandbox)
     const limit = providerLimit(trial.sandbox)
     if (limit === undefined) uncapped = true
     else limits.set(provider, Math.max(limits.get(provider) ?? limit, limit))
-    costed.push({ id, cell: trial.cell, harness: trial.harness })
+    costed.push({ id, cell: trial.cell, harness: trial.agent })
     sandboxes.set(JSON.stringify(trial.sandbox), trial.sandbox)
     for (const { sandbox } of trial.graderSandboxes ?? []) {
       graderSandboxes.set(JSON.stringify(sandbox), sandbox)
     }
-    descriptors.set(JSON.stringify(trial.harness), trial.harness)
+    descriptors.set(JSON.stringify(trial.agent), trial.agent)
     harnesses.add(trial.cell.harness)
-    if (trial.harness.kind !== 'fake') {
+    if (trial.agent.harness !== 'fake') {
       const effort =
-        harnessEffort(trial.harness) ??
-        (noDefaultEffort(trial.harness, options.cursorEfforts) === 'unchecked'
+        harnessEffort(trial.agent) ??
+        (noDefaultEffort(trial.agent, options.cursorEfforts) === 'unchecked'
           ? 'not checked'
           : 'none')
       const seen = efforts.get(trial.cell.harness) ?? new Set<string>()
@@ -272,7 +270,7 @@ export async function buildPlan(options: {
   const units = evalUnits([...rows.values()])
   const running = units.filter((u) => u.some((r) => !r.plan.skip)).length
   return {
-    profile: options.profile,
+    suite: options.suite,
     rows: [...rows.values()],
     evals: running,
     skipped: units.length - running,
@@ -298,7 +296,7 @@ export async function buildPlan(options: {
       (a, b) => Number(a.kind !== 'root') - Number(b.kind !== 'root'),
     ),
     hints: [
-      ...targetHint(units),
+      ...gateHint(units),
       ...verdictHint([...rows.values()].filter(lifted)),
       ...familyHints([...rows.values()].filter(lifted)),
       ...gatewayHints(planned),
@@ -379,7 +377,7 @@ function questionLines(members: PlanRow[], questionModel: string | null): string
   }))
   return questions.map(
     (q, i) =>
-      `  question ${i + 1}/${questions.length}  ${clip(q.question, 80)} · ${q.across ? 'after the run' : 'after each trial'} · shows ${q.shows.join(', ')} · ${questionPairLabel(q)} · ${q.model ?? 'needs a language model: set analysis.model'}`,
+      `  question ${i + 1}/${questions.length}  ${clip(q.question, 80)} · ${q.across ? 'after the run' : 'after each trial'} · shows ${q.shows.join(', ')} · ${questionPairLabel(q)} · ${q.model ?? 'needs a language model: set explain.model'}`,
   )
 }
 
@@ -405,17 +403,17 @@ function evalUnits(rows: PlanRow[]): PlanRow[][] {
   return [...units.values()]
 }
 
-/** One line in CI when evals run whose target can't fail the run, so a miss can't fail CI. */
-function targetHint(units: PlanRow[][]): string[] {
+/** One line in CI when evals run without any gate, so a failure can't fail CI. */
+function gateHint(units: PlanRow[][]): string[] {
   if (!inCI()) return []
   const ids = units
-    .filter((u) => u.some((r) => !r.plan.skip && !blocks(r.plan.target)))
+    .filter((u) => u.some((r) => !r.plan.skip && !r.plan.gated))
     .map(([r]) => clip(r?.family?.id ?? r?.id ?? '', 64))
   const n = ids.length
   if (n === 0) return []
   const named = n > 3 ? `${ids.slice(0, 3).join(', ')} and ${n - 3} more` : ids.join(', ')
   return [
-    `${plural(n, 'eval')} can't fail CI (${named}): ${n === 1 ? 'its target only reports' : 'their targets only report'}; set target: regression() (or capability(1, { blocking: true })) in the eval or the config to fail on a miss`,
+    `${plural(n, 'eval')} can't fail CI (${named}): report-only; set gate: allPass() (or passRate(…) / minLift(…)) in the eval, suite, or config to fail on a miss`,
   ]
 }
 
@@ -434,19 +432,19 @@ function verdictHint(rows: PlanRow[]): string[] {
   const trials = counts.length === 1 && counts[0] === 1 ? 'once' : `${counts.join(' or ')} times`
   const one = few.length === 1
   const capped = new Set(few.map((r) => r.plan.notes.map(cappedBy).find(Boolean)))
-  const [profile] = capped
+  const [suite] = capped
   const fix =
-    capped.size === 1 && profile
-      ? `profile ${profile}'s limit.trials caps ${one ? 'it' : 'them'}; --trials ${VERDICT_MIN_TRIALS} replaces it`
+    capped.size === 1 && suite
+      ? `suite ${suite}'s maxTrials caps ${one ? 'it' : 'them'}; --trials ${VERDICT_MIN_TRIALS} replaces it`
       : `trials: ${VERDICT_MIN_TRIALS}`
   return [
     `${plural(few.length, 'compare')} ${one ? 'runs' : 'run'} ${trials} per cell; below ${VERDICT_MIN_TRIALS} trials a side ${one ? 'its' : 'their'} lift shows only a direction and ${one ? 'its' : 'their'} effort can't be tested (${fix})`,
   ]
 }
 
-/** The profile whose `limit.trials` cut a row's trials, from its `trials a → b (profile name)` note. */
+/** The suite whose `maxTrials` cut a row's trials, from its `trials a → b (suite name)` note. */
 const cappedBy = (note: string): string | undefined =>
-  /^trials \d+ → \d+ \(profile (.+)\)$/.exec(note)?.[1]
+  /^trials \d+ → \d+ \(suite (.+)\)$/.exec(note)?.[1]
 
 /**
  * One line per compared eval with too few cases for its paired lift to get a verdict: one
@@ -490,7 +488,7 @@ export function planLine(plan: RunPlan, config?: string, runId?: string): string
   if (config) parts.push(`config ${config}`)
   if (plan.resume) parts.push('resume')
   if (plan.resume?.retried) parts.push(`retry ${plural(plan.resume.retried, 'errored trial')}`)
-  if (plan.profile) parts.push(`profile ${plan.profile.name} (${plan.profile.reason})`)
+  if (plan.suite) parts.push(`suite ${plan.suite.name} (${plan.suite.reason})`)
   const { skipped } = plan
   parts.push(plural(plan.evals, 'eval') + (skipped ? ` (${skipped} skipped)` : ''))
   parts.push(
@@ -553,7 +551,7 @@ export function runHeader(
     ...(run.dryRun || !run.record ? {} : { record: run.record }),
     ...(plan.resume?.completed ? { resumed: plan.resume.completed } : {}),
     ...(plan.resume?.retried ? { retried: plan.resume.retried } : {}),
-    ...(plan.profile ? { profile: { name: plan.profile.name, reason: plan.profile.reason } } : {}),
+    ...(plan.suite ? { suite: { name: plan.suite.name, reason: plan.suite.reason } } : {}),
     harnesses: plan.harnesses,
     ...(Object.keys(plan.efforts).length ? { efforts: plan.efforts } : {}),
     judges: [...judges],
@@ -584,7 +582,7 @@ function bestOfRange(p: EvalPlan, trials: number): string {
  * with cases is one row, its cases counted in its notes.
  */
 export function planTable(plan: RunPlan, todos: readonly string[] = []): string[] {
-  const header = ['eval', 'agents', 'variants', 'trials', 'total', 'target', 'notes']
+  const header = ['eval', 'agents', 'variants', 'trials', 'total', 'gate', 'notes']
   const egress = egressByEnvironment(plan.rows.filter((m) => !m.plan.skip))
   const groups = evalUnits(plan.rows).map((members) => ({
     id: (members[0] as PlanRow).family?.id ?? (members[0] as PlanRow).id,
@@ -610,7 +608,7 @@ export function planTable(plan: RunPlan, todos: readonly string[] = []): string[
           : `${p.variants.run} of ${p.variants.of}`,
       p.bestOf !== undefined ? `best of ${p.bestOf}` : String(p.trials),
       bestOfRange(p, family ? trials : p.totalTrials),
-      targetLabel(p.target ?? DEFAULT_TARGET),
+      p.gated ? gatesLabel(p.gates) : 'report-only',
       [
         live.length === 0 && p.skip ? `skipped: ${p.skip}` : '',
         ...pooled,
@@ -700,13 +698,11 @@ function egressLines(egress: Map<string, EnvironmentEgress>): string[] {
 }
 
 export type PlanCell = Cell & {
-  /** The gateway its harness resolved to; unset when no config, profile or pin names one. */
+  /** The gateway its agent resolved to; unset when no config or pin names one. */
   gateway?: ResolvedGateway
-  gate: CellGate
-  minLift?: number
   /**
-   * The reasoning effort its harness runs at: the factory's, or `medium` where it sets none and
-   * the harness and model take one; null when reeval asks for none, leaving the CLI's own
+   * The reasoning effort its agent runs at: the factory's, or `medium` where it sets none and
+   * the agent and model take one; null when reeval asks for none, leaving the CLI's own
    * default.
    */
   effort: string | null
@@ -735,13 +731,17 @@ export type PlanEval = {
   revision?: Revision
   /** Why the eval doesn't run at all, else null. */
   skip: string | null
-  /** What passes it, and whether a miss fails the run. */
-  target: Target
+  /** Minimum composite score for a trial to pass. */
+  minScore: number
+  /** Whether any gate can fail the run for this eval. */
+  gated: boolean
+  /** Resolved gates applied to this eval (with provenance). */
+  gates: ResolvedGate[]
   notes: string[]
   cells: PlanCell[]
   /** Its questions: pairwise ones answered after the run, the rest after each trial; unset without any. */
   questions?: PlanQuestion[]
-  /** What grades each trial, the config's and profile's graders included; unset without any. */
+  /** What grades each trial, the config's and suite's graders included; unset without any. */
   graders?: PlannedGrader[]
   /**
    * On an eval with `cases`, each case: its key, the cells it runs and why it doesn't run.
@@ -767,7 +767,7 @@ export type PlanCase = {
   cells: PlanCell[]
   /** The environments (and harnesses) `where` left this case out of; unset when none. */
   whereExcluded?: ExcludedPair[]
-  /** The environments `--trait` or a profile's `limit.traits` left this eval's cells out of; unset when none. */
+  /** The environments `--trait` left this eval's cells out of; unset when none. */
   traitExcluded?: string[]
 }
 
@@ -784,7 +784,7 @@ export type PlanImage = {
 export type PlanDocument = {
   /** Minted or resumed before the plan was collected. */
   runId?: string
-  profile: { name: string; reason: string } | null
+  suite: { name: string; reason: string } | null
   /**
    * Set when `--resume` continues a previous run or `--retry-errors` retries one: the trials
    * it keeps, and how many of the ones it runs ended in an infra error.
@@ -897,9 +897,6 @@ export function planDocument(
         plan.questionModel,
         trial.plan.skip,
       )
-      const target = trial.plan.target ?? DEFAULT_TARGET
-      // `metric` is only ever an older record's target; a run never plans it.
-      if (target.kind === 'metric') throw new Error(`${id} planned a metric target`)
       e = {
         id,
         file,
@@ -908,7 +905,9 @@ export function planDocument(
         tags: trial.tags,
         ...(trial.revision !== undefined ? { revision: trial.revision } : {}),
         skip: trial.plan.skip ?? null,
-        target,
+        minScore: trial.plan.minScore,
+        gated: trial.plan.gated,
+        gates: trial.plan.gates,
         notes: trial.plan.notes,
         cells: [],
         ...(questions.length ? { questions } : {}),
@@ -926,9 +925,7 @@ export function planDocument(
       e.cells.push({
         ...trial.cell,
         ...(trial.gateway ? { gateway: trial.gateway } : {}),
-        gate: trial.gate,
-        ...(trial.minLift !== undefined ? { minLift: trial.minLift } : {}),
-        effort: harnessEffort(trial.harness) ?? null,
+        effort: harnessEffort(trial.agent) ?? null,
         trials: 1,
         ...(trial.bestOf !== undefined ? { bestOf: trial.bestOf } : {}),
         brokered: trial.brokered,
@@ -948,7 +945,7 @@ export function planDocument(
   const { trials, duration } = plan.budget
   return {
     ...(plan.runId ? { runId: plan.runId } : {}),
-    profile: plan.profile && { name: plan.profile.name, reason: plan.profile.reason },
+    suite: plan.suite && { name: plan.suite.name, reason: plan.suite.reason },
     ...(plan.resume ? { resume: plan.resume } : {}),
     totals: {
       evals: plan.evals,
@@ -1030,7 +1027,7 @@ function foldPlanCases(
 export function checkTrialBudget(plan: RunPlan, force: boolean, configFile: string): void {
   const cap = plan.budget.trials
   if (cap === undefined || plan.trials <= cap || force) return
-  const where = plan.profile ? `profile ${plan.profile.name}` : configFile
+  const where = plan.suite ? `suite ${plan.suite.name}` : configFile
   throw new UsageError(
     `this run plans ${plan.trials} trials, over budget.trials ${cap} (${where}). Narrow it with --tag or --trials, or raise the budget. (--force runs it anyway)`,
   )

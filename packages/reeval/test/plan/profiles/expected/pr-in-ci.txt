@@ -1,9 +1,9 @@
-profile pr (auto: CI is set) · 3 evals (1 skipped) · 4 cells · 6 trials · budget trials 5 ✗
-hint: 3 evals can't fail CI (compared, plain, regression): their targets only report; set target: regression() (or capability(1, { blocking: true })) in the eval or the config to fail on a miss
+suite pr (auto: CI is set) · 3 evals (1 skipped) · 4 cells · 6 trials · budget trials 5 ✗
+hint: 3 evals can't fail CI (compared, plain, regression): report-only; set gate: allPass() (or passRate(…) / minLift(…)) in the eval, suite, or config to fail on a miss
 hint: 1 compare runs 2 times per cell; below 4 trials a side its lift shows only a direction and its effort can't be tested (trials: 4)
-compared    a/plain/fake    baseline         gated any  ×1  compare off (profile pr)
-own-agent   skipped: no agent left: profile pr allows a
-plain       a/-/fake        baseline         gated any  ×1  trials 3 → 1 (profile pr)
-regression  a/plain/fake    baseline         ungated    ×2  pinned: compare, trials
-            a/skilled/fake  variant skilled  gated any  ×2
+compared    a/plain/fake    baseline         ungated  ×1  compare off (suite pr)
+own-agent   skipped: no agent left: suite pr allows a
+plain       a/-/fake        baseline         ungated  ×1  trials 3 → 1 (suite pr)
+regression  a/plain/fake    baseline         ungated  ×2  pinned: compare, trials
+            a/skilled/fake  variant skilled  ungated  ×2
 excluded: —

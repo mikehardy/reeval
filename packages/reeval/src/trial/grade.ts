@@ -17,7 +17,6 @@ import { WORKSPACE_ARCHIVE, WORKSPACE_MANIFEST } from '../history/types.ts'
 import { askJudge, judgeModelName } from '../judge/index.ts'
 import { loadPrices } from '../prices.ts'
 import { redactSecrets, redactValue } from '../redact.ts'
-import { thresholdOf } from '../target.ts'
 import { clip, formatDuration } from '../text.ts'
 import type { Case, GradeRecord } from '../types.ts'
 import { readableWorkspaceManifest } from '../view/record.ts'
@@ -73,7 +72,7 @@ async function graderTurns(a: Trial): Promise<GraderTurn[]> {
   const pricer = unpricedTurns(a.record.turns)
     ? await loadPrices().then(pricerOf, () => null)
     : null
-  const model = harnessModel(a.spec.harness)
+  const model = harnessModel(a.spec.agent)
   return redactValue(
     a.record.turns.map((t) => {
       const cost = turnCost(t, model, pricer)
@@ -146,7 +145,7 @@ export async function gradeTrial(
   }
   a.record.grades = grades
   a.record.score = score
-  const threshold = thresholdOf(a.spec.target)
+  const threshold = a.spec.minScore
   return score < threshold ? new Error(scoreFailure(score, threshold, grades)) : undefined
 }
 

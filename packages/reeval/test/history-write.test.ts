@@ -17,10 +17,12 @@ import type { RunRecord } from '../src/history/types.ts'
 import { sha256 } from '../src/ids.ts'
 import { testDir } from './support/fixture.ts'
 
-const SOURCE = join(
-  testDir,
-  'fixtures/records/with-remarks/evals/.history/20261021T130832Z_nogit_cursor-agent_qdw4.json',
-)
+const SOURCE = (() => {
+  const dir = join(testDir, 'fixtures/records/baseline/evals/.history')
+  const file = readdirSync(dir).find((f) => f.endsWith('.json'))
+  if (!file) throw new Error(`no run record in ${dir}`)
+  return join(dir, file)
+})()
 const base = await readRecord(SOURCE)
 const runId = base.runId
 

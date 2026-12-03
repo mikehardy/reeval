@@ -2,7 +2,7 @@
 // formatters, labels, links), plus the Zod schemas, the report's and the analysis document's it
 // pins, which only this subpath carries so the `reeval/view` root stays free of zod.
 
-export { analysisDocSchema, parsedAnalysis } from '../analysis-schema.ts'
+export { explanationSchema, parsedExplanation } from '../explain-schema.ts'
 export * from './core.ts'
 export {
   countSchema,

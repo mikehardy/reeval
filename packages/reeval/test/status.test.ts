@@ -79,12 +79,12 @@ const listOf = (stdout: string) => {
 }
 
 const PLAIN = `evals/colors.eval.ts
-└─ ✗ colors  mean 33% · 1/3 trials at 100%, worst 0%  regression(1)
+└─ ✗ colors  mean 33% · 1/3 trials at 100%, worst 0%  allPass()
      #red   0%  is-green 0%
      #blue  0%  is-green 0%
 
 evals/compares.eval.ts
-└─ ✓ compares  mean 100% · 1/1 trial at 100%  regression(1)
+└─ ✓ compares  mean 100% · 1/1 trial at 100%  allPass()
      environment      pass
      plain            0 of 1
        error  score 0.00 below 1: has-file:marker.txt scored 0.00
@@ -92,16 +92,16 @@ evals/compares.eval.ts
      Worth knowing: 1 trial per side; set trials: 4 at evals/compares.eval.ts to confirm this difference.
 
 evals/passes.eval.ts
-└─ ✓ passes  mean 100% · 1/1 trial at 100%  regression(1)
+└─ ✓ passes  mean 100% · 1/1 trial at 100%  allPass()
 
 evals/throws.eval.ts
-└─ ✗ throws  mean 0% · 0/1 trial at 100%  regression(1)
+└─ ✗ throws  mean 0% · 0/1 trial at 100%  allPass()
      #1  0%  the fixture is missing
        after turn 1
        at task (evals/throws.eval.ts:5:11)
 
 evals/two-checks-fail.eval.ts
-└─ ✗ two-checks-fail  mean 0% · 0/2 trials at 100%, worst 0%  regression(1)
+└─ ✗ two-checks-fail  mean 0% · 0/2 trials at 100%, worst 0%  allPass()
      #1  0%  first check 1 !== 2
        after turn 1
        at task (evals/two-checks-fail.eval.ts:7:42)
@@ -192,7 +192,7 @@ test('a compare whose effort holds prints its comparison, which every reader sha
   const again = await runCli(p.dir, ['run', '--ui', 'plain'])
   assert.equal(again.code, 0, again.stdout + again.stderr)
   const idOf = (stdout: string) => /Run: +(\S+)/.exec(stdout)?.[1] ?? ''
-  const compare = await runCli(p.dir, ['compare', idOf(run.stdout), idOf(again.stdout), '-v'])
+  const compare = await runCli(p.dir, ['diff', idOf(run.stdout), idOf(again.stdout), '-v'])
   assert.equal(compare.code, 0, compare.stdout + compare.stderr)
   assert.match(
     compare.stdout,
@@ -371,28 +371,32 @@ export default defineEval({
   )
 })
 
-const AT = (target: string) => `import { capability, defineEval, regression } from 'reeval'
+const AT = (
+  gate: string,
+  minScore: number,
+) => `import { allPass, anyPass, defineEval } from 'reeval'
 import { near } from './graders.ts'
 export default defineEval({
   cases: [{ key: 'a' }, { key: 'b' }],
   trials: 2,
-  target: ${target},
+  minScore: ${minScore},
+  gate: ${gate},
   graders: [near],
   task: async (c) => void (await c.send('go')),
 })
 `
 
 const NEAR_LIST = `evals/capability.eval.ts
-└─ ✗ capability  mean 79% · 0/2 cases hit ≥ 80% (pass@2)  capability(0.8, { blocking: true })
+└─ ✗ capability  mean 79% · 0/2 cases hit ≥ 80% (pass@2)  anyPass()
      #a  79%  near 79%
      #b  79%  near 79%
 
 evals/floor.eval.ts
-└─ ✗ floor  mean 0% · 0/1 trial ≥ 0%  regression(0.001)
+└─ ✗ floor  mean 0% · 0/1 trial ≥ 0%  allPass()
      #1  0%  zero 0%
 
 evals/regression.eval.ts
-└─ ✗ regression  mean 79% · 0/4 trials ≥ 80%, worst 79%  regression(0.8)
+└─ ✗ regression  mean 79% · 0/4 trials ≥ 80%, worst 79%  allPass()
      #a  79%  near 79%
      #b  79%  near 79%
 
@@ -408,12 +412,13 @@ test('a score just under its target never reads as reaching it, on a row, a grad
 export const near = defineGrader('near', { grade: () => 1, score: () => 0.799 })
 export const zero = defineGrader('zero', { grade: () => 1, score: () => 0 })
 `,
-    'evals/regression.eval.ts': AT('regression(0.8)'),
-    'evals/capability.eval.ts': AT('capability(0.8, { blocking: true })'),
-    'evals/floor.eval.ts': `import { defineEval, regression } from 'reeval'
+    'evals/regression.eval.ts': AT('allPass()', 0.8),
+    'evals/capability.eval.ts': AT('anyPass()', 0.8),
+    'evals/floor.eval.ts': `import { allPass, defineEval } from 'reeval'
 import { zero } from './graders.ts'
 export default defineEval({
-  target: regression(0.001),
+  minScore: 0.001,
+  gate: allPass(),
   graders: [zero],
   task: async (c) => void (await c.send('go')),
 })
@@ -425,11 +430,8 @@ export default defineEval({
   const show = await runCli(p.dir, ['show'])
   assert.doesNotMatch(show.stdout, /^ {4}#.*\b80%|-1%/m, show.stdout)
   assert.equal(show.stdout.match(/^ {4}#[ab] {2}79% {2}near 79%$/gm)?.length, 4, show.stdout)
-  assert.match(
-    show.stdout,
-    /^✗ regression +mean 79% · 0\/4 trials ≥ 80%, worst 79% +regression\(0\.8\)$/m,
-  )
+  assert.match(show.stdout, /^✗ regression +mean 79% · 0\/4 trials ≥ 80%, worst 79% +allPass\(\)$/m)
   // With no earlier run every eval is new, counted against its target as the run counts it.
-  const compare = await runCli(p.dir, ['compare'])
+  const compare = await runCli(p.dir, ['diff'])
   assert.match(compare.stdout, /^3 new evals \(3 below\)$/m, compare.stdout)
 })

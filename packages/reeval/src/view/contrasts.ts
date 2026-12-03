@@ -2,7 +2,7 @@
 // baseline: a study of two skills asks how they differ from each other too. Derived from the
 // record's cells, check tallies and trials, so it costs no record field. Gating stays a
 // variant against its baseline.
-import type { CellRecord, CheckTally, CheckVerdict, EvalEntry, Lift } from '../history/types.ts'
+import type { CellRecord, CheckTally, EvalEntry, GraderVerdict, Lift } from '../history/types.ts'
 import { containsZero, liftInterval, round3 } from '../stats.ts'
 import { cellSamples, contrastEffort, type EffortContrast } from './effort.ts'
 
@@ -17,7 +17,7 @@ const sideOf = (t: CheckTally): 'all' | 'none' | 'some' | undefined => {
 }
 
 /** Whether one check tells two cells apart; undefined when either side never ran it. */
-export function checkVerdict(a: CheckTally, b: CheckTally): CheckVerdict | undefined {
+export function checkVerdict(a: CheckTally, b: CheckTally): GraderVerdict | undefined {
   const x = sideOf(a)
   const y = sideOf(b)
   if (x === undefined || y === undefined) return undefined
@@ -31,12 +31,14 @@ type PairCell = {
   key: string
   role: string
   sandbox: string
-  /** Persisted cell records name the agent `harness`; the query cache uses `agent`. */
+  /** Persisted cell records have `agent.id` (and `harness`); the query cache uses `agent_id`. */
   harness?: string
-  agent?: string
+  agent?: string | { id: string }
+  agent_id?: string
   checks?: CellRecord['checks']
 }
-const agentKey = (c: PairCell) => c.agent ?? c.harness ?? ''
+const agentKey = (c: PairCell) =>
+  c.agent_id ?? (typeof c.agent === 'string' ? c.agent : c.agent?.id) ?? c.harness ?? ''
 
 /**
  * Each unordered pair of cells on one agent and sandbox, when it has at least two variants
@@ -64,7 +66,7 @@ export function contrastPairs<T extends PairCell>(cells: T[]): Array<[T, T]> {
   return pairs
 }
 
-export type ContrastCheck = { label: string; a: CheckTally; b: CheckTally; verdict: CheckVerdict }
+export type ContrastCheck = { label: string; a: CheckTally; b: CheckTally; verdict: GraderVerdict }
 
 /** Cell `a` against cell `b`: pass@1 lift (`vs` is `b`), effort and each shared check. */
 export type Contrast = {

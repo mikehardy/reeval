@@ -1,0 +1,2 @@
+{"command":"grep -q Bonjour greet.js","label":"french greeting","exitCode":1,"stdout":"","stderr":"","durationMs":3,"turn":1}
+{"command":"grep -q Salut greet.js","label":"informal greeting","exitCode":1,"stdout":"","stderr":"","durationMs":5,"turn":1}

@@ -577,7 +577,12 @@ test('under a passRate gate, a failed run marks the eval only once its cell can 
   const ref = (key: string) =>
     ({
       key,
-      trial: { n: 1, gate: { passRate: 0.5 }, label: 'fake', cell: { key: 'fake/-/fake' } },
+      trial: {
+        n: 1,
+        gates: [{ kind: 'pass-rate', rate: 0.5 }],
+        label: 'fake',
+        cell: { key: 'fake/-/fake' },
+      },
     }) as never
   const end = (key: string, state: 'passed' | 'failed') =>
     live.end({ ...(ref(key) as object), state, errors: state === 'failed' ? ['no'] : [] } as never)

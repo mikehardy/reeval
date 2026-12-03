@@ -284,12 +284,12 @@ describe('observations as judge and question input', () => {
     const p = await project('observe-input', {
       'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent(),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  analysis: { model: fakeAnalysis({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  explain: { model: fakeExplain({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
 })
 `,
       'evals/a.eval.ts': `import { defineEval } from 'reeval'
@@ -354,12 +354,12 @@ describe('a large observation in a run', () => {
       const p = await project('observe-large', {
         'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { fakeAnalysis } from 'reeval/judge'
+import { fakeExplain } from 'reeval/judge'
 import { fakeSandbox } from 'reeval/sandbox'
 export default defineConfig({
   agents: fakeAgent(),
-  environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-  analysis: { model: fakeAnalysis({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
+  environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+  explain: { model: fakeExplain({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
 })
 `,
         'evals/a.eval.ts': `import { defineEval } from 'reeval'
@@ -408,12 +408,12 @@ describe('a secret-looking observation name in a run', () => {
     const p = await project('observe-secret-name', {
       'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
   import { fakeAgent } from 'reeval/agent'
-  import { fakeAnalysis } from 'reeval/judge'
+  import { fakeExplain } from 'reeval/judge'
   import { fakeSandbox } from 'reeval/sandbox'
   export default defineConfig({
     agents: fakeAgent(),
-    environments: defineEnvironment('fake', { sandbox: fakeSandbox() }),
-    analysis: { model: fakeAnalysis({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
+    environment: defineEnvironment('fake', { sandbox: fakeSandbox() }),
+    explain: { model: fakeExplain({ answer: (q) => JSON.stringify(q.trial.observations ?? null) }) },
   })
   `,
       'evals/masked.eval.ts': `import assert from 'node:assert/strict'
@@ -487,7 +487,7 @@ export default defineEval({
     assert.equal((await runCli(p.dir, ['run'], { env: { SECOND_ORM: 'prisma' } })).code, 0)
     const base = readRun(p.dir, { back: 1 }).run.runId
     const head = readRun(p.dir).run.runId
-    const r = await runCli(p.dir, ['compare', base, head])
+    const r = await runCli(p.dir, ['diff', base, head])
     assert.equal(r.code, 0, r.stderr)
     assert.match(r.stdout, /same +a\n +observed orm +drizzle 2 → 1 · prisma 0 → 1\n/)
     assert.doesNotMatch(r.stdout, /observed steady/)

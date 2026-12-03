@@ -16,9 +16,9 @@ import { VmApiError } from '@reeval/vm-api'
 import type { BoatSavedSnapshot } from '@reeval/vm-api/boat'
 import { pluginBuildId } from '../environment/plugins.ts'
 import type {
+  Agent,
   BoatSandboxDescriptor,
   DockerSandboxDescriptor,
-  HarnessDescriptor,
   PluginSource,
 } from '../types.ts'
 import {
@@ -102,7 +102,7 @@ const refusal = (message: string, ref: string | null, usage = true) =>
  */
 export async function vmImageKey(
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   o: {
     root: string
     plugins?: readonly PluginSource[]
@@ -240,7 +240,7 @@ export async function boatImage(
   api: BoatClient,
   sandbox: BoatSandboxDescriptor,
   recipe: ImageRecipe,
-  harness: HarnessDescriptor,
+  harness: Agent,
   ctx: PrepareContext,
   o: {
     plugins?: readonly PluginSource[]

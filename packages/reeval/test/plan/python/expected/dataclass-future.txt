@@ -1,5 +1,5 @@
-no profile · 1 evals · 1 cells · 2 trials
-evals/dataclass-future.eval.py › case  fake/-/fake  baseline  gated any  ×2  2 cases
+no suite · 1 evals · 1 cells · 2 trials
+evals/dataclass-future.eval.py › case  fake/-/fake  baseline  ungated  ×2  2 cases
                                        case a       fake/-/fake ×1
                                        case b       fake/-/fake ×1
 excluded: —
