@@ -67,5 +67,5 @@ the [Run evaluations in CI](../../docs/evaluations/runs/ci.mdx) page does it eve
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent, the `pr` profile, and the real agents from `../profiles.ts` |
 
-The [Fail a pull request](../../docs/evaluations/recipes/gate-pull-requests.mdx) recipe explains each step
+The [Fail a pull request](../../docs/recipes/gate-pull-requests.mdx) recipe explains each step
 and adds an image cache.

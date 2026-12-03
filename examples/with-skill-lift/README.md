@@ -46,5 +46,5 @@ The target holds the variant only, so the baseline's misses don't fail the run. 
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent, and the real agents from `../profiles.ts` |
 
-The [Measure a skill](../../docs/evaluations/recipes/measure-a-skill.mdx) recipe goes further: `minLift`,
+The [Measure a skill](../../docs/recipes/measure-a-skill.mdx) recipe goes further: `minLift`,
 effort and questions.
