@@ -8,19 +8,22 @@ description: "Read the final states, the tally, and the remarks that reeval run 
 ## Read the final states
 
 ```text
-with-reeval-mcp.eval.ts
-└─ ✗ with-reeval-mcp  mean 67% · 0/1 run at 100%  regression(1)
-     #1  67%  succeeded:node --test 0%
-
-Done in 2s · 1 eval · 1 below
-Browse it: reeval studio · summary .reeval/runs/…/summary.md
+✗ keeps-the-plain-greeting   gate: allPass() failed
+  variant          pass rate   pass^4  pass@3  steps  tools  time     cost / pass  vs baseline
+  plain            100% (4/4)  100%    100%    –      1      135ms    –
+  with-skill       0% (0/4)    0%      0%      –      (1)    (149ms)  –            −100 pts · made it worse
+  trial  result                      what happened                   steps  tools  time   cost
+  #1     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      187ms  –
+  #2     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      180ms  –
+  #3     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      91ms   –
+  #4     Fail: succeeded:says hello  succeeded:says hello scored 0%  –      1      136ms  –
 ```
 
-Each line is an icon, the task's name, its mean score, the number it's judged on and its [`target`](/reference/options#target): `✓` on target and `✗` below it for a target that blocks, `·` for one that only reports (the default, `capability()`) or an infra error, `–` skipped or todo, and `○` canceled. A miss, a throw, a comparison, or remarks add lines under it: a row per run or [case](/evaluations/task/cases) that cost points, with the graders and failed [assertions](/reference/glossary#assertion) behind it, and a table of the arms.
+Each task's line starts with an icon and its name, then its [`gate`](/reference/options#gate) status: `✓` for a passed gate, `✗` for a failed one, `·` for a task with no gate, which only reports, `–` for a skipped or todo task, and `○` for a canceled one. A miss, a throw, a comparison, or remarks add lines under it: each trial that cost points, with the graders behind it, and a table of the variants.
 
 `-v` prints them under every task, with each full message, file excerpt, snapshot, interval and remark. `--ui agent` adds the rest of each failure's message and its snapshot.
 
-`Done in` gives the run's time and tally, which omits zeros, e.g. `3 evals · 1 on target · 1 below · 1 report only`. A failure outside any task prints first, as `error:`, and counts as a `run error`. `Browse it:` names the results viewer and the run's `summary.md` file. For more information about the trace of a failed assertion, see [Debug a failing trial](/results/inspection/debugging).
+The run ends with its tally, which omits zeros, e.g. `7 evals · 1 passed · 2 failed gates (passRate, allPass) · 1 report-only`. A failure outside any task prints first, as `error:`, and counts as a `run error`. `Browse it:` names the results viewer and the run's `summary.md` file. For more information about the trace of a failed grader, see [Debug a failing trial](/results/inspection/debugging).
 
 On a terminal outside CI, unless `--ui` names a mode, the list draws while the run goes and stays up once it ends: ↑ and ↓ move, → opens a task and, on an open one (`→ more`), shows what `-v` adds, enter opens or closes it, ← steps back, escape folds it, and `q` quits, leaving the list in your scrollback.
 
@@ -30,12 +33,12 @@ A spinner turns while reeval waits on a sandbox, an agent turn or a model grader
 
 ## Read remarks
 
-Under a task, `Worth knowing:` names concerns about it, such as a flaky assertion, a slow MCP server start, or too few runs for a difference to hold. reeval's own rules raise them from the run and its history. Each names the file location to change. At most three concerns print, then `+N more remarks (-v)`. To print the rest, each remark's whole sentence and any suggestion, pass `-v`. A concern prints on the run that first raises it; a slow server start, or too few runs, on every run. It also names an assertion that passed only on a retry.
+Under a task, `Worth knowing:` names concerns about it, such as a flaky grader, a slow MCP server start, or too few trials for a difference to hold. reeval's own rules raise them from the run and its history. Each names the file location to change. At most three concerns print, then `+N more remarks (-v)`. To print the rest, each remark's whole sentence and any suggestion, pass `-v`. A concern prints on the run that first raises it; a slow server start, or too few runs, on every run. It also names a grader that passed only on a retry.
 
 A remark looks like this:
 
 ```text
-└─ ✓ with-rules-ab  mean 100% · 1/1 run at 100%  regression(1)
+✓ with-rules-ab  gate: allPass() passed
      arm              pass
      short-rules      0 of 1
      detailed-rules   1 of 1  helped
@@ -43,18 +46,18 @@ A remark looks like this:
      changelog entry  0 of 1       1 of 1
        expected CHANGELOG.md to match /## Unreleased\s+- feat: /
      +1 more passed
-     Worth knowing: 1 run per side; set runs: 4 at with-rules-ab.eval.ts to confirm this difference.
+     Worth knowing: 1 trial per side; set trials: 4 at with-rules-ab.eval.ts to confirm this difference.
 ```
 
 The baseline isn't gated, so its failed check doesn't fail the task. With `-v`, the remark prints its whole sentence:
 
 ```text
-     Worth knowing: The detailed-rules variant passed 1 of 1 run and the control 0 of 1: better by 100 points, but on too few runs for the difference to hold. Fix at with-rules-ab.eval.ts: set runs: 4, where a difference this size would hold.
+     Worth knowing: The detailed-rules variant passed 1 of 1 run and the baseline 0 of 1: better by 100 points, but on too few runs for the difference to hold. Fix at with-rules-ab.eval.ts: set trials: 4, where a difference this size would hold.
 ```
 
 ## Show one run
 
-`reeval show` prints the most recent run as result blocks, with each arm's pass counts and a table of assertions per cell:
+`reeval show` prints the most recent run as result blocks, with each arm's pass counts and a table of graders per cell:
 
 ```bash
 npx reeval show
