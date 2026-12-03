@@ -397,7 +397,11 @@ const SKILL_USES: Record<AgentKind, { from?: string; tool: string; input: unknow
   pi: {
     from: 'replay/pi/skill.raw.jsonl',
     tool: 'read',
-    input: { path: '/home/reeval/.pi/agent/skills/contract-probe/SKILL.md', limit: 100, offset: 1 },
+    input: {
+      path: '/home/reeval/.pi/agent/skills/contract-probe/SKILL.md',
+      limit: null,
+      offset: 1,
+    },
   },
   codex: {
     from: 'replay/codex/skill.raw.jsonl',

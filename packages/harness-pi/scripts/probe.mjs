@@ -22,7 +22,9 @@ const map = source.slice(
   source.indexOf('};', source.indexOf('const envMap = {')),
 )
 const keys = Object.fromEntries(
-  [...map.matchAll(/^\s*"?([\w-]+)"?: "(\w+)",$/gm)].map(([, provider, env]) => [provider, env]),
+  [...map.matchAll(/^\s*"?([\w-]+)"?:\s*(?:"(\w+)"|\[\s*"(\w+)")/gm)].map(
+    ([, provider, single, first]) => [provider, single ?? first],
+  ),
 )
 keys.anthropic = 'ANTHROPIC_API_KEY'
 

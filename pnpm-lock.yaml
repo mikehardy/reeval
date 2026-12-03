@@ -571,7 +571,7 @@ importers:
         specifier: workspace:0.2.17
         version: link:../harness-opencode
       '@reeval/harness-pi':
-        specifier: workspace:0.2.10
+        specifier: workspace:0.2.11
         version: link:../harness-pi
       '@reeval/sandbox-docker':
         specifier: workspace:*
@@ -906,7 +906,7 @@ importers:
         specifier: workspace:0.2.17
         version: link:../harness-opencode
       '@reeval/harness-pi':
-        specifier: workspace:0.2.10
+        specifier: workspace:0.2.11
         version: link:../harness-pi
       '@reeval/sandbox-docker':
         specifier: workspace:*
