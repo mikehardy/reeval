@@ -72,16 +72,19 @@ const GLOB_IN_FILTER = /[*?[\]{}!]/
 /** Normalizes a filter part: `good/` is the segment prefix `good`, same as `good`. */
 const filterSegment = (filter: string) => (filter.endsWith('/') ? filter.slice(0, -1) : filter)
 
-/** A Python tree eval's id still matches filter substrings; one-eval-file ids match exactly, as a segment prefix, or by glob. */
+/** A Python tree eval's id still matches filter substrings; one-eval-file ids match exactly, as a segment or case prefix, or by glob. */
 export function matchesEvalId(id: string, filter: string): boolean {
   const segment = filterSegment(filter)
   if (id.includes(' › ')) return id.includes(filter.endsWith('/') ? segment : filter)
   if (id === segment) return true
-  const hash = segment.lastIndexOf('#')
-  if (hash > 0) return id === segment
-  if (id.startsWith(`${segment}/`)) return true
-  if (GLOB_IN_FILTER.test(segment)) return picomatch(segment, { dot: true })(id)
-  return false
+  if (GLOB_IN_FILTER.test(segment)) {
+    const match = picomatch(segment, { dot: true })
+    if (segment.includes('#')) return match(id)
+    const hash = id.indexOf('#')
+    return match(hash > 0 ? id.slice(0, hash) : id)
+  }
+  if (segment.includes('#')) return false
+  return id.startsWith(`${segment}/`) || id.startsWith(`${segment}#`)
 }
 
 /** `--cell`: the cell key or `cell#n` trial id, matched exactly. */

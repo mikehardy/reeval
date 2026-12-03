@@ -139,6 +139,49 @@ export default defineEval({ async task() {} })
     assert.deepEqual(readdirSync(join(p.dir, '.reeval/staging')), [], 'no staging left behind')
   })
 
+  test('a bare name filter matches all cases of a case-based eval without matching sibling prefixes', async () => {
+    const p = await project('filter-cases', {
+      'reeval.config.ts': fakeConfig(),
+      'evals/rated.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({
+  cases: [{ key: 'a' }, { key: 'b' }],
+  async task() {},
+})
+`,
+      'evals/rated-other.eval.ts': `import { defineEval } from 'reeval'
+export default defineEval({
+  cases: [{ key: 'a' }],
+  async task() {},
+})
+`,
+    })
+    const bare = await runCli(p.dir, ['run', 'rated', '--ui', 'plain'])
+    assert.equal(bare.code, 0, bare.stdout + bare.stderr)
+    assert.deepEqual(
+      readRun(p.dir).evals.map((e) => [e.id, e.cases?.map((c) => c.key)]),
+      [['rated', ['a', 'b']]],
+    )
+
+    const oneCase = await runCli(p.dir, ['run', 'rated#b', '--ui', 'plain'])
+    assert.equal(oneCase.code, 0, oneCase.stdout + oneCase.stderr)
+    assert.deepEqual(
+      readRun(p.dir).evals.map((e) => [e.id, e.cases?.map((c) => c.key)]),
+      [['rated', ['b']]],
+    )
+
+    const globCase = await runCli(p.dir, ['run', '*#a', '--ui', 'plain'])
+    assert.equal(globCase.code, 0, globCase.stdout + globCase.stderr)
+    assert.deepEqual(
+      readRun(p.dir)
+        .evals.map((e) => [e.id, e.cases?.map((c) => c.key)])
+        .sort(([a], [b]) => String(a).localeCompare(String(b))),
+      [
+        ['rated', ['a']],
+        ['rated-other', ['a']],
+      ],
+    )
+  })
+
   test('a path filter and a cell filter together run only that cell of that file', async () => {
     const p = await project('mixed-filter', {
       'reeval.config.ts': `import { defineConfig, defineEnvironment } from 'reeval'
