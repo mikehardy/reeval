@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import {
   normalizeSessionPath,
   sanitizeCommand,
+  sanitizeSessionTitle,
   skillNameFromPath,
   summarizeShellProgram,
 } from './paths.ts'
@@ -12,7 +13,11 @@ import type { NormalizedEvent } from './types.ts'
 
 export type ParsedTranscript = {
   model: string | null
+  /** Short single-line, secret-scrubbed title derived from the first user prompt. */
+  title: string | null
   turns: number
+  /** Sum of per-turn active durations (prompt -> last response/tool result), excluding human idle gaps. */
+  activeDurationMs: number | null
   inputTokens: number
   outputTokens: number
   cacheReadTokens: number
@@ -84,7 +89,9 @@ function extractExitCodeFromResult(result: Record<string, unknown>): number | nu
 export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): ParsedTranscript {
   const empty: ParsedTranscript = {
     model: null,
+    title: null,
     turns: 0,
+    activeDurationMs: null,
     inputTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,
@@ -108,16 +115,37 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
   let anonymousSeq = 0
   let firstCallTotalInput: number | null = null
   let model: string | null = null
+  let title: string | null = null
   let turns = 0
   let costSum = 0
   let hasCost = false
+  let costStateUsd: number | null = null
   let toolCalls = 0
   let toolErrors = 0
+  let activeDurationTotal = 0
+  let hasActiveDuration = false
+  let currentTurnStartMs: number | null = null
+  let currentTurnLastMs: number | null = null
+
+  const flushTurnDuration = () => {
+    if (
+      currentTurnStartMs !== null &&
+      currentTurnLastMs !== null &&
+      currentTurnLastMs >= currentTurnStartMs
+    ) {
+      activeDurationTotal += currentTurnLastMs - currentTurnStartMs
+      hasActiveDuration = true
+    }
+    currentTurnStartMs = null
+    currentTurnLastMs = null
+  }
 
   type PendingTool = {
     id: string
     tool: string
     ts: string
+    startMs: number | null
+    durationMs: number | null
     turn: number
     input: Record<string, unknown>
     ok: boolean | null
@@ -137,30 +165,47 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     }
     if (!isObj(row)) continue
 
-    // Ignore non-message drift / internal rows (e.g. api-request-blob, progress, file-history-snapshot).
     const rowType = asString(row.type)
-    const ts = asString(row.timestamp) ?? asString(row.ts) ?? new Date().toISOString()
+    const rawTs = asString(row.timestamp) ?? asString(row.ts)
+    const ts = rawTs ?? new Date().toISOString()
+    const rowMs = rawTs ? Date.parse(rawTs) : Number.NaN
 
-    // Track cost if reported directly on a row.
+    // Claude Code 2.1+ writes cumulative `cost-state` records with `totalCostUSD`.
+    if (rowType === 'cost-state') {
+      const totalCost = asNumber(row.totalCostUSD) ?? asNumber(row.total_cost_usd)
+      if (totalCost !== undefined && totalCost >= 0 && row.hasUnknownModelCost !== true) {
+        costStateUsd = totalCost
+      }
+      continue
+    }
+
+    // Track per-row cost if reported directly on a message row.
     const rowCost = asNumber(row.costUSD) ?? asNumber(row.total_cost_usd) ?? asNumber(row.cost_usd)
     if (rowCost !== undefined && rowCost > 0) {
       costSum += rowCost
       hasCost = true
     }
 
-    const message = isObj(row.message) ? row.message : undefined
-    const role =
-      asString(message?.role) ??
-      (rowType === 'user' || rowType === 'assistant' ? rowType : undefined)
-    if (rowType && rowType !== 'user' && rowType !== 'assistant' && !message) {
+    // Ignore non-message drift / internal rows even when they carry a nested `message` object
+    // (e.g. Claude Code's `api-request-blob`, which replays the full prompt with `message.role === 'user'`
+    // and no timestamp). Cursor transcripts omit `type` and use top-level `role`.
+    if (rowType && rowType !== 'user' && rowType !== 'assistant') {
       continue
     }
 
-    // Count real user turns (exclude tool_result-only user messages).
+    const message = isObj(row.message) ? row.message : undefined
+    const role =
+      rowType === 'user' || rowType === 'assistant'
+        ? rowType
+        : (asString(row.role) ?? asString(message?.role))
+
+    // Count real user turns (exclude tool_result-only user messages and synthetic meta rows).
     if (role === 'user') {
+      if (row.isMeta === true) continue
       const content = message?.content ?? row.content
       let hasToolResult = false
       let hasNonToolContent = false
+      let firstPromptText: string | null = null
       if (Array.isArray(content)) {
         for (const block of content) {
           if (!isObj(block)) continue
@@ -174,21 +219,52 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
               target.ok = !isError
               const code = extractExitCodeFromResult(block)
               if (code !== null) target.exitCode = code
+              if (
+                target.durationMs === null &&
+                target.startMs !== null &&
+                Number.isFinite(rowMs) &&
+                rowMs >= target.startMs
+              ) {
+                target.durationMs = rowMs - target.startMs
+              }
             }
           } else {
             hasNonToolContent = true
+            if (
+              firstPromptText === null &&
+              block.type === 'text' &&
+              typeof block.text === 'string'
+            ) {
+              firstPromptText = block.text
+            }
           }
         }
       } else if (typeof content === 'string' && content.trim().length > 0) {
         hasNonToolContent = true
+        firstPromptText = content
       }
       if (hasNonToolContent && !hasToolResult) {
+        flushTurnDuration()
         turns++
+        if (title === null && firstPromptText !== null) {
+          title = sanitizeSessionTitle(firstPromptText)
+        }
+        if (Number.isFinite(rowMs)) {
+          currentTurnStartMs = rowMs
+          currentTurnLastMs = rowMs
+        }
+      } else if (hasToolResult && Number.isFinite(rowMs)) {
+        if (currentTurnStartMs === null) currentTurnStartMs = rowMs
+        currentTurnLastMs = Math.max(currentTurnLastMs ?? rowMs, rowMs)
       }
       continue
     }
 
     if (role === 'assistant') {
+      if (Number.isFinite(rowMs)) {
+        if (currentTurnStartMs === null) currentTurnStartMs = rowMs
+        currentTurnLastMs = Math.max(currentTurnLastMs ?? rowMs, rowMs)
+      }
       const rowModel = asString(message?.model) ?? asString(row.model)
       if (rowModel && !rowModel.startsWith('<synthetic')) {
         model = rowModel
@@ -236,6 +312,8 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
             id,
             tool: name,
             ts,
+            startMs: Number.isFinite(rowMs) ? rowMs : null,
+            durationMs: null,
             turn: Math.max(turns, 1),
             input: isObj(block.input) ? block.input : {},
             ok: true,
@@ -269,19 +347,31 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
       turn: t.turn,
       ok: t.ok,
       exitCode: t.exitCode,
+      ...(t.durationMs !== null ? { durationMs: t.durationMs } : {}),
     })
     events.push(...normalized)
   }
 
+  flushTurnDuration()
+
+  const finalCost =
+    costStateUsd !== null
+      ? Math.round(costStateUsd * 1e6) / 1e6
+      : hasCost
+        ? Math.round(costSum * 1e6) / 1e6
+        : null
+
   return {
     model,
+    title,
     turns,
+    activeDurationMs: hasActiveDuration ? activeDurationTotal : null,
     inputTokens,
     outputTokens,
     cacheReadTokens,
     cacheWriteTokens,
     turn1InputTokens: firstCallTotalInput,
-    costUsd: hasCost ? Math.round(costSum * 1e6) / 1e6 : null,
+    costUsd: finalCost,
     toolCalls,
     toolErrors,
     events,
@@ -328,7 +418,13 @@ export function normalizeToolCall(args: {
     const path = normalizeSessionPath(args.repoRoot, rawPath)
     if (!path) return []
     const lineOffset = asNumber(args.input.offset) ?? asNumber(args.input.start_line)
-    const lineLimit = asNumber(args.input.limit) ?? asNumber(args.input.lines)
+    const endLine = asNumber(args.input.end_line)
+    const lineLimit =
+      asNumber(args.input.limit) ??
+      asNumber(args.input.lines) ??
+      (lineOffset !== undefined && endLine !== undefined && endLine >= lineOffset
+        ? endLine - lineOffset + 1
+        : undefined)
     const skillName = skillNameFromPath(path)
     const out: NormalizedEvent[] = [
       {
@@ -383,5 +479,7 @@ export function normalizeToolCall(args: {
     ]
   }
 
-  return []
+  // Record metadata-only tool_call for other tools (Grep, Glob, WebSearch, MCP, Task, etc.)
+  // without retaining arguments or output.
+  return [{ ...base, type: 'tool_call' }]
 }

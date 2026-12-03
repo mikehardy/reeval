@@ -14,9 +14,10 @@ export type SessionEventType =
   | 'file_edit'
   | 'shell_exec'
   | 'skill_load'
+  | 'tool_call'
   | 'session_end'
 
-export type ContextFileKind = 'rules' | 'skill' | 'mcp' | 'spec_doc'
+export type ContextFileKind = 'rules' | 'skill' | 'mcp' | 'spec_doc' | 'doc'
 
 /** Metadata for one scanned context file; never holds file contents. */
 export type ContextFileSnapshot = {
@@ -77,6 +78,8 @@ export type SessionRecord = {
   repoRoot: string
   harness: SessionHarness
   model: string | null
+  /** Short single-line, secret-scrubbed thread title from first user prompt (or null). */
+  title?: string | null
   startedAt: string
   endedAt: string | null
   durationMs: number | null

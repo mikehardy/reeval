@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   repo_root TEXT NOT NULL,
   harness TEXT NOT NULL,
   model TEXT,
+  title TEXT,
   started_at TEXT NOT NULL,
   ended_at TEXT,
   duration_ms INTEGER,
@@ -145,6 +146,11 @@ export function openSessionsDb(repoRoot: string, dbPath = sessionsDbPath(repoRoo
   const db = new DatabaseSync(dbPath)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; PRAGMA synchronous = NORMAL;')
   db.exec(SCHEMA_SQL)
+  // Additive column migration for existing local sessions.db files created before `title`.
+  const cols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name?: string }>
+  if (!cols.some((c) => c.name === 'title')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN title TEXT')
+  }
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(
     'schema_version',
     SESSIONS_DB_SCHEMA_VERSION,
@@ -266,6 +272,7 @@ function rowToSession(r: Record<string, unknown>): SessionRecord {
     repoRoot: String(r.repo_root),
     harness: r.harness as SessionHarness,
     model: typeof r.model === 'string' ? r.model : null,
+    title: typeof r.title === 'string' ? r.title : null,
     startedAt: String(r.started_at),
     endedAt: typeof r.ended_at === 'string' ? r.ended_at : null,
     durationMs: typeof r.duration_ms === 'number' ? r.duration_ms : null,
@@ -357,14 +364,14 @@ export function upsertSessionWithEvents(
   try {
     db.prepare(
       `INSERT INTO sessions (
-        session_id, repo_root, harness, model, started_at, ended_at, duration_ms,
+        session_id, repo_root, harness, model, title, started_at, ended_at, duration_ms,
         git_sha, git_branch, turns,
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turn1_input_tokens,
         cost_usd, bundle_hash_start, bundle_hash_end, bundle_modified,
         eager_tokens, lazy_tokens_available, lazy_tokens_read,
         tool_calls, tool_errors, pre_compacts, updated_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
@@ -375,6 +382,7 @@ export function upsertSessionWithEvents(
         repo_root = excluded.repo_root,
         harness = excluded.harness,
         model = COALESCE(excluded.model, sessions.model),
+        title = COALESCE(sessions.title, excluded.title),
         started_at = COALESCE(sessions.started_at, excluded.started_at),
         ended_at = COALESCE(excluded.ended_at, sessions.ended_at),
         duration_ms = COALESCE(excluded.duration_ms, sessions.duration_ms),
@@ -402,6 +410,7 @@ export function upsertSessionWithEvents(
       session.repoRoot,
       session.harness,
       session.model,
+      session.title ?? null,
       session.startedAt,
       session.endedAt,
       session.durationMs,

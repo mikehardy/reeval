@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { UsageError } from '../errors.ts'
 import { findSessionByIdOrPrefix, listSessionEvents, openSessionsDb } from './db.ts'
+import { drainPendingSpools } from './hook.ts'
 import {
   isValidationCommand,
   resolveRepoRoot,
@@ -49,7 +50,7 @@ function selectValidationCommands(
     const cmd = (e.command as string).trim()
     if (!cmd || seen.has(cmd)) continue
     seen.add(cmd)
-    const baseLabel = e.program || summarizeShellProgram(cmd) || `check-${picked.length + 1}`
+    const baseLabel = summarizeShellProgram(cmd) || e.program || `check-${picked.length + 1}`
     let label = baseLabel
     let n = 2
     while (picked.some((p) => p.label === label)) {
@@ -144,6 +145,7 @@ export function generateSessionEval(options: {
 }): ToEvalResult {
   const repoRoot = resolveRepoRoot(options.cwd)
   const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
+  drainPendingSpools(repoRoot, dbPath)
   if (!existsSync(dbPath)) {
     throw new UsageError(
       `No sessions database found at ${dbPath}. Run \`reeval sessions init\` and record a session first.`,

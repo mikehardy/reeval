@@ -479,13 +479,33 @@ Usage: reeval sessions init [options]
 Install fail-open project hooks for Claude Code and Cursor
 
 Options:
-  --claude-code             Install hooks for Claude Code only
-  --cursor                  Install hooks for Cursor only
+  -a, --agent <name>        Agent(s) to configure: claude-code, cursor (repeatable or comma-separated)
+  --all                     Configure hooks for all supported agents without prompting
+  -y, --yes                 Accept defaults without prompting
   --dry-run                 Show what would be written without modifying files
   --json                    Output as JSON
 ```
 
 [//]: # (/generated:cli-help:sessions-init)
+
+## `reeval sessions uninstall`
+
+[//]: # (generated:cli-help:sessions-uninstall)
+
+```text
+Usage: reeval sessions uninstall [options]
+
+Remove reeval sessions hooks from Claude Code and Cursor
+
+Options:
+  -a, --agent <name>        Agent(s) to remove hooks from: claude-code, cursor (repeatable or comma-separated)
+  --all                     Remove hooks from all supported agents without prompting
+  -y, --yes                 Accept defaults without prompting
+  --dry-run                 Show what would be removed without modifying files
+  --json                    Output as JSON
+```
+
+[//]: # (/generated:cli-help:sessions-uninstall)
 
 ## `reeval sessions report`
 
@@ -500,6 +520,7 @@ Options:
   --since <duration>        Only sessions in the last duration, e.g. 7d
   --harness <name>          Only claude-code or cursor
   --spec <name|path>        Evaluate sessions against a telemetry spec
+  --plain                   Print the static text report instead of the live TUI
   --json                    Output as JSON
 ```
 

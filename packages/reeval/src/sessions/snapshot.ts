@@ -1,12 +1,18 @@
 // Context snapshotter: scans repo rules, skills, MCP configs, and spec-declared lazy doc bundles.
 // Stores hashes, byte/line counts, and eager/lazy token estimates only — never file contents.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import picomatch from 'picomatch'
 import { parse as parseYaml } from 'yaml'
 import { sha256 } from '../ids.ts'
 import { readGitHead, resolveRepoRoot } from './paths.ts'
-import type { ContextFileKind, ContextFileSnapshot, ContextSnapshot, SessionSpec } from './types.ts'
+import type {
+  ContextFileKind,
+  ContextFileSnapshot,
+  ContextSnapshot,
+  SessionHarness,
+  SessionSpec,
+} from './types.ts'
 
 /** Calibrated character-to-token divisor validated on real coding-agent markdown bundles. */
 const CHARS_PER_TOKEN = 3.8
@@ -25,10 +31,40 @@ const IGNORED_DIRS = new Set([
 ])
 
 const MAX_SCAN_FILES = 1000
+const MAX_LINK_DEPTH = 2
 
 export function estimateTokens(chars: number): number {
   if (chars <= 0) return 0
   return Math.ceil(chars / CHARS_PER_TOKEN)
+}
+
+/** Lazy tokens available from one context file for a specific harness (0 if eagerly loaded by it). */
+export function harnessLazyTokens(
+  file: Pick<
+    ContextFileSnapshot,
+    'kind' | 'eagerTokensClaude' | 'eagerTokensCursor' | 'lazyTokens'
+  >,
+  harness: SessionHarness,
+): number {
+  if (file.kind === 'mcp') return 0
+  if (file.kind === 'rules' || file.kind === 'doc') {
+    const eager = harness === 'claude-code' ? file.eagerTokensClaude : file.eagerTokensCursor
+    if (eager > 0) return 0
+  }
+  return file.lazyTokens
+}
+
+/** Total lazy tokens available across a snapshot's files for a specific harness. */
+export function snapshotLazyTokensForHarness(
+  files: readonly Pick<
+    ContextFileSnapshot,
+    'kind' | 'eagerTokensClaude' | 'eagerTokensCursor' | 'lazyTokens'
+  >[],
+  harness: SessionHarness,
+): number {
+  let total = 0
+  for (const file of files) total += harnessLazyTokens(file, harness)
+  return total
 }
 
 function toPosix(p: string): string {
@@ -128,11 +164,85 @@ function countLines(text: string): number {
   return text.endsWith('\n') ? count - 1 : count
 }
 
+function stripFencedCode(text: string): string {
+  return text.replace(/^```[\s\S]*?^```[ \t]*$/gm, '')
+}
+
+function resolveLocalMarkdownTarget(
+  repoRoot: string,
+  sourceRel: string,
+  rawTarget: string,
+): string | null {
+  let target = rawTarget.trim()
+  if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1).trim()
+  if (!target || target.startsWith('#')) return null
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return null
+  target = target.split('#')[0]?.split('?')[0]?.trim() ?? ''
+  if (!target || !/\.mdx?$/i.test(target)) return null
+
+  const clean = target.startsWith('/') ? target.slice(1) : target
+  const sourceDir = dirname(join(repoRoot, sourceRel))
+  const topDir = sourceRel.includes('/') ? sourceRel.split('/')[0] : undefined
+  const candidates = target.startsWith('/')
+    ? [
+        // Try repo root first, then the source file's directory and top-level doc bundle directory
+        // (e.g. `okf-bundle/index.md` linking to `/ios-spm-native-imports.md`).
+        resolve(repoRoot, clean),
+        resolve(sourceDir, clean),
+        ...(topDir ? [resolve(repoRoot, topDir, clean)] : []),
+      ]
+    : [resolve(sourceDir, target), resolve(repoRoot, target)]
+
+  for (const abs of candidates) {
+    const rel = toPosix(relative(repoRoot, abs))
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue
+    if (rel.split('/').some((seg) => IGNORED_DIRS.has(seg))) continue
+    try {
+      if (existsSync(abs) && statSync(abs).isFile()) return rel
+    } catch {}
+  }
+  return null
+}
+
+/** Extracts local repo `.md`/`.mdx` markdown links and `@path/to/file.md` imports from a doc. */
+function extractLocalMarkdownRefs(
+  repoRoot: string,
+  sourceRel: string,
+  text: string,
+): { links: string[]; atImports: string[] } {
+  const cleaned = stripFencedCode(text)
+  const links = new Set<string>()
+  const atImports = new Set<string>()
+
+  // Standard markdown links `[label](relative/path.md)` (skipping image embeds `![...]`).
+  const linkRe = /(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g
+  for (const match of cleaned.matchAll(linkRe)) {
+    const resolved = match[1] ? resolveLocalMarkdownTarget(repoRoot, sourceRel, match[1]) : null
+    if (resolved && resolved !== sourceRel) links.add(resolved)
+  }
+
+  // Inline backtick-quoted local markdown paths (e.g. `` `okf-bundle/index.md` ``).
+  const codeRefRe = /`([A-Za-z0-9_./-]+\.mdx?(?:#[A-Za-z0-9_./-]+)?)`/g
+  for (const match of cleaned.matchAll(codeRefRe)) {
+    const resolved = match[1] ? resolveLocalMarkdownTarget(repoRoot, sourceRel, match[1]) : null
+    if (resolved && resolved !== sourceRel) links.add(resolved)
+  }
+
+  // Native Claude Code `@path/to/file.md` imports (skipping email addresses like `a@b.md`).
+  const importRe = /(?:^|[\s(>])@([A-Za-z0-9_./-]+\.mdx?)(?=[\s),.;:]|$)/gm
+  for (const match of cleaned.matchAll(importRe)) {
+    const resolved = match[1] ? resolveLocalMarkdownTarget(repoRoot, sourceRel, match[1]) : null
+    if (resolved && resolved !== sourceRel) atImports.add(resolved)
+  }
+
+  return { links: [...links], atImports: [...atImports] }
+}
+
 function inspectFile(
   repoRoot: string,
   relPath: string,
   kind: ContextFileKind,
-  claudeImportsAgents: boolean,
+  claudeEagerImports: ReadonlySet<string>,
 ): ContextFileSnapshot | null {
   const full = join(repoRoot, relPath)
   let buf: Buffer
@@ -196,17 +306,32 @@ function inspectFile(
     }
   }
 
-  // Rules files (`AGENTS.md`, `CLAUDE.md`, `.claude/rules/*`, `.cursor/rules/*`, `.cursorrules`).
-  if (relPath === 'AGENTS.md') {
+  if (kind === 'doc') {
+    const claudeEager = claudeEagerImports.has(relPath)
     return {
       path: relPath,
       kind,
       sha256: fileHash,
       bytes,
       lines,
-      eagerTokensClaude: claudeImportsAgents ? totalTokens : 0,
+      eagerTokensClaude: claudeEager ? totalTokens : 0,
+      eagerTokensCursor: 0,
+      lazyTokens: totalTokens,
+    }
+  }
+
+  // Rules files (`AGENTS.md`, `CLAUDE.md`, `.claude/rules/*`, `.cursor/rules/*`, `.cursorrules`).
+  if (relPath === 'AGENTS.md') {
+    const claudeEager = claudeEagerImports.has(relPath)
+    return {
+      path: relPath,
+      kind,
+      sha256: fileHash,
+      bytes,
+      lines,
+      eagerTokensClaude: claudeEager ? totalTokens : 0,
       eagerTokensCursor: totalTokens,
-      lazyTokens: claudeImportsAgents ? 0 : totalTokens,
+      lazyTokens: claudeEager ? 0 : totalTokens,
     }
   }
 
@@ -295,19 +420,6 @@ export function snapshotContext(
   const repoRoot = resolveRepoRoot(startDir)
   const { sha: gitSha, branch: gitBranch } = readGitHead(repoRoot)
 
-  // Check whether CLAUDE.md explicitly imports AGENTS.md via `@AGENTS.md`.
-  let claudeImportsAgents = false
-  for (const claudeFile of ['CLAUDE.md', '.claude/CLAUDE.md']) {
-    const full = join(repoRoot, claudeFile)
-    if (existsSync(full)) {
-      try {
-        if (/(?:^|\s)@AGENTS\.md\b/.test(readFileSync(full, 'utf8'))) {
-          claudeImportsAgents = true
-        }
-      } catch {}
-    }
-  }
-
   const found = new Map<string, ContextFileKind>()
   const add = (rel: string, kind: ContextFileKind) => {
     const normalized = toPosix(rel)
@@ -348,6 +460,69 @@ export function snapshotContext(
     add(rel, 'spec_doc')
   }
 
+  // Follow local relative `.md`/`.mdx` links and `@path/to/file.md` imports from rules files
+  // up to MAX_LINK_DEPTH hops so linked knowledge bundles are discovered with zero config.
+  const claudeEagerImports = new Set<string>()
+  const isClaudeEagerRoot = (rel: string, text: string): boolean => {
+    if (rel === 'CLAUDE.md' || rel === '.claude/CLAUDE.md') return true
+    if (rel.startsWith('.claude/rules/')) {
+      const { frontmatter } = splitFrontmatter(text)
+      return !parseGlobs(frontmatter?.paths ?? frontmatter?.globs)
+    }
+    return false
+  }
+
+  const queue: Array<{ rel: string; depth: number; claudeEagerContext: boolean }> = []
+  const visitedLinks = new Set<string>()
+  const visitedClaudeEager = new Set<string>()
+  for (const [rel, kind] of found) {
+    if (kind !== 'rules') continue
+    let eagerRoot = false
+    if (rel === 'CLAUDE.md' || rel === '.claude/CLAUDE.md' || rel.startsWith('.claude/rules/')) {
+      try {
+        eagerRoot = isClaudeEagerRoot(rel, readFileSync(join(repoRoot, rel), 'utf8'))
+      } catch {}
+    }
+    queue.push({ rel, depth: 0, claudeEagerContext: eagerRoot })
+  }
+
+  while (queue.length > 0 && found.size < MAX_SCAN_FILES) {
+    const item = queue.shift() as { rel: string; depth: number; claudeEagerContext: boolean }
+    const alreadyVisited = item.claudeEagerContext
+      ? visitedClaudeEager.has(item.rel)
+      : visitedLinks.has(item.rel)
+    if (alreadyVisited || item.depth >= MAX_LINK_DEPTH) continue
+    visitedLinks.add(item.rel)
+    if (item.claudeEagerContext) visitedClaudeEager.add(item.rel)
+
+    let text: string
+    try {
+      text = readFileSync(join(repoRoot, item.rel), 'utf8')
+    } catch {
+      continue
+    }
+    const { links, atImports } = extractLocalMarkdownRefs(repoRoot, item.rel, text)
+
+    for (const target of atImports) {
+      if (item.claudeEagerContext) claudeEagerImports.add(target)
+      if (!found.has(target) && found.size < MAX_SCAN_FILES) {
+        add(target, 'doc')
+      }
+      queue.push({
+        rel: target,
+        depth: item.depth + 1,
+        claudeEagerContext: item.claudeEagerContext,
+      })
+    }
+
+    for (const target of links) {
+      if (!found.has(target) && found.size < MAX_SCAN_FILES) {
+        add(target, 'doc')
+      }
+      queue.push({ rel: target, depth: item.depth + 1, claudeEagerContext: false })
+    }
+  }
+
   const sortedPaths = [...found.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   const files: ContextFileSnapshot[] = []
   let eagerTokensClaude = 0
@@ -356,7 +531,7 @@ export function snapshotContext(
 
   for (const rel of sortedPaths) {
     const kind = found.get(rel) as ContextFileKind
-    const snap = inspectFile(repoRoot, rel, kind, claudeImportsAgents)
+    const snap = inspectFile(repoRoot, rel, kind, claudeEagerImports)
     if (!snap) continue
     files.push(snap)
     eagerTokensClaude += snap.eagerTokensClaude

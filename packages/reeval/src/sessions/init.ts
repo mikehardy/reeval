@@ -1,13 +1,15 @@
-// `reeval sessions init`: installs idempotent, fail-open project-level hooks for Claude Code
-// (`.claude/settings.local.json`) and Cursor (`.cursor/hooks.json`).
+// `reeval sessions init` & `uninstall`: installs or removes idempotent, fail-open project-level
+// hooks for Claude Code (`.claude/settings.local.json`) and Cursor (`.cursor/hooks.json`).
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { UsageError } from '../errors.ts'
 import { resolveRepoRoot } from './paths.ts'
-import type { SessionHarness } from './types.ts'
+import { isSessionHarness, SESSION_HARNESSES, type SessionHarness } from './types.ts'
 
 export const CLAUDE_CODE_EVENTS = [
   'SessionStart',
+  'UserPromptSubmit',
   'InstructionsLoaded',
   'Stop',
   'SessionEnd',
@@ -219,6 +221,238 @@ export function initSessionHooks(options: {
   }
 
   return { repoRoot, dryRun, files }
+}
+
+const HARNESS_LABELS: Record<SessionHarness, { label: string; hint: string }> = {
+  'claude-code': { label: 'Claude Code', hint: '.claude/settings.local.json' },
+  cursor: { label: 'Cursor', hint: '.cursor/hooks.json' },
+}
+
+const commandOnPath = (cmd: string): boolean => {
+  try {
+    execFileSync(process.platform === 'win32' ? 'where' : 'which', [cmd], {
+      stdio: 'ignore',
+      timeout: 500,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Detects which supported harnesses look active in `repoRoot` or on `PATH` to pre-check them. */
+export function detectSessionAgents(repoRoot: string): SessionHarness[] {
+  const detected: SessionHarness[] = []
+  if (
+    existsSync(join(repoRoot, '.claude')) ||
+    existsSync(join(repoRoot, 'CLAUDE.md')) ||
+    commandOnPath('claude')
+  ) {
+    detected.push('claude-code')
+  }
+  if (
+    existsSync(join(repoRoot, '.cursor')) ||
+    existsSync(join(repoRoot, '.cursorrules')) ||
+    existsSync(join(repoRoot, 'AGENTS.md')) ||
+    commandOnPath('agent') ||
+    commandOnPath('cursor')
+  ) {
+    detected.push('cursor')
+  }
+  return detected.length > 0 ? detected : [...SESSION_HARNESSES]
+}
+
+/**
+ * Resolves explicit `-a`/`--agent` (repeatable or comma-separated), `--all`, and legacy
+ * `--claude-code`/`--cursor` flags into a deduplicated harness list, or `null` when the user
+ * gave no explicit selection (allowing an interactive TTY prompt or non-TTY default).
+ */
+export function parseAgentSelection(options: {
+  agents?: readonly string[]
+  all?: boolean
+  claudeCode?: boolean
+  cursor?: boolean
+}): SessionHarness[] | null {
+  const picked = new Set<SessionHarness>()
+
+  if (options.all) {
+    for (const h of SESSION_HARNESSES) picked.add(h)
+  }
+  if (options.claudeCode) picked.add('claude-code')
+  if (options.cursor) picked.add('cursor')
+
+  if (options.agents?.length) {
+    for (const rawEntry of options.agents) {
+      const parts = rawEntry
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+      if (!parts.length) {
+        throw new UsageError(`--agent requires a harness name: ${SESSION_HARNESSES.join(', ')}.`)
+      }
+      for (const name of parts) {
+        if (name === 'all') {
+          for (const h of SESSION_HARNESSES) picked.add(h)
+          continue
+        }
+        if (!isSessionHarness(name)) {
+          throw new UsageError(
+            `Unknown agent "${name}" for --agent. Supported agents: ${SESSION_HARNESSES.join(', ')}.`,
+          )
+        }
+        picked.add(name)
+      }
+    }
+  }
+
+  if (picked.size === 0) return null
+  return SESSION_HARNESSES.filter((h) => picked.has(h))
+}
+
+/** Prompts interactively in a TTY using `@clack/prompts` multiselect; returns null if canceled. */
+export async function promptSessionAgents(
+  repoRoot: string,
+  action: 'install' | 'remove' = 'install',
+): Promise<SessionHarness[] | null> {
+  const clack = await import('@clack/prompts')
+  const initialValues = detectSessionAgents(repoRoot)
+  const chosen = await clack.multiselect({
+    message:
+      action === 'install'
+        ? 'Select coding agents to configure reeval sessions hooks for:'
+        : 'Select coding agents to remove reeval sessions hooks from:',
+    options: SESSION_HARNESSES.map((value) => ({
+      value,
+      label: HARNESS_LABELS[value].label,
+      hint: HARNESS_LABELS[value].hint,
+    })),
+    initialValues,
+    required: true,
+  })
+  if (clack.isCancel(chosen)) {
+    clack.cancel('Canceled.')
+    return null
+  }
+  return (chosen as SessionHarness[]).filter((h): h is SessionHarness => isSessionHarness(h))
+}
+
+/** Removes only reeval's hook entries from `.claude/settings.local.json`, preserving user hooks. */
+export function removeClaudeSettings(existing: Record<string, unknown>): {
+  next: Record<string, unknown>
+  removed: number
+} {
+  if (!isObj(existing.hooks)) return { next: existing, removed: 0 }
+  const hooks: Record<string, unknown> = { ...existing.hooks }
+  let removed = 0
+  for (const [event, value] of Object.entries(hooks)) {
+    if (!Array.isArray(value)) continue
+    const nextGroups: unknown[] = []
+    for (const group of value) {
+      if (!isObj(group) || !Array.isArray(group.hooks)) {
+        nextGroups.push(group)
+        continue
+      }
+      const kept = (group.hooks as unknown[]).filter((entry) => {
+        if (isObj(entry) && isReevalHookCommand(entry.command, 'claude-code', event)) {
+          removed++
+          return false
+        }
+        return true
+      })
+      if (kept.length > 0) nextGroups.push({ ...group, hooks: kept })
+    }
+    if (nextGroups.length > 0) hooks[event] = nextGroups
+    else delete hooks[event]
+  }
+  return { next: { ...existing, hooks }, removed }
+}
+
+/** Removes only reeval's hook entries from `.cursor/hooks.json`, preserving user hooks. */
+export function removeCursorHooks(existing: Record<string, unknown>): {
+  next: Record<string, unknown>
+  removed: number
+} {
+  if (!isObj(existing.hooks)) return { next: existing, removed: 0 }
+  const hooks: Record<string, unknown> = { ...existing.hooks }
+  let removed = 0
+  for (const [event, value] of Object.entries(hooks)) {
+    if (!Array.isArray(value)) continue
+    const kept = value.filter((entry) => {
+      if (isObj(entry) && isReevalHookCommand(entry.command, 'cursor', event)) {
+        removed++
+        return false
+      }
+      return true
+    })
+    if (kept.length > 0) hooks[event] = kept
+    else delete hooks[event]
+  }
+  return { next: { ...existing, hooks }, removed }
+}
+
+export type UninstallHookFileResult = {
+  harness: SessionHarness
+  path: string
+  status: 'removed' | 'unchanged' | 'missing'
+  eventsRemoved: number
+}
+
+export type SessionsUninstallResult = {
+  repoRoot: string
+  dryRun: boolean
+  files: UninstallHookFileResult[]
+}
+
+export function uninstallSessionHooks(options: {
+  cwd: string
+  harnesses?: readonly SessionHarness[]
+  dryRun?: boolean
+}): SessionsUninstallResult {
+  const repoRoot = resolveRepoRoot(options.cwd)
+  const harnesses: readonly SessionHarness[] = options.harnesses?.length
+    ? options.harnesses
+    : ['claude-code', 'cursor']
+  const dryRun = !!options.dryRun
+  const files: UninstallHookFileResult[] = []
+
+  for (const harness of harnesses) {
+    const relPath = harness === 'claude-code' ? '.claude/settings.local.json' : '.cursor/hooks.json'
+    const absPath = join(repoRoot, relPath)
+    if (!existsSync(absPath)) {
+      files.push({ harness, path: relPath, status: 'missing', eventsRemoved: 0 })
+      continue
+    }
+    const existing = readJsonObject(absPath)
+    const stripped =
+      harness === 'claude-code' ? removeClaudeSettings(existing) : removeCursorHooks(existing)
+    if (stripped.removed > 0 && !dryRun) {
+      writeFileSync(absPath, `${JSON.stringify(stripped.next, null, 2)}\n`, 'utf8')
+    }
+    files.push({
+      harness,
+      path: relPath,
+      status: stripped.removed > 0 ? 'removed' : 'unchanged',
+      eventsRemoved: stripped.removed,
+    })
+  }
+
+  return { repoRoot, dryRun, files }
+}
+
+export function formatUninstallOutput(result: SessionsUninstallResult): string {
+  const lines: string[] = []
+  const verb = result.dryRun ? 'Would remove' : 'Removed'
+  lines.push(`${verb} reeval sessions hooks in ${result.repoRoot}:`)
+  for (const f of result.files) {
+    const detail =
+      f.status === 'missing'
+        ? 'file not present'
+        : f.status === 'unchanged'
+          ? 'no reeval hooks found'
+          : `${f.eventsRemoved} removed`
+    lines.push(`  ${f.harness.padEnd(13)} ${f.path} — ${detail}`)
+  }
+  return lines.join('\n')
 }
 
 export function formatInitOutput(result: SessionsInitResult): string {

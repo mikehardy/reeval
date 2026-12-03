@@ -294,6 +294,8 @@ async function run(argv: string[]): Promise<number> {
     return sessionsCommand(values, filters, {
       out: (s) => console.log(s),
       cwd: process.cwd(),
+      stdin: process.stdin,
+      stdout: process.stdout,
     })
   }
   if (command === 'doctor') {

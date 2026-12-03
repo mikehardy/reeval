@@ -536,10 +536,11 @@ export async function initCommand(flags: Flags, args: string[], io: InitIO): Pro
   const where = posix(relative(io.cwd, dir)) || '.'
   const force = !!flags.force
   let named: InitChoice | undefined
-  if (flags.agent !== undefined) {
-    named = flags.agent.toLowerCase() as InitChoice
+  const rawAgent = flags.agent?.at(-1)
+  if (rawAgent !== undefined) {
+    named = rawAgent.toLowerCase() as InitChoice
     if (!CHOICES.includes(named)) {
-      throw new UsageError(`--agent must be one of ${CHOICES.join(', ')} (got ${flags.agent})`)
+      throw new UsageError(`--agent must be one of ${CHOICES.join(', ')} (got ${rawAgent})`)
     }
   }
   const setUp = setUpAlready(dir, { pkg: manifest.name, force, choice: named })

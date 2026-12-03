@@ -1,7 +1,7 @@
 // `reeval sessions report`: zero-config insights from local metadata-only sessions,
 // plus optional spec evaluation when `.reeval/specs.json` or `--spec` is configured.
 import { existsSync } from 'node:fs'
-import { formatDuration } from '../text.ts'
+import { formatDuration, plural } from '../text.ts'
 import {
   listEventsForSessions,
   listSessions,
@@ -9,10 +9,21 @@ import {
   readLatestSnapshotHash,
   readSnapshotFiles,
 } from './db.ts'
-import { resolveRepoRoot, sessionsDbPath } from './paths.ts'
+import { drainPendingSpools } from './hook.ts'
+import { resolveRepoRoot, sessionsDbPath, summarizeShellProgram } from './paths.ts'
 import { snapshotContext } from './snapshot.ts'
 import { evaluateSpec, loadRepoSpecs, resolveSpec, type SpecEvaluationSummary } from './spec.ts'
 import type { ContextFileSnapshot, SessionHarness, SessionRecord } from './types.ts'
+
+const DEAD_ASSET_MIN_SESSIONS = 5
+const SLOW_TOOL_CALL_MS = 10_000
+
+const SYNTHETIC_READ_REASONS = new Set([
+  'frontmatter_always_apply',
+  'frontmatter_glob_match',
+  'instructions_loaded',
+  'attachment',
+])
 
 export type ReadDocStat = {
   path: string
@@ -31,12 +42,34 @@ export type DeadAssetStat = {
   lazyTokens: number
 }
 
+export type ToolBreakdownStat = {
+  tool: string
+  calls: number
+  errors: number
+}
+
+export type ShellProgramStat = {
+  program: string
+  calls: number
+  errors: number
+}
+
 export type FailingCommandStat = {
   program: string
   failures: number
   total: number
   failureRatePct: number
   sampleCommand: string
+}
+
+export type SlowToolCallStat = {
+  sessionId: string
+  harness: SessionHarness
+  tool: string
+  /** Program name for `shell_exec`, normalized path for file tools, or tool name; never raw args. */
+  label: string
+  durationMs: number
+  ok: boolean | null
 }
 
 export type ThrashFileStat = {
@@ -70,6 +103,9 @@ export type SessionsReport = {
   totalToolErrors: number
   toolErrorRatePct: number
   totalCostUsd: number | null
+  toolBreakdown: ToolBreakdownStat[]
+  topShellPrograms: ShellProgramStat[]
+  slowToolCalls: SlowToolCallStat[]
   contextTokens: {
     medianEagerClaude: number | null
     medianEagerCursor: number | null
@@ -105,6 +141,51 @@ function formatNum(n: number): string {
   return n.toLocaleString('en-US')
 }
 
+function formatSlowDuration(ms: number): string {
+  if (ms >= 60_000) return formatDuration(ms)
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
+/**
+ * Lazy tokens available from a file given which harnesses actually ran in this report window.
+ * Rules files eagerly loaded by an active harness contribute 0 lazy tokens so they are never
+ * double-counted across `Eager at start` and `Lazy available` / unread files.
+ */
+function effectiveLazyTokens(
+  file: ContextFileSnapshot,
+  hasClaude: boolean,
+  hasCursor: boolean,
+): number {
+  if (file.kind === 'mcp') return 0
+  if (file.kind === 'rules' || file.kind === 'doc') {
+    if ((file.eagerTokensClaude > 0 && hasClaude) || (file.eagerTokensCursor > 0 && hasCursor)) {
+      return 0
+    }
+  }
+  return file.lazyTokens
+}
+
+/** Whether a normalized session path is a repo-local markdown doc (excludes external & node_modules). */
+function isRepoLocalMarkdown(path: string): boolean {
+  if (!/\.mdx?$/i.test(path)) return false
+  if (
+    path.startsWith('~/') ||
+    path.startsWith('/') ||
+    path.startsWith('../') ||
+    /^[A-Za-z]:\//.test(path)
+  ) {
+    return false
+  }
+  if (
+    path === 'node_modules' ||
+    path.startsWith('node_modules/') ||
+    path.includes('/node_modules/')
+  ) {
+    return false
+  }
+  return true
+}
+
 export function buildSessionsReport(options: {
   cwd: string
   dbPath?: string
@@ -116,6 +197,9 @@ export function buildSessionsReport(options: {
   const repoRoot = resolveRepoRoot(options.cwd)
   const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
   const spec = resolveSpec(repoRoot, options.specRef)
+
+  // Flush any pending/active Cursor spools before querying SQLite.
+  drainPendingSpools(repoRoot, dbPath)
 
   if (!existsSync(dbPath)) {
     return emptyReport(
@@ -147,6 +231,8 @@ export function buildSessionsReport(options: {
     const totalSessions = sessions.length
     const claudeCount = sessions.filter((s) => s.harness === 'claude-code').length
     const cursorCount = sessions.filter((s) => s.harness === 'cursor').length
+    const hasClaude = claudeCount > 0
+    const hasCursor = cursorCount > 0
 
     // Models breakdown.
     const modelCounts = new Map<string, number>()
@@ -171,20 +257,24 @@ export function buildSessionsReport(options: {
       ? Math.round(priced.reduce((acc, s) => acc + (s.costUsd ?? 0), 0) * 1e4) / 1e4
       : null
 
-    // Context tokens summary.
+    // Context tokens summary: compute `latestLazyAvailable` directly from `snapshotFiles`
+    // using the exact same `effectiveLazyTokens` definition as `deadAssets` so the two
+    // always satisfy `sum(deadAssets.lazyTokens) <= latestLazyAvailable`.
     const claudeEager = sessions
       .filter((s) => s.harness === 'claude-code')
       .map((s) => s.eagerTokens)
     const cursorEager = sessions.filter((s) => s.harness === 'cursor').map((s) => s.eagerTokens)
     const lazyReads = sessions.map((s) => s.lazyTokensRead)
-    const latestLazyAvailable =
-      sessions[0]?.lazyTokensAvailable ?? snapshotFiles.reduce((acc, f) => acc + f.lazyTokens, 0)
+    const latestLazyAvailable = snapshotFiles.reduce(
+      (acc, f) => acc + effectiveLazyTokens(f, hasClaude, hasCursor),
+      0,
+    )
     const distinctHashes = new Set(
       sessions.map((s) => s.bundleHashStart).filter((h): h is string => !!h),
     )
     const midSessionBundleEdits = sessions.filter((s) => s.bundleModified).length
 
-    // Top-read docs/skills and dead assets (0 reads).
+    // Top-read docs/skills and dead/unread assets (0 reads).
     const docStats = new Map<
       string,
       { reads: number; sessions: Set<string>; estTokensTotal: number; kind: ReadDocStat['kind'] }
@@ -192,8 +282,10 @@ export function buildSessionsReport(options: {
     const readPaths = new Set<string>()
     const loadedSkills = new Set<string>()
 
-    // Failing shell commands.
+    // Tool breakdown, shell programs, failing commands, slow tool calls.
+    const toolStats = new Map<string, { calls: number; errors: number }>()
     const cmdStats = new Map<string, { failures: number; total: number; sampleCommand: string }>()
+    const slowCalls: SlowToolCallStat[] = []
 
     // Thrash files (edited >1 time in a single session).
     const thrashMap = new Map<
@@ -206,16 +298,69 @@ export function buildSessionsReport(options: {
       const sessionEdits = new Map<string, number>()
 
       for (const e of events) {
+        const failed =
+          e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
+
+        // Count real tool invocations (excluding synthetic hook events & secondary skill_file_read).
+        const isRealToolEvent =
+          !!e.tool &&
+          e.type !== 'session_start' &&
+          e.type !== 'session_end' &&
+          e.tool !== 'afterFileEdit' &&
+          !(e.type === 'file_read' && e.loadReason && SYNTHETIC_READ_REASONS.has(e.loadReason)) &&
+          !(e.type === 'skill_load' && e.loadReason === 'skill_file_read')
+
+        let shellProg: string | undefined
+        if (e.type === 'shell_exec') {
+          shellProg = e.command ? summarizeShellProgram(e.command) : e.program || '(shell)'
+        }
+
+        if (isRealToolEvent && e.tool) {
+          const toolName = e.tool === 'afterShellExecution' ? 'Shell' : e.tool
+          const tEntry = toolStats.get(toolName) ?? { calls: 0, errors: 0 }
+          tEntry.calls++
+          if (failed) tEntry.errors++
+          toolStats.set(toolName, tEntry)
+
+          if (e.durationMs !== undefined && e.durationMs >= SLOW_TOOL_CALL_MS) {
+            const label =
+              e.type === 'shell_exec'
+                ? (shellProg ?? toolName)
+                : (e.type === 'file_read' || e.type === 'file_edit') && e.path
+                  ? e.path
+                  : e.type === 'skill_load' && e.skillName
+                    ? e.skillName
+                    : toolName
+            slowCalls.push({
+              sessionId: s.sessionId,
+              harness: s.harness,
+              tool: toolName,
+              label,
+              durationMs: e.durationMs,
+              ok: e.ok ?? null,
+            })
+          }
+        }
+
         if (e.type === 'file_read' && e.path) {
-          const isContextAsset = fileKindByPath.has(e.path) || e.isLazyDoc || !!e.skillName
+          const isRepoMd = isRepoLocalMarkdown(e.path)
+          const isContextAsset =
+            fileKindByPath.has(e.path) || e.isLazyDoc || !!e.skillName || isRepoMd
           readPaths.add(e.path)
           if (e.skillName) loadedSkills.add(e.skillName)
-          if (isContextAsset && e.loadReason !== 'frontmatter_always_apply') {
+          // Exclude always-applied rules and per-turn auto-attachments from Top-read docs/skills
+          // so repeated prompt attachments (e.g. Cursor attaching AGENTS.md every turn) do not
+          // inflate lazy read counts.
+          if (
+            isContextAsset &&
+            e.loadReason !== 'frontmatter_always_apply' &&
+            e.loadReason !== 'attachment'
+          ) {
             const entry = docStats.get(e.path) ?? {
               reads: 0,
               sessions: new Set<string>(),
               estTokensTotal: 0,
-              kind: fileKindByPath.get(e.path) ?? 'other',
+              kind: fileKindByPath.get(e.path) ?? (isRepoMd ? 'doc' : 'other'),
             }
             entry.reads++
             entry.sessions.add(s.sessionId)
@@ -238,15 +383,13 @@ export function buildSessionsReport(options: {
             docStats.set(key, entry)
           }
         } else if (e.type === 'shell_exec') {
-          const prog = e.program || '(shell)'
+          const prog = shellProg ?? '(shell)'
           const entry = cmdStats.get(prog) ?? {
             failures: 0,
             total: 0,
             sampleCommand: e.command ?? prog,
           }
           entry.total++
-          const failed =
-            e.ok === false || (e.exitCode !== undefined && e.exitCode !== null && e.exitCode !== 0)
           if (failed) {
             entry.failures++
             if (e.command) entry.sampleCommand = e.command
@@ -271,6 +414,22 @@ export function buildSessionsReport(options: {
       }
     }
 
+    const toolBreakdown: ToolBreakdownStat[] = [...toolStats.entries()]
+      .map(([tool, stat]) => ({ tool, calls: stat.calls, errors: stat.errors }))
+      .sort((a, b) => b.calls - a.calls || b.errors - a.errors || a.tool.localeCompare(b.tool))
+      .slice(0, 8)
+
+    const topShellPrograms: ShellProgramStat[] = [...cmdStats.entries()]
+      .map(([program, stat]) => ({ program, calls: stat.total, errors: stat.failures }))
+      .sort(
+        (a, b) => b.calls - a.calls || b.errors - a.errors || a.program.localeCompare(b.program),
+      )
+      .slice(0, 8)
+
+    const slowToolCalls: SlowToolCallStat[] = slowCalls
+      .sort((a, b) => b.durationMs - a.durationMs || a.label.localeCompare(b.label))
+      .slice(0, 8)
+
     const topReadDocs: ReadDocStat[] = [...docStats.entries()]
       .map(([path, stat]) => ({
         path,
@@ -287,34 +446,28 @@ export function buildSessionsReport(options: {
       .slice(0, 10)
 
     const deadAssets: DeadAssetStat[] = snapshotFiles
-      .filter((f) => f.kind === 'rules' || f.kind === 'skill' || f.kind === 'spec_doc')
-      .filter((f) => {
-        if (readPaths.has(f.path)) return false
-        if (f.skillName && loadedSkills.has(f.skillName)) return false
-        // Rules files eagerly loaded by an active harness in this window are not unread.
-        if (
-          f.kind === 'rules' &&
-          ((f.eagerTokensClaude > 0 && claudeCount > 0) ||
-            (f.eagerTokensCursor > 0 && cursorCount > 0))
-        ) {
-          return false
-        }
+      .filter(
+        (f) =>
+          f.kind === 'rules' || f.kind === 'skill' || f.kind === 'spec_doc' || f.kind === 'doc',
+      )
+      .map((f) => ({
+        file: f,
+        lazyTokens: effectiveLazyTokens(f, hasClaude, hasCursor),
+      }))
+      .filter(({ file, lazyTokens }) => {
+        if (lazyTokens <= 0) return false
+        if (readPaths.has(file.path)) return false
+        if (file.skillName && loadedSkills.has(file.skillName)) return false
         return true
       })
-      .map((f) => ({
-        path: f.path,
-        kind: f.kind,
-        eagerTokensClaude: f.eagerTokensClaude,
-        eagerTokensCursor: f.eagerTokensCursor,
-        lazyTokens: f.lazyTokens,
+      .map(({ file, lazyTokens }) => ({
+        path: file.path,
+        kind: file.kind,
+        eagerTokensClaude: file.eagerTokensClaude,
+        eagerTokensCursor: file.eagerTokensCursor,
+        lazyTokens,
       }))
-      .sort(
-        (a, b) =>
-          b.lazyTokens +
-            Math.max(b.eagerTokensClaude, b.eagerTokensCursor) -
-            (a.lazyTokens + Math.max(a.eagerTokensClaude, a.eagerTokensCursor)) ||
-          a.path.localeCompare(b.path),
-      )
+      .sort((a, b) => b.lazyTokens - a.lazyTokens || a.path.localeCompare(b.path))
 
     const topFailingCommands: FailingCommandStat[] = [...cmdStats.entries()]
       .filter(([, s]) => s.failures > 0)
@@ -353,6 +506,9 @@ export function buildSessionsReport(options: {
       totalToolErrors,
       toolErrorRatePct: pct(totalToolErrors, totalToolCalls),
       totalCostUsd,
+      toolBreakdown,
+      topShellPrograms,
+      slowToolCalls,
       contextTokens: {
         medianEagerClaude: claudeEager.length ? median(claudeEager) : null,
         medianEagerCursor: cursorEager.length ? median(cursorEager) : null,
@@ -442,6 +598,9 @@ function emptyReport(
     totalToolErrors: 0,
     toolErrorRatePct: 0,
     totalCostUsd: null,
+    toolBreakdown: [],
+    topShellPrograms: [],
+    slowToolCalls: [],
     contextTokens: {
       medianEagerClaude: null,
       medianEagerCursor: null,
@@ -501,12 +660,29 @@ export function formatSessionsReport(r: SessionsReport): string {
     '',
     'Overview',
     `  Sessions:       ${r.totalSessions}  (claude-code: ${cc.count} [${cc.pct}%], cursor: ${cur.count} [${cur.pct}%])`,
-    `  Median turns:   ${r.medianTurns}${r.medianDurationMs !== null ? `  |  Median duration: ${formatDuration(r.medianDurationMs)}` : ''}`,
-    `  Tool calls:     ${formatNum(r.totalToolCalls)}  (${r.totalToolErrors} errors, ${r.toolErrorRatePct}%)${r.totalCostUsd !== null ? `  |  Cost: $${r.totalCostUsd.toFixed(3)}` : ''}`,
+    `  Median turns:   ${r.medianTurns}${r.medianDurationMs !== null ? `  |  Median active duration: ${formatDuration(r.medianDurationMs)}` : ''}`,
+    `  Tool calls:     ${formatNum(r.totalToolCalls)}  (${plural(r.totalToolErrors, 'error')}, ${r.toolErrorRatePct}%)${r.totalCostUsd !== null ? `  |  Cost: $${r.totalCostUsd.toFixed(3)}` : ''}`,
   )
   if (r.models.length > 0) {
     const modelLine = r.models.map((m) => `${m.model} (${m.sessions})`).join(', ')
     lines.push(`  Models:         ${modelLine}`)
+  }
+
+  // Tool breakdown & top shell programs
+  if (r.toolBreakdown.length > 0 || r.topShellPrograms.length > 0) {
+    lines.push('', 'Tool breakdown')
+    if (r.toolBreakdown.length > 0) {
+      const toolsLine = r.toolBreakdown
+        .map((t) => `${t.tool}: ${t.calls}${t.errors > 0 ? ` (${t.errors} err)` : ''}`)
+        .join(', ')
+      lines.push(`  Tools:          ${toolsLine}`)
+    }
+    if (r.topShellPrograms.length > 0) {
+      const progsLine = r.topShellPrograms
+        .map((p) => `${p.program}: ${p.calls}${p.errors > 0 ? ` (${p.errors} err)` : ''}`)
+        .join(', ')
+      lines.push(`  Shell programs: ${progsLine}`)
+    }
   }
 
   // Context budget
@@ -529,19 +705,25 @@ export function formatSessionsReport(r: SessionsReport): string {
   // Top-read docs & skills
   if (r.topReadDocs.length > 0) {
     lines.push('', 'Top-read docs & skills')
+    const sessionWord = r.totalSessions === 1 ? 'session' : 'sessions'
     for (const d of r.topReadDocs) {
+      const readLabel = d.reads === 1 ? 'read ' : 'reads'
+      const tokSuffix = d.estTokensTotal > 0 ? `  ~${formatNum(d.estTokensTotal)} tok` : ''
       lines.push(
-        `  ${d.path.padEnd(44)} ${String(d.reads).padStart(3)} reads  ${String(d.sessions).padStart(2)}/${r.totalSessions} sessions (${d.sessionPct}%)  ~${formatNum(d.estTokensTotal)} tok`,
+        `  ${d.path.padEnd(44)} ${String(d.reads).padStart(3)} ${readLabel}  ${String(d.sessions).padStart(2)}/${r.totalSessions} ${sessionWord} (${d.sessionPct}%)${tokSuffix}`,
       )
     }
   }
 
-  // Dead rules & skills (0 reads)
+  // Unread / dead rules & skills (0 reads)
   if (r.deadAssets.length > 0) {
-    lines.push('', `Dead rules & skills (0 reads across ${r.totalSessions} sessions)`)
+    const heading =
+      r.totalSessions < DEAD_ASSET_MIN_SESSIONS
+        ? `Unread rules & skills (0 reads across ${plural(r.totalSessions, 'session')} — small sample)`
+        : `Dead rules & skills (0 reads across ${plural(r.totalSessions, 'session')})`
+    lines.push('', heading)
     for (const a of r.deadAssets.slice(0, 10)) {
-      const tok = a.lazyTokens + Math.max(a.eagerTokensClaude, a.eagerTokensCursor)
-      lines.push(`  ${a.path.padEnd(44)} [${a.kind}]  ~${formatNum(tok)} tok`)
+      lines.push(`  ${a.path.padEnd(44)} [${a.kind}]  ~${formatNum(a.lazyTokens)} tok`)
     }
     if (r.deadAssets.length > 10) {
       lines.push(`  … and ${r.deadAssets.length - 10} more`)
@@ -556,12 +738,23 @@ export function formatSessionsReport(r: SessionsReport): string {
     }
   }
 
+  // Slow tool calls (>= 10s)
+  if (r.slowToolCalls.length > 0) {
+    lines.push('', 'Slow tool calls (>= 10s)')
+    for (const c of r.slowToolCalls) {
+      const dur = formatSlowDuration(c.durationMs).padStart(7)
+      const name = c.label !== c.tool ? `${c.tool} (${c.label})` : c.tool
+      const status = c.ok === false ? '  (failed)' : ''
+      lines.push(`  ${dur}  ${name.padEnd(36)} [${c.sessionId.slice(0, 12)}]${status}`)
+    }
+  }
+
   // Most re-edited thrash files
   if (r.thrashFiles.length > 0) {
     lines.push('', 'Most re-edited files (thrash)')
     for (const f of r.thrashFiles) {
       lines.push(
-        `  ${f.path.padEnd(44)} max ${f.maxEditsInSession} edits/session (${f.totalEdits} total across ${f.sessionsWithThrash} session${f.sessionsWithThrash === 1 ? '' : 's'})`,
+        `  ${f.path.padEnd(44)} max ${plural(f.maxEditsInSession, 'edit')}/session (${f.totalEdits} total across ${plural(f.sessionsWithThrash, 'session')})`,
       )
     }
   }
@@ -584,12 +777,12 @@ export function formatSessionsReport(r: SessionsReport): string {
     )
     for (const [harness, h] of Object.entries(sp.byHarness)) {
       lines.push(
-        `  ${harness.padEnd(13)} ${h.sessions} sessions  wrong-val ${h.wrongValidationPct}% (comm ${h.commissionErrors}, omit ${h.omissionErrors})  median bundle read ~${formatNum(h.medianBundleTokensRead)} tok`,
+        `  ${harness.padEnd(13)} ${plural(h.sessions, 'session')}  wrong-val ${h.wrongValidationPct}% (comm ${h.commissionErrors}, omit ${h.omissionErrors})  median bundle read ~${formatNum(h.medianBundleTokensRead)} tok`,
       )
     }
     for (const [slice, sl] of Object.entries(sp.bySlice)) {
       lines.push(
-        `  slice:${slice.padEnd(14)} ${sl.sessions} sessions  wrong-val ${sl.wrongValidationPct}% (comm ${sl.commissionErrors}, omit ${sl.omissionErrors})`,
+        `  slice:${slice.padEnd(14)} ${plural(sl.sessions, 'session')}  wrong-val ${sl.wrongValidationPct}% (comm ${sl.commissionErrors}, omit ${sl.omissionErrors})`,
       )
     }
     if (sp.remarks.length > 0) {

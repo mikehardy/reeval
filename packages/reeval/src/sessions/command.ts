@@ -1,9 +1,17 @@
-// CLI command handler for `reeval sessions <init|report|to-eval|_hook>`.
+// CLI command handler for `reeval sessions <init|uninstall|report|to-eval|_hook>`.
 import type { Flags } from '../cli-spec.ts'
 import { UsageError } from '../errors.ts'
 import { fromCwd } from '../ids.ts'
 import { runHookFailOpen } from './hook.ts'
-import { formatInitOutput, initSessionHooks } from './init.ts'
+import {
+  formatInitOutput,
+  formatUninstallOutput,
+  initSessionHooks,
+  parseAgentSelection,
+  promptSessionAgents,
+  uninstallSessionHooks,
+} from './init.ts'
+import { resolveRepoRoot } from './paths.ts'
 import { buildSessionsReport, formatSessionsReport } from './report.ts'
 import { generateSessionEval } from './to-eval.ts'
 import { isSessionHarness, SESSION_HARNESSES, type SessionHarness } from './types.ts'
@@ -22,6 +30,31 @@ function sinceMs(value: string): number {
 export type SessionsIo = {
   out: (text: string) => void
   cwd: string
+  stdin?: NodeJS.ReadStream
+  stdout?: NodeJS.WriteStream
+  /** Injectable prompt hook for tests; defaults to `@clack/prompts` multiselect on TTY. */
+  promptAgents?: (
+    repoRoot: string,
+    action: 'install' | 'remove',
+  ) => Promise<SessionHarness[] | null>
+  /** Injectable TUI launcher for tests; defaults to the live Ink TUI. */
+  launchTui?: (options: {
+    cwd: string
+    sinceIso?: string
+    sinceLabel?: string
+    harness?: SessionHarness
+    specRef?: string
+    stdout?: NodeJS.WriteStream
+    stdin?: NodeJS.ReadStream
+  }) => Promise<number>
+}
+
+/** Whether `reeval sessions report` should launch the interactive live TUI. */
+export function shouldUseSessionsTui(
+  flags: Pick<Flags, 'plain' | 'json'>,
+  isTTY: boolean,
+): boolean {
+  return isTTY && !flags.plain && !flags.json
 }
 
 export async function sessionsCommand(
@@ -31,28 +64,63 @@ export async function sessionsCommand(
 ): Promise<number> {
   const [sub, ...rest] = args
   if (sub === 'init') return runInit(flags, io)
+  if (sub === 'uninstall') return runUninstall(flags, io)
   if (sub === 'report') return runReport(flags, io)
   if (sub === 'to-eval') return runToEval(flags, rest, io)
   if (sub === '_hook') return runHookFailOpen(rest[0], rest[1])
   throw new UsageError(
-    `Unknown command "sessions ${sub ?? ''}". Did you mean reeval sessions init, report or to-eval?`,
+    `Unknown command "sessions ${sub ?? ''}". Did you mean reeval sessions init, uninstall, report or to-eval?`,
   )
 }
 
-function runInit(flags: Flags, io: SessionsIo): number {
-  const harnesses: SessionHarness[] = []
-  if (flags['claude-code']) harnesses.push('claude-code')
-  if (flags.cursor) harnesses.push('cursor')
+async function resolveSelectedHarnesses(
+  flags: Flags,
+  io: SessionsIo,
+  action: 'install' | 'remove',
+): Promise<SessionHarness[] | null> {
+  const explicit = parseAgentSelection({
+    ...(flags.agent ? { agents: flags.agent } : {}),
+    all: !!flags.all,
+    claudeCode: !!flags['claude-code'],
+    cursor: !!flags.cursor,
+  })
+  if (explicit) return explicit
+
+  const isTTY = Boolean(io.stdin?.isTTY && io.stdout?.isTTY)
+  if (isTTY && !flags.yes && !flags.json) {
+    const repoRoot = resolveRepoRoot(io.cwd)
+    const prompt = io.promptAgents ?? promptSessionAgents
+    return prompt(repoRoot, action)
+  }
+
+  return [...SESSION_HARNESSES]
+}
+
+async function runInit(flags: Flags, io: SessionsIo): Promise<number> {
+  const harnesses = await resolveSelectedHarnesses(flags, io, 'install')
+  if (!harnesses || harnesses.length === 0) return 0
   const result = initSessionHooks({
     cwd: io.cwd,
-    ...(harnesses.length ? { harnesses } : {}),
+    harnesses,
     dryRun: !!flags['dry-run'],
   })
   io.out(flags.json ? JSON.stringify(result, null, 2) : formatInitOutput(result))
   return 0
 }
 
-function runReport(flags: Flags, io: SessionsIo): number {
+async function runUninstall(flags: Flags, io: SessionsIo): Promise<number> {
+  const harnesses = await resolveSelectedHarnesses(flags, io, 'remove')
+  if (!harnesses || harnesses.length === 0) return 0
+  const result = uninstallSessionHooks({
+    cwd: io.cwd,
+    harnesses,
+    dryRun: !!flags['dry-run'],
+  })
+  io.out(flags.json ? JSON.stringify(result, null, 2) : formatUninstallOutput(result))
+  return 0
+}
+
+async function runReport(flags: Flags, io: SessionsIo): Promise<number> {
   let harness: SessionHarness | undefined
   if (flags.harness !== undefined) {
     if (!isSessionHarness(flags.harness)) {
@@ -67,6 +135,19 @@ function runReport(flags: Flags, io: SessionsIo): number {
   if (flags.since !== undefined) {
     const ms = sinceMs(flags.since)
     sinceIso = new Date(Date.now() - ms).toISOString()
+  }
+
+  const isTTY = Boolean(io.stdout?.isTTY && io.stdin?.isTTY)
+  if (shouldUseSessionsTui(flags, isTTY)) {
+    const launch = io.launchTui ?? (await import('./tui.ts')).runSessionsTui
+    return launch({
+      cwd: io.cwd,
+      ...(sinceIso ? { sinceIso, sinceLabel: flags.since } : {}),
+      ...(harness ? { harness } : {}),
+      ...(flags.spec ? { specRef: flags.spec } : {}),
+      ...(io.stdout ? { stdout: io.stdout } : {}),
+      ...(io.stdin ? { stdin: io.stdin } : {}),
+    })
   }
 
   const report = buildSessionsReport({

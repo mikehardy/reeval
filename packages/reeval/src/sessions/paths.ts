@@ -7,6 +7,7 @@ import { redactSecrets } from '../redact.ts'
 import { parseCommandLine } from '../shell-commands.ts'
 
 const MAX_COMMAND_CHARS = 512
+const MAX_TITLE_CHARS = 80
 
 const toPosix = (p: string) => p.split(sep).join('/')
 
@@ -112,25 +113,41 @@ export function skillNameFromPath(relPath: string): string | undefined {
 }
 
 const PKG_RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun'])
+const SHELL_PREAMBLE = new Set([
+  'cd',
+  'pushd',
+  'popd',
+  'export',
+  'unset',
+  'set',
+  'source',
+  '.',
+  'true',
+  'pwd',
+])
 
 /** Summarizes a shell command line into its canonical program + primary subcommand for rollups. */
 export function summarizeShellProgram(command: string): string {
   const segments = parseCommandLine(command)
-  const first = segments[0]
-  if (!first) {
-    const token = command.trim().split(/\s+/)[0] ?? ''
+  const target = segments.find((seg) => !SHELL_PREAMBLE.has(seg.program)) ?? segments[0]
+  if (!target) {
+    const cleaned = command
+      .trim()
+      .replace(/^(?:(?:cd|pushd|popd)\s+[^;&|]+(?:&&|;)\s*)+/i, '')
+      .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)+/, '')
+    const token = cleaned.split(/\s+/)[0] ?? ''
     return token.slice(0, 64)
   }
-  if (PKG_RUNNERS.has(first.program)) {
-    const args = first.args.filter((a) => !a.startsWith('-'))
+  if (PKG_RUNNERS.has(target.program)) {
+    const args = target.args.filter((a) => !a.startsWith('-'))
     const sub = args[0] === 'run' || args[0] === 'exec' ? args[1] : args[0]
-    return sub ? `${first.program} ${sub}` : first.program
+    return sub ? `${target.program} ${sub}` : target.program
   }
-  if (first.program === 'git' || first.program === 'cargo' || first.program === 'go') {
-    const sub = first.args.find((a) => !a.startsWith('-'))
-    return sub ? `${first.program} ${sub}` : first.program
+  if (target.program === 'git' || target.program === 'cargo' || target.program === 'go') {
+    const sub = target.args.find((a) => !a.startsWith('-'))
+    return sub ? `${target.program} ${sub}` : target.program
   }
-  return first.program
+  return target.program
 }
 
 /** Redacts secret-looking tokens and clips a shell command before persistence. */
@@ -140,6 +157,58 @@ export function sanitizeCommand(command: string): string {
   return redacted.length > MAX_COMMAND_CHARS
     ? `${redacted.slice(0, MAX_COMMAND_CHARS - 1)}…`
     : redacted
+}
+
+/**
+ * Turns a raw user prompt into a short, single-line, secret-scrubbed thread title (<= 80 chars).
+ * Strips Cursor/Claude XML envelope tags (e.g. `<timestamp>`, `<user_query>`, `<system_reminder>`).
+ */
+export function sanitizeSessionTitle(raw: string): string | null {
+  let cleaned = raw
+    .replace(/<timestamp>[\s\S]*?<\/timestamp>/gi, ' ')
+    .replace(/<system[_-]reminder>[\s\S]*?<\/system[_-]reminder>/gi, ' ')
+    .replace(/<\/?(?:user_query|attached_files|ide_opened_file|ide_selection)>/gi, ' ')
+  // Collapse whitespace/newlines to single spaces and redact any accidental credentials.
+  cleaned = redactSecrets(cleaned.replace(/\s+/g, ' ').trim())
+  if (!cleaned) return null
+  return cleaned.length > MAX_TITLE_CHARS ? `${cleaned.slice(0, MAX_TITLE_CHARS - 1)}…` : cleaned
+}
+
+/**
+ * Synthesizes a fallback thread label from git branch and top touched repo-local directories
+ * when no prompt title was captured.
+ */
+export function synthesizeFallbackTitle(
+  gitBranch: string | null,
+  events: ReadonlyArray<{ type: string; path?: string }>,
+): string {
+  const dirCounts = new Map<string, number>()
+  const addPaths = (types: ReadonlySet<string>) => {
+    for (const e of events) {
+      if (!types.has(e.type) || !e.path) continue
+      const p = e.path.replace(/\\/g, '/')
+      if (p.startsWith('~/') || p.startsWith('/') || p.startsWith('../')) continue
+      const parts = p.split('/').filter(Boolean)
+      const dir =
+        parts.length >= 3
+          ? `${parts[0]}/${parts[1]}`
+          : parts.length === 2
+            ? (parts[0] as string)
+            : parts[0]
+      if (!dir) continue
+      dirCounts.set(dir, (dirCounts.get(dir) ?? 0) + 1)
+    }
+  }
+  addPaths(new Set(['file_edit']))
+  if (dirCounts.size === 0) addPaths(new Set(['file_read']))
+  const topDirs = [...dirCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 2)
+    .map(([dir]) => dir)
+  const parts: string[] = []
+  if (gitBranch) parts.push(gitBranch)
+  if (topDirs.length > 0) parts.push(topDirs.join(', '))
+  return parts.length > 0 ? parts.join(' · ') : 'session'
 }
 
 const VALIDATION_PATTERN =

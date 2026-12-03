@@ -65,7 +65,8 @@ export const FLAGS = {
   context: { type: 'boolean' },
   'no-cache': { type: 'boolean' },
   yes: { type: 'boolean', short: 'y' },
-  agent: { type: 'string' },
+  agent: { type: 'string', short: 'a', multiple: true },
+  plain: { type: 'boolean' },
   bare: { type: 'boolean' },
   online: { type: 'boolean' },
   offline: { type: 'boolean' },
@@ -753,19 +754,43 @@ export const COMMANDS: Record<string, CommandSpec> = {
     summary: 'Passive telemetry for interactive Claude Code and Cursor sessions',
     sub: {
       init: {
-        flags: ['claude-code', 'cursor', 'dry-run', 'json'],
+        flags: ['agent', 'all', 'yes', 'claude-code', 'cursor', 'dry-run', 'json'],
         positionals: 0,
         usage: 'sessions init',
         summary: 'Install fail-open project hooks for Claude Code and Cursor',
         options: [
-          { flags: '--claude-code', help: 'Install hooks for Claude Code only' },
-          { flags: '--cursor', help: 'Install hooks for Cursor only' },
+          {
+            flags: '-a, --agent <name>',
+            help: 'Agent(s) to configure: claude-code, cursor (repeatable or comma-separated)',
+          },
+          { flags: '--all', help: 'Configure hooks for all supported agents without prompting' },
+          { flags: '-y, --yes', help: 'Accept defaults without prompting' },
+          { flags: '--claude-code', help: 'Install hooks for Claude Code only', hidden: true },
+          { flags: '--cursor', help: 'Install hooks for Cursor only', hidden: true },
           { flags: '--dry-run', help: 'Show what would be written without modifying files' },
           { flags: '--json', help: 'Output as JSON' },
         ],
       },
+      uninstall: {
+        flags: ['agent', 'all', 'yes', 'claude-code', 'cursor', 'dry-run', 'json'],
+        positionals: 0,
+        usage: 'sessions uninstall',
+        summary: 'Remove reeval sessions hooks from Claude Code and Cursor',
+        options: [
+          {
+            flags: '-a, --agent <name>',
+            help: 'Agent(s) to remove hooks from: claude-code, cursor (repeatable or comma-separated)',
+          },
+          { flags: '--all', help: 'Remove hooks from all supported agents without prompting' },
+          { flags: '-y, --yes', help: 'Accept defaults without prompting' },
+          { flags: '--claude-code', help: 'Remove hooks from Claude Code only', hidden: true },
+          { flags: '--cursor', help: 'Remove hooks from Cursor only', hidden: true },
+          { flags: '--dry-run', help: 'Show what would be removed without modifying files' },
+          { flags: '--json', help: 'Output as JSON' },
+        ],
+      },
       report: {
-        flags: ['since', 'harness', 'spec', 'json'],
+        flags: ['since', 'harness', 'spec', 'plain', 'json'],
         positionals: 0,
         usage: 'sessions report',
         summary: 'Report context, tool, thrash and spec insights from recorded sessions',
@@ -773,6 +798,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
           { flags: '--since <duration>', help: 'Only sessions in the last duration, e.g. 7d' },
           { flags: '--harness <name>', help: 'Only claude-code or cursor' },
           { flags: '--spec <name|path>', help: 'Evaluate sessions against a telemetry spec' },
+          { flags: '--plain', help: 'Print the static text report instead of the live TUI' },
           { flags: '--json', help: 'Output as JSON' },
         ],
       },
@@ -1118,7 +1144,7 @@ function checkOne(
     else if (command === 'cloud')
       return 'reeval cloud needs a subcommand: reeval cloud secrets, provider, gateway, push or run'
     else if (command === 'sessions')
-      return 'reeval sessions needs a subcommand: reeval sessions init, report or to-eval'
+      return 'reeval sessions needs a subcommand: reeval sessions init, uninstall, report or to-eval'
   }
   const allowed = new Set<string>([...target.flags, ...GLOBAL])
   const positionals: string[] = []
