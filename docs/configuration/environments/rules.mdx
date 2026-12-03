@@ -16,7 +16,7 @@ import { defineEnvironment } from '{{ pkg }}'
 
 export const plain = defineEnvironment('plain', {})
 
-export const withRules = plain.extendEnvironment('with-rules', {
+export const withRules = plain.extend('with-rules', {
   rules: `# SDK
 Call generateText from Vercel AI SDK for model calls.
 Do not call a provider SDK directly.
@@ -33,7 +33,7 @@ An environment that extends another and sets `rules` replaces the parent's rules
 To read the rules from the `rules/sdk.md` file, set `rules` to `file('./rules/sdk.md')`. In the `evals/environments.ts` file, accept `file` from the helpers.
 
 ```ts title="evals/environments.ts"
-export const withRules = plain.extendEnvironment('with-rules', ({ file }) => ({
+export const withRules = plain.extend('with-rules', ({ file }) => ({
   rules: file('./rules/sdk.md'),
 }))
 ```

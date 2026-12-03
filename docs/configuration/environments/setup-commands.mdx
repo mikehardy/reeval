@@ -18,7 +18,7 @@ export const chatbot = defineEnvironment('chatbot', ({ git }) => ({
 }))
 ```
 
-A child made with `chatbot.extendEnvironment(...)` runs its own commands after its parent's. A command sees the environment's `env` variables, and a secret with `to: 'checks'` reaches `setup` and `c.exec()` but never the agent. For more information about secret visibility, see [Secrets](/configuration/environments/secrets).
+A child made with `chatbot.extend(...)` runs its own commands after its parent's. A command sees the environment's `env` variables, and a secret with `to: 'checks'` reaches `setup` and `c.exec()` but never the agent. For more information about secret visibility, see [Secrets](/configuration/environments/secrets).
 
 reeval snapshots the workspace after the last command, so the files `setup` writes never count as the agent's change. The time `setup` takes doesn't count against the task's `timeout`.
 

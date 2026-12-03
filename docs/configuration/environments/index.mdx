@@ -3,7 +3,7 @@ title: "Define an environment"
 description: "Give each agent harness trial the files, rules, skills, and servers it needs."
 ---
 
-Give the agent harness its files, rules, skills, and servers with `defineEnvironment()`, and derive a variant with its `.extendEnvironment()` method. For the definition, see [Environment](/reference/glossary#environment). Define environments in the `evals/environments.ts` file that `reeval init` writes.
+Give the agent harness its files, rules, skills, and servers with `defineEnvironment()`, and derive a variant with its `.extend()` method. For the definition, see [Environment](/reference/glossary#environment). Define environments in the `evals/environments.ts` file that `reeval init` writes.
 
 ## Define and use an environment
 
@@ -25,17 +25,17 @@ For more information about each environment field, see [Workspaces](/configurati
 </Step>
 <Step title="Extend an environment">
 
-In the `evals/environments.ts` file, call `.extendEnvironment()` on `page` to derive `page-production`. The child keeps the parent's fields and adds its own, so the baseline and the variant differ by one change.
+In the `evals/environments.ts` file, call `.extend()` on `page` to derive `page-production`. The child keeps the parent's fields and adds its own, so the baseline and the variant differ by one change.
 
 ```ts title="evals/environments.ts"
-export const production = page.extendEnvironment('page-production', {
+export const production = page.extend('page-production', {
   env: { NODE_ENV: 'production' },
 })
 ```
 
 A callback receives `skill`, `mcp`, `plugin`, `secret`, `file`, `directory`, and `git`, and `defineEnvironment()` accepts the same callback. Relative paths resolve against the file that calls the helper. For more information about skill sources, see [Skills](/configuration/environments/skills). For more information about plugin sources, see [`plugin.local()`](/reference/environment-helpers#pluginlocal).
 
-A child merges `files`, `env`, `skills`, `plugins`, and `mcp` with its parent's by name, and runs its `setup` commands after its parent's. A child that sets `sandbox`, `workspace`, `rules`, or `egress` replaces the parent's value. `extend` is an alias of `.extendEnvironment()`.
+A child merges `files`, `env`, `skills`, `plugins`, and `mcp` with its parent's by name, and runs its `setup` commands after its parent's. A child that sets `sandbox`, `workspace`, `rules`, or `egress` replaces the parent's value. `extend` is an alias of `.extend()`.
 
 For more information about the merge rules, see [`extend`](/reference/environment-helpers#extend).
 
@@ -49,7 +49,7 @@ import { defineEval } from '{{ pkg }}'
 import { page, production } from './environments.ts'
 
 export default defineEval({
-  compare: { control: page, variants: [production] },
+  compare: { baseline: page, variants: [production] },
   task: async (c) => {
     // ...
   },

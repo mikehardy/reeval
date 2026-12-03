@@ -44,7 +44,7 @@ egress  offline  deny-all
                  + auto: api.anthropic.com, *.anthropic.com
 ```
 
-A task or suite's `egress` option overrides the environment's, which overrides the one in the `reeval.config.ts` file or a profile, phase by phase when it sets `setup` or `agent`. A blocked request never fails the trial on its own. The agent gets a refusal, and the assertions decide what that means.
+A task or suite's `egress` option overrides the environment's, which overrides the one in the `reeval.config.ts` file or a suite, phase by phase when it sets `setup` or `agent`. A blocked request never fails the trial on its own. The agent gets a refusal, and the assertions decide what that means.
 
 ## Read blocked requests
 
@@ -57,7 +57,7 @@ npx reeval run
 Each trial's record holds its policy, the hosts it contacted, and the hosts the gateway refused. Print each trial's `egress` field from the latest run:
 
 ```bash
-npx reeval show --json | jq '.evals[].attempts[].egress'
+npx reeval show --json | jq '.evals[].trials[].egress'
 ```
 
 A refused request names the host and why it was blocked:
