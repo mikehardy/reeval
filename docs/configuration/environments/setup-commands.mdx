@@ -3,22 +3,28 @@ title: "Run setup commands"
 description: "Install dependencies or seed data in the sandbox before the agent starts."
 ---
 
-The `setup` field lists shell commands that run in the sandbox before the agent's first turn, such as installing dependencies or seeding a database. For a tool that every trial needs and that never changes, install it in the image instead. For more information about installing tools in an image, see [Toolchains](/configuration/environments/toolchains).
+The `setup` field lists shell commands that run in the sandbox before the agent's first turn, such as installing dependencies or seeding a database. The examples use acme, an example platform with an SDK. For a tool that every trial needs and that never changes, install it in the image instead. For more information about installing tools in an image, see [Toolchains](/configuration/environments/toolchains).
 
 ## Run a setup command
 
-In the `evals/environments.ts` file, add `setup` to an environment. reeval runs each command in the workspace, in order, after it has copied the repository and written `files`:
+In the `evals/environments.ts` file, add `setup` to an environment. The `starter` environment copies the starter project and the built acme SDK package from `./vendor/acme-sdk`, then installs the SDK. reeval runs each command in the workspace, in order, after it has copied the repository and written `files`:
 
 ```ts title="evals/environments.ts"
 import { defineEnvironment } from '{{ pkg }}'
 
-export const chatbot = defineEnvironment('chatbot', ({ git }) => ({
-  workspace: git('github:vercel/ai-chatbot', { ref: 'v3.1.0' }),
-  setup: ['pnpm install --frozen-lockfile'],
+/** The starter project, with `@acme/sdk` 2.0.0 installed. */
+export const starter = defineEnvironment('starter', ({ directory }) => ({
+  files: {
+    ...directory('./fixtures/starter'),
+    // directory() leaves out dist/ by default, and dist/ is the whole package here.
+    ...directory('./vendor/acme-sdk', { into: 'vendor/acme-sdk', defaultIgnores: false }),
+    '.gitignore': 'node_modules/\n',
+  },
+  setup: ['npm install --offline'],
 }))
 ```
 
-A child made with `chatbot.extend(...)` runs its own commands after its parent's. A command sees the environment's `env` variables, and a secret with `to: 'checks'` reaches `setup` and `c.exec()` but never the agent. For more information about secret visibility, see [Secrets](/configuration/environments/secrets).
+A child made with `starter.extend(...)` runs its own commands after its parent's. A command sees the environment's `env` variables, and a secret with `to: 'checks'` reaches `setup` and `c.exec()` but never the agent. For more information about secret visibility, see [Secrets](/configuration/environments/secrets).
 
 reeval snapshots the workspace after the last command, so the files `setup` writes never count as the agent's change. The time `setup` takes doesn't count against the task's `timeout`.
 
@@ -31,7 +37,7 @@ npx reeval run -v
 Each command prints one line under the `env` phase with its exit code and duration:
 
 ```text
-12:50:01 env       setup 1/1 $ pnpm install --frozen-lockfile → exit 0 · 38s
+12:50:01 env       setup 1/1 $ npm install --offline → exit 0 · 38s
 ```
 
 ## Set a timeout and directory
@@ -40,7 +46,7 @@ Each command has its own timeout, `5m` by default. To change it, or to run a com
 
 ```ts title="evals/environments.ts"
   setup: [
-    'pnpm install --frozen-lockfile',
+    'npm install --offline',
     { run: 'npx tsx migrate.ts', timeout: '10m', cwd: 'lib/db' },
   ],
 ```
@@ -55,7 +61,7 @@ Use the symptom to choose what to check and what to do next:
 
 | Symptom | Check | Next action |
 | :--- | :--- | :--- |
-| `setup step 1/1 "pnpm install --frozen-lockfile" in environment chatbot exited 1 after 38s (see setup.log)` | Open the trial's `setup.log` file in the recorded run, or the trial's trace in the `.reeval/debug` directory | Fix the command for the pinned ref it runs against. For more information about trial traces, see [Debugging](/results/inspection/debugging). |
+| `setup step 1/1 "npm install --offline" in environment starter exited 1 after 38s (see setup.log)` | Open the trial's `setup.log` file in the recorded run, or the trial's trace in the `.reeval/debug` directory | Fix the command for the pinned ref it runs against. For more information about trial traces, see [Debugging](/results/inspection/debugging). |
 | `command not found` in the message's last lines | The sandbox image lacks the tool | Add an install layer or a Dockerfile. For more information about installing tools, see [Toolchains](/configuration/environments/toolchains). |
 | `… timed out after 5m (see setup.log)` | The command needs longer than its timeout | Raise `timeout` on that command, or move the slow install into the image |
 

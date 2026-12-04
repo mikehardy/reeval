@@ -3,22 +3,32 @@ title: "Give the agent skills"
 description: "Place a skill where the agent harness loads it, and check the agent used it."
 ---
 
-You place a skill on an environment so the agent harness can load it during a trial. Each entry in `skills` comes from the `skill` helper. For more information about measuring whether a skill helped, see [Measure statistical lift against a baseline](/results/compare/lift).
+You place a skill on an environment so the agent harness can load it during a trial. Each entry in `skills` comes from the `skill` helper. For more information about measuring whether a skill helped, see [Measure statistical lift against a baseline](/results/compare/lift). The examples use acme, an example platform with an API and an SDK.
 
 ## Add a skill
 
-In the `evals/environments.ts` file, place a skill from a host directory with `skill.local()`:
+In the `evals/sdk-skill/environments.ts` file, place a skill from a host directory with `skill.local()`. `starter` is the starter project environment, and `catalog` extends it with the `fixtures/catalog/*` files: a shop backend and its failing test. `withSkill` extends `catalog` with the `acme-sdk` skill, a skill folder that teaches the acme SDK:
 
-```ts title="evals/environments.ts"
-import { defineEnvironment } from '{{ pkg }}'
+```ts title="evals/sdk-skill/environments.ts"
+import { starter } from '../environments.ts'
 
-export const math = defineEnvironment('math', ({ directory, skill }) => ({
-  files: directory('./project'),
-  skills: [skill.local('./skills/jsdoc')],
+/** The starter project with a failing `test/catalog.test.ts` and no `GET /api/catalog` yet. */
+export const catalog = starter.extend('catalog', ({ file }) => ({
+  files: {
+    'src/app.ts': file('./fixtures/catalog/app.ts'),
+    'src/catalog.ts': file('./fixtures/catalog/catalog.ts'),
+    'src/checkout.ts': file('./fixtures/catalog/checkout.ts'),
+    'test/catalog.test.ts': file('./fixtures/catalog/catalog.test.ts'),
+  },
+}))
+
+/** `catalog` plus the `acme-sdk` skill. */
+export const withSkill = catalog.extend('catalog-skill', ({ skill }) => ({
+  skills: [skill.local('../fixtures/skills/acme-sdk')],
 }))
 ```
 
-Pass `math` as a task's `environment`, as [Environments](/configuration/environments#define-and-use-an-environment) shows. To compare the environment with and without the skill, see [Measure statistical lift against a baseline](/results/compare/lift).
+Pass `catalog` as the compare baseline and `withSkill` as a variant, as [Environments](/configuration/environments#define-and-use-an-environment) shows. To compare the environment with and without the skill, see [Measure statistical lift against a baseline](/results/compare/lift).
 
 A skill directory holds a `SKILL.md` file. The frontmatter `name` is kebab-case, and `description` is required. When the frontmatter omits `name`, reeval uses the directory name. A `name` other than kebab-case, or a missing `description`, fails the trial. Quote a frontmatter value that contains `": "`.
 
@@ -30,10 +40,11 @@ Place a skill from a repository with [`skill.git`](/reference/environment-helper
 
 The `usedSkill` grader from `{{ pkg }}/graders` scores 0 when the agent never loads that skill. It passes when a tool named `skill`, `Skill`, or `load_skill` loads the name, or when the agent reads a file under `skills/<name>/`, on every agent harness.
 
-It reads every turn of the trial, after the task returns:
+It reads every turn of the trial, after the task returns. In a comparison, the baseline has no skill to load, so `weight: 0` records the grade without scoring it:
 
-```ts title="with-skill.eval.ts"
-graders: [usedSkill('jsdoc')],
+```ts title="evals/sdk-skill.eval.ts"
+// The baseline has no skill to load, so weight: 0 records the grade without scoring it.
+usedSkill('acme-sdk', { weight: 0 }),
 ```
 
 For a runnable project, see [`with-skill`](https://github.com/reeval-ai/reeval/tree/main/examples/with-skill).

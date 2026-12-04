@@ -3,26 +3,40 @@ title: "Add project rules"
 description: "Give the agent harness project instructions it reads at the start of every trial."
 ---
 
-The `rules` field holds project instructions for the agent harness. reeval writes them into the file the agent harness reads at the start of every trial, such as the `AGENTS.md` file. For more information about the file each agent harness reads, see [Rules and skills](/reference/options#rules-and-skills).
+The `rules` field holds project instructions for the agent harness. reeval writes them into the file the agent harness reads at the start of every trial: `CLAUDE.md` for Claude Code, and `AGENTS.md` for most other agent harnesses. For more information about the file each agent harness reads, see [Rules and skills](/reference/options#rules-and-skills).
 
-You extend the `plain` environment in the `evals/environments.ts` file with a variant, `with-rules`. A comparison between the baseline and the variant shows whether the rules helped.
+You extend the `plain` environment with two variants. `with-rules` sets the rules as a string, and `with-docs` reads them from a file. A comparison between `plain` and a variant shows whether the rules helped. The examples use acme, an example platform with an API and an SDK.
 
 ## Write rules
 
-In the `evals/environments.ts` file, declare the baseline and set `rules` to the instructions as a string.
+In the `evals/sdk-docs/environments.ts` file, extend `starter`, the starter project environment from [Define an environment](/configuration/environments), as `plain`. Then set `rules` to the instructions as a string.
 
-```ts title="evals/environments.ts"
-import { defineEnvironment } from '{{ pkg }}'
+```ts title="evals/sdk-docs/environments.ts"
+import { starter } from '../environments.ts'
 
-export const plain = defineEnvironment('plain', {})
+/** The starter project with the listing tests, and no `rules`. */
+export const plain = starter.extend('plain', ({ file }) => ({
+  files: {
+    'package.json': file('./fixtures/package.json'),
+    'test/listing.test.ts': file('./fixtures/listing.test.ts'),
+  },
+}))
 
+/** `rules` as a string. */
 export const withRules = plain.extend('with-rules', {
-  rules: `# SDK
-Call generateText from Vercel AI SDK for model calls.
-Do not call a provider SDK directly.
+  rules: `# Acme
+Call the Acme API through @acme/sdk.
+Do not call fetch directly.
 `,
 })
+
+/** `rules` from a file: the SDK README, read when the trial starts. */
+export const withDocs = plain.extend('with-docs', ({ file }) => ({
+  rules: file('../fixtures/docs/sdk.md'),
+}))
 ```
+
+`file()` resolves a path against the file that calls it, here `evals/sdk-docs/environments.ts`. So `./fixtures/listing.test.ts` is the `evals/sdk-docs/fixtures/listing.test.ts` file, and `../fixtures/docs/sdk.md` is the `evals/fixtures/docs/sdk.md` file. `plain` adds the listing tests to the starter project.
 
 After reeval prepares the workspace, it writes the rules file to the workspace root and replaces a rules file the repository holds. The agent harness loads the rules file. The prompt does not name that file.
 
@@ -30,20 +44,20 @@ An environment that extends another and sets `rules` replaces the parent's rules
 
 ## Load rules from a file
 
-To read the rules from the `rules/sdk.md` file, set `rules` to `file('./rules/sdk.md')`. In the `evals/environments.ts` file, accept `file` from the helpers.
+To read the rules from a file, set `rules` to `file('../fixtures/docs/sdk.md')`. The file holds the README of `@acme/sdk`. In the `evals/sdk-docs/environments.ts` file, accept `file` from the helpers.
 
-```ts title="evals/environments.ts"
-export const withRules = plain.extend('with-rules', ({ file }) => ({
-  rules: file('./rules/sdk.md'),
+```ts title="evals/sdk-docs/environments.ts"
+export const withDocs = plain.extend('with-docs', ({ file }) => ({
+  rules: file('../fixtures/docs/sdk.md'),
 }))
 ```
 
-reeval resolves the path against the `evals/environments.ts` file. reeval reads the `rules/sdk.md` file when the trial starts, so the next run uses edits to that file without a change to the environment.
+reeval resolves the path against the `evals/sdk-docs/environments.ts` file. reeval reads the `fixtures/docs/sdk.md` file when the trial starts, so the next run uses edits to that file without a change to the environment.
 
-To check that reeval wrote the rules, grade the `AGENTS.md` file with the `hasFile` grader from `{{ pkg }}/graders`.
+To check that reeval wrote the rules, grade the rules file with the `hasFile` grader from `{{ pkg }}/graders`. Claude Code reads `CLAUDE.md`:
 
 ```ts title="evals/rules.eval.ts"
-graders: [hasFile('AGENTS.md', 'generateText')],
+graders: [hasFile('CLAUDE.md', '@acme/sdk')],
 ```
 
 For the values `rules` accepts, see [the `rules` field](/reference/environment-helpers#environmentspec). For runnable projects, see [`with-rules`](https://github.com/reeval-ai/reeval/tree/main/examples/with-rules), and [`with-rules-ab`](https://github.com/reeval-ai/reeval/tree/main/examples/with-rules-ab) for two rules files compared.

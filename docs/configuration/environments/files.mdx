@@ -3,7 +3,7 @@ title: "Place files"
 description: "Give the agent the files a task starts from."
 ---
 
-You set `files` on an environment to put source in the workspace before the agent starts. A destination path is relative to the workspace, uses forward slashes, and never contains `..`. To write into the home directory, start a path with `~/`.
+You set `files` on an environment to put source in the workspace before the agent starts. A destination path is relative to the workspace, uses forward slashes, and never contains `..`. To write into the home directory, start a path with `~/`. The examples use acme, an example platform with an SDK.
 
 ## Write a file
 
@@ -14,24 +14,27 @@ In the `evals/environments.ts` file, define the environment:
 ```ts title="evals/environments.ts"
 import { defineEnvironment } from '{{ pkg }}'
 
-export const csv = defineEnvironment('csv', ({ directory, file }) => ({
+/** The starter project, with `@acme/sdk` 2.0.0 installed. */
+export const starter = defineEnvironment('starter', ({ directory }) => ({
   files: {
-    ...directory('./project', { glob: ['!NOTES.md'] }),
-    'data/people.csv': file('./data/people.csv'),
+    ...directory('./fixtures/starter'),
+    // directory() leaves out dist/ by default, and dist/ is the whole package here.
+    ...directory('./vendor/acme-sdk', { into: 'vendor/acme-sdk', defaultIgnores: false }),
     '.gitignore': 'node_modules/\n',
   },
+  setup: ['npm install --offline'],
 }))
 ```
 
-The `.gitignore` entry writes that string to the workspace. For a runnable project, see [`with-fixture`](https://github.com/reeval-ai/reeval/tree/main/examples/with-fixture).
+`./fixtures/starter` is the starter project, and `./vendor/acme-sdk` is the built acme SDK package. The `.gitignore` entry writes that string to the workspace. The `setup` entry installs the vendored SDK. For more information about `setup`, see [Setup commands](/configuration/environments/setup-commands). For a runnable project, see [`with-fixture`](https://github.com/reeval-ai/reeval/tree/main/examples/with-fixture).
 
 ## Copy a host file
 
-When the content already exists on the host, pass a host path to `file`, as the `data/people.csv` entry does. A relative path resolves from the file that calls `file`. reeval uses an absolute path as given.
+When the content already exists on the host, pass a host path to `file`, as the `~/checks/call.mjs` entry below does. A relative path resolves from the file that calls `file`. reeval uses an absolute path as given.
 
-A destination that starts with `~/` goes in the home directory, outside the workspace and its diff:
+A destination that starts with `~/` goes in the home directory, outside the workspace and its diff. This separate, small example copies a check script to `~/checks/call.mjs`:
 
-```ts title="with-multi-turn.eval.ts"
+```ts title="environments.ts"
 files: {
   ...directory('./project'),
   '~/checks/call.mjs': file('./checks/call.mjs'),
@@ -40,11 +43,11 @@ files: {
 
 ## Copy a directory
 
-Pass a host directory to `directory` to copy the files in it, as the `./project` entry does. Here `glob` leaves out the maintainer notes in `NOTES.md`.
+Pass a host directory to `directory` to copy the files in it, as the `./fixtures/starter` entry does. To filter the files, pass `glob`, such as `directory('./fixtures/starter', { glob: ['!NOTES.md'] })`, which leaves out `NOTES.md`.
 
-To copy into a subdirectory, pass `into`, such as `directory('./fixtures', { into: 'src' })`. `into` is the destination directory. A value that starts with `~/` places the files under the home directory. `into` uses forward slashes and doesn't contain `..`.
+To copy into a subdirectory, pass `into`, as the `vendor/acme-sdk` entry does. `into` is the destination directory. A value that starts with `~/` places the files under the home directory. `into` uses forward slashes and doesn't contain `..`.
 
-By default, `directory` leaves out paths such as the `node_modules/` directory, and always leaves out the `.git` directory. A later entry in `files` replaces a copied file. For more information about pattern order, anchoring, and the default ignores, see [the directory helper](/reference/environment-helpers#directory).
+By default, `directory` leaves out paths such as the `node_modules/` directory, and always leaves out the `.git` directory. Pass `defaultIgnores: false` to keep the others, as the second `directory` entry does for the `dist/` directory of the SDK. A later entry in `files` replaces a copied file. For more information about pattern order, anchoring, and the default ignores, see [the directory helper](/reference/environment-helpers#directory).
 
 ## Reference
 
