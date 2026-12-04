@@ -3,14 +3,14 @@ title: "Trial context reference"
 description: "c is the trial context: it sends prompts on the harness session and returns each finished turn."
 ---
 
-`c` is the trial context the evaluation body receives, for one cell and one run. The sandbox and the harness session start on the first call that needs them.
+`c` is the trial context the evaluation body receives, for one cell and one run. The sandbox and the harness session start on the first call that needs them. The examples use acme, an example platform with an API, a CLI, an MCP server and an SDK.
 
 ## `c.send()`
 
 `c.send(prompt)` sends the next prompt on the trial's harness session and returns the finished `Turn`.
 
 ```ts
-const turn = await c.send('Add a Vitest test for getUserId.')
+const turn = await c.send('Add a test for a declined payment to test/declined.test.ts.')
 ```
 
 <Property name="prompt" type="string" required>
@@ -176,7 +176,7 @@ For more information about the cascaded defaults, see [the `capture` option](/re
 `c.readFile(path)` returns the text of a file in the sandbox, or `null` when there is no such file.
 
 ```ts
-const source = await c.readFile('src/user.test.ts')
+const pkg = await c.readFile('package.json')
 ```
 
 <Property name="path" type="string" required>
@@ -188,7 +188,7 @@ const source = await c.readFile('src/user.test.ts')
 `c.writeFile(path, contents)` writes a file into the sandbox and creates its directories.
 
 ```ts
-await c.writeFile('src/note.ts', 'export const hint = "Cover getUserId."\n')
+await c.writeFile('NOTES.md', 'Cover the declined payment case first.\n')
 ```
 
 <Property name="path" type="string" required>
@@ -206,7 +206,7 @@ A workspace file this call wrote stays out of `diff` until something changes it.
 `c.observe(name, value)` records a value about the trial that never affects its outcome. A trial observes at most 50 names, and a call that breaks a limit throws, failing the trial like any other error in its body.
 
 ```ts
-c.observe('deps', Object.keys(JSON.parse(pkg).dependencies))
+c.observe('deps', Object.keys(JSON.parse(pkg ?? '{}').dependencies ?? {}))
 ```
 
 <Property name="name" type="string" required>
@@ -222,7 +222,7 @@ c.observe('deps', Object.keys(JSON.parse(pkg).dependencies))
 `c.turns` lists every turn `c.send()` has returned, oldest first.
 
 ```ts
-const first = c.turns[0]
+c.observe('turn-1-reply', c.turns[0]?.text ?? null)
 ```
 
 <Property name="turns" type="readonly Turn[]" required>
@@ -243,9 +243,9 @@ const response = await fetch(url, { signal: c.signal })
 
 ## `c.trial`
 
-`c.trial` names this trial's cell and run number.
+`c.trial` names this trial's cell and run number. This separate, small example reads the cell's role and variant:
 
-```ts
+```ts title="example.eval.ts"
 const { role, variant } = c.trial.cell
 ```
 
@@ -291,9 +291,9 @@ For more information about the same cell on the saved run, see [Run record](/ref
 
 ## `Turn`
 
-A `Turn` is the frozen value `c.send()` returns.
+A `Turn` is the frozen value `c.send()` returns. This separate, small example lists the files a turn changed:
 
-```ts
+```ts title="example.eval.ts"
 const changed = turn.diff.files.map((file) => file.path)
 ```
 

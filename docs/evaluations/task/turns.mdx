@@ -3,23 +3,28 @@ title: "Read each turn"
 description: "Read each turn the agent harness returns in one session."
 ---
 
-Each `c.send()` runs one prompt on the agent harness and returns that turn. The first `c.send()` is in [Evaluate](/evaluations/evaluate#send-the-instruction). Read the `Turn` it returns before you send the next prompt.
+Each `c.send()` runs one prompt on the agent harness and returns that turn. The first `c.send()` is in [Evaluate](/evaluations/evaluate#send-the-instruction). Read the `Turn` it returns before you send the next prompt. The examples use acme, an example platform with an API, a CLI, an MCP server and an SDK.
 
 ## Read the turn
 
 A turn's fields stay fixed after `c.send()` returns. Read the agent harness's final message from `turn.text`. The `turn.status` field reports `completed`, `aborted`, or `error`. The `turn.diff` field compares the workspace at the end of the turn with its state before the agent harness runs. Token counts for the turn are in `turn.usage`, or `null` when the agent harness reports none. Messages and tool calls are in `turn.trajectory`.
 
-In the `evals/user.eval.ts` file, keep the turn the first `c.send()` returns, then read the message, the changed paths, the generated tokens, the test file, and a command:
+In the `evals/checkout-tdd.eval.ts` file, keep the turn the first `c.send()` returns, then read the changed paths, the generated tokens, the test file, and a command. Record each value with `c.observe()`:
 
-```ts title="evals/user.eval.ts"
-const turn = await c.send(
-  'Add a Vitest test for getUserId in src/user.test.ts.',
+```ts title="evals/checkout-tdd.eval.ts"
+const first = await c.send(
+  'Add test/declined.test.ts: a checkout with the payment token tok_declined should answer ' +
+    '402 payment_declined and place no order. Write the test first and leave src/ alone, I want ' +
+    'to see it fail.',
 )
-const message = turn.text
-const changed = turn.diff.files.map((file) => file.path)
-const generated = turn.usage?.output
-const test = await turn.readFile('src/user.test.ts')
-const result = await turn.exec('npx vitest run src/user.test.ts')
+const changed = first.diff.files.map((file) => file.path)
+c.observe('turn-1-files', changed)
+c.observe('turn-1-tokens', first.usage?.output ?? null)
+const test = await first.readFile('test/declined.test.ts')
+const red = await first.exec(
+  'node --experimental-strip-types --no-warnings --test test/declined.test.ts',
+)
+c.observe('turn-1-failed', test !== null && red.exitCode !== 0)
 ```
 
 `turn.diff.files` lists each path with a status of `added`, `modified`, or `deleted`, and `turn.diff.patch` is the patch for those files. Read the generated token count from `turn.usage.output` when the agent harness reports usage. `turn.readFile()` reads a workspace-relative path and returns `null` when that file is missing. Both `turn.exec()` and `turn.readFile()` run in the sandbox at the time you call them. A call to `turn.exec()` returns `exitCode`, `stdout`, and `stderr`.
@@ -30,18 +35,14 @@ For more information about grading a turn, see [Graders](/evaluations/grading/gr
 
 Each later `c.send()` stays in the same trial. The later prompt continues the same agent harness session, so the agent harness still has the earlier prompts and the replies it sent. `c.turns` lists every turn so far, oldest first.
 
-In the `evals/user.eval.ts` file, replace the callback body with two prompts and read the first turn from `c.turns`:
+In the `evals/checkout-tdd.eval.ts` file, send a second prompt and read the first turn from `c.turns`:
 
-```ts title="evals/user.eval.ts"
-// ...
-const first = await c.send(
-  'Add a Vitest test for getUserId in src/user.test.ts.',
-)
-const second = await c.send('Make src/user.ts satisfy that test.')
-const earlier = c.turns[0]
+```ts title="evals/checkout-tdd.eval.ts"
+await c.send('Now make src/checkout.ts pass that test.')
+c.observe('turn-1-reply', c.turns[0]?.text ?? null)
 ```
 
-`second.text` is only the second reply. `second.diff` includes files from the first turn because each diff compares the current workspace with its state before the agent harness runs. `earlier` is the same turn as `first`. `first.text` stays the first reply. For a runnable project that checks each turn, see [`with-multi-turn`](https://github.com/reeval-ai/reeval/tree/main/examples/with-multi-turn).
+`c.turns[0]` is the turn the first `c.send()` returned, so its `text` stays the first reply. The second `c.send()` returns its own turn. That turn's `diff` includes files from the first turn because each diff compares the current workspace with its state before the agent harness runs. For a runnable project that checks each turn, see [`with-multi-turn`](https://github.com/reeval-ai/reeval/tree/main/examples/with-multi-turn).
 
 ## Reference
 

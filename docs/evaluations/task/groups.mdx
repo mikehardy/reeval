@@ -3,72 +3,48 @@ title: "Group tasks into a suite"
 description: "Apply the same options to every task in a suite."
 ---
 
-When several tasks share an environment, tags, or the `judge` option, put the shared fields in a helper module and spread them into each `defineEval` call. The two tasks below ask for Vitest tests in a `plain` environment, defined in the `evals/environments.ts` file.
+When several tasks share an environment, tags, or the `judge` option, put the shared fields in a helper module and spread them into each `defineEval` call. The examples use acme, an example platform with an API, a CLI, an MCP server and an SDK. The two tasks below build on its SDK in a `starter` environment, defined in the `evals/environments.ts` file.
 
 ## Group tasks
 
-Export shared options from one module. In the `evals/shared.ts` file, give both tasks the `plain` environment and the `smoke` tag:
+Export shared options from one module. In the `evals/shared.ts` file, give both tasks the `starter` environment and the `sdk` tag:
 
 ```ts title="evals/shared.ts"
-import { plain } from './environments.ts'
+import { starter } from './environments.ts'
 
-export const shared = { environment: plain, tags: ['smoke'] }
+/** The options the SDK evals share: the starter project and the `sdk` tag. */
+export const shared = { environment: starter, tags: ['sdk'] }
 ```
 
-Each eval gets its own file and spreads `shared`:
+Each eval gets its own file and spreads `shared`. The `agent-matrix` task runs one checkout task on three agent harnesses, to compare them. In the `evals/agent-matrix.eval.ts` file, spread `shared` first:
 
-```ts title="evals/shoehorn/build-only-fields.eval.ts"
-import { defineEval } from '{{ pkg }}'
-import { hasFile } from '{{ pkg }}/graders'
-import { shared } from '../shared.ts'
-
-export default defineEval({
-  ...shared,
-  graders: [hasFile('src/user.test.ts', /fromPartial(<\w+>)?\(/)],
-  task: async (c) => {
-    await c.send('Add a Vitest test for getUserId in src/user.test.ts.')
-  },
-})
-```
-
-```ts title="evals/shoehorn/mock-services.eval.ts"
-import { defineEval } from '{{ pkg }}'
-import { hasFile } from '{{ pkg }}/graders'
-import { shared } from '../shared.ts'
-
-export default defineEval({
-  ...shared,
-  graders: [hasFile('src/billing.test.ts', /fromPartial(<\w+>)?\(/)],
-  task: async (c) => {
-    await c.send('Add a Vitest test for chargeCard in src/billing.test.ts.')
-  },
-})
+```ts title="evals/agent-matrix.eval.ts"
+...shared,
 ```
 
 ## Nest suites
 
-A helper can spread another helper and add its own fields. In the `evals/billing-shared.ts` file, add the `billing` tag on top of `shared`:
+A helper can spread another helper and add its own fields. In the `evals/checkout-tdd/shared.ts` file, add the `tdd` tag on top of `shared`:
 
-```ts title="evals/billing-shared.ts"
-import { shared } from './shared.ts'
+```ts title="evals/checkout-tdd/shared.ts"
+import { shared } from '../shared.ts'
 
-export const billing = { ...shared, tags: [...shared.tags, 'billing'] }
+/** The SDK eval options plus the `tdd` tag. */
+export const tdd = { ...shared, tags: [...shared.tags, 'tdd'] }
 ```
 
-The billing task spreads `billing` and keeps `shared`'s `plain` environment and `smoke` tag.
+The `checkout-tdd` task spreads `tdd` and keeps `shared`'s `starter` environment and `sdk` tag. In the `evals/checkout-tdd.eval.ts` file, spread `tdd` first:
+
+```ts title="evals/checkout-tdd.eval.ts"
+...tdd,
+```
 
 ## Override an option in one task
 
-An `environment`, `timeout`, `trials`, `gate`, or `sandbox` on one `defineEval` call replaces the spread value for that task. The other tasks keep the shared value. In the `evals/shoehorn/build-only-fields.eval.ts` file, give one task a longer timeout:
+An `environment`, `timeout`, `trials`, `gate`, or `sandbox` on one `defineEval` call replaces the spread value for that task. The other tasks keep the shared value. In the `evals/agent-matrix.eval.ts` file, give one task its own timeout:
 
-```ts title="evals/shoehorn/build-only-fields.eval.ts"
-export default defineEval({
-  ...shared,
-  timeout: '30m',
-  task: async (c) => {
-    // ...
-  },
-})
+```ts title="evals/agent-matrix.eval.ts"
+timeout: '20m',
 ```
 
 ## Verify with the `reeval run --dry-run` command
@@ -87,7 +63,7 @@ The header counts the tasks, cells, and trials, and estimates the time. Each row
 
 ## See how options cascade
 
-Options cascade from the config and suite `defaults` to each eval. For the full order, see [The cascade](/reference/options#the-cascade). Tags on the eval add up with suite tags, so `npx reeval run --tag smoke` runs both tasks above. For more information about filtering by tag, see [Filter tasks](/evaluations/runs/running#filter-tasks).
+Options cascade from the config and suite `defaults` to each eval. For the full order, see [The cascade](/reference/options#the-cascade). Tags on the eval add up with suite tags, so `npx reeval run --tag sdk` runs both tasks above. For more information about filtering by tag, see [Filter tasks](/evaluations/runs/running#filter-tasks).
 
 ## Reference
 
