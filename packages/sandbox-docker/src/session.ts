@@ -135,7 +135,7 @@ export type SessionOptions = {
 
 const hostCpus = new Map<Engine, Promise<number | undefined>>()
 /** Docker refuses `--cpus` above the host's count, so cap it there. */
-async function cpuLimit(cpus: number, engine: Engine = 'docker'): Promise<string> {
+export async function cpuLimit(cpus: number, engine: Engine = 'docker'): Promise<string> {
   let known = hostCpus.get(engine)
   if (!known) {
     known = dockerCapacity(engine).then(

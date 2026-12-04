@@ -86,11 +86,64 @@ const field = (labels: string) => `{{index ${labels} "${LABEL.owner}"}}`
  * reeval killed outright (`SIGKILL`, the OOM killer, a CI job's cancel) left running until its
  * lifetime ran out. A label the container only inherited from its image (reeval commits its baked
  * images from a session's container) names no owner, and one whose image can't be read is kept.
- * Returns the ids it removed.
+ * Then removes the service networks such a process left. Returns the container ids it removed.
  */
 export async function removeOrphans(
   engine: LocalEngine = 'docker',
-  options: { space?: string; alive?: (pid: number, start?: string) => boolean } = {},
+  options: OrphanOptions = {},
+): Promise<string[]> {
+  const removed = await removeOrphanContainers(engine, options)
+  await removeOrphanNetworks(engine, options)
+  return removed
+}
+
+type OrphanOptions = { space?: string; alive?: (pid: number, start?: string) => boolean }
+
+/**
+ * Removes the `reeval-net-*` networks on `engine` whose {@link LABEL.owner} process in this pid
+ * space has exited. One a container still uses stays. Returns the ids it removed.
+ */
+export async function removeOrphanNetworks(
+  engine: LocalEngine = 'docker',
+  options: OrphanOptions = {},
+): Promise<string[]> {
+  const { space = pidSpace(), alive = pidAlive } = options
+  const listed = await docker(
+    [
+      'network',
+      'ls',
+      '-q',
+      '--no-trunc',
+      '--filter',
+      `label=${LABEL.owner}`,
+      '--filter',
+      'name=reeval-net-',
+    ],
+    { engine },
+  )
+  const ids =
+    listed.exitCode === 0 ? listed.stdout.toString('utf8').split(/\s+/).filter(Boolean) : []
+  if (!ids.length) return []
+  const inspected = await docker(
+    ['network', 'inspect', '--format', `{{.Id}}\t${field('.Labels')}`, ...ids],
+    { engine },
+  )
+  const orphans = inspected.stdout
+    .toString('utf8')
+    .split('\n')
+    .map((line) => line.trim().split('\t'))
+    .filter(([id, owner]) => id && owner && ownerGone(owner, space, alive))
+    .map(([id]) => id as string)
+  const removed: string[] = []
+  for (const id of orphans) {
+    if ((await docker(['network', 'rm', id], { engine })).exitCode === 0) removed.push(id)
+  }
+  return removed
+}
+
+async function removeOrphanContainers(
+  engine: LocalEngine,
+  options: OrphanOptions,
 ): Promise<string[]> {
   const { space = pidSpace(), alive = pidAlive } = options
   const listed = await docker(['ps', '-aq', '--no-trunc', '--filter', `label=${LABEL.owner}`], {

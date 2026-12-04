@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, type Hash } from 'node:crypto'
 import { lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -923,6 +923,18 @@ export const REEVAL_BASE_ARG = 'REEVAL_BASE'
 export const usesReevalBase = (dockerfile: string) =>
   new RegExp(`\\$\\{?${REEVAL_BASE_ARG}\\b`).test(readFileSync(dockerfile, 'utf8'))
 
+/** Adds every {@link contextFiles} file of `context` to `hash`: its path, executable bit and content or link target. */
+export function hashContext(hash: Hash, context: string, dockerfile: string): Hash {
+  for (const path of contextFiles(context, dockerfile)) {
+    const full = join(context, path)
+    const stat = lstatSync(full)
+    hash.update(`${path}\0${stat.mode & 0o111 ? 'x' : '-'}\0`)
+    hash.update(stat.isSymbolicLink() ? readlinkSync(full) : readFileSync(full))
+    hash.update('\0')
+  }
+  return hash
+}
+
 /**
  * The tag of a `docker({ dockerfile })` build for a harness: a hash of the Dockerfile, every file
  * of its build context (its directory, less `.dockerignore`) and, for a Dockerfile `FROM
@@ -940,14 +952,7 @@ export function dockerfileTag(
   const context = dirname(dockerfile)
   const base = usesReevalBase(dockerfile) ? (baseKey ?? reevalImageKey(harness, recipe)) : ''
   const hash = createHash('sha256').update(`${REEVAL_BASE_ARG}=${base}\0`)
-  for (const path of contextFiles(context, dockerfile)) {
-    const full = join(context, path)
-    const stat = lstatSync(full)
-    hash.update(`${path}\0${stat.mode & 0o111 ? 'x' : '-'}\0`)
-    hash.update(stat.isSymbolicLink() ? readlinkSync(full) : readFileSync(full))
-    hash.update('\0')
-  }
-  const digest = hash.digest('hex')
+  const digest = hashContext(hash, context, dockerfile).digest('hex')
   const name = slugify(
     basename(dockerfile) === 'Dockerfile' ? basename(context) : basename(dockerfile),
     40,
