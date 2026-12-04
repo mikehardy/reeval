@@ -3,71 +3,97 @@ title: "Test a CLI"
 description: "See whether an agent harness runs a CLI and its result works."
 ---
 
-You test a CLI by installing it on the sandbox image, giving the agent harness an instruction that uses it, and checking the result. The sample uses `jq`. For a runnable project, see [`with-docker-install`](https://github.com/reeval-ai/reeval/tree/main/examples/with-docker-install).
+You test a CLI by installing it in the project, giving the agent harness an instruction that uses it, and checking the result. The examples use acme, an example platform with an API and a CLI. The `acme` CLI lists products from the hosted API, and the agent harness pipes its output through `jq`. For a runnable project, see [`with-docker-install`](https://github.com/reeval-ai/reeval/tree/main/examples/with-docker-install).
 
 ## Install and check the CLI
 
 <Steps>
-<Step title="Add the CLI to the image">
+<Step title="Install the CLI and add jq to the image">
 
-In the `evals/cli.eval.ts` file, define an environment that installs the CLI on the sandbox image and copies in the files the agent harness starts from:
+In the `evals/environments.ts` file, define a project with the `acme` CLI installed in `node_modules`. The `setup` step runs `npm install --offline`:
 
-```ts title="evals/cli.eval.ts"
-import { defineEnvironment, defineEval, EvalError } from '{{ pkg }}'
-import { observed } from '{{ pkg }}/graders'
-import { docker } from '{{ pkg }}/sandbox'
+```ts title="evals/environments.ts"
+import { defineEnvironment } from '{{ pkg }}'
 
-// jq is baked onto reeval's image once, and the image is cached by the
-// exact command list.
-const withJq = defineEnvironment('jq', ({ directory }) => ({
-  files: directory('./project'),
-  sandbox: docker({
-    install: [
-      'apt-get update && apt-get install -y --no-install-recommends jq' +
-        ' && rm -rf /var/lib/apt/lists/*',
-    ],
-  }),
+/** A project with the `acme` CLI installed in `node_modules`. */
+export const acmeCli = defineEnvironment('acme-cli-project', ({ directory }) => ({
+  files: { ...directory('./fixtures/cli'), '.gitignore': 'node_modules/\n' },
+  setup: ['npm install --offline'],
 }))
 ```
 
-Before any trial starts, reeval builds this `install` layer on the sandbox image if it is missing, so every trial has the CLI. For more information about adding a tool to the image, see [Add toolchains](/configuration/environments/toolchains).
+In the `evals/cli-orders/environments.ts` file, extend it with a sandbox image that has `jq`, and an `egress` allow list of the API host:
 
-The `project/orders.json` file has five orders, and two of them have a total over 100.
+```ts title="evals/cli-orders/environments.ts"
+import { docker } from '{{ pkg }}/sandbox'
+import { acmeCli } from '../environments.ts'
+
+const jq =
+  'apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*'
+
+/** `acmeCli` on an image with `jq`, and no network but the Acme API. */
+export const orders = acmeCli.extend('acme-cli-orders', {
+  sandbox: docker({ install: [jq] }),
+  egress: { allow: ['acme-api.invertase.workers.dev'] },
+})
+```
+
+Before any trial starts, reeval builds this `install` layer on the sandbox image if it is missing, so every trial has `jq`. The image is cached by the exact command list. For more information about adding a tool to the image, see [Add toolchains](/configuration/environments/toolchains). For more information about `egress`, see [Restrict sandbox egress](/configuration/environments/egress).
+
+The project talks to the hosted acme API, which holds products, two of them out of stock.
 
 </Step>
 <Step title="Write the instruction and the assertions">
 
-In the `evals/cli.eval.ts` file, write the instruction that uses the CLI and check its result:
+In the `evals/cli-orders.eval.ts` file, write the instruction that uses the CLI and check its result:
 
-```ts title="evals/cli.eval.ts"
+```ts title="evals/cli-orders.eval.ts"
+import { allPass, defineEval, EvalError, shellCommands } from '{{ pkg }}'
+import { observed, ran } from '{{ pkg }}/graders'
+import { orders } from './cli-orders/environments.ts'
+
 export default defineEval({
-  environment: withJq,
-  graders: [observed('count', (out) => out === '2')],
+  environment: orders,
+  gate: allPass(),
+  graders: [
+    observed('count', (out) => out === '2'),
+    // weight: 0 records the grade without scoring it: an oracle makes no tool calls, so it cannot pass this.
+    ran({ program: 'acme' }, { weight: 0 }),
+  ],
   task: async (c) => {
-    await c.send(
-      'Write count.sh, a bash script that prints how many orders in ' +
-        'orders.json have a total over 100, using jq.',
-    )
-
     if ((await c.exec('jq --version')).exitCode !== 0) {
       throw new EvalError({ reason: 'the image has no jq' })
     }
-    c.observe('count', (await c.exec('bash count.sh')).stdout.trim())
+    const env = {
+      ACME_BASE_URL: 'https://acme-api.invertase.workers.dev',
+      ACME_API_KEY: `acme_test_${crypto.randomUUID()}`,
+    }
+
+    await c.send(
+      'The acme CLI is installed in this project. ' +
+        `Use ACME_BASE_URL=${env.ACME_BASE_URL} and ACME_API_KEY=${env.ACME_API_KEY}. ` +
+        'Write out-of-stock.sh, a bash script that prints how many products are out of stock, ' +
+        'with `npx acme products list --json` and jq.',
+    )
+
+    const script = await c.exec('bash out-of-stock.sh', { env })
+    c.observe('count', script.stdout.trim())
+    c.observe('acme-runs', shellCommands(c).filter((r) => r.program === 'acme').length)
   },
 })
 ```
 
-`c.exec` runs a command in the sandbox after `c.send` returns. The task confirms the image has `jq`, and throws an `EvalError`, which fails the trial, when it doesn't. The task observes what the agent harness's script prints, and the `observed` grader compares it with the expected count. For more information about `c.exec` and graders, see [Graders](/evaluations/grading/graders).
+The task confirms the image has `jq` before it sends anything, and throws an `EvalError`, which fails the trial, when it doesn't. Each trial makes its own API key, `acme_test_` and a random UUID, and gives it to the agent harness in the prompt, so each trial starts from the seed data. `c.exec` runs a command in the sandbox after `c.send` returns, here with the same key in `env`. The task observes what the agent harness's script prints, and the `observed` grader compares it with the expected count of 2. For more information about `c.exec` and graders, see [Graders](/evaluations/grading/graders).
 
-To check the commands the agent harness ran during the turn, use the `ran` grader. For more information, see [Graders](/evaluations/grading/graders#grade-files-and-commands).
+The `ran` grader counts the shell commands that ran the `acme` program. `weight: 0` records the count without scoring it, so the score depends on the `count` alone. For more information, see [Graders](/evaluations/grading/graders#grade-files-and-commands).
 
 </Step>
 <Step title="Run the task">
 
-From the project root, run the task in the `evals/cli.eval.ts` file. The command uses the agent harness named in the `reeval.config.ts` file:
+From the project root, run the task in the `evals/cli-orders.eval.ts` file. The command uses the agent harness named in the `reeval.config.ts` file:
 
 ```bash
-npx reeval run cli
+npx reeval run cli-orders
 ```
 
 When the `observed` grader passes, the task scores 100%, and its block lists the observed `count`. For more information about the outcomes and the tally, see [Read a run's output](/results/output).
@@ -75,13 +101,13 @@ When the `observed` grader passes, the task scores 100%, and its block lists the
 </Step>
 <Step title="Check the install layer">
 
-List the sandbox images with `reeval image build --dry-run`. The install layer sits on top of the agent harness's image. This capture is from after the first run built it:
+List the task's sandbox images with `reeval image build cli-orders --dry-run`. The install layer sits on top of the agent harness's image. This capture is from after the first run built it:
 
 ```text
 images  1 sandbox image (nothing built: --dry-run)
-docker+0ab0e263 · cursor + install · 1 eval
-  ✓ base               reeval-sandbox:cursor-0.1.9  (ready: built (3fa1c0ba62b4))
-  ✓ install 1 command  reeval-install:1d7d61958ab1a130  (ready: built (15642b46f47f))
+docker+0ab0e263 · claude-code + install · 1 eval
+  ✓ base               reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (ready: built (3fa1c0ba62b4))
+  ✓ install 1 command  reeval-install:f65055d60563f300  (ready: built (15642b46f47f))
 ```
 
 Any edit to the command list builds a new layer. Install commands never see secrets or the workspace; put per-trial steps in the environment's `setup`. For more information, see [Run setup commands](/configuration/environments/setup-commands).

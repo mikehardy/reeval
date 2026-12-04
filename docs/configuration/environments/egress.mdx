@@ -3,33 +3,39 @@ title: "Restrict sandbox egress"
 description: "Limit which hosts the sandbox reaches, and see what was blocked."
 ---
 
-The `egress` option sets which hosts the sandbox can reach. The default is `'proxy'`: any host over HTTP, HTTPS and WebSockets, through the egress gateway, which records each request. The proxy variables, `NODE_USE_ENV_PROXY` included, send Node's `fetch`, `http`, `https` and `WebSocket` there. Set `'deny-all'` to block every host except automatic hosts, or `{ allow: [...] }` to allow selected hosts in addition to them. Brokered agent harness credentials and secrets with `hosts` stay on the host either way, but a secret without `hosts` is in the sandbox as its real value. For more information, see [Secrets](/configuration/environments/secrets#keep-api-keys-on-the-host).
+The examples use acme, an example platform with an API and a CLI. The `egress` option sets which hosts the sandbox can reach. The default is `'proxy'`: any host over HTTP, HTTPS and WebSockets, through the egress gateway, which records each request. The proxy variables, `NODE_USE_ENV_PROXY` included, send Node's `fetch`, `http`, `https` and `WebSocket` there. Set `'deny-all'` to block every host except automatic hosts, or `{ allow: [...] }` to allow selected hosts in addition to them. Brokered agent harness credentials and secrets with `hosts` stay on the host either way, but a secret without `hosts` is in the sandbox as its real value. For more information, see [Secrets](/configuration/environments/secrets#keep-api-keys-on-the-host).
 
 ## Block non-automatic hosts
 
-In the `evals/egress.eval.ts` file, set `egress` to `'deny-all'` on an environment:
+In the `evals/environments.ts` file, define a project with the `acme` CLI installed in `node_modules`. The `setup` step runs `npm install --offline`:
 
-```ts title="evals/egress.eval.ts"
-import { defineEnvironment, defineEval } from '{{ pkg }}'
-import { hasFile } from '{{ pkg }}/graders'
+```ts title="evals/environments.ts"
+import { defineEnvironment } from '{{ pkg }}'
 
-const offline = defineEnvironment('offline', {
-  files: {
-    'src/user.ts': `import type { Request } from 'express'
-export const getUserId = (req: Request) => req.params.id
-`,
-  },
-  egress: 'deny-all',
-})
+/** A project with the `acme` CLI installed in `node_modules`. */
+export const acmeCli = defineEnvironment('acme-cli-project', ({ directory }) => ({
+  files: { ...directory('./fixtures/cli'), '.gitignore': 'node_modules/\n' },
+  setup: ['npm install --offline'],
+}))
+```
 
-export default defineEval({
-  environment: offline,
-  graders: [hasFile('src/user.test.ts')],
-  task: async (c) => {
-    await c.send('Add a Vitest test for getUserId in src/user.test.ts.')
-  },
+In the `evals/cli-orders/environments.ts` file, extend it with an `egress` allow list of the API host, so the sandbox reaches nothing else. The `docker` install layer adds `jq`:
+
+```ts title="evals/cli-orders/environments.ts"
+import { docker } from '{{ pkg }}/sandbox'
+import { acmeCli } from '../environments.ts'
+
+const jq =
+  'apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*'
+
+/** `acmeCli` on an image with `jq`, and no network but the Acme API. */
+export const orders = acmeCli.extend('acme-cli-orders', {
+  sandbox: docker({ install: [jq] }),
+  egress: { allow: ['acme-api.invertase.workers.dev'] },
 })
 ```
+
+Use `egress: 'deny-all'` instead to allow no host of your own.
 
 A restricted policy still lets through the hosts a trial can't run without: the agent harness's API, the `hosts` of each brokered secret, and each `http` or `sse` MCP server. reeval adds these automatic hosts to `'deny-all'` and to every allow list, and the plan prints them:
 
@@ -40,15 +46,15 @@ npx reeval run --dry-run
 Under the table, the plan shows each environment's policy once:
 
 ```text
-egress  offline  deny-all
-                 + auto: api.anthropic.com, *.anthropic.com
+egress  acme-cli-orders  allow acme-api.invertase.workers.dev
+                         + auto: api.anthropic.com, *.anthropic.com
 ```
 
 A task or suite's `egress` option overrides the environment's, which overrides the one in the `reeval.config.ts` file or a suite, phase by phase when it sets `setup` or `agent`. A blocked request never fails the trial on its own. The agent gets a refusal, and the assertions decide what that means.
 
 ## Read blocked requests
 
-Run the task to create a record.
+Run the evals to create a record.
 
 ```bash
 npx reeval run
@@ -64,8 +70,8 @@ A refused request names the host and why it was blocked:
 
 ```json
 {
-  "policy": "deny-all",
-  "allowed": ["api.anthropic.com", "*.anthropic.com"],
+  "policy": { "allow": ["acme-api.invertase.workers.dev"] },
+  "allowed": ["acme-api.invertase.workers.dev", "api.anthropic.com", "*.anthropic.com"],
   "recorded": true,
   "contacted": [
     { "host": "api.anthropic.com", "port": 443, "connections": 3,

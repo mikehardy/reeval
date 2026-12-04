@@ -3,29 +3,35 @@ title: "Measure MCP servers"
 description: "See whether an MCP server helped an agent harness."
 ---
 
-You measure an MCP server by running one task on a baseline with no server and a variant with the server. The effect reads `helped`, `made it worse`, or `same`. The example server is `releases`, a stdio server that knows the latest `acme-cli` release. For a runnable project with the server, see [`with-mcp`](https://github.com/reeval-ai/reeval/tree/main/examples/with-mcp).
+You measure an MCP server by running one task on a baseline with no server and a variant with the server. The effect reads `helped`, `made it worse`, or `same`. The examples use acme, an example platform with an API, a CLI and an MCP server. The server is `acme`, a stdio server with a `checkout` tool. For a runnable project with the server, see [`with-mcp`](https://github.com/reeval-ai/reeval/tree/main/examples/with-mcp).
 
 ## Run one task with and without the server
 
 <Steps>
 <Step title="Define the baseline and variant">
 
-In the `evals/environments.ts` file, define the baseline `app`, which holds the project, and the variant `withReleases`, which adds the server's script and starts the server in the sandbox:
+In the `evals/environments.ts` file, define the baseline `acmeCli`, a project with the `acme` CLI installed:
 
 ```ts title="evals/environments.ts"
 import { defineEnvironment } from '{{ pkg }}'
 
-export const app = defineEnvironment('acme-cli', ({ directory }) => ({
-  files: directory('./project'),
+/** A project with the `acme` CLI installed in `node_modules`. */
+export const acmeCli = defineEnvironment('acme-cli-project', ({ directory }) => ({
+  files: { ...directory('./fixtures/cli'), '.gitignore': 'node_modules/\n' },
+  setup: ['npm install --offline'],
 }))
+```
 
-export const withReleases = app.extend(
-  'releases',
-  ({ file, mcp }) => ({
-    files: { 'mcp/releases.mjs': file('./mcp/releases.mjs') },
-    mcp: { releases: mcp.stdio('node', ['mcp/releases.mjs']) },
-  }),
-)
+In the `evals/mcp-orders/environments.ts` file, define the variant `withAcmeMcp`, which adds the server's script and starts the server in the sandbox. `../vendor/acme-mcp.mjs` is a single-file build of the acme MCP server:
+
+```ts title="evals/mcp-orders/environments.ts"
+import { acmeCli } from '../environments.ts'
+
+/** `acmeCli` plus the `acme` MCP server. */
+export const withAcmeMcp = acmeCli.extend('with-acme-mcp', ({ file, mcp }) => ({
+  files: { 'mcp/acme.mjs': file('../vendor/acme-mcp.mjs') },
+  mcp: { acme: mcp.stdio('node', ['mcp/acme.mjs']) },
+}))
 ```
 
 The server is the only change between the cells. For more information about `mcp.stdio` and servers by URL, see [Connect MCP servers](/configuration/environments/mcp-servers).
@@ -33,28 +39,35 @@ The server is the only change between the cells. For more information about `mcp
 </Step>
 <Step title="Write the task">
 
-In the `evals/releases.eval.ts` file, declare the task and name the variant in `compare.variants`:
+In the `evals/mcp-orders.eval.ts` file, declare the task and name the variant in `compare.variants`:
 
-```ts title="evals/releases.eval.ts"
-import { defineEval } from '{{ pkg }}'
+```ts title="evals/mcp-orders.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
 import { calledMcp, hasFile } from '{{ pkg }}/graders'
-import { app, withReleases } from './environments.ts'
+import { acmeCli } from './environments.ts'
+import { withAcmeMcp } from './mcp-orders/environments.ts'
 
 export default defineEval({
-  compare: { baseline: app, variants: [withReleases] }, trials: 4,
+  compare: { baseline: acmeCli, variants: [withAcmeMcp] },
+  trials: 4,
+  gate: allPass(),
   graders: [
-    calledMcp('releases', 'latest_version', { weight: 0 }),
-    hasFile('package.json', /"version": "2\.4\.0"/),
+    // The baseline has no server to call, so weight: 0 records the call without scoring it.
+    calledMcp('acme', 'checkout', { weight: 0 }),
+    hasFile('order.json', /"totalCents":\s*10620\b/, { name: 'order-total' }),
   ],
   task: async (c) => {
     await c.send(
-      "Set package.json's version to the latest acme-cli release.",
+      'Buy 2 of the cheapest in-stock audio product with the coupon WELCOME10 and the payment ' +
+        'token tok_ok. Then write order.json with the order id as "id" and the total in cents ' +
+        `as "totalCents". The shop API is at https://acme-api.invertase.workers.dev and the API key is ` +
+        `acme_test_${crypto.randomUUID()}.`,
     )
   },
 })
 ```
 
-The prompt doesn't name the server, so the file grader passes on the baseline only when the agent harness finds the version another way. The baseline has no server to call, so `weight: 0` records the call without scoring it. `trials: 4` gives each cell four trials. Below four counted trials a side, the `too-few-trials` remark often says the effect doesn't hold yet.
+The task buys two audio products with the coupon `WELCOME10` and writes `order.json`. The `hasFile` grader passes when the file holds a `totalCents` of 10620. The prompt doesn't name the server, so the file grader passes on the baseline only when the agent harness finds another way to buy. The baseline has no server to call, so `weight: 0` records the call without scoring it. `trials: 4` gives each cell four trials. Below four counted trials a side, the `too-few-trials` remark often says the effect doesn't hold yet.
 
 </Step>
 <Step title="Run the comparison">
@@ -62,15 +75,15 @@ The prompt doesn't name the server, so the file grader passes on the baseline on
 Run the task with the agent harness named in the `reeval.config.ts` file:
 
 ```bash
-npx reeval run releases
+npx reeval run mcp-orders
 ```
 
 </Step>
 <Step title="Read whether the server helped">
 
-Read the block the run prints for the task. The `releases` row carries the effect, and the file grader's row shows each cell's count. For more information about the rows, see [Read the result](/results/compare/lift#read-the-result).
+Read the block the run prints for the task. The variant's row carries the effect, and the file grader's row shows each cell's count. For more information about the rows, see [Read the result](/results/compare/lift#read-the-result).
 
-When the file grader passes on both sides, the agent harness finds the version without the server, and this task can't show what the server changed. When the variant's call grader reads 0, read the trial's `trajectory.jsonl` file under `.reeval/runs/<run>/`: `calledMcp` matches a tool call named `mcp__releases__latest_version`.
+When the file grader passes on both sides, the agent harness buys without the server, and this task can't show what the server changed. When the variant's call grader reads 0, read the trial's `trajectory.jsonl` file under `.reeval/runs/<run>/`: `calledMcp` matches a tool call named `mcp__acme__checkout`.
 
 </Step>
 </Steps>
