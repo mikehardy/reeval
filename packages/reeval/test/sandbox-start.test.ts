@@ -161,7 +161,7 @@ describe('startSandbox', () => {
     const box = await startSandbox(
       options({
         harness: {
-          kind: 'pi',
+          harness: 'pi',
           model: 'google/gemini-2.5-flash-lite',
         } as SandboxOptions['harness'],
       }),
