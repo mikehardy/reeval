@@ -1,6 +1,6 @@
 import { defineEval } from 'reeval'
 
-// Prompt is fixed (RM-D3). Checks are deterministic and do not grade the wording (RM-D8).
+// Prompt is fixed. Checks are deterministic and do not grade the wording.
 export default defineEval({
   tags: ['demo', 'heartbeat'],
   task: async (c) => {

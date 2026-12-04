@@ -5,7 +5,7 @@ import { mellifera } from 'reeval/internal/mellifera'
 import { fakeSandbox } from 'reeval/sandbox'
 import { profiles } from '../profiles.ts'
 
-/** Cheapest current tool-capable OpenRouter model pi accepts (RM-D22). */
+/** Cheapest current tool-capable OpenRouter model pi accepts. */
 const MODEL = 'google/gemini-2.5-flash-lite'
 
 const KINDS = ['macos-self-hosted', 'linux-self-hosted', 'linux-nested-virt-self-hosted'] as const

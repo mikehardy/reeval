@@ -148,8 +148,8 @@ export type DoctorDeps = {
    */
   vercelAccount: (sandbox: VercelSandboxDescriptor, root: string, online: boolean) => Promise<void>
   /**
-   * Offline: validates the Mellifera key shape. Online: probes the core (trust auth/role, wait API
-   * for the sandbox size, concurrent grant cap when the core reports it).
+   * Offline: validates the Mellifera key shape. Online: probes the core (trust auth/role and wait
+   * API for the sandbox kind) and reports the minted service default concurrent grant cap.
    */
   melliferaAccount: (
     sandbox: MelliferaSandboxDescriptor,
