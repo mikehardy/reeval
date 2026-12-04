@@ -150,6 +150,10 @@ The returned `Environment` is a frozen object with the following fields.
 
 For more information about `EnvironmentSpec`, `EnvironmentHelpers`, each field's type, and how `extendEnvironment()` merges each field, see [Environment fields](/reference/environment-helpers#environmentspec) and [extend](/reference/environment-helpers#extend).
 
+## `defineService()`
+
+`defineService(name, spec)` declares a service for an evaluation's `services`: a container beside each trial's sandbox that `c.service` starts. `name` is its hostname in the sandbox, and `spec` takes `image` or `dockerfile`, and `port`.
+
 ## `defineGrader()`
 
 `defineGrader(name, spec)` defines a grader for an eval's `graders`: its `grade` function, or the question its `judge` asks, reads the trial once the task returns, and its grade scores the trial.

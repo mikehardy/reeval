@@ -170,6 +170,7 @@ async function trialBody(
     observe: observer(a),
     serve: (command, port) => serveCommand(a, command, port),
     capture: (target, options) => capturePage(a, target, options),
+    service: () => Promise.reject(new Error('not implemented: c.service')),
     trial: { id: trialId(spec.cell.key, spec.n), cell: spec.cell, n: spec.n },
     send: turnSender(a, takeContext, { exec, readFile }, tracing ? onTurnEnd : undefined),
     decide: decider(a),

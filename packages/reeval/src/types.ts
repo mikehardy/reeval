@@ -185,6 +185,71 @@ export type BackgroundHandle = {
 /** `c.serve`: a background process plus the port it listens on. */
 export type ServeHandle = BackgroundHandle & { port: number }
 
+/** How reeval decides a service is ready; with neither field, a TCP connect to its `port`. */
+export type ServiceReady = {
+  /** An HTTP GET path that must answer 2xx. */
+  path?: string
+  /** A command run in the service, retried until it exits 0. */
+  command?: string
+  /** How long to wait before the trial fails as infrastructure; default 60s. */
+  timeout?: Duration
+}
+
+/** What `defineService` takes: the service's image and how it starts. */
+export type ServiceSpec = (
+  | {
+      /** An image reference, such as `postgres:16`. */
+      image: string
+      dockerfile?: never
+      context?: never
+    }
+  | {
+      image?: never
+      /** A Dockerfile path, relative to the file it's written in. */
+      dockerfile: string
+      /** The build context; default the Dockerfile's directory. */
+      context?: string
+    }
+) & {
+  /** Files copied into the service before it starts, by path in the service. */
+  files?: Record<string, string | HostFile>
+  /** Variables the service gets; secrets get their real values. */
+  env?: Record<string, string | Secret>
+  /** The command it runs; default the image's own entrypoint. */
+  command?: string
+  /** The port it listens on. */
+  port: number
+  /** How reeval decides it's ready. */
+  ready?: ServiceReady
+  /** Commands run in the service, in order, once it's ready. */
+  setup?: string[]
+}
+
+/** A service an eval declares in `services` and starts with `c.service`. Made by `defineService`. */
+export type Service = ServiceSpec & {
+  kind: 'service'
+  /** Its name, unique among the eval's services. */
+  name: string
+  /** Its sandbox address, for an environment's `env`. */
+  url: ServiceUrl
+}
+
+/** A started, ready service, from `c.service`. */
+export type ServiceHandle = {
+  /** The service's name. */
+  name: string
+  /** Its address from the sandbox: `http://<name>.reeval.internal:<port>`. */
+  url: string
+  /** Its address from the runner, for task code. */
+  hostUrl: string
+  /** Its hostname from the sandbox. */
+  host: string
+  /** Its port from the sandbox. */
+  port: number
+  /** Stops the service early; it also stops when the trial ends. */
+  stop(): Promise<void>
+}
+
 /**
  * What `c.capture()` returns: the PNG is also in the trial record under `artifacts/`, and the
  * page facts in `artifacts/<name>.capture.json` beside it.
@@ -540,6 +605,8 @@ export type TrialContext = {
    * with its last output.
    */
   serve(command: string, port?: number): Promise<ServeHandle>
+  /** Starts `service` if it isn't running and resolves once it's ready; the same handle each call. */
+  service(service: Service): Promise<ServiceHandle>
   /**
    * Screenshots a path on a tunneled sandbox port and writes `artifacts/<name>.png`.
    * First argument is the container port or a `ServeHandle` from `c.serve`.
@@ -1721,8 +1788,14 @@ export type SecretTemplate = {
   /** The string, with `${NAME}` for each host variable to substitute. */
   template: string
 }
-/** A variable's value: a literal string, or a host secret. */
-export type EnvValue = string | Secret
+/** A service's sandbox address (`svc.url`), filled in when reeval builds the sandbox's env. */
+export type ServiceUrl = {
+  kind: 'service-url'
+  /** The `defineService` name of a service the eval declares. */
+  service: string
+}
+/** A variable's value: a literal string, a host secret, or a service's address. */
+export type EnvValue = string | Secret | ServiceUrl
 /** Environment variables by name. */
 export type EnvVars = Record<string, EnvValue>
 
@@ -2311,6 +2384,8 @@ type EvalOptionFields<N extends number = number> = {
    * Shared by `trial.outcome`, `metrics` and every gate.
    */
   minScore?: number
+  /** Services `c.service` may start, each in its own container beside the sandbox. */
+  services?: Service[]
   /** Variables and secrets for the sandbox, merged by name down the cascade. */
   env?: EnvVars
   /**

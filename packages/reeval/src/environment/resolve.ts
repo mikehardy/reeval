@@ -41,6 +41,7 @@ import type {
   Agent,
   EgressPolicy,
   EnvironmentRecord,
+  EnvValue,
   EnvVars,
   GitWorkspace,
   HostFile,
@@ -922,22 +923,24 @@ export async function resolveEnvironment(
     if (isSecret(value) && value.from && isOtelVar(value.from)) {
       throw new InfraError(otelRefusal(`env.${name}'s secret ${value.from} in ${envWhere}`))
     }
-    if (!isSecret(value)) {
+    if (typeof value === 'string') {
       vars[name] = value
       continue
     }
+    if (value.kind === 'service-url') throw new Error('not implemented: service env reference')
     const resolved = hostValue(name, value, envWhere, secrets, value.hosts)
     if (resolved === undefined) continue
     if (value.to === 'graders') checkVars[name] = resolved
     else vars[name] = resolved
   }
   const secretOf = (
-    value: string | Secret | SecretTemplate,
+    value: EnvValue | SecretTemplate,
     key: string,
     header: boolean,
     hosts: readonly string[] | undefined,
   ): string | undefined => {
     if (typeof value === 'string') return value
+    if (value.kind === 'service-url') throw new Error('not implemented: service env reference')
     if (isSecretTemplate(value)) return template(value, envWhere, secrets, hosts)
     if (isOtelVar(value.from ?? key)) {
       throw new InfraError(otelRefusal(`the secret ${value.from ?? key} for ${key} in ${envWhere}`))

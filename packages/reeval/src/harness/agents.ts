@@ -39,10 +39,10 @@ import { withoutBom } from '../text.ts'
 import type {
   Agent as AgentDescriptor,
   EnvironmentLayer,
+  EnvValue,
   McpServer,
   PluginPart,
   RealAgent,
-  Secret,
   SecretTemplate,
 } from '../types.ts'
 
@@ -135,12 +135,13 @@ export const isAgentKind = (kind: unknown): kind is AgentKind =>
  * host secret's value is read when the trial starts, so the plan has it as `''`.
  */
 function plannedMcpServer(s: McpServer): ResolvedMcpServer {
-  const literal = (values: Record<string, string | Secret | SecretTemplate>) =>
+  const literal = (values: Record<string, EnvValue | SecretTemplate>) =>
     Object.fromEntries(
-      Object.entries(values).map(([k, v]): [string, string] => [
-        k,
-        typeof v === 'string' ? v : v.kind === 'secret-template' ? v.template : '',
-      ]),
+      Object.entries(values).map(([k, v]): [string, string] => {
+        if (typeof v === 'string') return [k, v]
+        if (v.kind === 'service-url') throw new Error('not implemented: service env reference')
+        return [k, v.kind === 'secret-template' ? v.template : '']
+      }),
     )
   return s.transport === 'stdio'
     ? { transport: 'stdio', command: s.command, args: s.args, env: literal(s.env) }

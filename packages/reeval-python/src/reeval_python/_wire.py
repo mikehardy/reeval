@@ -526,8 +526,8 @@ class EgressPolicyAllow(TypedDict):
 EgressPolicy: TypeAlias = "Literal[\"proxy\"] | Literal[\"allow-all\"] | Literal[\"deny-all\"] | EgressPolicyAllow"
 
 
-# A variable's value: a literal string, or a host secret.
-EnvValue: TypeAlias = "str | Secret"
+# A variable's value: a literal string, a host secret, or a service's address.
+EnvValue: TypeAlias = "str | Secret | ServiceUrl"
 
 
 # Environment variables by name.
@@ -669,6 +669,8 @@ class EvalOptionsDataCompare(TypedDict):
     # The default machine when the resolved environment omits `sandbox`. Cascades like `agents`.
     # Not an environment: it does not invent skills, files or a name.
     sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | TartSandboxDescriptor]
+    # Services `c.service` may start, each in its own container beside the sandbox.
+    services: NotRequired[list[Service]]
     # When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
     # the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
     snapshot: NotRequired[SnapshotOptions | Literal["turns"] | bool]
@@ -755,6 +757,8 @@ class EvalOptionsData2(TypedDict):
     # The default machine when the resolved environment omits `sandbox`. Cascades like `agents`.
     # Not an environment: it does not invent skills, files or a name.
     sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | TartSandboxDescriptor]
+    # Services `c.service` may start, each in its own container beside the sandbox.
+    services: NotRequired[list[Service]]
     # When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
     # the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
     snapshot: NotRequired[SnapshotOptions | Literal["turns"] | bool]
@@ -1430,6 +1434,73 @@ class SecretTemplate(TypedDict):
     kind: Literal["secret-template"]
     # The string, with `${NAME}` for each host variable to substitute.
     template: str
+
+
+class ServiceService(TypedDict):
+    # The command it runs; default the image's own entrypoint.
+    command: NotRequired[str]
+    # The build context; default the Dockerfile's directory.
+    context: NotRequired[str]
+    # A Dockerfile path, relative to the file it's written in.
+    dockerfile: str
+    # Variables the service gets; secrets get their real values.
+    env: NotRequired[dict[str, Secret | str]]
+    # Files copied into the service before it starts, by path in the service.
+    files: NotRequired[dict[str, HostFile | str]]
+    kind: Literal["service"]
+    # Its name, unique among the eval's services.
+    name: str
+    # The port it listens on.
+    port: float
+    # How reeval decides it's ready.
+    ready: NotRequired[ServiceReady]
+    # Commands run in the service, in order, once it's ready.
+    setup: NotRequired[list[str]]
+    # Its sandbox address, for an environment's `env`.
+    url: ServiceUrl
+
+
+class ServiceService2(TypedDict):
+    # The command it runs; default the image's own entrypoint.
+    command: NotRequired[str]
+    # Variables the service gets; secrets get their real values.
+    env: NotRequired[dict[str, Secret | str]]
+    # Files copied into the service before it starts, by path in the service.
+    files: NotRequired[dict[str, HostFile | str]]
+    # An image reference, such as `postgres:16`.
+    image: str
+    kind: Literal["service"]
+    # Its name, unique among the eval's services.
+    name: str
+    # The port it listens on.
+    port: float
+    # How reeval decides it's ready.
+    ready: NotRequired[ServiceReady]
+    # Commands run in the service, in order, once it's ready.
+    setup: NotRequired[list[str]]
+    # Its sandbox address, for an environment's `env`.
+    url: ServiceUrl
+
+
+# A service an eval declares in `services` and starts with `c.service`. Made by `defineService`.
+Service: TypeAlias = "ServiceService | ServiceService2"
+
+
+# How reeval decides a service is ready; with neither field, a TCP connect to its `port`.
+class ServiceReady(TypedDict):
+    # A command run in the service, retried until it exits 0.
+    command: NotRequired[str]
+    # An HTTP GET path that must answer 2xx.
+    path: NotRequired[str]
+    # How long to wait before the trial fails as infrastructure; default 60s.
+    timeout: NotRequired[float | str]
+
+
+# A service's sandbox address (`svc.url`), filled in when reeval builds the sandbox's env.
+class ServiceUrl(TypedDict):
+    kind: Literal["service-url"]
+    # The `defineService` name of a service the eval declares.
+    service: str
 
 
 class SetupStepRun(TypedDict):
