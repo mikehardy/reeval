@@ -5,4 +5,4 @@ excluded: —
 image docker · claude-code · 1 evals
   base  reeval-sandbox:claude-code-1.0.204-patch.75496d29  (reeval's image: pulled or built when missing or when its key changed)
 image docker · grok-build · 1 evals
-  base  reeval-sandbox:grok-build-0.1.13  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:grok-build-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
