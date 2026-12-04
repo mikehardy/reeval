@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import http from 'node:http'
-import { after, describe, test } from 'node:test'
+import { after, before, describe, test } from 'node:test'
 import { PROXY_PORT } from '../src/egress/gateway.ts'
 import { BRIDGE_PORT, DEFAULT_IMAGE } from '../src/image.ts'
 import type { DockerSession } from '../src/session.ts'
 import { type DockerCommand, onDockerCommand } from '../src/trace.ts'
-import { CLI, createSession, REQUIRE_ENGINE } from './engine.ts'
+import { CLI, createSession, DEFAULT_NETWORK, ENGINE, REQUIRE_ENGINE } from './engine.ts'
 
 const dockerReady = (() => {
   try {
@@ -313,5 +313,91 @@ describe('exec in a container', { skip, timeout: 60_000 }, () => {
       /expected to time out/,
     )
     await child.kill()
+  })
+})
+
+describe('service networks', {
+  skip: skip || (ENGINE === 'podman' && 'service networks are Docker only'),
+  timeout: 90_000,
+}, () => {
+  const tag = `${process.pid}-${Date.now()}`
+  const service = `reeval-test-svc-${tag}`
+  const unmanaged = `reeval-test-unmanaged-${tag}`
+  const open = `reeval-test-open-${tag}`
+  const label = `svc-${tag}`
+  const sessions: DockerSession[] = []
+  const networksOf = (s: DockerSession) =>
+    Object.keys(
+      JSON.parse(
+        execFileSync(CLI, ['inspect', '--format', '{{json .NetworkSettings.Networks}}', s.id], {
+          encoding: 'utf8',
+        }),
+      ) ?? {},
+    ).sort()
+  const join = (s: DockerSession, network: string) => {
+    assert.ok(s.joinServiceNetwork, 'a local container session joins service networks')
+    return s.joinServiceNetwork(network)
+  }
+  /** What the sandbox gets from the service container, through its own proxy environment. */
+  const probe = async (s: DockerSession) =>
+    (await s.run({ command: 'curl -sS --max-time 5 http://probe.reeval.internal:8080/' })).stdout
+
+  before(() => {
+    const network = (name: string, ...flags: string[]) =>
+      execFileSync(CLI, ['network', 'create', ...flags, '--label', `ai.reeval.test=${label}`, name])
+    network(service, '--internal', '--label', 'ai.reeval.managed=true')
+    network(unmanaged, '--internal')
+    network(open, '--label', 'ai.reeval.managed=true')
+    execFileSync(CLI, [
+      'run',
+      '--detach',
+      '--rm',
+      '--label',
+      `ai.reeval.test=${label}`,
+      '--network',
+      service,
+      '--network-alias',
+      'probe.reeval.internal',
+      '--entrypoint',
+      'node',
+      DEFAULT_IMAGE,
+      '-e',
+      "require('http').createServer((q, r) => r.end('service ok')).listen(8080)",
+    ])
+  })
+  after(async () => {
+    await Promise.all(sessions.map((s) => s.destroy()))
+    const ids = labeled(label).split(/\s+/).filter(Boolean)
+    if (ids.length) execFileSync(CLI, ['rm', '-f', ...ids])
+    execFileSync(CLI, ['network', 'rm', service, unmanaged, open])
+  })
+
+  test('refuses a network that is not internal, not reeval-managed or missing', async () => {
+    const s = await createSession({ image: DEFAULT_IMAGE, labels: { 'ai.reeval.test': label } })
+    sessions.push(s)
+    await assert.rejects(join(s, open), /must be internal/)
+    await assert.rejects(join(s, unmanaged), /must be internal/)
+    await assert.rejects(join(s, `reeval-test-missing-${tag}`), /Can't join service network/)
+    assert.deepEqual(networksOf(s), [DEFAULT_NETWORK])
+  })
+
+  test('stays attached through deny-all while the default network is detached', async () => {
+    const s = await createSession({
+      image: DEFAULT_IMAGE,
+      labels: { 'ai.reeval.test': label },
+      egress: { policy: { mode: 'allow-all' }, direct: true },
+    })
+    sessions.push(s)
+    await join(s, service)
+    assert.deepEqual(networksOf(s), [DEFAULT_NETWORK, service].sort())
+    assert.equal(await probe(s), 'service ok', 'reached around the proxy under allow-all')
+
+    await s.setEgress?.({ policy: { mode: 'deny-all' }, direct: false, phase: 'agent' })
+    assert.deepEqual(networksOf(s), [service])
+    assert.equal(await probe(s), 'service ok', 'reached under deny-all')
+
+    await s.setEgress?.({ policy: { mode: 'allow-all' }, direct: true, phase: 'agent' })
+    assert.deepEqual(networksOf(s), [DEFAULT_NETWORK, service].sort())
+    assert.equal(await probe(s), 'service ok', 'reached after reattaching')
   })
 })
