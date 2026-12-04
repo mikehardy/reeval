@@ -444,9 +444,6 @@ async function blocks() {
 // ---- Files ---------------------------------------------------------------------------------
 
 function mdxFiles(dir = docsDir) {
-  // Each tab in docs.json links to a real page, not to a tab root: the local
-  // preview server does not follow a redirect, and docs.page serves a symlinked
-  // index.mdx as the name of its target instead of the page.
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
       ? mdxFiles(join(dir, e.name))
@@ -1096,10 +1093,20 @@ problems.push(...(await agentsProblems({ root, docsDir })))
 
 const config = JSON.parse(read(join(root, 'docs.json')))
 const hrefs = []
-const walkSidebar = (items) => {
+/** Sidebar pages grouped by the enclosing group's `tab` id. */
+const hrefsByTab = new Map()
+const walkSidebar = (items, tab) => {
   for (const item of items) {
-    if (item.pages) walkSidebar(item.pages)
-    if (item.href?.startsWith('/')) hrefs.push(item.href)
+    const nextTab = item.tab ?? tab
+    if (item.pages) walkSidebar(item.pages, nextTab)
+    if (item.href?.startsWith('/')) {
+      hrefs.push(item.href)
+      if (nextTab) {
+        const list = hrefsByTab.get(nextTab) ?? []
+        list.push(item.href)
+        hrefsByTab.set(nextTab, list)
+      }
+    }
   }
 }
 walkSidebar(config.sidebar)
@@ -1109,6 +1116,32 @@ const fileFor = (href) => {
 }
 for (const href of hrefs) {
   if (!fileFor(href)) problems.push(`sidebar link ${href} has no page under docs/`)
+}
+// docs.page picks the active tab by the longest href whose segments all match
+// the page path (website/src/context.ts useActiveTab). A leaf path such as
+// /recipes/measure-a-skill only keeps that one page on the Recipes tab; every
+// sibling falls through to no tab and the full Documentation sidebar. Each
+// tab's href must therefore be a path prefix of every sidebar page it owns
+// (`/` matches every path as the zero-segment fallback).
+const tabPrefix = (href) => (href === '/' ? [] : href.split('/').filter(Boolean))
+const pathHasPrefix = (path, prefix) => {
+  const segments = path.split('/').filter(Boolean)
+  return prefix.every((part, i) => segments[i] === part)
+}
+for (const tab of config.tabs ?? []) {
+  const prefix = tabPrefix(tab.href)
+  const owned = hrefsByTab.get(tab.id) ?? []
+  if (owned.length === 0) {
+    problems.push(`docs.json tabs ${tab.id} (${tab.href}) has no sidebar group with tab: "${tab.id}"`)
+    continue
+  }
+  for (const href of owned) {
+    if (!pathHasPrefix(href, prefix)) {
+      problems.push(
+        `docs.json tabs ${tab.id} href ${tab.href} is not a prefix of sidebar page ${href}: use the section root (e.g. /recipes) so sibling pages stay on this tab`,
+      )
+    }
+  }
 }
 const linked = new Set(hrefs.map(fileFor).filter(Boolean))
 problems.push(...anchorProblems({ root, docsDir, variables: config.variables }))

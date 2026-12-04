@@ -42,17 +42,17 @@
     {
       "id": "documentation",
       "title": "Documentation",
-      "href": "/overview"
+      "href": "/"
     },
     {
       "id": "recipes",
       "title": "Recipes",
-      "href": "/recipes/measure-a-skill"
+      "href": "/recipes"
     },
     {
       "id": "reference",
       "title": "Reference",
-      "href": "/reference/glossary"
+      "href": "/reference"
     }
   ],
   "redirects": {
