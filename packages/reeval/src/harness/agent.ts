@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import type { HarnessV1 } from '@ai-sdk/harness'
 import {
   type AdapterInput,
@@ -11,7 +12,6 @@ import {
   type PlacedPlugin,
 } from '@reeval/agents'
 import { HARNESS_OPTIONS, type SharedOption } from '@reeval/agents/options'
-import { WORKSPACE_DIR } from '@reeval/sandbox-docker'
 import { runnerOf } from '../environment/runner.ts'
 import { brokerToken } from '../environment/token.ts'
 import { SANDBOX_ACCESS_TOKEN, type SandboxAdc, type VertexSettings } from '../gateway/vertex.ts'
@@ -21,7 +21,7 @@ import { hasNetworkSession, InfraError, type Sandbox } from '../sandbox/types.ts
 import { startEnv } from '../startup.ts'
 import type { RealAgent, SandboxDescriptor } from '../types.ts'
 import { type Agent, agentAuth, agentFor, authHint, writePluginFiles } from './agents.ts'
-import { WORKSPACE_PATH } from './trajectory.ts'
+import { workspacePrefix } from './trajectory.ts'
 import type { Harness } from './types.ts'
 
 /** The route's service account, written beside the workspace; returns where it is. */
@@ -43,12 +43,17 @@ export function agentSandboxProblem(agent: Agent, sandbox: SandboxDescriptor): s
   // Only a sandbox with a harness session runs the bootstrap, so only its platform matters.
   const lacks = [
     ...(can.harnessSession ? [] : ['has no harness session']),
-    ...(can.brokers ? [] : [`can't keep ${agent.credential} out of it`]),
+    ...(can.harnessSession || can.brokers ? [] : [`can't keep ${agent.credential} out of it`]),
     ...(!can.harnessSession || agent.platforms.includes(can.platform)
       ? []
       : [`runs ${can.platform}, not ${agent.platforms.join(' or ')}`]),
   ]
-  const fix = suggestedSandbox(fits)
+  const brokered = suggestedSandbox((c) => fits(c) && c.brokers)
+  const unbrokered = suggestedSandbox((c) => fits(c) && !c.brokers)
+  const fix =
+    brokered && unbrokered
+      ? `${brokered} (or ${unbrokered} without key brokering)`
+      : brokered || unbrokered
   return `The ${agent.name} harness can't run in the ${sandboxKind(sandbox).provider(sandbox)} sandbox, which ${lacks.join(' and ')}: ${fix ? `set sandbox: ${fix} for this eval, or ` : ''}use fakeAgent() with fakeSandbox()`
 }
 
@@ -127,12 +132,13 @@ export async function harnessAdapter(
 /** A real agent through `@reeval/agents`, in a sandbox that gives it a harness session. */
 export function createAgentHarness(
   descriptor: RealAgent,
-  sandbox: SandboxDescriptor,
+  sandboxDescriptor: SandboxDescriptor,
   vertex?: VertexSettings,
 ): Harness {
   const catalog = agentFor(descriptor, vertex)
-  const problem = agentSandboxProblem(catalog, sandbox)
+  const problem = agentSandboxProblem(catalog, sandboxDescriptor)
   if (problem) throw new InfraError(problem)
+  const brokers = capabilitiesOf(sandboxDescriptor).brokers
   return {
     async start(sandbox, signal, { skills, mcp, plugins }, log) {
       const auth = agentAuth(catalog)
@@ -145,6 +151,11 @@ export function createAgentHarness(
       }
       let stopToken = () => {}
       if (catalog.token) {
+        if (!brokers) {
+          throw new InfraError(
+            `${catalog.name} on Vertex AI requires credential brokering, which the ${sandboxKind(sandboxDescriptor).provider(sandboxDescriptor)} sandbox doesn't support: use docker() or tart().`,
+          )
+        }
         try {
           stopToken = await brokerToken(catalog.token, sandbox.network, {
             onRefresh: (t) =>
@@ -163,6 +174,11 @@ export function createAgentHarness(
         log.log('broker', `gateway adds an access token from ${catalog.credential}`)
       }
       const { runner, session } = runnerOf(sandbox)
+      const workDir =
+        posix.relative(
+          sandbox.network.defaultWorkingDirectory.replaceAll('\\', '/'),
+          sandbox.workdir.replaceAll('\\', '/'),
+        ) || '.'
       let started: AgentSession
       try {
         started = await agent({
@@ -173,15 +189,14 @@ export function createAgentHarness(
           credentials: auth,
           // A sandbox whose image wasn't baked with this build of the CLI installs it here.
           install: 'auto',
-          workDir: WORKSPACE_DIR,
+          workDir,
           skills,
           mcp,
           plugins,
           env: startEnv(),
           describeModel: modelLimits,
           ...(await adapterFetch(descriptor)),
-          // A sandbox whose network can't broker the key must not get it.
-          requireBrokering: true,
+          requireBrokering: brokers,
           traffic: {
             statuses: () => sandbox.brokeredStatuses?.() ?? [],
             ...(sandbox.modelCalls && {
@@ -190,7 +205,7 @@ export function createAgentHarness(
             servedModels: () => sandbox.servedRequests?.() ?? [],
           },
           authHint: (message, refused) => authHint(catalog, message, refused),
-          workspace: WORKSPACE_PATH,
+          workspace: workspacePrefix(sandbox.workdir),
           raw: Boolean(process.env.REEVAL_RAW_TRAJECTORY),
           log,
           signal,

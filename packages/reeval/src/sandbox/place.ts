@@ -41,8 +41,13 @@ export function place(
   where: string,
 ): SandboxDescriptor {
   if (!provider) return target === 'here' ? sandbox : onCloud(sandbox, where)
-  if (sandbox.kind === 'tart' || (sandbox.kind === 'docker' && sandbox.engine === 'podman')) {
-    const name = sandbox.kind === 'tart' ? 'tart()' : 'podman()'
+  if (
+    sandbox.kind === 'tart' ||
+    sandbox.kind === 'host' ||
+    (sandbox.kind === 'docker' && sandbox.engine === 'podman')
+  ) {
+    const name =
+      sandbox.kind === 'tart' ? 'tart()' : sandbox.kind === 'host' ? 'host()' : 'podman()'
     throw new UsageError(`${where}: ${provider.kind}() runs docker() sandboxes, not ${name}.`)
   }
   if (sandbox.kind !== 'docker') return sandbox
@@ -79,6 +84,11 @@ function onCloud(sandbox: SandboxDescriptor, where: string): SandboxDescriptor {
   if (sandbox.kind === 'tart') {
     throw new CloudUnsupported(
       `${where}: tart() runs macOS VMs on a Mac, and a cloud run has no Macs. Run it here with --local, or give the eval a docker() sandbox.`,
+    )
+  }
+  if (sandbox.kind === 'host') {
+    throw new CloudUnsupported(
+      `${where}: host() runs directly on this machine, and a cloud run runs each trial in a container on a machine of its own. Run it here with --local --allow-host, or give the eval a docker() sandbox.`,
     )
   }
   if (sandbox.kind !== 'docker') return sandbox

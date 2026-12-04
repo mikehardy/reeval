@@ -64,6 +64,7 @@ import {
   opencodeHarnessSchema,
   piHarnessSchema,
 } from './harness.ts'
+import { hostSandboxSchema } from './host.ts'
 import { configJudgeDataSchema, fakeJudgeDataSchema } from './judge.ts'
 import {
   egressPolicySchema,
@@ -103,6 +104,7 @@ export const CONTRACT_SCHEMAS: Record<string, z.ZodType> = {
   Duration: durationSchema,
   DockerSandboxDescriptor: dockerSandboxSchema,
   FakeSandboxDescriptor: fakeSandboxSchema,
+  HostSandboxDescriptor: hostSandboxSchema,
   TartSandboxDescriptor: tartSandboxSchema,
   BoatSandboxDescriptor: boatSandboxSchema,
   DaytonaSandboxDescriptor: daytonaSandboxSchema,

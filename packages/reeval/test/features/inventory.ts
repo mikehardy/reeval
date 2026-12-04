@@ -1150,6 +1150,17 @@ export const inventory: InventoryFeature[] = [
     ],
   },
   {
+    id: 'host.sandbox',
+    area: 'Sandbox',
+    name: "`host({ dir, maxConcurrent })`: runs real harnesses directly on this machine with per-trial temp `HOME`, shared `.ai-sdk-harness` cache, `egress: 'allow-all'` and `--allow-host` / `REEVAL_ALLOW_HOST_SANDBOX=1` opt-in",
+    unit: [
+      'reeval/test/host-sandbox.test.ts',
+      'reeval/test/sandbox-kinds.test.ts',
+      'reeval/test/egress.test.ts',
+      'reeval/test/place.test.ts',
+    ],
+  },
+  {
     id: 'tart.sandbox',
     area: 'Sandbox',
     name: "`tart({ … })`: a macOS VM per trial on Apple Silicon, under `egress: 'allow-all'`, at most two at once",

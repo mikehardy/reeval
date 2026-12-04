@@ -26,7 +26,7 @@ import {
 import { kindOf, type MachineProvider } from '../src/sandbox/machine.ts'
 import { MACHINE_PROVIDERS } from '../src/sandbox/machines.ts'
 import { classifyTart, createProviders, tartHostProblem } from '../src/sandbox/providers.ts'
-import { docker, fakeSandbox, podman, tart } from '../src/sandbox.ts'
+import { docker, fakeSandbox, host, podman, tart } from '../src/sandbox.ts'
 import { setupAllowance } from '../src/trial/index.ts'
 import type {
   BoatSandboxDescriptor,
@@ -46,10 +46,12 @@ describe('sandbox kinds', () => {
       'daytona',
       'docker',
       'fake',
+      'host',
       'tart',
       'vercel',
     ])
     assert.ok(isSandboxKind('docker'))
+    assert.ok(isSandboxKind('host'))
     assert.ok(isSandboxKind('tart'))
     assert.ok(!isSandboxKind('vm'))
     assert.ok(!isSandboxKind('toString'))
@@ -57,14 +59,14 @@ describe('sandbox kinds', () => {
   })
 
   test('each kind names its helpers, and messages list every one but the internal kinds', () => {
-    assert.equal(sandboxHelpers(), 'docker(), podman(), fakeSandbox() or tart()')
+    assert.equal(sandboxHelpers(), 'docker(), podman(), fakeSandbox(), host() or tart()')
     assert.equal(SANDBOX_KINDS.cloud.internal, true)
     assert.equal(SANDBOX_KINDS.boat.internal, true, 'boat() is a provider')
     assert.equal(SANDBOX_KINDS.daytona.internal, true, 'daytona() is a provider')
     assert.equal(SANDBOX_KINDS.vercel.internal, true, 'vercel() is a provider')
-    assert.doesNotMatch(
+    assert.equal(
       suggestedSandbox(() => true),
-      /cloud/,
+      'docker(), fakeSandbox(), host() or tart()',
     )
     assert.equal(
       suggestedSandbox((c) => c.pluginBuilds),
@@ -82,6 +84,7 @@ describe('sandbox kinds', () => {
       docker(),
       podman(),
       fakeSandbox(),
+      host(),
       tart({ image: IMAGE }),
       boat(),
       vercel(),
@@ -209,8 +212,18 @@ describe('which sandbox a real harness runs in', () => {
   test('the fake sandbox names what it lacks and the sandbox that has it', () => {
     assert.equal(
       agentSandboxProblem(AGENTS.cursor, fakeSandbox()),
-      "The Cursor harness can't run in the fake sandbox, which has no harness session and can't keep CURSOR_API_KEY out of it: set sandbox: docker() or tart() for this eval, or use fakeAgent() with fakeSandbox()",
+      "The Cursor harness can't run in the fake sandbox, which has no harness session and can't keep CURSOR_API_KEY out of it: set sandbox: docker() or tart() (or host() without key brokering) for this eval, or use fakeAgent() with fakeSandbox()",
     )
+  })
+
+  test('host() runs every harness supported on this platform without credential brokering', () => {
+    if (process.platform === 'linux' || process.platform === 'darwin') {
+      for (const kind of Object.keys(AGENTS) as (keyof typeof AGENTS)[]) {
+        assert.equal(agentSandboxProblem(AGENTS[kind], host()), undefined, kind)
+      }
+    }
+    const aixOnly = { ...AGENTS.cursor, platforms: ['aix'] as const }
+    assert.match(agentSandboxProblem(aixOnly, host()) ?? '', /runs .* not aix/)
   })
 
   test('Boat runs every harness, each of whose bootstraps installs for Linux', () => {

@@ -3,16 +3,19 @@ import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkDockerOptions, type DockerOptions } from './contract/docker.ts'
+import { checkHostOptions, type HostOptions } from './contract/host.ts'
 import { checkTartOptions, type TartOptions } from './contract/tart.ts'
 import { callerDir, toPath } from './environment.ts'
 import { UsageError } from './errors.ts'
 import type {
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
+  HostSandboxDescriptor,
   TartSandboxDescriptor,
 } from './types.ts'
 
 export type { DockerOptions } from './contract/docker.ts'
+export type { HostOptions } from './contract/host.ts'
 export type { TartOptions } from './contract/tart.ts'
 
 /**
@@ -106,6 +109,28 @@ export function tart(options: TartOptions): TartSandboxDescriptor {
 }
 
 /**
+ * Runs real harnesses directly on this machine with no container isolation or credential
+ * brokering. Each trial gets an isolated temporary `HOME` and workspace directory (`work/`),
+ * sharing a host cache for `.ai-sdk-harness` CLI installs.
+ *
+ * Requires `egress: 'allow-all'` and explicit opt-in via `--allow-host` or
+ * `REEVAL_ALLOW_HOST_SANDBOX=1`. A relative `dir` resolves against the file that calls `host()`;
+ * it may also be absolute or a `file:` URL.
+ */
+export function host(options: HostOptions = {}): HostSandboxDescriptor {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+    throw new UsageError(`host() takes an options object (got ${JSON.stringify(options)})`)
+  }
+  checkHostOptions(options)
+  const { dir, ...rest } = options
+  return {
+    kind: 'host',
+    ...rest,
+    ...(dir !== undefined && { dir: toPath(dir, callerDir() ?? process.cwd()) }),
+  }
+}
+
+/**
  * A temp directory on the host with no isolation. For tests and the fake harness only. A relative
  * `dir` resolves against the file that calls `fakeSandbox()`; it may also be absolute or a `file:`
  * URL, such as `new URL('./sandboxes', import.meta.url)`.
@@ -123,6 +148,7 @@ export const fakeSandbox = ({
 export type {
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
+  HostSandboxDescriptor,
   SandboxDescriptor,
   TartSandboxDescriptor,
 } from './types.ts'

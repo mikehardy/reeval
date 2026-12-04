@@ -368,6 +368,96 @@ function configFromData(data: Record<string, unknown>): ReevalConfig {
 }
 
 /**
+ * Expands `reeval.yaml` shorthand for `host()` sandboxes (`sandbox: host`, `sandbox: { host: … }`)
+ * into canonical `{ kind: 'host', … }` descriptors so path resolution and validation behave
+ * identically to TypeScript `host()`.
+ */
+function normalizeSandboxData(value: unknown, field: string, file: string): unknown {
+  if (value === 'host') return { kind: 'host' }
+  if (isRecord(value) && 'host' in value && Object.keys(value).length === 1) {
+    const opts = value.host
+    if (opts === null || opts === undefined) return { kind: 'host' }
+    if (!isRecord(opts)) {
+      throw new UsageError(
+        `${field}.host in ${file} must be an object (got ${JSON.stringify(opts)})`,
+      )
+    }
+    if ('kind' in opts) {
+      throw new UsageError('Unknown host() option "kind".')
+    }
+    return { kind: 'host', ...opts }
+  }
+  return value
+}
+
+/**
+ * Expands shorthand `environment: { sandbox: host, egress: allow-all }` (an inline environment
+ * spec without `kind: 'environment'`) and any `host` sandbox shorthand inside environment layers
+ * into canonical `EnvironmentData`.
+ */
+function normalizeEnvironmentData(
+  value: unknown,
+  field: string,
+  file: string,
+  defaultName = 'default',
+): unknown {
+  if (!isRecord(value)) return value
+  if ('kind' in value) {
+    if (!Array.isArray(value.layers)) return value
+    return {
+      ...value,
+      layers: value.layers.map((layer, i) => {
+        if (!isRecord(layer) || !isRecord(layer.spec) || !('sandbox' in layer.spec)) return layer
+        return {
+          ...layer,
+          spec: {
+            ...layer.spec,
+            sandbox: normalizeSandboxData(
+              layer.spec.sandbox,
+              `${field}.layers[${i}].spec.sandbox`,
+              file,
+            ),
+          },
+        }
+      }),
+    }
+  }
+  // Leave malformed `EnvironmentData` (missing `kind`, e.g. `{ name, layers }`) alone so config
+  // validation reports the real shape error instead of wrapping it in a default layer.
+  if ('layers' in value || 'name' in value) return value
+  const spec = {
+    ...value,
+    ...('sandbox' in value
+      ? { sandbox: normalizeSandboxData(value.sandbox, `${field}.sandbox`, file) }
+      : {}),
+  }
+  return { kind: 'environment', name: defaultName, layers: [{ name: defaultName, spec }] }
+}
+
+function normalizeConfigData(
+  input: Record<string, unknown>,
+  file: string,
+): Record<string, unknown> {
+  const out = { ...input }
+  if ('sandbox' in out) {
+    out.sandbox = normalizeSandboxData(out.sandbox, 'sandbox', file)
+  }
+  if ('environment' in out) {
+    out.environment = Array.isArray(out.environment)
+      ? out.environment.map((e, i, arr) =>
+          normalizeEnvironmentData(
+            e,
+            `environment[${i}]`,
+            file,
+            arr.length > 1 ? `default-${i + 1}` : 'default',
+          ),
+        )
+      : normalizeEnvironmentData(out.environment, 'environment', file)
+  }
+  return out
+}
+
+/**
  * Resolves a config in its data form (a parsed `reeval.yaml`, or `ReevalConfigData` from another
  * language) whose relative host paths resolve against `root`, its directory: `resolveConfig`'s
  * checks name a mistake in their own words first, and the config contract refuses anything they
@@ -379,7 +469,7 @@ export function resolveConfigData(input: unknown, root: string, file: string): R
       `${file} must be a mapping of config keys, like agents: and judge: (got ${JSON.stringify(input)})`,
     )
   }
-  const data = withHostPaths(input, root, file, { environment: true })
+  const data = withHostPaths(normalizeConfigData(input, file), root, file, { environment: true })
   // `resolveConfig` would ask for `defineEnvironment(…)`, which a data config can't call.
   const { environment } = data as ReevalConfigData
   if ([environment].flat().some((e) => e !== undefined && !isEnvironment(e))) {

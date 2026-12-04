@@ -2198,6 +2198,9 @@ async function prepareRun(
     stdinTTY: !!process.stdin.isTTY && !flags.json && !flags['dry-run'],
   })
   const path = requireConfig(configPath)
+  // Capture host-sandbox opt-in from the caller's environment before reading repo `.env` files or
+  // executing `reeval.config.ts`, so an untrusted project cannot opt itself in.
+  const allowHostFromEnv = process.env.REEVAL_ALLOW_HOST_SANDBOX === '1'
   const listing = !!(flags['dry-run'] && flags.json)
   const tracked = listing ? (await import('./inputs-load.ts')).trackLoad(dirname(path)) : undefined
   let configInputs: LocalInput[] = []
@@ -2303,6 +2306,7 @@ async function prepareRun(
     /** What loading the config read, for `--dry-run --json`'s `inputs`. */
     configInputs,
     force: !!flags.force,
+    allowHost: !!flags['allow-host'] || allowHostFromEnv,
     /** `--registry`: where a missing sandbox image is pulled from before it's built. */
     registry,
     verbosity: verbosityOf(flags),
@@ -2923,6 +2927,13 @@ async function executeRun(
       sandboxWarnings: plan.sandboxWarnings,
     })
     if (setup.dryRun) return false
+    const { hostOptInProblem } = await import('./sandbox/host.ts')
+    const hostProblem = hostOptInProblem(
+      [...plan.sandboxes, ...plan.graderSandboxes],
+      setup.allowHost,
+      {},
+    )
+    if (hostProblem) throw new UsageError(hostProblem)
     await reapOrphans([...plan.sandboxes, ...plan.graderSandboxes])
     if (continuing) {
       // startRun cleared this machine and the config's Boat accounts before the plan named the

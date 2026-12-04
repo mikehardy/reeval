@@ -327,6 +327,7 @@ describe('what a sandbox can enforce', () => {
       daytona: { enforce: 'none', record: true, switches: false },
       docker: { enforce: 'allowlist', record: true, switches: true },
       fake: { enforce: 'none', record: false, switches: true },
+      host: { enforce: 'none', record: false, switches: false },
       cloud: { enforce: 'allowlist', record: true, switches: true },
       tart: { enforce: 'none', record: true, switches: false },
       vercel: { enforce: 'allowlist', record: true, switches: true },

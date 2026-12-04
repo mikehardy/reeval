@@ -8,6 +8,11 @@ import type { Proc, ProcExit, Runner, RunnerInfo, SpawnOptions } from './runner.
 export type LocalOptions = {
   /** Where commands start and relative paths resolve: the agent's workspace. */
   cwd: string
+  /**
+   * Home directory for commands (`HOME`) and {@link Runner.info}; defaults to this user's
+   * {@link homedir}.
+   */
+  home?: string
   /** Set on every command, over what `inherit` passes on. */
   env?: Record<string, string>
   /**
@@ -57,8 +62,13 @@ function groupAlive(pid: number): boolean {
  */
 export function local(options: LocalOptions): Runner {
   const cwd = resolve(options.cwd)
+  const home = options.home !== undefined ? resolve(options.home) : homedir()
   const base: Record<string, string | undefined> =
-    options.inherit === false ? { PATH: process.env.PATH, HOME: homedir() } : { ...process.env }
+    options.inherit === false
+      ? { PATH: process.env.PATH, HOME: home }
+      : options.home !== undefined
+        ? { ...process.env, HOME: home }
+        : { ...process.env }
   const groups = new Set<number>()
   const running = new Set<Promise<ProcExit>>()
   let closed = false
@@ -69,7 +79,7 @@ export function local(options: LocalOptions): Runner {
       return {
         platform: platformOf(),
         ...(libcOf() && { libc: libcOf() }),
-        home: homedir(),
+        home,
         cwd,
         user: userInfo().username,
         shell: '/bin/sh',

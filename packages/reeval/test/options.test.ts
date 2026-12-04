@@ -1445,7 +1445,7 @@ describe('common mistakes', { concurrency: 4 }, () => {
       [
         'a sandbox that is not one of the sandbox helpers on defineConfig',
         { sandbox: { kind: 'vm' } },
-        /sandbox in reeval\.config\.ts must come from docker\(\), podman\(\), fakeSandbox\(\) or tart\(\)/,
+        /sandbox in reeval\.config\.ts must come from docker\(\), podman\(\), fakeSandbox\(\), host\(\) or tart\(\)/,
       ],
     ]
     for (const [what, extra, message] of configCases) {
