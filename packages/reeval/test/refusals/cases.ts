@@ -3389,6 +3389,33 @@ environment:
       ),
     ],
     ['plan: on a cloud run', plannedOnCloud({ services: [SERVICE] })],
+    [
+      "plan: an environment env reads an undeclared service's url",
+      planned({ environment: defineEnvironment('e', { env: { PAYMENTS_URL: SERVICE.url } }) }),
+    ],
+    [
+      "plan: the eval's env reads an undeclared service's url",
+      planned({ env: { PAYMENTS_URL: SERVICE.url } }),
+    ],
+    [
+      "plan: an MCP server's env reads an undeclared service's url",
+      planned({
+        environment: defineEnvironment('e', ({ mcp }) => ({
+          mcp: { pay: mcp.stdio('pay-mcp', [], { env: { API: SERVICE.url } }) },
+        })),
+      }),
+    ],
+    [
+      "good: plan: an environment env reads a declared service's url",
+      planned({
+        services: [SERVICE],
+        environment: defineEnvironment('e', { env: { PAYMENTS_URL: SERVICE.url } }),
+      }),
+    ],
+    [
+      'env: a service url with a stray field',
+      env({ env: { PAYMENTS_URL: { kind: 'service-url', service: 'payments', port: 1 } } }),
+    ],
   ],
   lifecycle: [
     ['start without its trial', start({ trial: undefined })],

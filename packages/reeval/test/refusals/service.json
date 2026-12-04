@@ -29,5 +29,10 @@
   "plan: beside tart()": "UsageError: evaluate(\"e\") declares the service payments, which runs beside a docker() or fakeSandbox() sandbox only, not tart. Run the eval in one of those.",
   "plan: beside a docker() placed on boat()": "UsageError: evaluate(\"e\") declares the service payments, which runs beside a docker() or fakeSandbox() sandbox only, not boat. Run the eval in one of those.",
   "plan: beside a docker() placed on daytona()": "UsageError: evaluate(\"e\") declares the service payments, which runs beside a docker() or fakeSandbox() sandbox only, not daytona. Run the eval in one of those.",
-  "plan: on a cloud run": "UsageError: evaluate(\"e\") declares the service payments, which runs beside a docker() or fakeSandbox() sandbox only, not cloud. Run the eval in one of those."
+  "plan: on a cloud run": "UsageError: evaluate(\"e\") declares the service payments, which runs beside a docker() or fakeSandbox() sandbox only, not cloud. Run the eval in one of those.",
+  "plan: an environment env reads an undeclared service's url": "UsageError: evaluate(\"e\"): env.PAYMENTS_URL reads the service payments, which the eval doesn't declare. Add it to the eval's services.",
+  "plan: the eval's env reads an undeclared service's url": "UsageError: evaluate(\"e\"): env.PAYMENTS_URL reads the service payments, which the eval doesn't declare. Add it to the eval's services.",
+  "plan: an MCP server's env reads an undeclared service's url": "UsageError: evaluate(\"e\"): mcp.pay.env.API reads the service payments, which the eval doesn't declare. Add it to the eval's services.",
+  "good: plan: an environment env reads a declared service's url": null,
+  "env: a service url with a stray field": "DefinitionError: env.PAYMENTS_URL in defineEnvironment(\"e\"): defineService() has no \"port\" field."
 }

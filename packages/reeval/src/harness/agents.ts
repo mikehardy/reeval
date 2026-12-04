@@ -132,14 +132,13 @@ export const isAgentKind = (kind: unknown): kind is AgentKind =>
 
 /**
  * A server as the plan knows it: its names, literal values and each `secret.template`'s text. A
- * host secret's value is read when the trial starts, so the plan has it as `''`.
+ * host secret's value and a service's URL are set when the trial starts, so the plan has each as `''`.
  */
 function plannedMcpServer(s: McpServer): ResolvedMcpServer {
   const literal = (values: Record<string, EnvValue | SecretTemplate>) =>
     Object.fromEntries(
       Object.entries(values).map(([k, v]): [string, string] => {
         if (typeof v === 'string') return [k, v]
-        if (v.kind === 'service-url') throw new Error('not implemented: service env reference')
         return [k, v.kind === 'secret-template' ? v.template : '']
       }),
     )
