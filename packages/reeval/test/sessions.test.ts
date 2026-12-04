@@ -28,6 +28,7 @@ import {
   uninstallSessionHooks,
 } from '../src/sessions/init.ts'
 import {
+  readGitHead,
   resolveRepoRoot,
   resolveWorktreeRoot,
   sanitizeSessionTitle,
@@ -3744,5 +3745,125 @@ describe('global sessions.db and linked git worktree support', () => {
     const bodyText = frame.body.map((l) => l.text).join('\n')
     assert.ok(bodyText.includes('Worktree'))
     assert.ok(bodyText.includes('feat-worktree'))
+  })
+})
+
+describe('hooks and git layout in linked worktrees', () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+
+  function addWorktree(mainRepo: string, branch: string): string {
+    const parent = mkdtempSync(join(tmpdir(), 'reeval-wt-'))
+    dirs.push(parent)
+    const wt = join(parent, 'wt')
+    git(mainRepo, 'worktree', 'add', '-b', branch, wt)
+    return wt
+  }
+
+  /** Runs `fn` with no `git` on PATH, so anything it resolves comes from the files on disk. */
+  function withoutGit<T>(fn: () => T): T {
+    const saved = process.env.PATH
+    process.env.PATH = ''
+    try {
+      return fn()
+    } finally {
+      process.env.PATH = saved
+    }
+  }
+
+  test("hook command in a linked worktree without node_modules runs the main checkout's reeval", () => {
+    const mainRepo = makeTempRepo({ 'package.json': '{}\n' })
+    const wt = addWorktree(mainRepo, 'feat/hook-fallback')
+    const marker = join(dirname(wt), 'called.txt')
+    const mainBin = join(mainRepo, 'node_modules', '.bin', 'reeval')
+    mkdirSync(dirname(mainBin), { recursive: true })
+    writeFileSync(mainBin, `#!/bin/sh\nprintf '%s' "$*" > "${marker}"\nexit 1\n`, 'utf8')
+    chmodSync(mainBin, 0o755)
+
+    const res = spawnSync('sh', ['-c', buildHookCommand('claude-code', 'Stop')], {
+      cwd: wt,
+      env: { PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin' },
+      input: '{}',
+      encoding: 'utf8',
+    })
+    assert.equal(res.status, 0)
+    assert.equal(res.stdout, '')
+    assert.equal(res.stderr, '')
+    assert.equal(readFileSync(marker, 'utf8'), 'sessions _hook claude-code Stop')
+  })
+
+  test('resolves roots and HEAD of a linked worktree from disk, with branch refs packed in the main repo', () => {
+    const mainRepo = makeTempRepo({ 'a.txt': 'a\n' })
+    const wt = addWorktree(mainRepo, 'feat/disk')
+    git(mainRepo, 'pack-refs', '--all')
+    const sha = git(wt, 'rev-parse', 'HEAD')
+    const deep = join(wt, 'src', 'deep')
+    mkdirSync(deep, { recursive: true })
+
+    withoutGit(() => {
+      assert.equal(resolveWorktreeRoot(deep), realpathSync(wt))
+      assert.equal(resolveRepoRoot(deep), realpathSync(mainRepo))
+      assert.deepEqual(readGitHead(realpathSync(wt)), { sha, branch: 'feat/disk' })
+      assert.deepEqual(readGitHead(realpathSync(mainRepo)), { sha, branch: 'main' })
+    })
+  })
+
+  test('a separate git dir is its own repo, and a bare repo worktree resolves to the bare repo', () => {
+    const base = mkdtempSync(join(tmpdir(), 'reeval-layouts-'))
+    dirs.push(base)
+    const checkout = join(base, 'checkout')
+    execFileSync(
+      'git',
+      ['init', '-b', 'main', '--separate-git-dir', join(base, 'gitdir'), checkout],
+      {
+        stdio: 'ignore',
+      },
+    )
+
+    const source = makeTempRepo({ 'a.txt': 'a\n' })
+    const bare = join(base, 'bare.git')
+    execFileSync('git', ['clone', '-q', '--bare', source, bare], { stdio: 'ignore' })
+    const bareWt = join(base, 'bare-wt')
+    git(bare, 'worktree', 'add', bareWt, 'main')
+
+    withoutGit(() => {
+      assert.equal(resolveRepoRoot(checkout), realpathSync(checkout))
+      assert.equal(resolveWorktreeRoot(checkout), realpathSync(checkout))
+      assert.equal(resolveRepoRoot(bareWt), realpathSync(bare))
+      assert.equal(resolveWorktreeRoot(bareWt), realpathSync(bareWt))
+    })
+  })
+
+  test('init lists Claude Code settings in .worktreeinclude once and notes hook files new worktrees would miss', () => {
+    const repo = makeTempRepo({ '.worktreeinclude': '.env' })
+    // Hold the check-ignore note to this repo's own .gitignore, not the machine's global excludes.
+    git(repo, 'config', 'core.excludesFile', '/dev/null')
+    const include = join(repo, '.worktreeinclude')
+    const settings = '.claude/settings.local.json'
+
+    const dry = initSessionHooks({ cwd: repo, dryRun: true })
+    assert.deepEqual(dry.worktreeInclude, { path: '.worktreeinclude', status: 'updated' })
+    assert.equal(readFileSync(include, 'utf8'), '.env')
+
+    const first = initSessionHooks({ cwd: repo })
+    assert.deepEqual(first.worktreeInclude, { path: '.worktreeinclude', status: 'updated' })
+    assert.equal(readFileSync(include, 'utf8'), `.env\n${settings}\n`)
+    assert.equal(first.notes.length, 2)
+    assert.ok(first.notes[0]?.includes(`${settings} is not gitignored`))
+    assert.ok(first.notes[1]?.includes('Commit .cursor/hooks.json'))
+
+    writeFileSync(join(repo, '.gitignore'), `${settings}\n`, 'utf8')
+    git(repo, 'add', '.gitignore', '.worktreeinclude', '.cursor/hooks.json')
+    git(repo, 'commit', '-m', 'hooks')
+
+    const second = initSessionHooks({ cwd: repo })
+    assert.deepEqual(second.worktreeInclude, { path: '.worktreeinclude', status: 'unchanged' })
+    assert.equal(readFileSync(include, 'utf8'), `.env\n${settings}\n`)
+    assert.deepEqual(second.notes, [])
+
+    const cursorOnly = makeTempRepo({ 'AGENTS.md': '# Repo\n' })
+    const result = initSessionHooks({ cwd: cursorOnly, harnesses: ['cursor'] })
+    assert.equal(result.worktreeInclude, null)
+    assert.equal(existsSync(join(cursorOnly, '.worktreeinclude')), false)
   })
 })

@@ -29,12 +29,17 @@ export const CURSOR_EVENTS = [
 const HOOK_MARKER = 'sessions _hook '
 
 /**
- * Builds the fail-open shell hook command: tries `./node_modules/.bin/reeval`, then `reeval` on
- * `PATH`, silences any output, and exits 0 even if neither is installed or the hook errors.
+ * Builds the fail-open shell hook command. It tries `./node_modules/.bin/reeval`, then the main
+ * checkout's (a fresh linked worktree usually has no `node_modules`, and `git` is only started
+ * then), then `reeval` on `PATH`. It silences any output and exits 0 even if none is installed or
+ * the hook errors.
  */
 export function buildHookCommand(harness: SessionHarness, event: string): string {
   const args = `sessions _hook ${harness} ${event}`
-  return `sh -c 'if [ -x ./node_modules/.bin/reeval ]; then ./node_modules/.bin/reeval ${args} >/dev/null 2>&1; elif command -v reeval >/dev/null 2>&1; then reeval ${args} >/dev/null 2>&1; fi; exit 0'`
+  const local = './node_modules/.bin/reeval'
+  const main =
+    '"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../node_modules/.bin/reeval"'
+  return `sh -c 'r=${local}; [ -x "$r" ] || r=${main}; [ -x "$r" ] || r="$(command -v reeval)"; [ -n "$r" ] && "$r" ${args} >/dev/null 2>&1; exit 0'`
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -177,6 +182,75 @@ export type SessionsInitResult = {
   repoRoot: string
   dryRun: boolean
   files: InitHookFileResult[]
+  /** The `.worktreeinclude` entry that copies Claude Code's hooks into new worktrees, when Claude Code was picked. */
+  worktreeInclude: { path: string; status: 'created' | 'updated' | 'unchanged' } | null
+  /** Why a hook file won't reach new git worktrees, and what to do about it. */
+  notes: string[]
+}
+
+const CLAUDE_SETTINGS = '.claude/settings.local.json'
+const CURSOR_HOOKS = '.cursor/hooks.json'
+const WORKTREE_INCLUDE = '.worktreeinclude'
+
+/**
+ * Adds Claude Code's settings file to `.worktreeinclude`, which Claude Code reads when it creates
+ * a worktree (`claude --worktree`, the desktop app) to copy gitignored files into it. Without it
+ * a new worktree has no hooks and its sessions are never recorded.
+ */
+function ensureWorktreeInclude(
+  root: string,
+  dryRun: boolean,
+): NonNullable<SessionsInitResult['worktreeInclude']> {
+  const absPath = join(root, WORKTREE_INCLUDE)
+  const existed = existsSync(absPath)
+  const text = existed ? readFileSync(absPath, 'utf8') : ''
+  const covered = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .some((line) =>
+      [CLAUDE_SETTINGS, `/${CLAUDE_SETTINGS}`, `**/${CLAUDE_SETTINGS}`].includes(line),
+    )
+  if (covered) return { path: WORKTREE_INCLUDE, status: 'unchanged' }
+  if (!dryRun) {
+    const prefix = text && !text.endsWith('\n') ? '\n' : ''
+    writeFileSync(absPath, `${text}${prefix}${CLAUDE_SETTINGS}\n`, 'utf8')
+  }
+  return { path: WORKTREE_INCLUDE, status: existed ? 'updated' : 'created' }
+}
+
+/** Runs `git` in `cwd` and returns its exit status, or null when `git` can't run there. */
+function gitStatus(cwd: string, args: string[]): number | null {
+  try {
+    execFileSync('git', args, { cwd, stdio: 'ignore', timeout: 1500 })
+    return 0
+  } catch (error) {
+    const status = (error as { status?: unknown }).status
+    return typeof status === 'number' && status !== 128 ? status : null
+  }
+}
+
+/**
+ * Explains when a hook file won't be in a new git worktree. `.worktreeinclude` only copies
+ * gitignored files, so Claude Code's settings must be ignored; Cursor's hooks reach a worktree
+ * only once they are committed. Outside git there are no worktrees and no notes.
+ */
+function worktreeNotes(root: string, harnesses: readonly SessionHarness[]): string[] {
+  const notes: string[] = []
+  if (
+    harnesses.includes('claude-code') &&
+    gitStatus(root, ['check-ignore', '-q', CLAUDE_SETTINGS]) === 1
+  ) {
+    notes.push(
+      `${CLAUDE_SETTINGS} is not gitignored, so ${WORKTREE_INCLUDE} won't copy it into new worktrees. Ignore it to record sessions there.`,
+    )
+  }
+  if (
+    harnesses.includes('cursor') &&
+    gitStatus(root, ['ls-files', '--error-unmatch', CURSOR_HOOKS]) === 1
+  ) {
+    notes.push(`Commit ${CURSOR_HOOKS} so new git worktrees get the hooks.`)
+  }
+  return notes
 }
 
 export function initSessionHooks(options: {
@@ -192,7 +266,7 @@ export function initSessionHooks(options: {
   const files: InitHookFileResult[] = []
 
   for (const harness of harnesses) {
-    const relPath = harness === 'claude-code' ? '.claude/settings.local.json' : '.cursor/hooks.json'
+    const relPath = harness === 'claude-code' ? CLAUDE_SETTINGS : CURSOR_HOOKS
     const absPath = join(repoRoot, relPath)
     const existed = existsSync(absPath)
     const existing = readJsonObject(absPath)
@@ -220,7 +294,10 @@ export function initSessionHooks(options: {
     })
   }
 
-  return { repoRoot, dryRun, files }
+  const worktreeInclude = harnesses.includes('claude-code')
+    ? ensureWorktreeInclude(repoRoot, dryRun)
+    : null
+  return { repoRoot, dryRun, files, worktreeInclude, notes: worktreeNotes(repoRoot, harnesses) }
 }
 
 const HARNESS_LABELS: Record<SessionHarness, { label: string; hint: string }> = {
@@ -466,9 +543,18 @@ export function formatInitOutput(result: SessionsInitResult): string {
         : `${f.status} (${f.eventsAdded} added, ${f.eventsUpdated} updated)`
     lines.push(`  ${f.harness.padEnd(13)} ${f.path} — ${detail}`)
   }
+  if (result.worktreeInclude) {
+    const { path, status } = result.worktreeInclude
+    const detail =
+      status === 'unchanged'
+        ? `already lists ${CLAUDE_SETTINGS}`
+        : `${status} (copies hooks into new worktrees)`
+    lines.push(`  ${''.padEnd(13)} ${path} — ${detail}`)
+  }
   lines.push(
     '',
-    'Hooks resolve ./node_modules/.bin/reeval then reeval on PATH, and exit 0 silently if missing.',
+    "Hooks resolve ./node_modules/.bin/reeval, then the main checkout's, then reeval on PATH, and exit 0 silently if missing.",
+    ...result.notes,
     'Run `reeval sessions` after a few Claude Code or Cursor sessions.',
   )
   return lines.join('\n')

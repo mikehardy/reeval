@@ -498,6 +498,10 @@ Commands:
 
 ## `reeval sessions init`
 
+The `reeval sessions init` command writes the hooks into `.claude/settings.local.json` and `.cursor/hooks.json` in the current checkout. Each hook runs `./node_modules/.bin/reeval`, then the main checkout's copy (a new git worktree usually has no `node_modules`), then `reeval` on your `PATH`, and exits 0 if none is found. Sessions recorded in a linked worktree are stored under the main checkout, so they stay after the worktree is removed.
+
+For Claude Code, `init` also adds `.claude/settings.local.json` to `.worktreeinclude`, so worktrees that Claude Code creates get a copy of the hooks. That copy happens only when the file is gitignored, and `init` prints a note when it isn't. Cursor's hooks reach a new worktree once `.cursor/hooks.json` is committed.
+
 [//]: # (generated:cli-help:sessions-init)
 
 ```text
