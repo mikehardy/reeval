@@ -23,6 +23,7 @@ import {
 import {
   normalizeSessionPath,
   resolveRepoRoot,
+  resolveWorktreeRoot,
   SESSIONS_SPECS_RELATIVE,
   sanitizeCommand,
   sanitizeSessionTitle,
@@ -116,6 +117,7 @@ export type SpoolEntry =
   | { kind: 'turn'; ts?: string }
   | { kind: 'turn_end'; ts: string }
   | { kind: 'title'; title: string; ts?: string }
+  | { kind: 'worktree'; path: string }
   | { kind: 'tool_call'; ok: boolean }
   | { kind: 'pre_compact' }
   | {
@@ -481,27 +483,35 @@ export function ingestHookPayload(
     options.now?.() ??
     new Date().toISOString()
   const cwd = resolvePayloadCwd(rawPayload, options.cwd ?? process.cwd(), env)
+  const worktreeRoot = resolveWorktreeRoot(cwd)
   const repoRoot = resolveRepoRoot(cwd)
-  const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
+  const dbPath = options.dbPath ?? sessionsDbPath(env)
 
   let effectiveHarness: SessionHarness = harness
   if (harness === 'claude-code' && isCursorInvocation(rawPayload, env)) {
     // Cursor runs `.claude/settings.local.json` in Claude compatibility mode alongside
     // `.cursor/hooks.json`. Skip the duplicate when Cursor hooks are installed; otherwise
     // reclassify as `'cursor'` so Cursor's eager/lazy rules and payload parser apply.
-    if (hasReevalCursorHooks(repoRoot)) return
+    if (hasReevalCursorHooks(worktreeRoot) || hasReevalCursorHooks(repoRoot)) return
     effectiveHarness = 'cursor'
   }
 
   if (effectiveHarness === 'claude-code') {
-    ingestClaudeCode(repoRoot, dbPath, sessionId, eventName, rawPayload, ts)
+    ingestClaudeCode(repoRoot, worktreeRoot, dbPath, sessionId, eventName, rawPayload, ts)
   } else {
-    ingestCursor(repoRoot, dbPath, sessionId, eventName, rawPayload, ts)
+    ingestCursor(repoRoot, worktreeRoot, dbPath, sessionId, eventName, rawPayload, ts)
   }
+}
+
+function readSpecsForCheckout(worktreeRoot: string, repoRoot: string): SessionSpec[] {
+  const local = readHookSpecs(worktreeRoot)
+  if (local.length > 0 || worktreeRoot === repoRoot) return local
+  return readHookSpecs(repoRoot)
 }
 
 function ingestClaudeCode(
   repoRoot: string,
+  worktreeRoot: string,
   dbPath: string,
   sessionId: string,
   eventName: string,
@@ -512,6 +522,9 @@ function ingestClaudeCode(
 
   // Fast spool-only path for UserPromptSubmit (captures scrubbed 1-line title + turn marker).
   if (lower === 'userpromptsubmit') {
+    if (worktreeRoot !== repoRoot) {
+      appendSpool(repoRoot, 'claude-code', sessionId, { kind: 'worktree', path: worktreeRoot })
+    }
     appendSpool(repoRoot, 'claude-code', sessionId, { kind: 'turn', ts })
     const rawPrompt =
       asString(payload.prompt) ?? asString(payload.user_prompt) ?? asString(payload.message)
@@ -528,7 +541,7 @@ function ingestClaudeCode(
   if (lower === 'instructionsloaded') {
     const rawPath = asString(payload.file_path) ?? asString(payload.path)
     if (!rawPath) return
-    const path = normalizeSessionPath(repoRoot, rawPath)
+    const path = normalizeSessionPath(worktreeRoot, rawPath)
     if (!path) return
     const loadReason =
       asString(payload.load_reason) ?? asString(payload.reason) ?? 'instructions_loaded'
@@ -546,19 +559,20 @@ function ingestClaudeCode(
     return
   }
 
-  const specs = readHookSpecs(repoRoot)
-  const db = openSessionsDb(repoRoot, dbPath)
+  const specs = readSpecsForCheckout(worktreeRoot, repoRoot)
+  const db = openSessionsDb(dbPath)
   try {
     const existing = getSession(db, sessionId)
     // Never let a Claude Code compatibility hook overwrite an existing Cursor session.
     if (existing?.harness === 'cursor') return
 
     if (lower === 'sessionstart') {
-      const snap = snapshotContext(repoRoot, specs)
+      const snap = snapshotContext(worktreeRoot, specs)
       saveContextSnapshot(db, snap, ts)
       const session: SessionRecord = {
         sessionId,
         repoRoot,
+        worktreePath: existing?.worktreePath ?? worktreeRoot,
         harness: 'claude-code',
         model: asString(payload.model) ?? existing?.model ?? null,
         title: existing?.title ?? null,
@@ -597,7 +611,7 @@ function ingestClaudeCode(
       let gitBranch = existing?.gitBranch ?? null
 
       if (!startHash) {
-        const snap = snapshotContext(repoRoot, specs)
+        const snap = snapshotContext(worktreeRoot, specs)
         saveContextSnapshot(db, snap, ts)
         startHash = snap.hash
         eagerTokens = snap.eagerTokensClaude
@@ -609,14 +623,14 @@ function ingestClaudeCode(
       let endHash = existing?.bundleHashEnd ?? null
       let bundleModified = existing?.bundleModified ?? false
       if (lower === 'sessionend') {
-        const endSnap = snapshotContext(repoRoot, specs)
+        const endSnap = snapshotContext(worktreeRoot, specs)
         saveContextSnapshot(db, endSnap, ts)
         endHash = endSnap.hash
         bundleModified = startHash !== null && endHash !== startHash
       }
 
       const transcriptPath = asString(payload.transcript_path) ?? ''
-      const parsed = parseTranscriptJsonl(transcriptPath, repoRoot)
+      const parsed = parseTranscriptJsonl(transcriptPath, worktreeRoot)
       const spool = readSpool(repoRoot, 'claude-code', sessionId)
       const spooledEvents = spool.flatMap((entry) => (entry.kind === 'event' ? [entry.event] : []))
       const spoolTitle =
@@ -651,6 +665,7 @@ function ingestClaudeCode(
       const session: SessionRecord = {
         sessionId,
         repoRoot,
+        worktreePath: existing?.worktreePath ?? worktreeRoot,
         harness: 'claude-code',
         model: parsed.model ?? asString(payload.model) ?? existing?.model ?? null,
         title: existing?.title ?? spoolTitle ?? parsed.title ?? null,
@@ -687,6 +702,7 @@ function ingestClaudeCode(
 
 function ingestCursor(
   repoRoot: string,
+  worktreeRoot: string,
   dbPath: string,
   sessionId: string,
   eventName: string,
@@ -697,6 +713,9 @@ function ingestCursor(
 
   // Fast spool-only paths for mid-turn Cursor hooks (zero SQLite open, <30ms).
   if (lower === 'beforesubmitprompt') {
+    if (worktreeRoot !== repoRoot) {
+      appendSpool(repoRoot, 'cursor', sessionId, { kind: 'worktree', path: worktreeRoot })
+    }
     appendSpool(repoRoot, 'cursor', sessionId, { kind: 'turn', ts })
     const rawPrompt =
       asString(payload.prompt) ?? asString(payload.user_prompt) ?? asString(payload.text)
@@ -714,7 +733,7 @@ function ingestCursor(
       if (!isObj(att)) continue
       const rawPath = asString(att.filePath) ?? asString(att.file_path) ?? asString(att.path)
       if (!rawPath) continue
-      const path = normalizeSessionPath(repoRoot, rawPath)
+      const path = normalizeSessionPath(worktreeRoot, rawPath)
       if (!path) continue
       const skillName = skillNameFromPath(path)
       appendSpool(repoRoot, 'cursor', sessionId, {
@@ -749,7 +768,7 @@ function ingestCursor(
     const normalized = normalizeToolCall({
       tool,
       input,
-      repoRoot,
+      repoRoot: worktreeRoot,
       ts,
       ok,
       ...(outMeta.exitCode !== undefined ? { exitCode: outMeta.exitCode } : {}),
@@ -805,7 +824,7 @@ function ingestCursor(
         payload.args ??
         payload.parameters,
     )
-    const detail = summarizeToolDetail(toolName, input, repoRoot)
+    const detail = summarizeToolDetail(toolName, input, worktreeRoot)
     appendSpool(repoRoot, 'cursor', sessionId, {
       kind: 'event',
       event: {
@@ -824,7 +843,7 @@ function ingestCursor(
     const rawPath =
       asString(payload.file_path) ?? asString(payload.filePath) ?? asString(payload.path)
     if (!rawPath) return
-    const path = normalizeSessionPath(repoRoot, rawPath)
+    const path = normalizeSessionPath(worktreeRoot, rawPath)
     if (!path) return
     appendSpool(repoRoot, 'cursor', sessionId, {
       kind: 'event',
@@ -844,17 +863,18 @@ function ingestCursor(
     return
   }
 
-  const specs = readHookSpecs(repoRoot)
-  const db = openSessionsDb(repoRoot, dbPath)
+  const specs = readSpecsForCheckout(worktreeRoot, repoRoot)
+  const db = openSessionsDb(dbPath)
   try {
     if (lower === 'sessionstart') {
-      const snap = snapshotContext(repoRoot, specs)
+      const snap = snapshotContext(worktreeRoot, specs)
       saveContextSnapshot(db, snap, ts)
       const existing = getSession(db, sessionId)
       const alwaysApplyEvents = simulateCursorRuleLoads(snap.files, [], ts)
       const session: SessionRecord = {
         sessionId,
         repoRoot,
+        worktreePath: existing?.worktreePath ?? worktreeRoot,
         harness: 'cursor',
         model: asString(payload.model) ?? existing?.model ?? null,
         title: existing?.title ?? null,
@@ -900,7 +920,7 @@ function ingestCursor(
         appendSpool(repoRoot, 'cursor', sessionId, { kind: 'usage', ...usageDelta })
       }
       const spool = readSpool(repoRoot, 'cursor', sessionId)
-      materializeCursorSession(db, repoRoot, sessionId, spool, {
+      materializeCursorSession(db, repoRoot, worktreeRoot, sessionId, spool, {
         specs,
         ts,
         isEnd: lower === 'sessionend',
@@ -976,6 +996,7 @@ function computeActiveDurationFromEvents(events: readonly NormalizedEvent[]): nu
 function materializeCursorSession(
   db: DatabaseSync,
   repoRoot: string,
+  worktreeRoot: string,
   sessionId: string,
   spool: readonly SpoolEntry[],
   options: {
@@ -987,6 +1008,12 @@ function materializeCursorSession(
 ): void {
   const { specs, ts, isEnd, payload } = options
   const existing = getSession(db, sessionId)
+  const spoolWorktree =
+    spool.find(
+      (entry): entry is Extract<SpoolEntry, { kind: 'worktree' }> => entry.kind === 'worktree',
+    )?.path ?? null
+  const effectiveWorktree = existing?.worktreePath ?? spoolWorktree ?? worktreeRoot
+  const snapshotDir = existsSync(effectiveWorktree) ? effectiveWorktree : repoRoot
 
   let startHash = existing?.bundleHashStart ?? null
   let eagerTokens = 0
@@ -995,7 +1022,7 @@ function materializeCursorSession(
   let gitBranch = existing?.gitBranch ?? null
 
   if (!startHash) {
-    const snap = snapshotContext(repoRoot, specs)
+    const snap = snapshotContext(snapshotDir, specs)
     saveContextSnapshot(db, snap, ts)
     startHash = snap.hash
     eagerTokens = snap.eagerTokensCursor
@@ -1013,14 +1040,14 @@ function materializeCursorSession(
   let endHash = existing?.bundleHashEnd ?? null
   let bundleModified = existing?.bundleModified ?? false
   if (isEnd) {
-    const endSnap = snapshotContext(repoRoot, specs)
+    const endSnap = snapshotContext(snapshotDir, specs)
     saveContextSnapshot(db, endSnap, ts)
     endHash = endSnap.hash
     bundleModified = startHash !== null && endHash !== startHash
   }
 
   const transcriptPath = payload ? (asString(payload.transcript_path) ?? '') : ''
-  const parsed = transcriptPath ? parseTranscriptJsonl(transcriptPath, repoRoot) : null
+  const parsed = transcriptPath ? parseTranscriptJsonl(transcriptPath, snapshotDir) : null
 
   // Preserve events from prior ended turns when a Cursor session is resumed (`--resume`) after a
   // previous `sessionEnd` deleted the earlier spool.
@@ -1198,6 +1225,7 @@ function materializeCursorSession(
   const session: SessionRecord = {
     sessionId,
     repoRoot,
+    worktreePath: effectiveWorktree,
     harness: 'cursor',
     model: model ?? parsed?.model ?? null,
     title: existing?.title ?? spoolTitle ?? parsed?.title ?? null,
@@ -1277,14 +1305,14 @@ export function listLiveSpools(repoRoot: string): LiveSpoolFile[] {
 
 /**
  * Flushes any pending spool files (e.g. active Cursor sessions or sessions interrupted before
- * `sessionEnd`) into SQLite without deleting the spools, so `report` and `to-eval` stay current.
+ * `sessionEnd`) into SQLite without deleting the spools, so `reeval sessions` and `to-eval` stay current.
  */
-export function drainPendingSpools(repoRoot: string, dbPath = sessionsDbPath(repoRoot)): void {
+export function drainPendingSpools(repoRoot: string, dbPath = sessionsDbPath()): void {
   const cursorSpools = listLiveSpools(repoRoot).filter((s) => s.harness === 'cursor')
   if (!cursorSpools.length) return
 
   const specs = readHookSpecs(repoRoot)
-  const db = openSessionsDb(repoRoot, dbPath)
+  const db = openSessionsDb(dbPath)
   try {
     for (const item of cursorSpools) {
       const spool = item.entries
@@ -1302,7 +1330,7 @@ export function drainPendingSpools(repoRoot: string, dbPath = sessionsDbPath(rep
         continue
       }
       const ts = new Date(item.mtimeMs).toISOString()
-      materializeCursorSession(db, repoRoot, item.sessionId, spool, {
+      materializeCursorSession(db, repoRoot, repoRoot, item.sessionId, spool, {
         specs,
         ts,
         isEnd: false,

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { UsageError } from '../errors.ts'
-import { resolveRepoRoot } from './paths.ts'
+import { resolveWorktreeRoot } from './paths.ts'
 import { isSessionHarness, SESSION_HARNESSES, type SessionHarness } from './types.ts'
 
 export const CLAUDE_CODE_EVENTS = [
@@ -184,7 +184,7 @@ export function initSessionHooks(options: {
   harnesses?: readonly SessionHarness[]
   dryRun?: boolean
 }): SessionsInitResult {
-  const repoRoot = resolveRepoRoot(options.cwd)
+  const repoRoot = resolveWorktreeRoot(options.cwd)
   const harnesses: readonly SessionHarness[] = options.harnesses?.length
     ? options.harnesses
     : ['claude-code', 'cursor']
@@ -408,7 +408,7 @@ export function uninstallSessionHooks(options: {
   harnesses?: readonly SessionHarness[]
   dryRun?: boolean
 }): SessionsUninstallResult {
-  const repoRoot = resolveRepoRoot(options.cwd)
+  const repoRoot = resolveWorktreeRoot(options.cwd)
   const harnesses: readonly SessionHarness[] = options.harnesses?.length
     ? options.harnesses
     : ['claude-code', 'cursor']

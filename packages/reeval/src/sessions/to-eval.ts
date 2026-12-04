@@ -9,6 +9,7 @@ import { drainPendingSpools } from './hook.ts'
 import {
   isValidationCommand,
   resolveRepoRoot,
+  resolveWorktreeRoot,
   sessionsDbPath,
   summarizeShellProgram,
 } from './paths.ts'
@@ -144,7 +145,8 @@ export function generateSessionEval(options: {
   dbPath?: string
 }): ToEvalResult {
   const repoRoot = resolveRepoRoot(options.cwd)
-  const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
+  const worktreeRoot = resolveWorktreeRoot(options.cwd)
+  const dbPath = options.dbPath ?? sessionsDbPath()
   drainPendingSpools(repoRoot, dbPath)
   if (!existsSync(dbPath)) {
     throw new UsageError(
@@ -152,13 +154,13 @@ export function generateSessionEval(options: {
     )
   }
 
-  const db = openSessionsDb(repoRoot, dbPath)
+  const db = openSessionsDb(dbPath)
   try {
     const found = findSessionByIdOrPrefix(db, repoRoot, options.sessionRef)
     if ('error' in found) throw new UsageError(found.error)
     const { session } = found
     const events = listSessionEvents(db, session.sessionId)
-    const specs = loadRepoSpecs(repoRoot)
+    const specs = loadRepoSpecs(worktreeRoot)
     const edited = [
       ...new Set(
         events.filter((e) => e.type === 'file_edit' && e.path).map((e) => e.path as string),
@@ -169,7 +171,7 @@ export function generateSessionEval(options: {
 
     const outPath = options.out
       ? resolve(options.cwd, options.out)
-      : join(repoRoot, 'evals', `session-${safeSlug(session.sessionId)}.eval.ts`)
+      : join(worktreeRoot, 'evals', `session-${safeSlug(session.sessionId)}.eval.ts`)
 
     if (!options.dryRun) {
       if (existsSync(outPath) && !options.force) {

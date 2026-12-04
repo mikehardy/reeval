@@ -87,6 +87,8 @@ export type TuiThread = {
   model: string | null
   title: string
   hasExplicitTitle: boolean
+  /** Linked worktree path when the session ran outside the main repo checkout (`worktreePath !== repoRoot`). */
+  worktreePath: string | null
   isLive: boolean
   startedAt: string
   endedAt: string | null
@@ -593,12 +595,15 @@ function buildThreadFromRecord(
   )
   const hasExplicitTitle = !!title
   const displayTitle = title || synthesizeFallbackTitle(session.gitBranch, mergedEvents)
+  const linkedWorktree =
+    session.worktreePath && session.worktreePath !== session.repoRoot ? session.worktreePath : null
   const searchHaystack = [
     displayTitle,
     session.sessionId,
     session.harness,
     model ?? '',
     session.gitBranch ?? '',
+    linkedWorktree ?? '',
     ...details.allPaths,
     ...details.allPrograms,
     ...details.allDetails,
@@ -612,6 +617,7 @@ function buildThreadFromRecord(
     model,
     title: displayTitle,
     hasExplicitTitle,
+    worktreePath: linkedWorktree,
     isLive,
     startedAt: session.startedAt,
     endedAt: isLive ? null : session.endedAt,
@@ -648,6 +654,7 @@ function buildThreadFromSpoolOnly(
 ): TuiThread {
   const events: NormalizedEvent[] = []
   let title: string | null = null
+  let worktreePath: string | null = null
   let model: string | null = null
   let turns = 0
   let toolCalls = 0
@@ -658,6 +665,8 @@ function buildThreadFromSpoolOnly(
     if (entry.kind === 'title' && !title) {
       title = entry.title
       if (!firstTs && entry.ts) firstTs = entry.ts
+    } else if (entry.kind === 'worktree' && !worktreePath) {
+      worktreePath = entry.path
     } else if (entry.kind === 'turn') {
       turns++
       if (!firstTs && entry.ts) firstTs = entry.ts
@@ -679,6 +688,7 @@ function buildThreadFromSpoolOnly(
   const syntheticRecord: SessionRecord = {
     sessionId: spool.sessionId,
     repoRoot,
+    worktreePath,
     harness: spool.harness,
     model,
     title,
@@ -710,11 +720,12 @@ function buildThreadFromSpoolOnly(
 
 /**
  * Loads the live TUI snapshot by merging active `.reeval/sessions-spool/` files with historic
- * `.reeval/sessions.db` rows and the aggregate `SessionsReport`.
+ * global `sessions.db` rows for this canonical repository and the aggregate `SessionsReport`.
  */
 export function loadTuiSnapshot(options: {
   cwd: string
   dbPath?: string
+  env?: NodeJS.ProcessEnv
   sinceIso?: string
   sinceLabel?: string
   harness?: SessionHarness
@@ -722,13 +733,14 @@ export function loadTuiSnapshot(options: {
   nowMs?: number
 }): TuiSnapshot {
   const repoRoot = resolveRepoRoot(options.cwd)
-  const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
+  const dbPath = options.dbPath ?? sessionsDbPath(options.env)
   const nowMs = options.nowMs ?? Date.now()
 
   // `buildSessionsReport` also drains pending Cursor spools into SQLite without deleting them.
   const report = buildSessionsReport({
     cwd: repoRoot,
     dbPath,
+    ...(options.env ? { env: options.env } : {}),
     ...(options.sinceIso ? { sinceIso: options.sinceIso } : {}),
     ...(options.sinceLabel ? { sinceLabel: options.sinceLabel } : {}),
     ...(options.harness ? { harness: options.harness } : {}),
@@ -747,7 +759,7 @@ export function loadTuiSnapshot(options: {
   let fallbackBranch: string | null = null
 
   if (existsSync(dbPath)) {
-    const db = openSessionsDb(repoRoot, dbPath)
+    const db = openSessionsDb(dbPath)
     try {
       sessions = listSessions(db, repoRoot, {
         ...(options.sinceIso ? { sinceIso: options.sinceIso } : {}),
@@ -1755,6 +1767,12 @@ function renderThreadMetaLines(
     t.costUsd !== null ? `${c.dim('Cost')} ${c.green(`$${t.costUsd.toFixed(4)}`)}` : null,
   ].filter(Boolean)
   out.push({ text: `${pad}${metaParts.join(c.dim('  ·  '))}`, itemId: t.sessionId })
+  if (t.worktreePath) {
+    out.push({
+      text: `${pad}${c.dim('Worktree')} ${c.muted(clip(t.worktreePath, Math.max(20, width - pad.length - 10)))}`,
+      itemId: t.sessionId,
+    })
+  }
 
   const tokenParts = [
     `${c.dim('Eager')} ${c.teal(`~${formatNum(t.eagerTokens)} tok`)}`,

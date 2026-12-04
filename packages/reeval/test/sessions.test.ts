@@ -7,12 +7,15 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, test } from 'node:test'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, test } from 'node:test'
+import { configDir } from '../src/login/credentials.ts'
 import { sessionsCommand, shouldUseSessionsTui } from '../src/sessions/command.ts'
 import { getSession, listSessionEvents, openSessionsDb } from '../src/sessions/db.ts'
 import { ingestHookPayload, isCursorInvocation } from '../src/sessions/hook.ts'
@@ -25,6 +28,8 @@ import {
   uninstallSessionHooks,
 } from '../src/sessions/init.ts'
 import {
+  resolveRepoRoot,
+  resolveWorktreeRoot,
   sanitizeSessionTitle,
   sessionsDbPath,
   sessionsSpoolDir,
@@ -52,6 +57,14 @@ import { colors } from '../src/ui/colors.ts'
 import { runCli } from './helpers.ts'
 
 const dirs: string[] = []
+let savedSessionsDbEnv: string | undefined
+
+beforeEach(() => {
+  savedSessionsDbEnv = process.env.REEVAL_SESSIONS_DB
+  const dbDir = mkdtempSync(join(tmpdir(), 'reeval-sessions-db-'))
+  dirs.push(dbDir)
+  process.env.REEVAL_SESSIONS_DB = join(dbDir, 'sessions.db')
+})
 
 function makeTempRepo(files: Record<string, string> = {}, initGit = true): string {
   const dir = mkdtempSync(join(tmpdir(), 'reeval-sessions-test-'))
@@ -73,6 +86,17 @@ function makeTempRepo(files: Record<string, string> = {}, initGit = true): strin
   return dir
 }
 
+function runSessionsCli(cwd: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}) {
+  return runCli(cwd, args, {
+    env: {
+      ...(process.env.REEVAL_SESSIONS_DB
+        ? { REEVAL_SESSIONS_DB: process.env.REEVAL_SESSIONS_DB }
+        : {}),
+      ...extraEnv,
+    },
+  })
+}
+
 function runHookCli(cwd: string, harness: string, event: string | undefined, stdin: string) {
   const cli = join(import.meta.dirname, '..', 'dist', 'cli.js')
   const args = [cli, 'sessions', '_hook', harness, ...(event ? [event] : [])]
@@ -84,6 +108,11 @@ function runHookCli(cwd: string, harness: string, event: string | undefined, std
 }
 
 afterEach(() => {
+  if (savedSessionsDbEnv === undefined) {
+    delete process.env.REEVAL_SESSIONS_DB
+  } else {
+    process.env.REEVAL_SESSIONS_DB = savedSessionsDbEnv
+  }
   while (dirs.length > 0) {
     const d = dirs.pop() as string
     rmSync(d, { recursive: true, force: true })
@@ -598,8 +627,8 @@ describe('Claude Code and Cursor hook ingestion & privacy invariant', () => {
     // Spool file cleaned up on SessionEnd.
     assert.equal(existsSync(join(sessionsSpoolDir(repo), 'claude-code_cc-sess-001.jsonl')), false)
 
-    const dbPath = sessionsDbPath(repo)
-    const db = openSessionsDb(repo, dbPath)
+    const dbPath = sessionsDbPath()
+    const db = openSessionsDb(dbPath)
     try {
       const sess = getSession(db, 'cc-sess-001')
       assert.ok(sess)
@@ -724,7 +753,7 @@ describe('Claude Code and Cursor hook ingestion & privacy invariant', () => {
     // Spool cleaned up.
     assert.equal(existsSync(join(sessionsSpoolDir(repo), 'cursor_cur-sess-001.jsonl')), false)
 
-    const db = openSessionsDb(repo)
+    const db = openSessionsDb()
     try {
       const sess = getSession(db, 'cur-sess-001')
       assert.ok(sess)
@@ -765,7 +794,7 @@ describe('Claude Code and Cursor hook ingestion & privacy invariant', () => {
       db.close()
     }
 
-    const rawDb = readFileSync(sessionsDbPath(repo)).toString('latin1')
+    const rawDb = readFileSync(sessionsDbPath()).toString('latin1')
     assert.equal(rawDb.includes('PROMPT_MUST_NOT_BE_STORED_CURSOR'), false)
     assert.equal(rawDb.includes('sk-ant-api03-1234567890'), false)
     assert.equal(rawDb.includes('SECRET_CODE_BODY'), false)
@@ -1069,18 +1098,18 @@ describe('reeval sessions, spec evaluation, and to-eval', () => {
     }
 
     // CLI `reeval sessions --harness claude-code --json` filters cleanly.
-    const cliRep = await runCli(repo, ['sessions', '--harness', 'claude-code', '--json'])
+    const cliRep = await runSessionsCli(repo, ['sessions', '--harness', 'claude-code', '--json'])
     assert.equal(cliRep.code, 0, cliRep.stderr)
     const cliRepJson = JSON.parse(cliRep.stdout)
     assert.equal(cliRepJson.totalSessions, 1)
     assert.equal(cliRepJson.harnessFilter, 'claude-code')
 
     // Removed `reeval sessions report` subcommand fails with exit 2 (no backwards-compat alias).
-    const removedSub = await runCli(repo, ['sessions', 'report'])
+    const removedSub = await runSessionsCli(repo, ['sessions', 'report'])
     assert.equal(removedSub.code, 2)
 
     // `reeval sessions to-eval <session-id>` via prefix and CLI.
-    const dryEval = await runCli(repo, ['sessions', 'to-eval', 'sess-js-cl', '--dry-run'])
+    const dryEval = await runSessionsCli(repo, ['sessions', 'to-eval', 'sess-js-cl', '--dry-run'])
     assert.equal(dryEval.code, 0, dryEval.stderr)
     assert.match(dryEval.stdout, /import \{ defineEval \} from 'reeval'/)
     assert.match(dryEval.stdout, /hasFile\('packages\/app\/lib\/index\.ts'\)/)
@@ -1134,7 +1163,13 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
         timestamp: '2026-12-03T12:00:00Z',
       },
       'sessionStart',
-      { env: { CURSOR_VERSION: '0.50.0', CURSOR_PROJECT_DIR: repoBoth } },
+      {
+        env: {
+          CURSOR_VERSION: '0.50.0',
+          CURSOR_PROJECT_DIR: repoBoth,
+          REEVAL_SESSIONS_DB: process.env.REEVAL_SESSIONS_DB,
+        },
+      },
     )
     ingestHookPayload(
       'claude-code',
@@ -1147,7 +1182,13 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
         timestamp: '2026-12-03T12:00:00.050Z',
       },
       'SessionStart',
-      { env: { CURSOR_VERSION: '0.50.0', CURSOR_PROJECT_DIR: repoBoth } },
+      {
+        env: {
+          CURSOR_VERSION: '0.50.0',
+          CURSOR_PROJECT_DIR: repoBoth,
+          REEVAL_SESSIONS_DB: process.env.REEVAL_SESSIONS_DB,
+        },
+      },
     )
     ingestHookPayload(
       'cursor',
@@ -1181,7 +1222,13 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
         timestamp: '2026-12-03T12:00:10.050Z',
       },
       'Stop',
-      { env: { CURSOR_VERSION: '0.50.0', CURSOR_PROJECT_DIR: repoBoth } },
+      {
+        env: {
+          CURSOR_VERSION: '0.50.0',
+          CURSOR_PROJECT_DIR: repoBoth,
+          REEVAL_SESSIONS_DB: process.env.REEVAL_SESSIONS_DB,
+        },
+      },
     )
 
     const reportBoth = buildSessionsReport({ cwd: repoBoth })
@@ -1218,7 +1265,7 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
         timestamp: '2026-12-03T12:05:00Z',
       },
       'SessionStart',
-      { env: { CURSOR_VERSION: '0.50.0' } },
+      { env: { CURSOR_VERSION: '0.50.0', REEVAL_SESSIONS_DB: process.env.REEVAL_SESSIONS_DB } },
     )
     ingestHookPayload(
       'claude-code',
@@ -1232,7 +1279,7 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
         timestamp: '2026-12-03T12:06:30Z',
       },
       'SessionEnd',
-      { env: { CURSOR_VERSION: '0.50.0' } },
+      { env: { CURSOR_VERSION: '0.50.0', REEVAL_SESSIONS_DB: process.env.REEVAL_SESSIONS_DB } },
     )
 
     const reportReclassified = buildSessionsReport({ cwd: repoClaudeOnly })
@@ -1437,7 +1484,7 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
       },
       'sessionEnd',
     )
-    const db = openSessionsDb(repo)
+    const db = openSessionsDb()
     try {
       const sess = getSession(db, 'cur-exit-meta')
       assert.equal(sess?.toolCalls, 1)
@@ -1449,7 +1496,7 @@ describe('real-world Cursor regressions (compat mode, spool drain, token math, s
     } finally {
       db.close()
     }
-    const rawDb = readFileSync(sessionsDbPath(repo)).toString('latin1')
+    const rawDb = readFileSync(sessionsDbPath()).toString('latin1')
     assert.equal(rawDb.includes('SENSITIVE_OUTPUT_DO_NOT_STORE'), false)
   })
 
@@ -1995,7 +2042,7 @@ describe('RNFB real-agent dogfood regressions', () => {
       'SessionEnd',
     )
 
-    const db = openSessionsDb(repo)
+    const db = openSessionsDb()
     try {
       const sess = getSession(db, 'cc-dogfood-1')
       assert.ok(sess)
@@ -2165,7 +2212,7 @@ describe('RNFB real-agent dogfood regressions', () => {
       'sessionEnd',
     )
 
-    const db = openSessionsDb(repo)
+    const db = openSessionsDb()
     try {
       const sess = getSession(db, sid)
       assert.ok(sess)
@@ -2660,7 +2707,7 @@ describe('sessions title, live TUI model, and agent selection', () => {
       'stop',
     )
 
-    const db = openSessionsDb(repo)
+    const db = openSessionsDb()
     const ccEvents = listSessionEvents(db, 'multi-cc-1')
     const curEvents = listSessionEvents(db, 'multi-cur-1')
     db.close()
@@ -2965,7 +3012,7 @@ describe('sessions title, live TUI model, and agent selection', () => {
       'stop',
     )
 
-    const db = openSessionsDb(repo)
+    const db = openSessionsDb()
     const events = listSessionEvents(db, 'cur-detail-1')
     db.close()
     assert.ok(events.some((e) => e.tool === 'Grep' && e.detail === '"line42" src *.ts'))
@@ -3313,7 +3360,7 @@ describe('sessions title, live TUI model, and agent selection', () => {
     )
 
     // 1. `--plain` (compact): header is `reeval sessions`, aligned tables, lowercase tools, no per-session timeline.
-    const plainRes = await runCli(repo, ['sessions', '--plain'])
+    const plainRes = await runSessionsCli(repo, ['sessions', '--plain'])
     assert.equal(plainRes.code, 0, plainRes.stderr)
     assert.ok(plainRes.stdout.startsWith('reeval sessions'))
     assert.equal(plainRes.stdout.includes('reeval sessions report'), false)
@@ -3332,7 +3379,7 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(plainRes.stdout.includes(fakeGhToken), false)
 
     // 2. `--plain -v` / `--plain --verbose`: appends Sessions section with Context/Skills checklists & timeline.
-    const plainVerboseRes = await runCli(repo, ['sessions', '--plain', '-v'])
+    const plainVerboseRes = await runSessionsCli(repo, ['sessions', '--plain', '-v'])
     assert.equal(plainVerboseRes.code, 0, plainVerboseRes.stderr)
     assert.ok(plainVerboseRes.stdout.includes('Sessions (1)'))
     assert.ok(plainVerboseRes.stdout.includes('sess-verbose'))
@@ -3355,7 +3402,7 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(plainVerboseRes.stdout.includes(fakeGhToken), false)
 
     // 3. `--json` (compact): normalized lowercase tool names + session rollups, NO events/context/skills.
-    const jsonRes = await runCli(repo, ['sessions', '--json'])
+    const jsonRes = await runSessionsCli(repo, ['sessions', '--json'])
     assert.equal(jsonRes.code, 0, jsonRes.stderr)
     const compact = JSON.parse(jsonRes.stdout)
     assert.equal(compact.totalSessions, 1)
@@ -3371,7 +3418,7 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(compact.sessions[0].skills, undefined)
 
     // 4. `--json --verbose`: includes per-session context, skills, and events timelines with lowercase tools.
-    const jsonVerboseRes = await runCli(repo, ['sessions', '--json', '--verbose'])
+    const jsonVerboseRes = await runSessionsCli(repo, ['sessions', '--json', '--verbose'])
     assert.equal(jsonVerboseRes.code, 0, jsonVerboseRes.stderr)
     const verboseJson = JSON.parse(jsonVerboseRes.stdout)
     assert.equal(verboseJson.sessions.length, 1)
@@ -3388,12 +3435,314 @@ describe('sessions title, live TUI model, and agent selection', () => {
     assert.equal(jsonVerboseRes.stdout.includes(fakeGhToken), false)
 
     // 5. `--markdown` and `--markdown --verbose`.
-    const mdRes = await runCli(repo, ['sessions', '--markdown', '--verbose'])
+    const mdRes = await runSessionsCli(repo, ['sessions', '--markdown', '--verbose'])
     assert.equal(mdRes.code, 0, mdRes.stderr)
     assert.ok(mdRes.stdout.startsWith('# reeval sessions'))
     assert.ok(mdRes.stdout.includes('## Tool breakdown'))
     assert.ok(mdRes.stdout.includes('| Tool | Calls | Errors | Avg dur | Max dur |'))
     assert.ok(mdRes.stdout.includes('## Sessions (1)'))
     assert.ok(mdRes.stdout.includes('**Timeline:**'))
+  })
+})
+
+describe('global sessions.db and linked git worktree support', () => {
+  test('resolves global DB path via configDir(env), XDG_CONFIG_HOME, and REEVAL_SESSIONS_DB with 0700 dir, WAL, and busy_timeout=5000', () => {
+    const xdgBase = mkdtempSync(join(tmpdir(), 'reeval-xdg-'))
+    dirs.push(xdgBase)
+
+    const envXdg: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: xdgBase }
+    assert.equal(sessionsDbPath(envXdg), join(configDir(envXdg), 'sessions.db'))
+    assert.equal(sessionsDbPath(envXdg), join(xdgBase, 'reeval', 'sessions.db'))
+
+    const customDb = join(xdgBase, 'custom-dir', 'custom-sessions.db')
+    assert.equal(
+      sessionsDbPath({ XDG_CONFIG_HOME: xdgBase, REEVAL_SESSIONS_DB: customDb }),
+      customDb,
+    )
+
+    const db = openSessionsDb(customDb)
+    try {
+      const journal = db.prepare('PRAGMA journal_mode').get() as { journal_mode?: string }
+      const busy = db.prepare('PRAGMA busy_timeout').get() as { timeout?: number }
+      assert.equal(journal.journal_mode?.toLowerCase(), 'wal')
+      assert.equal(busy.timeout, 5000)
+    } finally {
+      db.close()
+    }
+
+    if (process.platform !== 'win32') {
+      const mode = statSync(dirname(customDb)).mode & 0o777
+      assert.equal(mode, 0o700)
+    }
+
+    // `reeval sessions init` does not touch `.gitignore`, and recording never writes `<repo>/.reeval/sessions.db`.
+    const repo = makeTempRepo({ 'AGENTS.md': '# Repo\n' })
+    initSessionHooks({ cwd: repo, harnesses: ['cursor'] })
+    assert.equal(existsSync(join(repo, '.gitignore')), false)
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'global-path-check',
+        workspace_roots: [repo],
+        model: 'composer-2.5',
+        timestamp: '2026-12-04T09:00:00Z',
+      },
+      'sessionStart',
+      { dbPath: customDb },
+    )
+    assert.equal(existsSync(join(repo, '.reeval', 'sessions.db')), false)
+    assert.equal(existsSync(customDb), true)
+  })
+
+  test('isolates sessions across distinct repos sharing the same global DB', async () => {
+    const repoA = makeTempRepo({ 'AGENTS.md': '# Repo A\n', 'src/a.ts': 'export const a = 1\n' })
+    const repoB = makeTempRepo({ 'AGENTS.md': '# Repo B\n', 'src/b.ts': 'export const b = 2\n' })
+
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-repo-a',
+        workspace_roots: [repoA],
+        model: 'composer-2.5',
+        timestamp: '2026-12-04T09:10:00Z',
+      },
+      'sessionStart',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-repo-a',
+        workspace_roots: [repoA],
+        prompt: 'Work on repo A',
+        timestamp: '2026-12-04T09:10:01Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-repo-a',
+        workspace_roots: [repoA],
+        timestamp: '2026-12-04T09:10:10Z',
+      },
+      'sessionEnd',
+    )
+
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-repo-b',
+        workspace_roots: [repoB],
+        model: 'composer-2.5',
+        timestamp: '2026-12-04T09:11:00Z',
+      },
+      'sessionStart',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-repo-b',
+        workspace_roots: [repoB],
+        prompt: 'Work on repo B',
+        timestamp: '2026-12-04T09:11:01Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-repo-b',
+        workspace_roots: [repoB],
+        timestamp: '2026-12-04T09:11:10Z',
+      },
+      'sessionEnd',
+    )
+
+    const cliA = await runSessionsCli(repoA, ['sessions', '--json'])
+    assert.equal(cliA.code, 0, cliA.stderr)
+    const reportA = JSON.parse(cliA.stdout)
+    assert.equal(reportA.totalSessions, 1)
+    assert.equal(reportA.sessions.length, 1)
+    assert.equal(reportA.sessions[0].sessionId, 'sess-repo-a')
+
+    const cliB = await runSessionsCli(repoB, ['sessions', '--json'])
+    assert.equal(cliB.code, 0, cliB.stderr)
+    const reportB = JSON.parse(cliB.stdout)
+    assert.equal(reportB.totalSessions, 1)
+    assert.equal(reportB.sessions.length, 1)
+    assert.equal(reportB.sessions[0].sessionId, 'sess-repo-b')
+  })
+
+  test('collapses linked git worktrees to canonical repo_root, survives worktree deletion, and surfaces worktreePath', async () => {
+    const mainRepo = makeTempRepo({
+      'AGENTS.md': '# Main repo guide\nRead [Guide](docs/guide.md).\n'.repeat(15),
+      'docs/guide.md': '# Guide\nShared docs.\n'.repeat(20),
+      'src/app.ts': 'export const app = 1\n',
+    })
+    const canonicalMain = realpathSync(mainRepo)
+
+    // Bare repo & non-git directory resolution checks.
+    const bareDir = mkdtempSync(join(tmpdir(), 'reeval-bare-'))
+    dirs.push(bareDir)
+    execFileSync('git', ['init', '--bare', bareDir], { stdio: 'ignore' })
+    assert.equal(resolveRepoRoot(bareDir), realpathSync(bareDir))
+
+    const nonGitDir = mkdtempSync(join(tmpdir(), 'reeval-nongit-'))
+    dirs.push(nonGitDir)
+    assert.equal(resolveRepoRoot(nonGitDir), realpathSync(nonGitDir))
+
+    // Create a real linked git worktree off `mainRepo`.
+    const wtParent = mkdtempSync(join(tmpdir(), 'reeval-wt-parent-'))
+    dirs.push(wtParent)
+    const wtDir = join(wtParent, 'feat-worktree')
+    execFileSync('git', ['worktree', 'add', '-b', 'feat/worktree-test', wtDir], {
+      cwd: mainRepo,
+      stdio: 'ignore',
+    })
+    const realWtDir = realpathSync(wtDir)
+
+    assert.equal(resolveRepoRoot(mainRepo), canonicalMain)
+    assert.equal(resolveRepoRoot(wtDir), canonicalMain)
+    assert.equal(resolveRepoRoot(join(wtDir, 'src')), canonicalMain)
+    assert.equal(resolveWorktreeRoot(wtDir), realWtDir)
+    assert.equal(resolveWorktreeRoot(join(wtDir, 'src')), realWtDir)
+    assert.notEqual(realWtDir, canonicalMain)
+
+    // Record a session in the main checkout.
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-main-01',
+        workspace_roots: [mainRepo],
+        model: 'composer-2.5',
+        timestamp: '2026-12-04T09:20:00Z',
+      },
+      'sessionStart',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-main-01',
+        workspace_roots: [mainRepo],
+        prompt: 'Main checkout session',
+        timestamp: '2026-12-04T09:20:01Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-main-01',
+        workspace_roots: [mainRepo],
+        timestamp: '2026-12-04T09:20:10Z',
+      },
+      'sessionEnd',
+    )
+
+    // Record a session inside the linked worktree (normalizing worktree file paths cleanly).
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-wt-01',
+        workspace_roots: [wtDir],
+        model: 'composer-2.5',
+        timestamp: '2026-12-04T09:25:00Z',
+      },
+      'sessionStart',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-wt-01',
+        workspace_roots: [wtDir],
+        prompt: 'Linked worktree feature edit',
+        timestamp: '2026-12-04T09:25:01Z',
+      },
+      'beforeSubmitPrompt',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-wt-01',
+        workspace_roots: [wtDir],
+        tool_name: 'Read',
+        tool_input: { path: join(wtDir, 'docs/guide.md') },
+        duration: 140,
+        timestamp: '2026-12-04T09:25:02Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-wt-01',
+        workspace_roots: [wtDir],
+        tool_name: 'Edit',
+        tool_input: { path: join(wtDir, 'src/app.ts') },
+        duration: 180,
+        timestamp: '2026-12-04T09:25:03Z',
+      },
+      'postToolUse',
+    )
+    ingestHookPayload(
+      'cursor',
+      {
+        conversation_id: 'sess-wt-01',
+        workspace_roots: [wtDir],
+        timestamp: '2026-12-04T09:25:10Z',
+      },
+      'sessionEnd',
+    )
+
+    // Delete the linked worktree completely.
+    execFileSync('git', ['worktree', 'remove', '--force', wtDir], {
+      cwd: mainRepo,
+      stdio: 'ignore',
+    })
+    assert.equal(existsSync(wtDir), false)
+
+    // From the main checkout, both sessions appear together and the worktree session survives deletion.
+    const jsonRes = await runSessionsCli(mainRepo, ['sessions', '--json', '--verbose'])
+    assert.equal(jsonRes.code, 0, jsonRes.stderr)
+    const report = JSON.parse(jsonRes.stdout)
+    assert.equal(report.repoRoot, canonicalMain)
+    assert.equal(report.totalSessions, 2)
+    const mainSess = report.sessions.find(
+      (s: { sessionId: string }) => s.sessionId === 'sess-main-01',
+    )
+    const wtSess = report.sessions.find((s: { sessionId: string }) => s.sessionId === 'sess-wt-01')
+    assert.ok(mainSess)
+    assert.ok(wtSess)
+    assert.equal(mainSess.worktreePath, undefined)
+    assert.equal(wtSess.worktreePath, realWtDir)
+    assert.equal(wtSess.gitBranch, 'feat/worktree-test')
+    assert.ok(
+      wtSess.events.some(
+        (e: { type: string; path?: string }) =>
+          e.type === 'file_read' && e.path === 'docs/guide.md',
+      ),
+    )
+    assert.ok(
+      wtSess.events.some(
+        (e: { type: string; path?: string }) => e.type === 'file_edit' && e.path === 'src/app.ts',
+      ),
+    )
+
+    // `--plain --verbose` shows `Worktree: <path>` for the linked worktree session only.
+    const plainVerbose = await runSessionsCli(mainRepo, ['sessions', '--plain', '--verbose'])
+    assert.equal(plainVerbose.code, 0, plainVerbose.stderr)
+    assert.ok(plainVerbose.stdout.includes(`Worktree: ${realWtDir}`))
+    assert.equal((plainVerbose.stdout.match(/Worktree:/g) ?? []).length, 1)
+
+    // TUI session details also display the linked worktree path.
+    const tuiSnap = loadTuiSnapshot({ cwd: mainRepo, nowMs: Date.parse('2026-12-04T10:30:00Z') })
+    const tuiWt = tuiSnap.historic.find((t) => t.sessionId === 'sess-wt-01')
+    assert.equal(tuiWt?.worktreePath, realWtDir)
+    let state = createInitialTuiState(tuiSnap)
+    state = { ...state, selectedId: 'sess-wt-01', expandedIds: new Set(['sess-wt-01']) }
+    const frame = renderTuiFrame(state, 120, colors(false, 0), 0, 30)
+    const bodyText = frame.body.map((l) => l.text).join('\n')
+    assert.ok(bodyText.includes('Worktree'))
+    assert.ok(bodyText.includes('feat-worktree'))
   })
 })

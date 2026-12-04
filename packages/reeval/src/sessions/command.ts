@@ -11,7 +11,7 @@ import {
   promptSessionAgents,
   uninstallSessionHooks,
 } from './init.ts'
-import { resolveRepoRoot } from './paths.ts'
+import { resolveWorktreeRoot } from './paths.ts'
 import { buildSessionsReport, formatSessionsMarkdown, formatSessionsReport } from './report.ts'
 import { generateSessionEval } from './to-eval.ts'
 import { isSessionHarness, SESSION_HARNESSES, type SessionHarness } from './types.ts'
@@ -88,7 +88,7 @@ async function resolveSelectedHarnesses(
 
   const isTTY = Boolean(io.stdin?.isTTY && io.stdout?.isTTY)
   if (isTTY && !flags.yes && !flags.json) {
-    const repoRoot = resolveRepoRoot(io.cwd)
+    const repoRoot = resolveWorktreeRoot(io.cwd)
     const prompt = io.promptAgents ?? promptSessionAgents
     return prompt(repoRoot, action)
   }

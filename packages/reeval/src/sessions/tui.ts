@@ -76,7 +76,7 @@ function SessionsTuiApp({ initial, refresh, repoRoot, dbPath }: AppProps) {
     if (state.quit) exit()
   }, [state.quit, exit])
 
-  // Watch `.reeval/sessions-spool/` and `.reeval/` for live updates + lightweight poll fallback.
+  // Watch the repo's spool dir and the global sessions DB dir for live updates + poll fallback.
   useEffect(() => {
     const watchers: FSWatcher[] = []
     let debounceTimer: NodeJS.Timeout | undefined
@@ -183,7 +183,7 @@ export async function runSessionsTui(options: SessionsTuiOptions): Promise<numbe
   const stdout = options.stdout ?? process.stdout
   const stdin = options.stdin ?? process.stdin
   const repoRoot = resolveRepoRoot(options.cwd)
-  const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
+  const dbPath = options.dbPath ?? sessionsDbPath()
 
   const refresh = () =>
     loadTuiSnapshot({

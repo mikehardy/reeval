@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import picomatch from 'picomatch'
 import { parse as parseYaml } from 'yaml'
 import { sha256 } from '../ids.ts'
-import { readGitHead, resolveRepoRoot } from './paths.ts'
+import { readGitHead, resolveRepoRoot, resolveWorktreeRoot } from './paths.ts'
 import type {
   ContextFileKind,
   ContextFileSnapshot,
@@ -446,8 +446,9 @@ export function snapshotContext(
   startDir: string,
   specs: readonly SessionSpec[] = [],
 ): ContextSnapshot {
+  const worktreeRoot = resolveWorktreeRoot(startDir)
   const repoRoot = resolveRepoRoot(startDir)
-  const { sha: gitSha, branch: gitBranch } = readGitHead(repoRoot)
+  const { sha: gitSha, branch: gitBranch } = readGitHead(worktreeRoot)
 
   const found = new Map<string, ContextFileKind>()
   const add = (rel: string, kind: ContextFileKind) => {
@@ -464,35 +465,35 @@ export function snapshotContext(
     'CLAUDE.local.md',
     '.cursorrules',
   ]) {
-    if (isRegularFile(join(repoRoot, file))) add(file, 'rules')
+    if (isRegularFile(join(worktreeRoot, file))) add(file, 'rules')
   }
   for (const file of ['.mcp.json', '.cursor/mcp.json']) {
-    if (isRegularFile(join(repoRoot, file))) add(file, 'mcp')
+    if (isRegularFile(join(worktreeRoot, file))) add(file, 'mcp')
   }
 
   // Standard rules directories.
   for (const dir of ['.cursor/rules', '.claude/rules']) {
     const files: string[] = []
-    walkDir(join(repoRoot, dir), files)
+    walkDir(join(worktreeRoot, dir), files)
     for (const full of files) {
-      add(relative(repoRoot, full), 'rules')
+      add(relative(worktreeRoot, full), 'rules')
     }
   }
 
   // Standard skill directories.
   for (const dir of ['.agents/skills', '.claude/skills', '.cursor/skills']) {
     const files: string[] = []
-    walkDir(join(repoRoot, dir), files)
+    walkDir(join(worktreeRoot, dir), files)
     for (const full of files) {
       if (basename(full).toLowerCase() === 'skill.md') {
-        add(relative(repoRoot, full), 'skill')
+        add(relative(worktreeRoot, full), 'skill')
       }
     }
   }
 
   // Spec-declared lazy doc bundles.
   const bundleGlobs = specs.flatMap((s) => s.bundleGlobs ?? [])
-  for (const rel of walkMatchingGlobs(repoRoot, bundleGlobs)) {
+  for (const rel of walkMatchingGlobs(worktreeRoot, bundleGlobs)) {
     add(rel, 'spec_doc')
   }
 
@@ -522,7 +523,7 @@ export function snapshotContext(
       rel.startsWith('.claude/rules/')
     ) {
       try {
-        eagerRoot = isClaudeEagerRoot(rel, readFileSync(join(repoRoot, rel), 'utf8'))
+        eagerRoot = isClaudeEagerRoot(rel, readFileSync(join(worktreeRoot, rel), 'utf8'))
       } catch {}
     }
     queue.push({ rel, depth: 0, claudeEagerContext: eagerRoot })
@@ -539,11 +540,11 @@ export function snapshotContext(
 
     let text: string
     try {
-      text = readFileSync(join(repoRoot, item.rel), 'utf8')
+      text = readFileSync(join(worktreeRoot, item.rel), 'utf8')
     } catch {
       continue
     }
-    const { links, atImports } = extractLocalMarkdownRefs(repoRoot, item.rel, text)
+    const { links, atImports } = extractLocalMarkdownRefs(worktreeRoot, item.rel, text)
 
     for (const target of atImports) {
       if (item.claudeEagerContext) claudeEagerImports.add(target)
@@ -573,7 +574,7 @@ export function snapshotContext(
 
   for (const rel of sortedPaths) {
     const kind = found.get(rel) as ContextFileKind
-    const snap = inspectFile(repoRoot, rel, kind, claudeEagerImports, hasClaudeMd)
+    const snap = inspectFile(worktreeRoot, rel, kind, claudeEagerImports, hasClaudeMd)
     if (!snap) continue
     files.push(snap)
     eagerTokensClaude += snap.eagerTokensClaude

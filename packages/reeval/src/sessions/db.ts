@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS context_files (
 CREATE TABLE IF NOT EXISTS sessions (
   session_id TEXT PRIMARY KEY,
   repo_root TEXT NOT NULL,
+  worktree_path TEXT,
   harness TEXT NOT NULL,
   model TEXT,
   title TEXT,
@@ -140,17 +141,20 @@ CREATE INDEX IF NOT EXISTS idx_events_session_seq ON events (session_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_repo_type ON events (repo_root, type);
 `
 
-/** Opens (and initializes if needed) the metadata-only SQLite database for a repo. */
-export function openSessionsDb(repoRoot: string, dbPath = sessionsDbPath(repoRoot)): DatabaseSync {
-  mkdirSync(dirname(dbPath), { recursive: true })
+/** Opens (and initializes if needed) the global metadata-only SQLite database. */
+export function openSessionsDb(dbPath = sessionsDbPath()): DatabaseSync {
+  mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 })
   const { DatabaseSync } = loadSqlite()
   const db = new DatabaseSync(dbPath)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; PRAGMA synchronous = NORMAL;')
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;')
   db.exec(SCHEMA_SQL)
-  // Additive column migrations for existing local sessions.db files.
+  // Additive column migrations for existing sessions.db files.
   const cols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name?: string }>
   if (!cols.some((c) => c.name === 'title')) {
     db.exec('ALTER TABLE sessions ADD COLUMN title TEXT')
+  }
+  if (!cols.some((c) => c.name === 'worktree_path')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN worktree_path TEXT')
   }
   const eventCols = db.prepare('PRAGMA table_info(events)').all() as Array<{ name?: string }>
   if (!eventCols.some((c) => c.name === 'detail')) {
@@ -275,6 +279,7 @@ function rowToSession(r: Record<string, unknown>): SessionRecord {
   return {
     sessionId: String(r.session_id),
     repoRoot: String(r.repo_root),
+    worktreePath: typeof r.worktree_path === 'string' ? r.worktree_path : null,
     harness: r.harness as SessionHarness,
     model: typeof r.model === 'string' ? r.model : null,
     title: typeof r.title === 'string' ? r.title : null,
@@ -370,14 +375,14 @@ export function upsertSessionWithEvents(
   try {
     db.prepare(
       `INSERT INTO sessions (
-        session_id, repo_root, harness, model, title, started_at, ended_at, duration_ms,
+        session_id, repo_root, worktree_path, harness, model, title, started_at, ended_at, duration_ms,
         git_sha, git_branch, turns,
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turn1_input_tokens,
         cost_usd, bundle_hash_start, bundle_hash_end, bundle_modified,
         eager_tokens, lazy_tokens_available, lazy_tokens_read,
         tool_calls, tool_errors, pre_compacts, updated_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
@@ -386,6 +391,7 @@ export function upsertSessionWithEvents(
       )
       ON CONFLICT(session_id) DO UPDATE SET
         repo_root = excluded.repo_root,
+        worktree_path = COALESCE(excluded.worktree_path, sessions.worktree_path),
         harness = excluded.harness,
         model = COALESCE(excluded.model, sessions.model),
         title = COALESCE(sessions.title, excluded.title),
@@ -414,6 +420,7 @@ export function upsertSessionWithEvents(
     ).run(
       session.sessionId,
       session.repoRoot,
+      session.worktreePath ?? null,
       session.harness,
       session.model,
       session.title ?? null,

@@ -2,7 +2,8 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { configDir } from '../login/credentials.ts'
 import { redactSecrets } from '../redact.ts'
 import { parseCommandLine } from '../shell-commands.ts'
 import type { SessionEventType } from './types.ts'
@@ -21,15 +22,56 @@ function safeRealpath(dir: string): string {
   }
 }
 
-/** Finds the enclosing `.git` directory/file, or returns `safeRealpath(startDir)` when outside git. */
-export function resolveRepoRoot(startDir: string): string {
-  let current = safeRealpath(startDir)
+function gitRevParseRaw(cwd: string, ...args: string[]): string | null {
+  try {
+    const out = execFileSync('git', ['rev-parse', ...args], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 1500,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    return out || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Resolves the worktree/checkout root containing `startDir` (used for file-path normalization,
+ * context scanning, and worktree-local hook files). Falls back to walking up for `.git`, then
+ * `safeRealpath(startDir)`.
+ */
+export function resolveWorktreeRoot(startDir: string): string {
+  const start = safeRealpath(startDir)
+  const topLevel = gitRevParseRaw(start, '--show-toplevel')
+  if (topLevel) return safeRealpath(resolve(start, topLevel))
+  let current = start
   for (;;) {
     if (existsSync(join(current, '.git'))) return current
     const parent = dirname(current)
-    if (parent === current) return safeRealpath(startDir)
+    if (parent === current) return start
     current = parent
   }
+}
+
+/**
+ * Resolves the canonical repository root for `startDir`, collapsing linked git worktrees to the
+ * main repository root via `git rev-parse --git-common-dir`. For bare repositories, returns the
+ * common git directory. Falls back to `git rev-parse --show-toplevel`, then `resolve(startDir)`.
+ */
+export function resolveRepoRoot(startDir: string): string {
+  const start = safeRealpath(startDir)
+  const commonDir = gitRevParseRaw(start, '--git-common-dir')
+  if (commonDir) {
+    const resolvedCommon = safeRealpath(resolve(start, commonDir))
+    if (basename(resolvedCommon) === '.git') {
+      return dirname(resolvedCommon)
+    }
+    return resolvedCommon
+  }
+  const topLevel = gitRevParseRaw(start, '--show-toplevel')
+  if (topLevel) return safeRealpath(resolve(start, topLevel))
+  return start
 }
 
 /** Reads HEAD SHA and branch name directly from `.git` when possible, falling back to `git`. */
@@ -68,17 +110,8 @@ export function readGitHead(repoRoot: string): { sha: string | null; branch: str
 }
 
 function gitRevParse(cwd: string, ...args: string[]): string | null {
-  try {
-    const out = execFileSync('git', ['rev-parse', ...args], {
-      cwd,
-      encoding: 'utf8',
-      timeout: 1500,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-    return out && out !== 'HEAD' ? out : null
-  } catch {
-    return null
-  }
+  const out = gitRevParseRaw(cwd, ...args)
+  return out && out !== 'HEAD' ? out : null
 }
 
 /**
@@ -486,9 +519,18 @@ export function isGitCommitCommand(command: string): boolean {
   return parseCommandLine(command).some((seg) => seg.program === 'git' && seg.args[0] === 'commit')
 }
 
-export const SESSIONS_DB_RELATIVE = join('.reeval', 'sessions.db')
+export const SESSIONS_DB_ENV = 'REEVAL_SESSIONS_DB'
 export const SESSIONS_SPOOL_RELATIVE = join('.reeval', 'sessions-spool')
 export const SESSIONS_SPECS_RELATIVE = join('.reeval', 'specs.json')
 
-export const sessionsDbPath = (repoRoot: string) => join(repoRoot, SESSIONS_DB_RELATIVE)
+/**
+ * Global SQLite path for `reeval sessions`: `REEVAL_SESSIONS_DB` when set, else
+ * `join(configDir(env), 'sessions.db')` alongside `reeval login`'s credentials.
+ */
+export function sessionsDbPath(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env[SESSIONS_DB_ENV]?.trim()
+  if (override) return resolve(override)
+  return join(configDir(env), 'sessions.db')
+}
+
 export const sessionsSpoolDir = (repoRoot: string) => join(repoRoot, SESSIONS_SPOOL_RELATIVE)

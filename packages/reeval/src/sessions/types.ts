@@ -79,6 +79,8 @@ export type NormalizedEvent = {
 export type SessionRecord = {
   sessionId: string
   repoRoot: string
+  /** Actual worktree/checkout root where the session ran (differs from `repoRoot` in linked worktrees). */
+  worktreePath?: string | null
   harness: SessionHarness
   model: string | null
   /** Short single-line, secret-scrubbed thread title from first user prompt (or null). */

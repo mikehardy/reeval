@@ -128,6 +128,8 @@ export type SessionReportItem = {
   harness: SessionHarness
   model: string | null
   title: string
+  /** Present when the session ran in a linked git worktree (`worktreePath !== repoRoot`). */
+  worktreePath?: string
   startedAt: string
   endedAt: string | null
   durationMs: number | null
@@ -427,6 +429,7 @@ function buildSessionContextAndSkills(
 export function buildSessionsReport(options: {
   cwd: string
   dbPath?: string
+  env?: NodeJS.ProcessEnv
   sinceIso?: string
   sinceLabel?: string
   harness?: SessionHarness
@@ -434,7 +437,7 @@ export function buildSessionsReport(options: {
   verbose?: boolean
 }): SessionsReport {
   const repoRoot = resolveRepoRoot(options.cwd)
-  const dbPath = options.dbPath ?? sessionsDbPath(repoRoot)
+  const dbPath = options.dbPath ?? sessionsDbPath(options.env)
   const spec = resolveSpec(repoRoot, options.specRef)
 
   // Flush any pending/active Cursor spools before querying SQLite.
@@ -449,7 +452,7 @@ export function buildSessionsReport(options: {
     )
   }
 
-  const db = openSessionsDb(repoRoot, dbPath)
+  const db = openSessionsDb(dbPath)
   try {
     const sessions = listSessions(db, repoRoot, {
       ...(options.sinceIso ? { sinceIso: options.sinceIso } : {}),
@@ -692,11 +695,13 @@ export function buildSessionsReport(options: {
       }
 
       const title = s.title || synthesizeFallbackTitle(s.gitBranch, events)
+      const linkedWorktree = s.worktreePath && s.worktreePath !== s.repoRoot ? s.worktreePath : null
       const item: SessionReportItem = {
         sessionId: s.sessionId,
         harness: s.harness,
         model: s.model,
         title,
+        ...(linkedWorktree ? { worktreePath: linkedWorktree } : {}),
         startedAt: s.startedAt,
         endedAt: s.endedAt,
         durationMs: s.durationMs,
@@ -1339,6 +1344,9 @@ export function formatSessionsReport(r: SessionsReport, options?: { verbose?: bo
 
       lines.push('', `  ${s.title}  [${s.sessionId.slice(0, 12)}]`)
       lines.push(`  ${meta.join(' · ')}`)
+      if (s.worktreePath) {
+        lines.push(`  Worktree: ${s.worktreePath}`)
+      }
 
       if (s.context && s.context.length > 0) {
         lines.push('  Context:')
@@ -1598,6 +1606,9 @@ export function formatSessionsMarkdown(r: SessionsReport, options?: { verbose?: 
       if (s.costUsd !== null) meta.push(`$${s.costUsd.toFixed(3)}`)
 
       lines.push('', `### ${s.title} (\`${s.sessionId.slice(0, 12)}\`)`, '', meta.join(' · '))
+      if (s.worktreePath) {
+        lines.push('', `Worktree: \`${s.worktreePath}\``)
+      }
 
       if (s.context && s.context.length > 0) {
         lines.push('', '**Context:**', '')
