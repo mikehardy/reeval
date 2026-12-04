@@ -39,4 +39,4 @@ one profile you need.
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent and judge, and the real agents from `../profiles.ts` |
 
-Why to judge output is in [Judge agent work](../../docs/evaluations/grading/judgments.mdx).
+Why to judge output is in [Judge agent work](../../docs/evaluations/grading/graders.mdx#grade-with-a-model).

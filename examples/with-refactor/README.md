@@ -55,5 +55,5 @@ keeps its answer, not the diff it was given:
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace: `parse.js` and both modules using it |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent and judge, and the real agents from `../profiles.ts` |
 
-The judge's inputs, and how to narrow each, are in the [Judge agent work](../../docs/evaluations/grading/judgments.mdx)
+The judge's inputs, and how to narrow each, are in the [Judge agent work](../../docs/evaluations/grading/graders.mdx#grade-with-a-model)
 reference.

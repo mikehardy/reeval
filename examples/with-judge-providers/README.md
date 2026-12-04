@@ -54,4 +54,4 @@ model under `judge.calls`, each with its answer, probability, tokens and cost, t
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent, and the real agents from `../profiles.ts` |
 
-Providers and their keys are in [Judge agent work](../../docs/evaluations/grading/judgments.mdx).
+Providers and their keys are in [Judge agent work](../../docs/evaluations/grading/graders.mdx#grade-with-a-model).

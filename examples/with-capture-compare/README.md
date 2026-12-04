@@ -69,4 +69,4 @@ the capture each side sent:
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent and analysis model, the `docker` profile, and the real agents from `../profiles.ts` |
 
 The [Check an app](../../docs/evaluations/task/apps.mdx) page covers comparing two environments'
-screenshots, and [Ask questions across trials](../../docs/evaluations/grading/questions.mdx) what each side shows.
+screenshots, and [Ask questions across trials](../../docs/evaluations/grading/graders.mdx#compare-two-sides) what each side shows.

@@ -69,4 +69,4 @@ reeval: this run plans 20 trials, over budget.trials 10 (reeval.config.ts). Narr
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The slow fake agent, the budget, and the real agents from `../profiles.ts` |
 
-Budgets are in the [Profiles and budgets](../../docs/reference/profiles.mdx#budget) reference.
+Budgets are in the [Profiles and budgets](../../docs/reference/suites.mdx#budget) reference.

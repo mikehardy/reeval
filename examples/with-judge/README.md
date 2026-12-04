@@ -45,6 +45,6 @@ The run record's grade for the judge keeps each model's answer and its probabili
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent and judge, and the real agents from `../profiles.ts` |
 
-Which model a judge calls is in [Judge agent work](../../docs/evaluations/grading/judgments.mdx),
+Which model a judge calls is in [Judge agent work](../../docs/evaluations/grading/graders.mdx#grade-with-a-model),
 and `judge()` in the [Authoring API reference](../../docs/reference/authoring-api.mdx). For the
 recommended judge model, see [`with-jev`](../with-jev).

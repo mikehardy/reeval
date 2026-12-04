@@ -41,4 +41,4 @@ with-fake-judge.eval.ts
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent, and the real agents from `../profiles.ts` |
 
-`fakeJudge` is in the [Judge agent work](../../docs/evaluations/grading/judgments.mdx).
+`fakeJudge` is in the [Judge agent work](../../docs/evaluations/grading/graders.mdx#grade-with-a-model).

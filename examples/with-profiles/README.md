@@ -85,4 +85,4 @@ The `Profile:` line says which profile applied and why, and the notes say what i
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent, `pr` and `nightly`, and the real agents from `../profiles.ts` |
 
-Profiles, limits and budgets are in the [Size runs with profiles](../../docs/evaluations/runs/profiles.mdx) page.
+Profiles, limits and budgets are in the [Size runs with profiles](../../docs/evaluations/runs/suites.mdx) page.

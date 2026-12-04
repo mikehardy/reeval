@@ -47,4 +47,4 @@ whole in `contents`, `diff`'s patterns leave it out of the diff, and `dropped` s
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent and judge, and the real agents from `../profiles.ts` |
 
 Every input is in
-[Judge agent work](../../docs/evaluations/grading/judgments.mdx).
+[Judge agent work](../../docs/evaluations/grading/graders.mdx#grade-with-a-model).

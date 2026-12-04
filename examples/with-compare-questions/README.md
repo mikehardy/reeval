@@ -64,5 +64,5 @@ math  errors  4      0       4       0     0
 | [`fake-agent/`](./fake-agent) | What the fake agent copies into the workspace, without and with the skill |
 | [`reeval.config.ts`](./reeval.config.ts) | The fake agent, and the fake model that answers the question |
 
-The [Ask questions across trials](../../docs/evaluations/grading/questions.mdx) page covers picking the model, what each side
+The [Ask questions across trials](../../docs/evaluations/grading/graders.mdx#compare-two-sides) page covers picking the model, what each side
 shows, and questions asked of each trial on its own.

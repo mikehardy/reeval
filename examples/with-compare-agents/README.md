@@ -48,4 +48,4 @@ with-compare-agents  2       1         4       12     capability(1)  trials 4 (c
 | [`reeval.config.ts`](./reeval.config.ts) | The question's model, and the profiles from `../profiles.ts` |
 
 The [Options](../../docs/reference/options.mdx) reference page covers `compare.harnesses` and
-`questions`' `across`, and the [Ask questions across trials](../../docs/evaluations/grading/questions.mdx) page covers pairing.
+`questions`' `across`, and the [Ask questions across trials](../../docs/evaluations/grading/graders.mdx#compare-two-sides) page covers pairing.
