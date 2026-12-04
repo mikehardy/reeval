@@ -76,6 +76,7 @@ Every example takes the real agents in [`profiles.ts`](./profiles.ts) by name: `
 | [`with-dart`](./with-dart) | An official toolchain image on Boat's and Daytona's cloud VMs |
 | [`with-podman`](./with-podman) | The same sandbox on Podman |
 | [`with-resource-limits`](./with-resource-limits) | Memory, CPU and process limits |
+| [`with-service`](./with-service) | A payments API in its own container beside the sandbox |
 
 ## Secrets and egress
 

@@ -201,6 +201,11 @@ export const EXAMPLES: Record<string, Example> = {
     docker: true,
     plain: fakeInDocker,
   },
+  'with-service': {
+    run: { 'fake/shop/docker': pass(1) },
+    docker: true,
+    plain: fakeInDocker,
+  },
 
   // Secrets and egress
   'with-brokered-secret': {

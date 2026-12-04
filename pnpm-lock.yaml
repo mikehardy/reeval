@@ -451,6 +451,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/reeval
 
+  examples/with-service:
+    dependencies:
+      reeval:
+        specifier: workspace:*
+        version: link:../../packages/reeval
+
   examples/with-setup:
     dependencies:
       reeval:
