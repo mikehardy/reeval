@@ -154,3 +154,38 @@ describe('removeOrphans', { skip, timeout: 120_000 }, () => {
     }
   })
 })
+
+describe('removeOrphans and service networks', { skip, timeout: 60_000 }, () => {
+  const space = `nets-${tag}`
+  const made: string[] = []
+  const network = (name: string, owner: string) => {
+    made.push(name)
+    return cli(['network', 'create', '--internal', '--label', `${LABEL.owner}=${owner}`, name])
+  }
+  after(() => {
+    for (const name of made) spawnSync(CLI, ['network', 'rm', name], { stdio: 'ignore' })
+  })
+
+  test("removes a dead owner's reeval-net-* network, after its containers", async () => {
+    const dead = network(`reeval-net-${tag}-dead`, `8@${space}`)
+    const live = network(`reeval-net-${tag}-live`, `7@${space}`)
+    const other = network(`other-net-${tag}`, `8@${space}`)
+    const container = cli([
+      'create',
+      '--label',
+      `${TEST_LABEL}=${tag}`,
+      '--label',
+      `${LABEL.owner}=8@${space}`,
+      '--network',
+      `reeval-net-${tag}-dead`,
+      DEFAULT_IMAGE,
+    ])
+    const alive = (pid: number) => pid === 7
+    const removed = await removeOrphans(ENGINE, { space, alive })
+    assert.deepEqual(removed, [container])
+    const left = cli(['network', 'ls', '-q', '--no-trunc', '--filter', `name=${tag}`])
+    assert.ok(!left.includes(dead), 'removed the dead owner network')
+    assert.ok(left.includes(live), "kept a live owner's network")
+    assert.ok(left.includes(other), 'kept a network not named reeval-net-*')
+  })
+})
