@@ -215,6 +215,7 @@ export {
   serviceExited,
   serviceHost,
   serviceImage,
+  serviceImageTag,
   serviceLogs,
   serviceNetworkName,
   serviceNonce,

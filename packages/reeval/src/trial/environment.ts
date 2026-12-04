@@ -39,6 +39,7 @@ export async function prepareEnvironment(
       allowed: allowedHosts(spec.egress),
       brokers: capabilitiesOf(spec.sandbox).brokers,
       ...(a.services ? { serviceUrls: a.services.urls } : {}),
+      services: spec.services,
       ...(spec.egress.setup ? { setupEgress: spec.egress.setup.policy } : {}),
     },
   )

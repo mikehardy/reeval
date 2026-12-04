@@ -1198,6 +1198,7 @@ async function trialEvidence(
     | 'snapshots'
     | 'workspace'
     | 'serves'
+    | 'services'
     | 'checks'
     | 'finalState'
   >
@@ -1352,6 +1353,7 @@ async function trialEvidence(
     ...(snapshots.length ? { snapshots } : {}),
     ...(workspace ? { workspace } : {}),
     ...(record?.serves?.length ? { serves: record.serves } : {}),
+    ...(record?.services?.length ? { services: record.services } : {}),
     ...(record?.assertions?.length ? { assertions: record.assertions } : {}),
     ...(observations.length ? { observations } : {}),
     ...(record?.failure ? { failure: record.failure } : {}),

@@ -1,0 +1,4582 @@
+{
+  "kind": "reeval-run",
+  "schemaVersion": 4,
+  "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+  "status": "complete",
+  "startedAt": "2026-12-04T15:28:19.984Z",
+  "endedAt": "2026-12-04T15:28:29.126Z",
+  "durationMs": 9142,
+  "author": "reeval-corpus",
+  "git": {
+    "sha": "d11e4f031ac983471eb6be99bf8a0f50856831b9",
+    "branch": "main",
+    "dirty": false,
+    "diffHash": null,
+    "worktreePatch": null,
+    "worktreePatchNote": null,
+    "commitTime": "2026-12-04T15:28:19Z",
+    "shallow": false,
+    "remote": null
+  },
+  "spans": {
+    "path": "spans.jsonl",
+    "sha256": "3a55a483126bebbff04db35855a16ccf80a695d6dbc19308fb5f2063d41f5933",
+    "bytes": 25497
+  },
+  "runner": {
+    "kind": "local",
+    "hostHash": "8fac40511768"
+  },
+  "dependencies": {
+    "lockfiles": []
+  },
+  "stack": {
+    "reeval": "0.32.0",
+    "node": "24.9.0",
+    "runtime": {
+      "name": "node",
+      "version": "24.9.0"
+    },
+    "language": {
+      "name": "typescript"
+    },
+    "os": "darwin",
+    "arch": "arm64",
+    "images": [
+      {
+        "ref": "reeval-sandbox:cursor-0.1.10",
+        "id": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+        "agentCli": "@cursor/sdk 1.5.3",
+        "base": "reeval-sandbox:cursor-0.1.10",
+        "install": [],
+        "dockerfile": null,
+        "repoDigests": []
+      }
+    ],
+    "packages": {
+      "jiti": "2.7.0",
+      "@reeval/harness-antigravity": "0.1.18",
+      "@reeval/harness-opencode": "0.2.17",
+      "@reeval/harness-goose": "0.1.18",
+      "@reeval/harness-pi": "0.2.11",
+      "@reeval/harness-cursor-sdk": "0.1.10",
+      "@ai-sdk/harness-claude-code": "1.0.204-patch.75496d29",
+      "@reeval/harness-codex": "0.1.15",
+      "@reeval/harness-fx": "0.1.14",
+      "@reeval/harness-grok-build": "0.1.13",
+      "ai": "7.0.188",
+      "@ai-sdk/harness": "1.0.200",
+      "@ai-sdk/anthropic": "4.0.113",
+      "@ai-sdk/google": "4.0.130",
+      "@ai-sdk/openai": "4.0.128",
+      "@ai-sdk/typesafe-ai": "3.0.46"
+    },
+    "harnesses": [
+      {
+        "id": "broken",
+        "kind": "fake",
+        "model": null,
+        "effort": null,
+        "resolvedModels": [],
+        "resolvedEffort": []
+      },
+      {
+        "id": "fake",
+        "kind": "fake",
+        "model": null,
+        "effort": null,
+        "resolvedModels": [
+          "fake-1[fast=true]"
+        ],
+        "resolvedEffort": []
+      }
+    ],
+    "judge": {
+      "model": "fake",
+      "resolvedModels": [],
+      "threshold": 0.8,
+      "version": "de6bc901d780"
+    },
+    "context": [
+      {
+        "path": "~/.agents/skills/house-greeting/SKILL.md",
+        "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+      }
+    ],
+    "fingerprintScope": [
+      "eval-source",
+      "harness",
+      "environment",
+      "agent-cli",
+      "image-id",
+      "judge",
+      "context"
+    ]
+  },
+  "environments": [
+    {
+      "name": "fake",
+      "parent": null,
+      "overrides": [],
+      "digest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+      "setup": [],
+      "skills": [],
+      "mcp": [],
+      "files": [],
+      "vars": [],
+      "secrets": [],
+      "brokered": [],
+      "unset": [],
+      "egress": "proxy"
+    },
+    {
+      "name": "plain",
+      "parent": null,
+      "overrides": [],
+      "digest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+      "setup": [],
+      "skills": [],
+      "mcp": [],
+      "files": [],
+      "vars": [],
+      "secrets": [],
+      "brokered": [],
+      "unset": [],
+      "egress": "proxy"
+    },
+    {
+      "name": "with-house-greeting",
+      "parent": null,
+      "overrides": [],
+      "digest": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+      "setup": [],
+      "skills": [
+        {
+          "name": "house-greeting",
+          "source": "local:skills/house-greeting",
+          "commit": null,
+          "sha256": "b3cc390db85e3b6ac9f5fab60d09ae27a39e67b35f074ce598fe36df08bd645b",
+          "placement": "harness",
+          "excluded": []
+        }
+      ],
+      "mcp": [],
+      "files": [],
+      "vars": [],
+      "secrets": [],
+      "brokered": [],
+      "unset": [],
+      "egress": "proxy"
+    }
+  ],
+  "suite": null,
+  "invocation": {
+    "filters": [],
+    "tags": [],
+    "events": ".reeval/events/20261204T152819Z_d11e4f0_reeval-corpus_5b8d.ndjson"
+  },
+  "plan": {
+    "evals": 5,
+    "cells": 7,
+    "trials": 15,
+    "estimateMs": 363000,
+    "sandboxWarnings": []
+  },
+  "budget": null,
+  "config": {
+    "sandbox": "docker, fake",
+    "environment": "fake",
+    "trials": 1,
+    "judgeModel": "fake",
+    "threshold": 0.8,
+    "timeoutMs": 900000,
+    "concurrency": 8,
+    "configHash": "5b015cfffa0ebb189d2aab30202b0a3536556d4a15c64141b7c689f7fa5cf53a"
+  },
+  "cost": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "usage": null,
+    "source": "unreported"
+  },
+  "artifacts": "evidence",
+  "redaction": {
+    "version": 1
+  },
+  "summary": {
+    "evals": 7,
+    "trials": 17,
+    "pass": 11,
+    "fail": 3,
+    "notGated": 3,
+    "infraError": 1,
+    "skipped": 2,
+    "counted": 2,
+    "gated": {
+      "pass": 2,
+      "fail": 0
+    },
+    "ungated": {
+      "pass": 9,
+      "fail": 3
+    },
+    "reclassified": 0
+  },
+  "evals": [
+    {
+      "id": "cases",
+      "key": "cases",
+      "slug": "cases-352b84",
+      "file": "evals/cases.eval.ts",
+      "group": [],
+      "name": "cases",
+      "tags": [],
+      "compare": {
+        "baseline": "plain"
+      },
+      "fingerprint": "60bdf18d99258f008fe6f4225f0df17d7267e76e2ef4eec917634d46d1737520",
+      "sources": [
+        {
+          "path": "evals/cases.eval.ts",
+          "sha256": "81ee2e4618bcecd37c87fdb597deb72eea3dc715041c371fd4982d87adc94f54"
+        }
+      ],
+      "outcome": "fail",
+      "todo": false,
+      "minScore": 1,
+      "gated": true,
+      "gates": [
+        {
+          "kind": "all-pass",
+          "source": "eval",
+          "outcome": "pass",
+          "actual": 1
+        },
+        {
+          "kind": "min-lift",
+          "min": 0.2,
+          "source": "eval",
+          "outcome": "fail",
+          "actual": 0.07
+        }
+      ],
+      "passRate": 1,
+      "cells": [
+        {
+          "key": "fake/plain/docker",
+          "harness": "fake",
+          "environment": "plain",
+          "sandbox": "docker",
+          "role": "baseline",
+          "fingerprint": "93eb5be6a8158a74d8c204e9058eb62dd03215cd3f91dc4c96bca66d19ab19fe",
+          "fingerprintParts": {
+            "sources": "90db5ca2efe5a9a5cfca6644e9a7f09890ebf3242c584f81a85716389b5a7962",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+            "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+            "agentCli": "@cursor/sdk 1.5.3",
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "allPass() · minLift(0.2)"
+          },
+          "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 2,
+          "pass": 0,
+          "fail": 2,
+          "infraError": 0,
+          "skipped": 0,
+          "passRate": 0,
+          "metrics": {
+            "passRate": 0,
+            "passAtK": {
+              "1": 0,
+              "2": 0
+            },
+            "passHatK": 0,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": 1,
+            "passingToolCalls": null,
+            "durationMs": 4439.5,
+            "passingDurationMs": null,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "fail",
+          "scores": {
+            "meanScore": 0,
+            "passAtK": 0,
+            "passHatK": 0
+          },
+          "prompts": [
+            {
+              "sha256": "6326762c53b86824641e14a2fd3b2a3711e11775da49f0df04cd3b2e1893722f"
+            }
+          ],
+          "rate": {
+            "cases": 2,
+            "pass": 0,
+            "counted": 2,
+            "rate": 0,
+            "interval": {
+              "lo": 0,
+              "hi": 0.658,
+              "level": 0.95,
+              "method": "wilson"
+            }
+          }
+        },
+        {
+          "key": "fake/with-house-greeting/docker",
+          "harness": "fake",
+          "environment": "with-house-greeting",
+          "sandbox": "docker",
+          "role": "variant",
+          "variant": "with-house-greeting",
+          "fingerprint": "c41275a85188bae8ede29ea05ad65dc1f2b74f5c44a8b07d5745949b036595f3",
+          "fingerprintParts": {
+            "sources": "90db5ca2efe5a9a5cfca6644e9a7f09890ebf3242c584f81a85716389b5a7962",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+            "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+            "agentCli": "@cursor/sdk 1.5.3",
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "c34de83490183aebaebc29a1c9a43ff5b803726981f854d5ecd6dc6c02714aae",
+            "gate": "allPass() · minLift(0.2)"
+          },
+          "environmentDigest": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 2,
+          "pass": 2,
+          "fail": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "passRate": 1,
+          "metrics": {
+            "passRate": 1,
+            "passAtK": {
+              "1": 1,
+              "2": 1
+            },
+            "passHatK": 1,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": 1,
+            "passingToolCalls": 1,
+            "durationMs": 4234.5,
+            "passingDurationMs": 4234.5,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "fail",
+          "scores": {
+            "meanScore": 1,
+            "passAtK": 1,
+            "passHatK": 1
+          },
+          "prompts": [
+            {
+              "sha256": "6326762c53b86824641e14a2fd3b2a3711e11775da49f0df04cd3b2e1893722f"
+            }
+          ],
+          "rate": {
+            "cases": 2,
+            "pass": 2,
+            "counted": 2,
+            "rate": 1,
+            "interval": {
+              "lo": 0.342,
+              "hi": 1,
+              "level": 0.95,
+              "method": "wilson"
+            }
+          }
+        }
+      ],
+      "trials": [
+        {
+          "key": "cases#Ada # fake/plain/docker#1",
+          "id": "fake/plain/docker#Ada#1",
+          "cell": "fake/plain/docker",
+          "n": 1,
+          "seq": 1,
+          "startedAt": "2026-12-04T15:28:22.169Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 1040,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.04,
+              "avgCores": 0.039,
+              "peakCores": 0.039,
+              "p95Cores": 0.039,
+              "peakMemoryBytes": 13840384,
+              "cgroupPeakMemoryBytes": 18264064,
+              "throttling": {
+                "periods": 10,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "fail",
+          "error": {
+            "kind": "assertion",
+            "message": "score 0.00 below 1: succeeded:grep -q Ahoy greet.js scored 0.00"
+          },
+          "durationMs": 4334,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets Ada in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:24.467Z",
+              "durationMs": 340,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 340,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 340,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2206,
+            "agentMs": 336,
+            "diffMs": 277,
+            "checksMs": 150,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 172
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "grades": [
+            {
+              "grader": "succeeded:grep -q Ahoy greet.js",
+              "kind": "builtin",
+              "grade": 1,
+              "score": 0,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "fb43063730894702aaed00fbed54d8742b59d48f710da9352cab52f9e18c9ec4",
+                "code": "c86c7a28cfc3e9f07561152c64c27763c251f21cdd64ab13837d5b9b4be9ab69",
+                "version": 1
+              },
+              "reads": {},
+              "durationMs": 0
+            }
+          ],
+          "score": 0,
+          "checks": [
+            {
+              "command": "grep -q Ahoy greet.js",
+              "exitCode": 1,
+              "durationMs": 150,
+              "turn": 1,
+              "log": {
+                "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/checks/1.log",
+                "sha256": "28837b7a041ca8b52f963e4b3d1ffc4e31bdae5ca555315daddcaf96022f2067",
+                "bytes": 53
+              }
+            }
+          ],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "trajectory": {
+                "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/trajectory.jsonl",
+                "sha256": "27e3e117a5588155554942ce98c7b5363f7941bf09da4ee95757da0de208e235",
+                "bytes": 1422
+              },
+              "diff": {
+                "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "execs": {
+                "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/execs.jsonl",
+                "sha256": "8ebf7f8638aef15e7ba5ce6d11c2467a726f89ab3930d9d7f2b14fa2505c1040",
+                "bytes": 99
+              },
+              "workspace": {
+                "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/workspace.tar.gz",
+                "sha256": "48b654cf8f9803f6be85314a1b6d12415e70139b4ea81d3a98bef2a999fcff1f",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "cases-ada-756e9f/fake-plain-docker-98d88a/1/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          },
+          "case": "Ada"
+        },
+        {
+          "key": "cases#Ada # fake/with-house-greeting/docker#1",
+          "id": "fake/with-house-greeting/docker#Ada#1",
+          "cell": "fake/with-house-greeting/docker",
+          "n": 1,
+          "seq": 5,
+          "startedAt": "2026-12-04T15:28:22.173Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 980,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.038,
+              "avgCores": 0.039,
+              "peakCores": 0.039,
+              "p95Cores": 0.039,
+              "peakMemoryBytes": 13885440,
+              "cgroupPeakMemoryBytes": 18415616,
+              "throttling": {
+                "periods": 10,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [
+            {
+              "path": "~/.agents/skills/house-greeting/SKILL.md",
+              "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+            }
+          ],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 4223,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets Ada in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:24.525Z",
+              "durationMs": 182,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 182,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js in the house style."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 182,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2270,
+            "agentMs": 178,
+            "diffMs": 312,
+            "checksMs": 155,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 1,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 182
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/snapshots/final",
+              "bytes": 53,
+              "files": 1,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 1,
+            "bytes": 146,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "grades": [
+            {
+              "grader": "succeeded:grep -q Ahoy greet.js",
+              "kind": "builtin",
+              "grade": 0,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "fb43063730894702aaed00fbed54d8742b59d48f710da9352cab52f9e18c9ec4",
+                "code": "c86c7a28cfc3e9f07561152c64c27763c251f21cdd64ab13837d5b9b4be9ab69",
+                "version": 1
+              },
+              "reads": {},
+              "durationMs": 1
+            }
+          ],
+          "score": 1,
+          "checks": [
+            {
+              "command": "grep -q Ahoy greet.js",
+              "exitCode": 0,
+              "durationMs": 156,
+              "turn": 1,
+              "log": {
+                "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/checks/1.log",
+                "sha256": "9e95f3ed2f3310d34b2070f258292e1e0040c07c34d501fc0f6267a14627ad00",
+                "bytes": 53
+              }
+            }
+          ],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "trajectory": {
+                "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl",
+                "sha256": "f9a1324bd5cb2f0c9f6a3530cdb0e5e4598af8f4cbe44ac522298caad182b2e1",
+                "bytes": 1266
+              },
+              "diff": {
+                "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/diff.patch",
+                "sha256": "8037ad3f19242c79dc4fd1610bb5ff7333686bf2224983df22fbb935312f7d54",
+                "bytes": 174
+              },
+              "execs": {
+                "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/execs.jsonl",
+                "sha256": "88dd21e158c986d34e0c5c2b352b8ceb6e75fb0f0321c858f1ccb96a5b2e0f87",
+                "bytes": 99
+              },
+              "workspace": {
+                "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz",
+                "sha256": "ee50ffee3948c0c94acfca4dcea44c41822bd54c29089275b1626fa0510dc0e7",
+                "bytes": 146
+              },
+              "workspaceManifest": {
+                "path": "cases-ada-756e9f/fake-with-house-greeting-docker-a9116f/1/workspace.json",
+                "sha256": "99588fc1fca4e5c8259d80ed369fa7dc80bf87827d36eb1524643ae446dcf49a",
+                "bytes": 183
+              }
+            },
+            "artifacts": []
+          },
+          "case": "Ada"
+        },
+        {
+          "key": "cases#Grace # fake/plain/docker#1",
+          "id": "fake/plain/docker#Grace#1",
+          "cell": "fake/plain/docker",
+          "n": 1,
+          "seq": 7,
+          "startedAt": "2026-12-04T15:28:22.175Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 1120,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.036,
+              "avgCores": 0.032,
+              "peakCores": 0.032,
+              "p95Cores": 0.032,
+              "peakMemoryBytes": 13824000,
+              "cgroupPeakMemoryBytes": 18157568,
+              "throttling": {
+                "periods": 9,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "fail",
+          "error": {
+            "kind": "assertion",
+            "message": "score 0.00 below 1: succeeded:grep -q Ahoy greet.js scored 0.00"
+          },
+          "durationMs": 4545,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets Grace in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:24.581Z",
+              "durationMs": 374,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 374,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 374,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2316,
+            "agentMs": 360,
+            "diffMs": 335,
+            "checksMs": 126,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 197
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "cases-grace-113891/fake-plain-docker-98d88a/1/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "grades": [
+            {
+              "grader": "succeeded:grep -q Ahoy greet.js",
+              "kind": "builtin",
+              "grade": 1,
+              "score": 0,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "fb43063730894702aaed00fbed54d8742b59d48f710da9352cab52f9e18c9ec4",
+                "code": "c86c7a28cfc3e9f07561152c64c27763c251f21cdd64ab13837d5b9b4be9ab69",
+                "version": 1
+              },
+              "reads": {},
+              "durationMs": 0
+            }
+          ],
+          "score": 0,
+          "checks": [
+            {
+              "command": "grep -q Ahoy greet.js",
+              "exitCode": 1,
+              "durationMs": 127,
+              "turn": 1,
+              "log": {
+                "path": "cases-grace-113891/fake-plain-docker-98d88a/1/checks/1.log",
+                "sha256": "28837b7a041ca8b52f963e4b3d1ffc4e31bdae5ca555315daddcaf96022f2067",
+                "bytes": 53
+              }
+            }
+          ],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "trajectory": {
+                "path": "cases-grace-113891/fake-plain-docker-98d88a/1/trajectory.jsonl",
+                "sha256": "54dec720a0d18f5666b0ccf425db52d8c4a9b11f1a485413316cfeeaa9dbe7a2",
+                "bytes": 1426
+              },
+              "diff": {
+                "path": "cases-grace-113891/fake-plain-docker-98d88a/1/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "execs": {
+                "path": "cases-grace-113891/fake-plain-docker-98d88a/1/execs.jsonl",
+                "sha256": "4442319328d9afb5ca920871edb9d83794490cb35f539c30f56616098d4c02f2",
+                "bytes": 99
+              },
+              "workspace": {
+                "path": "cases-grace-113891/fake-plain-docker-98d88a/1/workspace.tar.gz",
+                "sha256": "48b654cf8f9803f6be85314a1b6d12415e70139b4ea81d3a98bef2a999fcff1f",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "cases-grace-113891/fake-plain-docker-98d88a/1/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          },
+          "case": "Grace"
+        },
+        {
+          "key": "cases#Grace # fake/with-house-greeting/docker#1",
+          "id": "fake/with-house-greeting/docker#Grace#1",
+          "cell": "fake/with-house-greeting/docker",
+          "n": 1,
+          "seq": 8,
+          "startedAt": "2026-12-04T15:28:22.178Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 840,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.042,
+              "avgCores": 0.05,
+              "peakCores": 0.05,
+              "p95Cores": 0.05,
+              "peakMemoryBytes": 13848576,
+              "cgroupPeakMemoryBytes": 18370560,
+              "throttling": {
+                "periods": 8,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [
+            {
+              "path": "~/.agents/skills/house-greeting/SKILL.md",
+              "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+            }
+          ],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 4246,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets Grace in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:24.599Z",
+              "durationMs": 195,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 195,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js in the house style."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 195,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2318,
+            "agentMs": 175,
+            "diffMs": 267,
+            "checksMs": 115,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 1,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 195
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/snapshots/final",
+              "bytes": 53,
+              "files": 1,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 1,
+            "bytes": 145,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "grades": [
+            {
+              "grader": "succeeded:grep -q Ahoy greet.js",
+              "kind": "builtin",
+              "grade": 0,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "fb43063730894702aaed00fbed54d8742b59d48f710da9352cab52f9e18c9ec4",
+                "code": "c86c7a28cfc3e9f07561152c64c27763c251f21cdd64ab13837d5b9b4be9ab69",
+                "version": 1
+              },
+              "reads": {},
+              "durationMs": 0
+            }
+          ],
+          "score": 1,
+          "checks": [
+            {
+              "command": "grep -q Ahoy greet.js",
+              "exitCode": 0,
+              "durationMs": 115,
+              "turn": 1,
+              "log": {
+                "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/checks/1.log",
+                "sha256": "9e95f3ed2f3310d34b2070f258292e1e0040c07c34d501fc0f6267a14627ad00",
+                "bytes": 53
+              }
+            }
+          ],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "trajectory": {
+                "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/trajectory.jsonl",
+                "sha256": "189d865e36f28d2eb4fdb5ba17a17a0e30c4b50ad6da8d284f47e78459c353cc",
+                "bytes": 1270
+              },
+              "diff": {
+                "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/diff.patch",
+                "sha256": "8037ad3f19242c79dc4fd1610bb5ff7333686bf2224983df22fbb935312f7d54",
+                "bytes": 174
+              },
+              "execs": {
+                "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/execs.jsonl",
+                "sha256": "e3f4c059ad5859a956244d5ff17f7fe9f787f5081b62b0f5aeeee9209d5b954d",
+                "bytes": 99
+              },
+              "workspace": {
+                "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz",
+                "sha256": "39b0f735c3b394bae020d8c52354c4c45c192ad74893ed81c703c3572bf63613",
+                "bytes": 145
+              },
+              "workspaceManifest": {
+                "path": "cases-grace-113891/fake-with-house-greeting-docker-a9116f/1/workspace.json",
+                "sha256": "99588fc1fca4e5c8259d80ed369fa7dc80bf87827d36eb1524643ae446dcf49a",
+                "bytes": 183
+              }
+            },
+            "artifacts": []
+          },
+          "case": "Grace"
+        }
+      ],
+      "scores": {
+        "meanScore": 1,
+        "passAtK": 1,
+        "passHatK": 1
+      },
+      "source": {
+        "body": "46e0ad45996eff6c3c517cda3ea2a50d251d41a07b88a6096fdfb46b25bd9839",
+        "options": "76841802de44d9e4f93e109d6277a543c948de8937ef11a441fc91d70d8862f2"
+      },
+      "cases": [
+        {
+          "key": "Ada",
+          "index": 0,
+          "label": "cases#Ada",
+          "hash": "d85877618ac697a3b0e2698a6404a75207c770f9a408c65d72a71df9690b92fc",
+          "outcome": "pass",
+          "passRate": 1,
+          "fingerprint": "c012f84a8f972ecfd32ecd9089dfa3b725a561032d60a09105dedb780ebfc743",
+          "cells": [
+            {
+              "key": "fake/plain/docker",
+              "harness": "fake",
+              "environment": "plain",
+              "sandbox": "docker",
+              "role": "baseline",
+              "fingerprint": "f71653ffd4c87d829a86ba9c71a771ff47b833c882ea74124251c77409b9f2c6",
+              "fingerprintParts": {
+                "sources": "2695afa8b27b5c260c47fc8ab91a76ab0f46da11086f81ba6fff60e34dc3cac1",
+                "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+                "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+                "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+                "agentCli": "@cursor/sdk 1.5.3",
+                "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+                "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "gate": "allPass() · minLift(0.2)"
+              },
+              "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+              "agent": {
+                "id": "fake",
+                "harness": "fake",
+                "model": null
+              },
+              "effort": null,
+              "overrides": [],
+              "trials": 1,
+              "pass": 0,
+              "fail": 1,
+              "infraError": 0,
+              "skipped": 0,
+              "passRate": 0,
+              "metrics": {
+                "passRate": 0,
+                "passAtK": {
+                  "1": 0
+                },
+                "passHatK": 0,
+                "steps": null,
+                "passingSteps": null,
+                "toolCalls": 1,
+                "passingToolCalls": null,
+                "durationMs": 4334,
+                "passingDurationMs": null,
+                "costUsd": null,
+                "costPerSuccess": null
+              },
+              "outcome": "fail",
+              "scores": {
+                "meanScore": 0,
+                "passAtK": 0,
+                "passHatK": 0
+              },
+              "prompts": [
+                {
+                  "sha256": "6326762c53b86824641e14a2fd3b2a3711e11775da49f0df04cd3b2e1893722f"
+                }
+              ]
+            },
+            {
+              "key": "fake/with-house-greeting/docker",
+              "harness": "fake",
+              "environment": "with-house-greeting",
+              "sandbox": "docker",
+              "role": "variant",
+              "variant": "with-house-greeting",
+              "fingerprint": "3d99987cf741f043b4d58197ce179a8efb84cd13bfcabdf589d3662140b601ef",
+              "fingerprintParts": {
+                "sources": "2695afa8b27b5c260c47fc8ab91a76ab0f46da11086f81ba6fff60e34dc3cac1",
+                "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+                "environment": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+                "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+                "agentCli": "@cursor/sdk 1.5.3",
+                "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+                "context": "c34de83490183aebaebc29a1c9a43ff5b803726981f854d5ecd6dc6c02714aae",
+                "gate": "allPass() · minLift(0.2)"
+              },
+              "environmentDigest": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+              "agent": {
+                "id": "fake",
+                "harness": "fake",
+                "model": null
+              },
+              "effort": null,
+              "overrides": [],
+              "trials": 1,
+              "pass": 1,
+              "fail": 0,
+              "infraError": 0,
+              "skipped": 0,
+              "passRate": 1,
+              "metrics": {
+                "passRate": 1,
+                "passAtK": {
+                  "1": 1
+                },
+                "passHatK": 1,
+                "steps": null,
+                "passingSteps": null,
+                "toolCalls": 1,
+                "passingToolCalls": 1,
+                "durationMs": 4223,
+                "passingDurationMs": 4223,
+                "costUsd": null,
+                "costPerSuccess": null
+              },
+              "outcome": "pass",
+              "scores": {
+                "meanScore": 1,
+                "passAtK": 1,
+                "passHatK": 1
+              },
+              "lift": {
+                "vs": "fake/plain/docker",
+                "baseline": {
+                  "pass": 0,
+                  "counted": 1
+                },
+                "variant": {
+                  "pass": 1,
+                  "counted": 1
+                },
+                "points": 1,
+                "interval": {
+                  "lo": -0.122,
+                  "hi": 1,
+                  "level": 0.95,
+                  "method": "newcombe-wilson"
+                },
+                "withinNoise": true
+              },
+              "prompts": [
+                {
+                  "sha256": "6326762c53b86824641e14a2fd3b2a3711e11775da49f0df04cd3b2e1893722f"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "Grace",
+          "index": 1,
+          "label": "cases#Grace",
+          "hash": "9979ad1a21356b1c565a515e7584dd420d48e7cc7771977dcf59374d9f43356f",
+          "outcome": "pass",
+          "passRate": 1,
+          "fingerprint": "c265c632bfa14e618d73d8c790865291f169952f5bdcbfdb2ec0e57566b5e2d5",
+          "cells": [
+            {
+              "key": "fake/plain/docker",
+              "harness": "fake",
+              "environment": "plain",
+              "sandbox": "docker",
+              "role": "baseline",
+              "fingerprint": "6ded2d66b9f68e3c8764382c40005f5002c385e38acef30c011bd5a75a6f43e1",
+              "fingerprintParts": {
+                "sources": "d24a0a9136b7e80e12cf6b73723039be402645db356f21a555b5bdf72f312752",
+                "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+                "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+                "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+                "agentCli": "@cursor/sdk 1.5.3",
+                "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+                "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "gate": "allPass() · minLift(0.2)"
+              },
+              "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+              "agent": {
+                "id": "fake",
+                "harness": "fake",
+                "model": null
+              },
+              "effort": null,
+              "overrides": [],
+              "trials": 1,
+              "pass": 0,
+              "fail": 1,
+              "infraError": 0,
+              "skipped": 0,
+              "passRate": 0,
+              "metrics": {
+                "passRate": 0,
+                "passAtK": {
+                  "1": 0
+                },
+                "passHatK": 0,
+                "steps": null,
+                "passingSteps": null,
+                "toolCalls": 1,
+                "passingToolCalls": null,
+                "durationMs": 4545,
+                "passingDurationMs": null,
+                "costUsd": null,
+                "costPerSuccess": null
+              },
+              "outcome": "fail",
+              "scores": {
+                "meanScore": 0,
+                "passAtK": 0,
+                "passHatK": 0
+              },
+              "prompts": [
+                {
+                  "sha256": "7eeaeeee70d5d90fee71623dc183d5ce9cbd65a0b0cf9e217576bcca567870e4"
+                }
+              ]
+            },
+            {
+              "key": "fake/with-house-greeting/docker",
+              "harness": "fake",
+              "environment": "with-house-greeting",
+              "sandbox": "docker",
+              "role": "variant",
+              "variant": "with-house-greeting",
+              "fingerprint": "614da7af42f1d62a60731239d829cdff3012f78f7fd9d390e4a31e5166a9bacd",
+              "fingerprintParts": {
+                "sources": "d24a0a9136b7e80e12cf6b73723039be402645db356f21a555b5bdf72f312752",
+                "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+                "environment": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+                "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+                "agentCli": "@cursor/sdk 1.5.3",
+                "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+                "context": "c34de83490183aebaebc29a1c9a43ff5b803726981f854d5ecd6dc6c02714aae",
+                "gate": "allPass() · minLift(0.2)"
+              },
+              "environmentDigest": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+              "agent": {
+                "id": "fake",
+                "harness": "fake",
+                "model": null
+              },
+              "effort": null,
+              "overrides": [],
+              "trials": 1,
+              "pass": 1,
+              "fail": 0,
+              "infraError": 0,
+              "skipped": 0,
+              "passRate": 1,
+              "metrics": {
+                "passRate": 1,
+                "passAtK": {
+                  "1": 1
+                },
+                "passHatK": 1,
+                "steps": null,
+                "passingSteps": null,
+                "toolCalls": 1,
+                "passingToolCalls": 1,
+                "durationMs": 4246,
+                "passingDurationMs": 4246,
+                "costUsd": null,
+                "costPerSuccess": null
+              },
+              "outcome": "pass",
+              "scores": {
+                "meanScore": 1,
+                "passAtK": 1,
+                "passHatK": 1
+              },
+              "lift": {
+                "vs": "fake/plain/docker",
+                "baseline": {
+                  "pass": 0,
+                  "counted": 1
+                },
+                "variant": {
+                  "pass": 1,
+                  "counted": 1
+                },
+                "points": 1,
+                "interval": {
+                  "lo": -0.122,
+                  "hi": 1,
+                  "level": 0.95,
+                  "method": "newcombe-wilson"
+                },
+                "withinNoise": true
+              },
+              "prompts": [
+                {
+                  "sha256": "7eeaeeee70d5d90fee71623dc183d5ce9cbd65a0b0cf9e217576bcca567870e4"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "caseCount": 2,
+      "lifts": [
+        {
+          "variant": "fake/with-house-greeting/docker",
+          "vs": "fake/plain/docker",
+          "pairs": 2,
+          "variantRate": 1,
+          "baselineRate": 0,
+          "discordant": {
+            "variantOnly": 2,
+            "baselineOnly": 0
+          },
+          "points": 1,
+          "interval": {
+            "lo": 0.07,
+            "hi": 1,
+            "level": 0.95,
+            "method": "newcombe-paired"
+          },
+          "p": 0.5,
+          "withinNoise": false,
+          "verdict": "insufficient",
+          "minLift": 0.2,
+          "outcome": "fail",
+          "effort": {
+            "tools": {
+              "pairs": 2,
+              "ratio": 1,
+              "p": null,
+              "verdict": "insufficient"
+            },
+            "agentMs": {
+              "pairs": 2,
+              "ratio": 0.507,
+              "p": 0.5,
+              "verdict": "insufficient"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fails-a-grader-and-a-judge",
+      "key": "fails-a-grader-and-a-judge",
+      "slug": "fails-a-grader-and-a-judge-2e648e",
+      "file": "evals/fails-a-grader-and-a-judge.eval.ts",
+      "group": [],
+      "name": "fails-a-grader-and-a-judge",
+      "tags": [],
+      "fingerprint": "3d46318b70c5a0e89d1302f35bd22d8107f54d45a91550f763233c7a1589a6a1",
+      "sources": [
+        {
+          "path": "evals/fails-a-grader-and-a-judge.eval.ts",
+          "sha256": "b56cf523f116876939f78cdae77e42bbab7cdcbf47a716f08892a6e9ee82b7da"
+        }
+      ],
+      "source": {
+        "body": "ae28befffa60294807b23688633591483613bf295d4de95fdb55a0ffd54c15ec",
+        "options": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "outcome": "fail",
+      "todo": false,
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "passRate": 0,
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "harness": "fake",
+          "environment": "fake",
+          "sandbox": "fake",
+          "role": "baseline",
+          "fingerprint": "5586ec2d80f0ecf1efca00bcae5b39a9afc90845ce4812ad8241d1177b5c1700",
+          "fingerprintParts": {
+            "sources": "92a1612821b22f1c547404995d93a0fe33aaf2b18198aa6e8787707ac606a89f",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+            "image": null,
+            "agentCli": null,
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "none"
+          },
+          "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 1,
+          "pass": 0,
+          "fail": 1,
+          "infraError": 0,
+          "skipped": 0,
+          "passRate": 0,
+          "metrics": {
+            "passRate": 0,
+            "passAtK": {
+              "1": 0
+            },
+            "passHatK": 0,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": 1,
+            "passingToolCalls": null,
+            "durationMs": 921,
+            "passingDurationMs": null,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "fail",
+          "scores": {
+            "meanScore": 0.5,
+            "passAtK": 0,
+            "passHatK": 0
+          },
+          "prompts": [
+            {
+              "sha256": "4b6b18626b3961193d94646d2017609eda1da2be268ac4acf860931951f7dd87"
+            }
+          ]
+        }
+      ],
+      "trials": [
+        {
+          "key": "fails-a-grader-and-a-judge # fake/fake/fake#1",
+          "id": "fake/fake/fake#1",
+          "cell": "fake/fake/fake",
+          "n": 1,
+          "seq": 2,
+          "startedAt": "2026-12-04T15:28:22.169Z",
+          "imageId": null,
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": false,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "fail",
+          "error": {
+            "kind": "assertion",
+            "message": "score 0.50 below 1: succeeded:grep -q Bonjour greet.js scored 0.00"
+          },
+          "durationMs": 921,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in French.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:22.676Z",
+              "durationMs": 10,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 9,
+                "waitingMs": 0,
+                "otherMs": 1
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 9,
+            "waitingMs": 0,
+            "otherMs": 1
+          },
+          "timings": {
+            "setupMs": 438,
+            "agentMs": 10,
+            "diffMs": 209,
+            "checksMs": 17,
+            "judgeMs": 2
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 6
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "grades": [
+            {
+              "grader": "succeeded:grep -q Bonjour greet.js",
+              "kind": "builtin",
+              "grade": 1,
+              "score": 0,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "fd8093ebe3ff241ba673a9a859519907f7af8d39a57dd2544547f5169e6b7ad0",
+                "code": "520d4852058042a6e5e8c152dae03f76ae7654778de1eb1039135235e7a2742b",
+                "version": 1
+              },
+              "reads": {},
+              "durationMs": 3
+            },
+            {
+              "grader": "perfect",
+              "kind": "judge",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "140d7db7c41d9609667814ee58cb7f2924abc92c6948dc3956cb4790b9d57f2d",
+                "code": "d43f16223c2fdb078b790ee8450ff91d408bb3bafe0ccbdda36d3c537f9a5442"
+              },
+              "reads": {},
+              "judge": {
+                "calls": [
+                  {
+                    "model": "fake",
+                    "answer": true,
+                    "probability": 0.8
+                  }
+                ]
+              },
+              "durationMs": 4
+            }
+          ],
+          "score": 0.5,
+          "checks": [
+            {
+              "command": "grep -q Bonjour greet.js",
+              "exitCode": 1,
+              "durationMs": 17,
+              "turn": 1,
+              "log": {
+                "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/checks/1.log",
+                "sha256": "d3165a4ecb4cdee34a22e406dadb2acebfc9db90b8cc0cd62ad55b918c898ed4",
+                "bytes": 56
+              }
+            }
+          ],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "trajectory": {
+                "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/trajectory.jsonl",
+                "sha256": "8da03c77f68f837dd54a556f368961c156dc191f72b2175cfefd728886585a68",
+                "bytes": 1386
+              },
+              "diff": {
+                "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "execs": {
+                "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/execs.jsonl",
+                "sha256": "996f03ca28c7343871e59fb696da008233f44732fd9f4c3552c13e5361186c0e",
+                "bytes": 101
+              },
+              "workspace": {
+                "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/workspace.tar.gz",
+                "sha256": "60e4414213f8c25a32c19af7f2cfd908b42e874a6f24ca17d18dd753c6367049",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "fails-a-grader-and-a-judge-2e648e/fake-fake-fake-dc13e2/1/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          }
+        }
+      ],
+      "scores": {
+        "meanScore": 0.5,
+        "passAtK": 0,
+        "passHatK": 0
+      }
+    },
+    {
+      "id": "greets-in-welsh",
+      "key": "greets-in-welsh",
+      "slug": "greets-in-welsh-4020c2",
+      "file": "evals/greets-in-welsh.eval.ts",
+      "group": [],
+      "name": "greets-in-welsh",
+      "tags": [],
+      "fingerprint": "368e15c73f164c097f7d52f766e574eb1abab7af34f547a8c9112e626f7b1902",
+      "sources": [
+        {
+          "path": "evals/greets-in-welsh.eval.ts",
+          "sha256": "d32e3bf33ae11724a9e8eb514c0a57f3e945d30d6dd5cab786ba0582e1754c08"
+        }
+      ],
+      "source": {
+        "body": "eb3e3dcbc03908fdd57fbad9d733b8407d9d149f40ff08f3357926f885cf47d6",
+        "options": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "outcome": "skipped",
+      "todo": false,
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "passRate": null,
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "harness": "fake",
+          "environment": "fake",
+          "sandbox": "fake",
+          "role": "baseline",
+          "fingerprint": "4918e40adad43a08e03cc82f178a9837ba609dfd396277db189c0d136a3e820a",
+          "fingerprintParts": {
+            "sources": "70ec4635d3ea55e906baf02945d716c5f0a13e3966cb4166fa2bd364f33f700c",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": null,
+            "image": null,
+            "agentCli": null,
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "none"
+          },
+          "environmentDigest": null,
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 1,
+          "pass": 0,
+          "fail": 0,
+          "infraError": 0,
+          "skipped": 1,
+          "passRate": null,
+          "metrics": {
+            "passRate": null,
+            "passAtK": {},
+            "passHatK": null,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": null,
+            "passingToolCalls": null,
+            "durationMs": null,
+            "passingDurationMs": null,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "skipped",
+          "scores": {
+            "meanScore": null,
+            "passAtK": null,
+            "passHatK": null
+          }
+        }
+      ],
+      "trials": [
+        {
+          "key": "greets-in-welsh # fake/fake/fake#1",
+          "id": "fake/fake/fake#1",
+          "cell": "fake/fake/fake",
+          "n": 1,
+          "seq": null,
+          "startedAt": null,
+          "imageId": null,
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": null,
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "skipped",
+          "error": null,
+          "durationMs": 0,
+          "turns": [],
+          "usage": null,
+          "timings": {
+            "setupMs": 0,
+            "agentMs": 0,
+            "diffMs": 0,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 0,
+            "llmCalls": null,
+            "fileEdits": 0,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": null,
+            "stalledTools": 0,
+            "maxToolMs": null
+          },
+          "judgements": [],
+          "checks": [],
+          "finalState": {
+            "changedFiles": [],
+            "files": {},
+            "artifacts": []
+          }
+        }
+      ],
+      "scores": {
+        "meanScore": null,
+        "passAtK": null,
+        "passHatK": null
+      }
+    },
+    {
+      "id": "is-skipped-for-now",
+      "key": "is-skipped-for-now",
+      "slug": "is-skipped-for-now-116307",
+      "file": "evals/is-skipped-for-now.eval.ts",
+      "group": [],
+      "name": "is-skipped-for-now",
+      "tags": [],
+      "fingerprint": "f50ff819347a7d2b89caf45e33f63ebd2351ecf0bf5d67634d0e7edab63d7dd3",
+      "sources": [
+        {
+          "path": "evals/is-skipped-for-now.eval.ts",
+          "sha256": "107dd3d97bbe32bedc911a321d80644e5ff9fae37d015d71c99f86684e289d1e"
+        }
+      ],
+      "source": {
+        "body": "c2fb33d738098998052ec8ffb73505c320de2b4fcc2ba598e3d0f4e22b689ea0",
+        "options": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "outcome": "skipped",
+      "todo": false,
+      "skip": true,
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "passRate": null,
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "harness": "fake",
+          "environment": "fake",
+          "sandbox": "fake",
+          "role": "baseline",
+          "fingerprint": "1c03943f920cb98f048e068868b734d6cc416a4ddb43ef682c89673815799c96",
+          "fingerprintParts": {
+            "sources": "03f765c640261d9338619aa18e6694a8400d3eec7faa7b6764f6a0709e9b10b2",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": null,
+            "image": null,
+            "agentCli": null,
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "none"
+          },
+          "environmentDigest": null,
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 1,
+          "pass": 0,
+          "fail": 0,
+          "infraError": 0,
+          "skipped": 1,
+          "passRate": null,
+          "metrics": {
+            "passRate": null,
+            "passAtK": {},
+            "passHatK": null,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": null,
+            "passingToolCalls": null,
+            "durationMs": null,
+            "passingDurationMs": null,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "skipped",
+          "scores": {
+            "meanScore": null,
+            "passAtK": null,
+            "passHatK": null
+          }
+        }
+      ],
+      "trials": [
+        {
+          "key": "is-skipped-for-now # fake/fake/fake#1",
+          "id": "fake/fake/fake#1",
+          "cell": "fake/fake/fake",
+          "n": 1,
+          "seq": null,
+          "startedAt": null,
+          "imageId": null,
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": null,
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "skipped",
+          "error": null,
+          "durationMs": 0,
+          "turns": [],
+          "usage": null,
+          "timings": {
+            "setupMs": 0,
+            "agentMs": 0,
+            "diffMs": 0,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 0,
+            "llmCalls": null,
+            "fileEdits": 0,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": null,
+            "stalledTools": 0,
+            "maxToolMs": null
+          },
+          "judgements": [],
+          "checks": [],
+          "finalState": {
+            "changedFiles": [],
+            "files": {},
+            "artifacts": []
+          }
+        }
+      ],
+      "scores": {
+        "meanScore": null,
+        "passAtK": null,
+        "passHatK": null
+      }
+    },
+    {
+      "id": "never-starts",
+      "key": "never-starts",
+      "slug": "never-starts-dbeb83",
+      "file": "evals/never-starts.eval.ts",
+      "group": [],
+      "name": "never-starts",
+      "tags": [],
+      "fingerprint": "42be2f5cdbdf1731df8a6a6e3e10f87cedfa5cedc396ec99ab4afddeec651cd0",
+      "sources": [
+        {
+          "path": "evals/never-starts.eval.ts",
+          "sha256": "2a67590b9a49634a14653609fb7d96a3fe3ac3269881a188a6eb8b6261aafc12"
+        }
+      ],
+      "source": {
+        "body": "f2c1130de7fd02e1b1288e582f24f7eb33f5b47efee5e5d60f462719f6dafe20",
+        "options": "2a14595d29fc6e697448c25a1e954dacea455479770afbf1f67c8776a49de1cf"
+      },
+      "outcome": "infra_error",
+      "todo": false,
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "passRate": null,
+      "cells": [
+        {
+          "key": "broken/fake/fake",
+          "harness": "broken",
+          "environment": "fake",
+          "sandbox": "fake",
+          "role": "baseline",
+          "fingerprint": "4e9c42d602a5b862a655fbeb4bcaa0b7ec46370f3e12da0a5d1271c48a9ecee3",
+          "fingerprintParts": {
+            "sources": "f5e2a2f78c12113dcb8b96572c5c292d403e3bece7c3de2f4f8e2929523155b1",
+            "harness": "3f209bfc0eb9ba475e704f93680f61b594bee276266436f6c05025c96d16a70d",
+            "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+            "image": null,
+            "agentCli": null,
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "none"
+          },
+          "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+          "agent": {
+            "id": "broken",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 1,
+          "pass": 0,
+          "fail": 0,
+          "infraError": 1,
+          "skipped": 0,
+          "passRate": null,
+          "metrics": {
+            "passRate": null,
+            "passAtK": {},
+            "passHatK": null,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": null,
+            "passingToolCalls": null,
+            "durationMs": null,
+            "passingDurationMs": null,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "infra_error",
+          "scores": {
+            "meanScore": null,
+            "passAtK": null,
+            "passHatK": null
+          }
+        }
+      ],
+      "trials": [
+        {
+          "key": "never-starts # broken/fake/fake#1",
+          "id": "broken/fake/fake#1",
+          "cell": "broken/fake/fake",
+          "n": 1,
+          "seq": 4,
+          "startedAt": "2026-12-04T15:28:22.172Z",
+          "imageId": null,
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": false,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "infra_error",
+          "error": {
+            "kind": "infra",
+            "message": "the fake sandbox fell over"
+          },
+          "durationMs": 449,
+          "turns": [],
+          "usage": null,
+          "timings": {
+            "setupMs": 349,
+            "agentMs": 0,
+            "diffMs": 0,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 0,
+            "llmCalls": null,
+            "fileEdits": 0,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": null,
+            "stalledTools": 0,
+            "maxToolMs": null
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "never-starts-dbeb83/broken-fake-fake-ce01f3/1/snapshots/final",
+              "bytes": 0,
+              "files": 0,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "checks": [],
+          "finalState": {
+            "changedFiles": [],
+            "files": {},
+            "artifacts": []
+          }
+        }
+      ],
+      "scores": {
+        "meanScore": null,
+        "passAtK": null,
+        "passHatK": null
+      }
+    },
+    {
+      "id": "skill",
+      "key": "skill",
+      "slug": "skill-9c53c0",
+      "file": "evals/skill.eval.ts",
+      "group": [],
+      "name": "skill",
+      "tags": [],
+      "compare": {
+        "baseline": "plain"
+      },
+      "fingerprint": "da647a91a1f6f1072195c27c6202e9e784fee8c05aeb2ce3784903dd27e8ca4b",
+      "sources": [
+        {
+          "path": "evals/skill.eval.ts",
+          "sha256": "fe3c8178096ca251d959e51a692498cd850c9a1dc279dde1c8ba94bf91d42865"
+        }
+      ],
+      "source": {
+        "body": "028cd62e0c29e423534735441d69c99590693955ab6431dbd5df16ac7243dc7c",
+        "options": "20b3b1050c3a650bc8ca04e007e7742789fbc120ff57880218163e3f9fa486eb"
+      },
+      "outcome": "pass",
+      "todo": false,
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "passRate": 1,
+      "cells": [
+        {
+          "key": "fake/plain/docker",
+          "harness": "fake",
+          "environment": "plain",
+          "sandbox": "docker",
+          "role": "baseline",
+          "fingerprint": "3e3e12281c6ec569ecc39444d4f1a4c72ba5cf467489bac9f8aa88618b71263c",
+          "fingerprintParts": {
+            "sources": "8afefc089ee27bd0a38e3095667603770f46ce485f1b796c6d045f82d438ef7f",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+            "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+            "agentCli": "@cursor/sdk 1.5.3",
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "none"
+          },
+          "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 4,
+          "pass": 4,
+          "fail": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "passRate": 1,
+          "metrics": {
+            "passRate": 1,
+            "passAtK": {
+              "1": 1,
+              "3": 1,
+              "4": 1
+            },
+            "passHatK": 1,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": 1,
+            "passingToolCalls": 1,
+            "durationMs": 3500,
+            "passingDurationMs": 3500,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "pass",
+          "scores": {
+            "meanScore": 1,
+            "passAtK": 1,
+            "passHatK": 1
+          },
+          "prompts": [
+            {
+              "sha256": "8491f2a96c297dc8d4defa7ef126eedac6c83ab9c072a5ae4161c9939d40f47b"
+            }
+          ]
+        },
+        {
+          "key": "fake/with-house-greeting/docker",
+          "harness": "fake",
+          "environment": "with-house-greeting",
+          "sandbox": "docker",
+          "role": "variant",
+          "variant": "with-house-greeting",
+          "fingerprint": "4665e46fe32a503b2102936bd7484c0d2df50373e5dcf85702e4e1d6da47931e",
+          "fingerprintParts": {
+            "sources": "8afefc089ee27bd0a38e3095667603770f46ce485f1b796c6d045f82d438ef7f",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+            "image": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+            "agentCli": "@cursor/sdk 1.5.3",
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "c34de83490183aebaebc29a1c9a43ff5b803726981f854d5ecd6dc6c02714aae",
+            "gate": "none"
+          },
+          "environmentDigest": "sha256:7b5dd0e29b0dce7a2b796abca66e941ba97b932c7ddbf22e4efc09f381b2a5f7",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 4,
+          "pass": 4,
+          "fail": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "passRate": 1,
+          "metrics": {
+            "passRate": 1,
+            "passAtK": {
+              "1": 1,
+              "3": 1,
+              "4": 1
+            },
+            "passHatK": 1,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": 1,
+            "passingToolCalls": 1,
+            "durationMs": 3284.5,
+            "passingDurationMs": 3284.5,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "pass",
+          "scores": {
+            "meanScore": 1,
+            "passAtK": 1,
+            "passHatK": 1
+          },
+          "lift": {
+            "vs": "fake/plain/docker",
+            "baseline": {
+              "pass": 4,
+              "counted": 4
+            },
+            "variant": {
+              "pass": 4,
+              "counted": 4
+            },
+            "points": 0,
+            "interval": {
+              "lo": -0.49,
+              "hi": 0.49,
+              "level": 0.95,
+              "method": "newcombe-wilson"
+            },
+            "withinNoise": true
+          },
+          "prompts": [
+            {
+              "sha256": "8491f2a96c297dc8d4defa7ef126eedac6c83ab9c072a5ae4161c9939d40f47b"
+            }
+          ]
+        }
+      ],
+      "trials": [
+        {
+          "key": "skill # fake/plain/docker#1",
+          "id": "fake/plain/docker#1",
+          "cell": "fake/plain/docker",
+          "n": 1,
+          "seq": 3,
+          "startedAt": "2026-12-04T15:28:22.169Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 1020,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.039,
+              "avgCores": 0.038,
+              "peakCores": 0.038,
+              "p95Cores": 0.038,
+              "peakMemoryBytes": 13869056,
+              "cgroupPeakMemoryBytes": 18259968,
+              "throttling": {
+                "periods": 10,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 4412,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:24.578Z",
+              "durationMs": 359,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 359,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 359,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2333,
+            "agentMs": 355,
+            "diffMs": 290,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 203
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-plain-docker-98d88a/1/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "hello",
+              "turn": 1,
+              "sha256": "5aa762ae383fbb727af3c7a36d4940a5b8c40a989452d2304fc958ff3f354e7a"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 3
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 2
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/1/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/1/workspace.tar.gz",
+                "sha256": "48b654cf8f9803f6be85314a1b6d12415e70139b4ea81d3a98bef2a999fcff1f",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/1/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/plain/docker#2",
+          "id": "fake/plain/docker#2",
+          "cell": "fake/plain/docker",
+          "n": 2,
+          "seq": 10,
+          "startedAt": "2026-12-04T15:28:23.083Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 1300,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.036,
+              "avgCores": 0.027,
+              "peakCores": 0.027,
+              "p95Cores": 0.027,
+              "peakMemoryBytes": 14110720,
+              "cgroupPeakMemoryBytes": 18489344,
+              "throttling": {
+                "periods": 11,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 4274,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:25.229Z",
+              "durationMs": 515,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 515,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 515,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2039,
+            "agentMs": 513,
+            "diffMs": 318,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 267
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-plain-docker-98d88a/2/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "hello",
+              "turn": 1,
+              "sha256": "5aa762ae383fbb727af3c7a36d4940a5b8c40a989452d2304fc958ff3f354e7a"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 1
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 2
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/2/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/2/workspace.tar.gz",
+                "sha256": "15b9d0c3db671fb4e4286fea60c43999191782a86c4d98758b82293069be143f",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/2/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/plain/docker#3",
+          "id": "fake/plain/docker#3",
+          "cell": "fake/plain/docker",
+          "n": 3,
+          "seq": 12,
+          "startedAt": "2026-12-04T15:28:26.279Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 600,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.03,
+              "avgCores": 0.05,
+              "peakCores": 0.05,
+              "p95Cores": 0.05,
+              "peakMemoryBytes": 13869056,
+              "cgroupPeakMemoryBytes": 18235392,
+              "throttling": {
+                "periods": 6,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 2726,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:28.003Z",
+              "durationMs": 214,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 214,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 214,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 1669,
+            "agentMs": 212,
+            "diffMs": 178,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 118
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-plain-docker-98d88a/3/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "hello",
+              "turn": 1,
+              "sha256": "5aa762ae383fbb727af3c7a36d4940a5b8c40a989452d2304fc958ff3f354e7a"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 1
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 2
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/3/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/3/workspace.tar.gz",
+                "sha256": "db7dcc3207106d51e1c21f0158e710c60f225c94d81f348c617d3eb57f762a02",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/3/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/plain/docker#4",
+          "id": "fake/plain/docker#4",
+          "cell": "fake/plain/docker",
+          "n": 4,
+          "seq": 14,
+          "startedAt": "2026-12-04T15:28:26.458Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 550,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.032,
+              "avgCores": 0.058,
+              "peakCores": 0.058,
+              "p95Cores": 0.058,
+              "peakMemoryBytes": 13832192,
+              "cgroupPeakMemoryBytes": 18722816,
+              "throttling": {
+                "periods": 5,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 2625,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:28.121Z",
+              "durationMs": 235,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 235,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 235,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 1616,
+            "agentMs": 232,
+            "diffMs": 142,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 143
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-plain-docker-98d88a/4/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "hello",
+              "turn": 1,
+              "sha256": "5aa762ae383fbb727af3c7a36d4940a5b8c40a989452d2304fc958ff3f354e7a"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 1
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 1
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/4/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/4/workspace.tar.gz",
+                "sha256": "db7dcc3207106d51e1c21f0158e710c60f225c94d81f348c617d3eb57f762a02",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-plain-docker-98d88a/4/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/with-house-greeting/docker#1",
+          "id": "fake/with-house-greeting/docker#1",
+          "cell": "fake/with-house-greeting/docker",
+          "n": 1,
+          "seq": 6,
+          "startedAt": "2026-12-04T15:28:22.173Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 830,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.046,
+              "avgCores": 0.055,
+              "peakCores": 0.055,
+              "p95Cores": 0.055,
+              "peakMemoryBytes": 13836288,
+              "cgroupPeakMemoryBytes": 18153472,
+              "throttling": {
+                "periods": 8,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [
+            {
+              "path": "~/.agents/skills/house-greeting/SKILL.md",
+              "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+            }
+          ],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 4105,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:24.342Z",
+              "durationMs": 181,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 181,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js in the house style."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 181,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2091,
+            "agentMs": 178,
+            "diffMs": 318,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 1,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 181
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/snapshots/final",
+              "bytes": 53,
+              "files": 1,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 1,
+            "bytes": 145,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "ahoy",
+              "turn": 1,
+              "sha256": "799c8fc0f724762e15d19698568078e10c6397922dc7ca2c4e5a52b873143274"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 5
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 6
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/diff.patch",
+                "sha256": "8037ad3f19242c79dc4fd1610bb5ff7333686bf2224983df22fbb935312f7d54",
+                "bytes": 174
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/workspace.tar.gz",
+                "sha256": "39b0f735c3b394bae020d8c52354c4c45c192ad74893ed81c703c3572bf63613",
+                "bytes": 145
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/1/workspace.json",
+                "sha256": "99588fc1fca4e5c8259d80ed369fa7dc80bf87827d36eb1524643ae446dcf49a",
+                "bytes": 183
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/with-house-greeting/docker#2",
+          "id": "fake/with-house-greeting/docker#2",
+          "cell": "fake/with-house-greeting/docker",
+          "n": 2,
+          "seq": 11,
+          "startedAt": "2026-12-04T15:28:23.344Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 1060,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.032,
+              "avgCores": 0.03,
+              "peakCores": 0.03,
+              "p95Cores": 0.03,
+              "peakMemoryBytes": 13848576,
+              "cgroupPeakMemoryBytes": 18767872,
+              "throttling": {
+                "periods": 10,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [
+            {
+              "path": "~/.agents/skills/house-greeting/SKILL.md",
+              "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+            }
+          ],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 3962,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:25.557Z",
+              "durationMs": 268,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 268,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js in the house style."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 268,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 2064,
+            "agentMs": 259,
+            "diffMs": 337,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 1,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 268
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/snapshots/final",
+              "bytes": 53,
+              "files": 1,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 1,
+            "bytes": 146,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "ahoy",
+              "turn": 1,
+              "sha256": "799c8fc0f724762e15d19698568078e10c6397922dc7ca2c4e5a52b873143274"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 2
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 1
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/diff.patch",
+                "sha256": "8037ad3f19242c79dc4fd1610bb5ff7333686bf2224983df22fbb935312f7d54",
+                "bytes": 174
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/workspace.tar.gz",
+                "sha256": "7e65dace606b50dc9e4eeb4602df6430a4b557faae18732b8ad8bfa7b2a7fd8d",
+                "bytes": 146
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/2/workspace.json",
+                "sha256": "99588fc1fca4e5c8259d80ed369fa7dc80bf87827d36eb1524643ae446dcf49a",
+                "bytes": 183
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/with-house-greeting/docker#3",
+          "id": "fake/with-house-greeting/docker#3",
+          "cell": "fake/with-house-greeting/docker",
+          "n": 3,
+          "seq": 13,
+          "startedAt": "2026-12-04T15:28:26.399Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 480,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.029,
+              "avgCores": 0.06,
+              "peakMemoryBytes": 13897728,
+              "cgroupPeakMemoryBytes": 18251776,
+              "throttling": {
+                "periods": 5,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [
+            {
+              "path": "~/.agents/skills/house-greeting/SKILL.md",
+              "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+            }
+          ],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 2607,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:28.105Z",
+              "durationMs": 105,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 105,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js in the house style."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 105,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 1661,
+            "agentMs": 103,
+            "diffMs": 144,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 1,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 105
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/snapshots/final",
+              "bytes": 53,
+              "files": 1,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 1,
+            "bytes": 145,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "ahoy",
+              "turn": 1,
+              "sha256": "799c8fc0f724762e15d19698568078e10c6397922dc7ca2c4e5a52b873143274"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 3
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 3
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/diff.patch",
+                "sha256": "8037ad3f19242c79dc4fd1610bb5ff7333686bf2224983df22fbb935312f7d54",
+                "bytes": 174
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/workspace.tar.gz",
+                "sha256": "fa736c9f2535820a85a3678b9121af6a41b06090b255d0eff552cfcf853ab398",
+                "bytes": 145
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/3/workspace.json",
+                "sha256": "99588fc1fca4e5c8259d80ed369fa7dc80bf87827d36eb1524643ae446dcf49a",
+                "bytes": 183
+              }
+            },
+            "artifacts": []
+          }
+        },
+        {
+          "key": "skill # fake/with-house-greeting/docker#4",
+          "id": "fake/with-house-greeting/docker#4",
+          "cell": "fake/with-house-greeting/docker",
+          "n": 4,
+          "seq": 15,
+          "startedAt": "2026-12-04T15:28:26.508Z",
+          "imageId": "sha256:707db433339973cc71fc2a8e835b9fe5f0a055dfb156772d72544213f2ce6700",
+          "resources": {
+            "scope": "container",
+            "machine": {
+              "sandbox": "docker",
+              "vcpus": 2,
+              "memoryBytes": 4294967296
+            },
+            "usage": {
+              "durationMs": 440,
+              "sampleMs": 1000,
+              "cpuSeconds": 0.03,
+              "avgCores": 0.069,
+              "peakMemoryBytes": 13889536,
+              "cgroupPeakMemoryBytes": 18718720,
+              "throttling": {
+                "periods": 5,
+                "throttledPeriods": 0,
+                "throttledSeconds": 0
+              }
+            }
+          },
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [
+            {
+              "path": "~/.agents/skills/house-greeting/SKILL.md",
+              "sha256": "e09034ea26b758dfaaf86fd3fa328bad2ac5195ba099d519a3b1dfe0c8764aa7"
+            }
+          ],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": true,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 2477,
+          "turns": [
+            {
+              "prompt": "Write greet.js that greets in our house style.",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:28.151Z",
+              "durationMs": 115,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 115,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js in the house style."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 115,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 1600,
+            "agentMs": 113,
+            "diffMs": 127,
+            "checksMs": 0,
+            "judgeMs": 0
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 1,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 115
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/snapshots/final",
+              "bytes": 53,
+              "files": 1,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 1,
+            "bytes": 145,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "observations": [
+            {
+              "name": "greeting",
+              "value": "ahoy",
+              "turn": 1,
+              "sha256": "799c8fc0f724762e15d19698568078e10c6397922dc7ca2c4e5a52b873143274"
+            },
+            {
+              "name": "lines",
+              "value": 2,
+              "turn": 1,
+              "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+            }
+          ],
+          "grades": [
+            {
+              "grader": "writes-greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "ea4ad32b4a9afc812780c511070dfae9ca1eebd188d4db75b5a817da50652366",
+                "code": "c259d914219b8c70ccd0762269ab70ced406fcfb04e919a6b819b4828bef8af9",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 1
+            },
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "f293c1f5a7774af3614d82213c6c3bdaf3ce14bc1cdadf67c2894d73a7151e00",
+                "code": "63d2850628a1f0dceb5fe41d7290002159b67a3406194906755b5ce11e127d6a",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "f2509c04a47fa08d52fb674eeb1562da9bc683e73cfa3aabbbac063754349c96"
+                  }
+                ]
+              },
+              "durationMs": 1
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/diff.patch",
+                "sha256": "8037ad3f19242c79dc4fd1610bb5ff7333686bf2224983df22fbb935312f7d54",
+                "bytes": 174
+              },
+              "workspace": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/workspace.tar.gz",
+                "sha256": "fa736c9f2535820a85a3678b9121af6a41b06090b255d0eff552cfcf853ab398",
+                "bytes": 145
+              },
+              "workspaceManifest": {
+                "path": "skill-9c53c0/fake-with-house-greeting-docker-a9116f/4/workspace.json",
+                "sha256": "99588fc1fca4e5c8259d80ed369fa7dc80bf87827d36eb1524643ae446dcf49a",
+                "bytes": 183
+              }
+            },
+            "artifacts": []
+          }
+        }
+      ],
+      "scores": {
+        "meanScore": 1,
+        "passAtK": 1,
+        "passHatK": 1
+      },
+      "answers": [
+        {
+          "mode": "pairwise",
+          "question": "Which greeting reads more like our house style?",
+          "model": "fake",
+          "costUsd": 0,
+          "durationMs": 4,
+          "tokens": {
+            "input": 0,
+            "output": 0
+          },
+          "toolCalls": 0,
+          "summary": [
+            {
+              "agentId": "fake",
+              "baseline": "plain",
+              "variant": "with-house-greeting",
+              "wins": 4,
+              "losses": 0,
+              "ties": 0,
+              "inconsistent": 0,
+              "total": 4
+            }
+          ],
+          "pairs": [
+            {
+              "agentId": "fake",
+              "baseline": "plain",
+              "variant": "with-house-greeting",
+              "baselineTrialId": "fake/plain/docker#1",
+              "variantTrialId": "fake/with-house-greeting/docker#1",
+              "verdict": "win",
+              "reasoning": "",
+              "orders": {
+                "ab": {
+                  "pick": "B",
+                  "reasoning": ""
+                },
+                "ba": {
+                  "pick": "A",
+                  "reasoning": ""
+                }
+              }
+            },
+            {
+              "agentId": "fake",
+              "baseline": "plain",
+              "variant": "with-house-greeting",
+              "baselineTrialId": "fake/plain/docker#2",
+              "variantTrialId": "fake/with-house-greeting/docker#2",
+              "verdict": "win",
+              "reasoning": "",
+              "orders": {
+                "ab": {
+                  "pick": "B",
+                  "reasoning": ""
+                },
+                "ba": {
+                  "pick": "A",
+                  "reasoning": ""
+                }
+              }
+            },
+            {
+              "agentId": "fake",
+              "baseline": "plain",
+              "variant": "with-house-greeting",
+              "baselineTrialId": "fake/plain/docker#3",
+              "variantTrialId": "fake/with-house-greeting/docker#3",
+              "verdict": "win",
+              "reasoning": "",
+              "orders": {
+                "ab": {
+                  "pick": "B",
+                  "reasoning": ""
+                },
+                "ba": {
+                  "pick": "A",
+                  "reasoning": ""
+                }
+              }
+            },
+            {
+              "agentId": "fake",
+              "baseline": "plain",
+              "variant": "with-house-greeting",
+              "baselineTrialId": "fake/plain/docker#4",
+              "variantTrialId": "fake/with-house-greeting/docker#4",
+              "verdict": "win",
+              "reasoning": "",
+              "orders": {
+                "ab": {
+                  "pick": "B",
+                  "reasoning": ""
+                },
+                "ba": {
+                  "pick": "A",
+                  "reasoning": ""
+                }
+              }
+            }
+          ],
+          "trace": {
+            "path": "skill-9c53c0/questions/1.json",
+            "sha256": "a67b2299af8bfbcbb4130eecac88d0d54099ac258091c7099b0d1ee05c6dfb26",
+            "bytes": 26191
+          }
+        },
+        {
+          "mode": "pairwise",
+          "question": "Which greeting handles a missing name?",
+          "model": "fake",
+          "costUsd": 0,
+          "durationMs": 0,
+          "tokens": {
+            "input": 0,
+            "output": 0
+          },
+          "toolCalls": 0,
+          "summary": [],
+          "pairs": [],
+          "error": "Rate limit exceeded (429)",
+          "trace": {
+            "path": "skill-9c53c0/questions/2.json",
+            "sha256": "9f06993a8c0b1a36d4c039175d62056e4b672d5efa58fec8afe0b2b718fe7a3f",
+            "bytes": 116
+          }
+        },
+        {
+          "mode": "freeform",
+          "question": "How did the agent pick its greeting?",
+          "model": "fake",
+          "costUsd": 0,
+          "durationMs": 1,
+          "tokens": {
+            "input": 0,
+            "output": 0
+          },
+          "toolCalls": 0,
+          "answer": "It followed the prompt and used the house style when the skill was present.",
+          "trace": {
+            "path": "skill-9c53c0/questions/3.json",
+            "sha256": "a185bc2e9880b05fc16342c099d9cbc108f415ae2e17f771d113a965d675a442",
+            "bytes": 6764
+          }
+        }
+      ]
+    },
+    {
+      "id": "writes-greet-js",
+      "key": "writes-greet-js",
+      "slug": "writes-greet-js-b165c7",
+      "file": "evals/writes-greet-js.eval.ts",
+      "group": [],
+      "name": "writes-greet-js",
+      "tags": [],
+      "fingerprint": "8d89776d8bb0c0cae2249733671de896a723d4e4db60f8aa9420cd9529034866",
+      "sources": [
+        {
+          "path": "evals/writes-greet-js.eval.ts",
+          "sha256": "0424c13582158de03b34f6e9309a40c8c7e079b3e317bf63a698bf53a4769bec"
+        }
+      ],
+      "source": {
+        "body": "e14bc93a39ae67671dd26c0784b39dbcc9aae64b247d44302be73df78a087745",
+        "options": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "outcome": "pass",
+      "todo": false,
+      "minScore": 1,
+      "gated": false,
+      "gates": [],
+      "passRate": 1,
+      "cells": [
+        {
+          "key": "fake/fake/fake",
+          "harness": "fake",
+          "environment": "fake",
+          "sandbox": "fake",
+          "role": "baseline",
+          "fingerprint": "71e09f7ce496e820fbb88160567042f163d576270bebdb5bf7b6e8f48c834e27",
+          "fingerprintParts": {
+            "sources": "e00ffcaabe321626d7768f03072c6ea1a0cf3046f6cbf6c788becef943bbd52a",
+            "harness": "e83e6748d12521d0b183d076dd2c9c688ffa0c2bc6795a023e1d8167bfc1ea9a",
+            "environment": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+            "image": null,
+            "agentCli": null,
+            "judge": "9e09576ae2a9e82e063d4f869dc697726fcc294874955231dac0dcd1da66588a",
+            "context": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "gate": "none"
+          },
+          "environmentDigest": "sha256:eca09e8f139fb2456ce711a4f177ce81d9a5fdef6f8cdc80e9746ba8c5a9aae9",
+          "agent": {
+            "id": "fake",
+            "harness": "fake",
+            "model": null
+          },
+          "effort": null,
+          "overrides": [],
+          "trials": 1,
+          "pass": 1,
+          "fail": 0,
+          "infraError": 0,
+          "skipped": 0,
+          "passRate": 1,
+          "metrics": {
+            "passRate": 1,
+            "passAtK": {
+              "1": 1
+            },
+            "passHatK": 1,
+            "steps": null,
+            "passingSteps": null,
+            "toolCalls": 1,
+            "passingToolCalls": 1,
+            "durationMs": 735,
+            "passingDurationMs": 735,
+            "costUsd": null,
+            "costPerSuccess": null
+          },
+          "outcome": "pass",
+          "scores": {
+            "meanScore": 1,
+            "passAtK": 1,
+            "passHatK": 1
+          },
+          "prompts": [
+            {
+              "sha256": "64c25232ed7dec58c2d73399ac261e3c39c9c5a7813f3b09ebcb0bf991e72347"
+            }
+          ]
+        }
+      ],
+      "trials": [
+        {
+          "key": "writes-greet-js # fake/fake/fake#1",
+          "id": "fake/fake/fake#1",
+          "cell": "fake/fake/fake",
+          "n": 1,
+          "seq": 9,
+          "startedAt": "2026-12-04T15:28:22.614Z",
+          "imageId": null,
+          "env": {
+            "vars": [],
+            "secrets": [],
+            "brokered": []
+          },
+          "context": [],
+          "egress": {
+            "policy": "proxy",
+            "allowed": null,
+            "recorded": false,
+            "contacted": [],
+            "blocked": [],
+            "expectedBlocked": [],
+            "unresolved": []
+          },
+          "servedModels": null,
+          "effort": null,
+          "servedEffort": null,
+          "outcome": "pass",
+          "error": null,
+          "durationMs": 735,
+          "turns": [
+            {
+              "prompt": "Write greet.js exporting greet(name).",
+              "status": "completed",
+              "startedAt": "2026-12-04T15:28:22.986Z",
+              "durationMs": 2,
+              "usage": null,
+              "model": "fake-1[fast=true]",
+              "servedModel": "fake-1[fast=true]",
+              "servedEffort": null,
+              "unreported": [],
+              "error": null,
+              "timeSplit": {
+                "modelMs": null,
+                "toolMs": 2,
+                "waitingMs": 0,
+                "otherMs": 0
+              },
+              "text": "I wrote greet.js."
+            }
+          ],
+          "usage": null,
+          "timeSplit": {
+            "modelMs": null,
+            "toolMs": 2,
+            "waitingMs": 0,
+            "otherMs": 0
+          },
+          "timings": {
+            "setupMs": 313,
+            "agentMs": 2,
+            "diffMs": 169,
+            "checksMs": 0,
+            "judgeMs": 2
+          },
+          "activity": {
+            "tools": 1,
+            "llmCalls": null,
+            "fileEdits": 2,
+            "webSearches": 0,
+            "webFetches": 0,
+            "reasoningMs": 0,
+            "stalledTools": 0,
+            "maxToolMs": 1
+          },
+          "judgements": [],
+          "snapshots": [
+            {
+              "name": "final",
+              "form": "dir",
+              "path": "writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/snapshots/final",
+              "bytes": 75,
+              "files": 2,
+              "excluded": [],
+              "masked": [],
+              "dropped": [],
+              "skipped": null
+            }
+          ],
+          "workspace": {
+            "files": 2,
+            "bytes": 195,
+            "excluded": [],
+            "masked": [],
+            "dropped": [],
+            "skipped": null
+          },
+          "grades": [
+            {
+              "grader": "has-file:greet.js",
+              "kind": "builtin",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": true,
+              "fingerprint": {
+                "digest": "abb9d8f196f54f0aa4aa09ef42ac0bf297a511eddaa4ebe528f2122416f610e0",
+                "code": "87e0159ca485283026e4b1132bd1a350867242ef657855962c3005a7df7cf44d",
+                "version": 1
+              },
+              "reads": {
+                "files": [
+                  {
+                    "path": "greet.js",
+                    "sha256": "d695f68b4619fb48c0a6d8e5ab3139c54fe0a68c39fada13897064740dfefdda"
+                  }
+                ]
+              },
+              "durationMs": 8
+            },
+            {
+              "grader": "exports-greet",
+              "kind": "judge",
+              "grade": true,
+              "score": 1,
+              "weight": 1,
+              "required": false,
+              "fingerprint": {
+                "digest": "27b23183c6557c46b37b6e93c8a4707c73d0f198278c76c6c000b3a0926a5538",
+                "code": "6d51f5de97b1ca3ffcea5fc5638403d27ca69d50d51f5a7112c447372f9e053c"
+              },
+              "reads": {},
+              "judge": {
+                "calls": [
+                  {
+                    "model": "fake",
+                    "answer": true,
+                    "probability": 0.8
+                  }
+                ]
+              },
+              "durationMs": 5
+            }
+          ],
+          "score": 1,
+          "checks": [],
+          "finalState": {
+            "changedFiles": [
+              {
+                "path": "greet.js",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              },
+              {
+                "path": "package.json",
+                "status": "added",
+                "added": 1,
+                "removed": 0
+              }
+            ],
+            "files": {
+              "diff": {
+                "path": "writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/diff.patch",
+                "sha256": "50adc7359804ce506aeffd648cd876a80478418f8ab8c7f8a80e8702cefc91e2",
+                "bytes": 329
+              },
+              "workspace": {
+                "path": "writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/workspace.tar.gz",
+                "sha256": "60e4414213f8c25a32c19af7f2cfd908b42e874a6f24ca17d18dd753c6367049",
+                "bytes": 195
+              },
+              "workspaceManifest": {
+                "path": "writes-greet-js-b165c7/fake-fake-fake-dc13e2/1/workspace.json",
+                "sha256": "8071ac91e5b77f7c42f84a496d205e2949526aaa0cf26caa7ed9c3ce9f8018df",
+                "bytes": 328
+              }
+            },
+            "artifacts": []
+          }
+        }
+      ],
+      "scores": {
+        "meanScore": 1,
+        "passAtK": 1,
+        "passHatK": 1
+      }
+    }
+  ]
+}

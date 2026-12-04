@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   createServiceNetwork,
   type Engine,
+  imageInfo,
   LABEL,
   removeServices,
   type ServiceImageSource,
@@ -32,7 +33,7 @@ import { composeLabels } from '../sandbox/labels.ts'
 import { InfraError, type Sandbox } from '../sandbox/types.ts'
 import { heldSecret } from '../secrets-file.ts'
 import { clip, formatDuration } from '../text.ts'
-import type { SandboxDescriptor, Service, ServiceHandle } from '../types.ts'
+import type { SandboxDescriptor, Service, ServiceHandle, ServiceRecord } from '../types.ts'
 import type { Trial } from './state.ts'
 
 const DEFAULT_READY_TIMEOUT = '60s'
@@ -53,6 +54,8 @@ export type TrialServices = {
   teardown(): Promise<void>
   /** Removes the services' network once the sandbox has left it; idempotent. */
   removeNetwork(): Promise<void>
+  /** Each service that was ready, in start order, for the trial's record. */
+  records(): ServiceRecord[]
 }
 
 /** The {@link TrialServices} of a trial in `sandbox`, its logs saved under `logDir`. */
@@ -76,13 +79,16 @@ export function trialServices(o: {
   const handles = new Map<string, ServiceHandle>()
   const logs = new Map<string, string>()
   const stopping = new Map<string, Promise<void>>()
+  const records = new Map<string, Omit<ServiceRecord, 'stoppedBy'>>()
+  const stoppedBy = new Map<string, ServiceRecord['stoppedBy']>()
   let starting: Promise<void> | undefined
   let tearing: Promise<void> | undefined
   let removing: Promise<void> | undefined
 
-  const stop = (name: string): Promise<void> => {
+  const stop = (name: string, by: ServiceRecord['stoppedBy']): Promise<void> => {
     let stopped = stopping.get(name)
     if (!stopped) {
+      stoppedBy.set(name, by)
       const container = serviceContainerName(nonce, name)
       stopped = (async () => {
         if (started.has(name) || exited.has(name)) {
@@ -106,11 +112,15 @@ export function trialServices(o: {
 
   async function startOne(svc: Service, signal: AbortSignal): Promise<void> {
     const at = performance.now()
+    const image = await serviceImage(imageSource(svc), { engine, signal })
+    const digest = (await imageInfo(image, engine))?.repoDigests[0]?.split('@')[1]
+    const startedAt = new Date().toISOString()
+    const created = performance.now()
     const container = serviceContainerName(nonce, svc.name)
     const s = await startService(network, {
       nonce,
       name: svc.name,
-      image: await serviceImage(imageSource(svc), { engine, signal }),
+      image,
       port: svc.port,
       env: serviceEnv(svc),
       ...(svc.command !== undefined && { command: svc.command }),
@@ -151,6 +161,13 @@ export function trialServices(o: {
         `Service ${svc.name} wasn't ready after ${formatDuration(timeoutMs)}: ${probe}.${tail ? ` Its last log lines:\n${redactSecrets(tail).trimEnd()}` : ' It wrote no log.'}`,
       )
     }
+    records.set(svc.name, {
+      name: svc.name,
+      image,
+      ...(digest !== undefined && { digest }),
+      startedAt,
+      readyMs: Math.round(performance.now() - created),
+    })
     const hostUrl = `http://127.0.0.1:${s.hostPort}`
     const host = onHost ? '127.0.0.1' : serviceHost(svc.name)
     const port = onHost ? s.hostPort : svc.port
@@ -158,7 +175,14 @@ export function trialServices(o: {
     urls.set(svc.name, url)
     handles.set(
       svc.name,
-      Object.freeze({ name: svc.name, url, hostUrl, host, port, stop: () => stop(svc.name) }),
+      Object.freeze({
+        name: svc.name,
+        url,
+        hostUrl,
+        host,
+        port,
+        stop: () => stop(svc.name, 'stop'),
+      }),
     )
     debugLog(
       'container',
@@ -170,7 +194,7 @@ export function trialServices(o: {
     tearing ??= (async () => {
       if (!services.length) return
       await starting?.catch(() => {})
-      await Promise.all(services.map((s) => stop(s.name).catch(() => {})))
+      await Promise.all(services.map((s) => stop(s.name, 'trial').catch(() => {})))
       if (!logs.size) return
       await mkdir(o.logDir, { recursive: true })
       for (const [name, text] of logs) {
@@ -254,6 +278,8 @@ export function trialServices(o: {
       })()
       return removing
     },
+    records: () =>
+      [...records.values()].map((r) => ({ ...r, stoppedBy: stoppedBy.get(r.name) ?? 'trial' })),
   }
 }
 

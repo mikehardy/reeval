@@ -3642,6 +3642,22 @@ export type ServeRecord = {
   readyMs: number
 }
 
+/** One declared service the trial started and found ready. */
+export type ServiceRecord = {
+  /** The `defineService` name. */
+  name: string
+  /** The image it ran: the reference it declares, or the tag reeval built its Dockerfile as. */
+  image: string
+  /** The image's registry digest (`sha256:…`); absent for an image built locally. */
+  digest?: string
+  /** When reeval started its container. */
+  startedAt: string
+  /** From its container's start until it was ready. */
+  readyMs: number
+  /** `stop` when the eval called its handle's `stop()`, `trial` when the trial's teardown stopped it. */
+  stoppedBy: 'stop' | 'trial'
+}
+
 /** One `expect` or `expect.require` matcher call, or another language's check, of an older reeval. */
 export type AssertionRecord = {
   /**
@@ -3928,6 +3944,8 @@ export type EvalRecord = {
   setupProcesses?: SetupProcess[]
   /** See `TrialRecord.serves`. */
   serves?: ServeRecord[]
+  /** See `TrialRecord.services`. */
+  services?: ServiceRecord[]
   egress?: EgressRecord
   /** See `TrialRecord.servedModels`. */
   servedModels?: string[] | null

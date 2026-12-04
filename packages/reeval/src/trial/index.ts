@@ -251,6 +251,8 @@ async function trialBody(
     await services.teardown()
     await sandbox?.destroy()
     await services.removeNetwork()
+    const started = services.records()
+    if (started.length) a.record.services = started
     recordTimeline(a, sandbox)
     reclassifyTimeout(a)
     if (sandbox) {

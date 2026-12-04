@@ -27,6 +27,7 @@ import type {
   SandboxBase,
   SandboxWarning,
   ServeRecord,
+  ServiceRecord,
   SetupProcess,
   Snapshot,
   StartRetry,
@@ -587,6 +588,11 @@ export type TrialRecord = {
    * the command did. Absent when the trial served nothing.
    */
   serves?: ServeRecord[]
+  /**
+   * Each declared service that started and was ready, in start order: `{ name, image, digest,
+   * startedAt, readyMs, stoppedBy }`. Absent when the eval declares no service.
+   */
+  services?: ServiceRecord[]
   /**
    * Each foreground `c.exec`: its last try's exit code, and `durationMs` over all its tries. With
    * `retries`, `tries` has each try's `{ exitCode, durationMs }` and the log each try's output.

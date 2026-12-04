@@ -113,6 +113,7 @@ import type {
   ResolvedSuite,
   Service,
   ServiceHandle,
+  ServiceSpec,
 } from '../src/types.ts'
 import { gatePart } from '../src/view/gate.ts'
 import { runOutcome } from '../src/view/model.ts'
@@ -2623,6 +2624,18 @@ describe('services', () => {
     }
   })
 
+  test('digest: a service URL env value enters as its reference, not the resolved URL', async () => {
+    const env = defineEnvironment('e', { env: { PAYMENTS_URL: payments.url } })
+    const resolved = (url: string) =>
+      resolveEnvironment(applied(env), {}, '/p', 'e', 'AGENTS.md', undefined, undefined, {
+        serviceUrls: new Map([['payments', url]]),
+      })
+    const a = await resolved('http://127.0.0.1:41001')
+    const b = await resolved('http://127.0.0.1:41002')
+    assert.equal(a.vars.PAYMENTS_URL, 'http://127.0.0.1:41001')
+    assert.equal(a.record.digest, b.record.digest)
+  })
+
   test('resolve: a service URL the map lacks is a UsageError', async () => {
     const env = defineEnvironment('e', { env: { DB_URL: db.url } })
     await assert.rejects(
@@ -2635,6 +2648,83 @@ describe('services', () => {
           "env.DB_URL in environment e (t) reads the service db, which the eval doesn't declare. Add it to the eval's services.",
       },
     )
+  })
+
+  const digestWith = async (services?: Service[]) =>
+    (
+      await resolveEnvironment(
+        applied(defineEnvironment('e', {})),
+        {},
+        '/p',
+        'e',
+        'AGENTS.md',
+        undefined,
+        undefined,
+        { ...(services && { services }) },
+      )
+    ).record.digest
+
+  test('digest: no services leave it as it was, and the same definitions give the same one', async () => {
+    const none = await digestWith()
+    assert.equal(await digestWith([]), none)
+    const one = await digestWith([payments])
+    assert.notEqual(one, none)
+    assert.equal(
+      await digestWith([defineService('payments', { image: 'node:22-slim', port: 8080 })]),
+      one,
+    )
+  })
+
+  test('digest: a changed service definition changes it', async () => {
+    const base = { image: 'node:22-slim', port: 8080 } as const
+    const was = await digestWith([defineService('payments', base)])
+    const changes: Array<[string, ServiceSpec]> = [
+      ['image', { ...base, image: 'node:24-slim' }],
+      ['command', { ...base, command: 'node server.js' }],
+      ['env name', { ...base, env: { MODE: 'test' } }],
+      ['files', { ...base, files: { '/app/a.txt': 'a' } }],
+      ['setup', { ...base, setup: ['echo hi'] }],
+      ['port', { ...base, port: 8081 }],
+      ['ready', { ...base, ready: { path: '/health' } }],
+    ]
+    for (const [what, spec] of changes) {
+      assert.notEqual(await digestWith([defineService('payments', spec)]), was, what)
+    }
+  })
+
+  test('digest: env values stay out of it', async () => {
+    const withValue = (value: string) =>
+      digestWith([
+        defineService('payments', { image: 'node:22-slim', port: 8080, env: { TOKEN: value } }),
+      ])
+    assert.equal(await withValue('one'), await withValue('two'))
+  })
+
+  test("digest: a Dockerfile's and a host file's content are in it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reeval-service-digest-'))
+    try {
+      const dockerfile = join(dir, 'Dockerfile')
+      const seed = join(dir, 'seed.sql')
+      const digest = () =>
+        digestWith([
+          defineService('api', {
+            dockerfile,
+            port: 3000,
+            files: { '/seed.sql': { kind: 'file', path: seed } },
+          }),
+        ])
+      writeFileSync(dockerfile, 'FROM node:22-slim\n')
+      writeFileSync(seed, 'select 1;')
+      const was = await digest()
+      assert.equal(await digest(), was)
+      writeFileSync(seed, 'select 2;')
+      const seedChanged = await digest()
+      assert.notEqual(seedChanged, was)
+      writeFileSync(dockerfile, 'FROM node:24-slim\n')
+      assert.notEqual(await digest(), seedChanged)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   const trialWith = (services: Service[], handle?: ServiceHandle) => {

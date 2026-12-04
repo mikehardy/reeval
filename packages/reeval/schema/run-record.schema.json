@@ -4098,6 +4098,37 @@
       },
       "required": ["address", "command", "detected", "port", "portEnv", "readyMs"]
     },
+    "ServiceRecord": {
+      "description": "One declared service the trial started and found ready.",
+      "type": "object",
+      "properties": {
+        "digest": {
+          "description": "The image's registry digest (`sha256:…`); absent for an image built locally.",
+          "type": "string"
+        },
+        "image": {
+          "description": "The image it ran: the reference it declares, or the tag reeval built its Dockerfile as.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The `defineService` name.",
+          "type": "string"
+        },
+        "readyMs": {
+          "description": "From its container's start until it was ready.",
+          "type": "number"
+        },
+        "startedAt": {
+          "description": "When reeval started its container.",
+          "type": "string"
+        },
+        "stoppedBy": {
+          "description": "`stop` when the eval called its handle's `stop()`, `trial` when the trial's teardown stopped it.",
+          "enum": ["stop", "trial"]
+        }
+      },
+      "required": ["image", "name", "readyMs", "startedAt", "stoppedBy"]
+    },
     "SetupProcess": {
       "description": "A process the setup steps left running in a Docker sandbox with a `to: 'graders'` secret without `hosts` in its environment: it holds the real value while the agent works.",
       "type": "object",
@@ -5153,6 +5184,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ServeRecord"
+          }
+        },
+        "services": {
+          "description": "Each declared service that started and was ready, in start order: `{ name, image, digest, startedAt, readyMs, stoppedBy }`. Absent when the eval declares no service.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServiceRecord"
           }
         },
         "setupProcesses": {

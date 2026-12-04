@@ -1,0 +1,174 @@
+{
+  "kind": "reeval-explain",
+  "schemaVersion": 3,
+  "scope": {
+    "kind": "run",
+    "head": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+    "base": null,
+    "evals": null
+  },
+  "anchor": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+  "inputs": {
+    "records": [
+      {
+        "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+        "sha256": "079997bcf617c7a6757f2d3bf4386ebd2baaddedd1b77ea137ce4f20c480e7f2"
+      }
+    ],
+    "digestVersion": 16,
+    "digestHash": "205cc8e1a86c2ffbb066765c4a1fd64978c1716c23af2aaf54b9466b01752261"
+  },
+  "promptVersion": "explain-v15",
+  "author": "reeval-corpus",
+  "model": "fake",
+  "resolvedModel": "fake-analysis",
+  "route": "fake",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "latencyMs": 7,
+  "createdAt": "2026-12-04T15:28:29.711Z",
+  "validation": {
+    "citations": 4,
+    "invalid": [],
+    "dropped": 0,
+    "commands": 1,
+    "invalidCommands": [],
+    "unverifiedNumbers": 0
+  },
+  "explain": {
+    "tldr": "The house-style skill lifts the pass rate.",
+    "whatHappened": [
+      {
+        "text": "Every eval ran once.",
+        "cites": [
+          "F1"
+        ],
+        "confidence": "high",
+        "role": "finding"
+      }
+    ],
+    "results": [
+      {
+        "text": "The variant passed where the baseline failed.",
+        "cites": [
+          "F1"
+        ],
+        "confidence": "medium",
+        "role": "finding"
+      }
+    ],
+    "why": [],
+    "anomalies": [
+      {
+        "text": "The broken harness never started.",
+        "kind": "noise",
+        "cites": [
+          "F1"
+        ],
+        "role": "caveat"
+      }
+    ],
+    "actions": [
+      {
+        "title": "Rerun the compare",
+        "target": "evals/skill.eval.ts",
+        "kind": "eval",
+        "change": "Run it three times.",
+        "expectedEffect": "A tighter interval.",
+        "verify": "reeval run skill --trials 3",
+        "impact": "medium",
+        "effort": "low",
+        "cites": [
+          "F1"
+        ],
+        "role": "action"
+      }
+    ],
+    "confidence": {
+      "overall": "medium",
+      "why": "One run."
+    }
+  },
+  "trials": {
+    "r1/cases/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "cases-352b84",
+      "trial": "fake/plain/docker#Grace#1"
+    },
+    "r1/cases/with-house-greeting#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "cases-352b84",
+      "trial": "fake/with-house-greeting/docker#Grace#1"
+    },
+    "r1/fails-a-grader-and-a-judge/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "fails-a-grader-and-a-judge-2e648e",
+      "trial": "fake/fake/fake#1"
+    },
+    "r1/greets-in-welsh/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "greets-in-welsh-4020c2",
+      "trial": "fake/fake/fake#1"
+    },
+    "r1/is-skipped-for-now/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "is-skipped-for-now-116307",
+      "trial": "fake/fake/fake#1"
+    },
+    "r1/never-starts/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "never-starts-dbeb83",
+      "trial": "broken/fake/fake#1"
+    },
+    "r1/skill/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/plain/docker#1"
+    },
+    "r1/skill/baseline#2": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/plain/docker#2"
+    },
+    "r1/skill/baseline#3": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/plain/docker#3"
+    },
+    "r1/skill/baseline#4": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/plain/docker#4"
+    },
+    "r1/skill/with-house-greeting#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/with-house-greeting/docker#1"
+    },
+    "r1/skill/with-house-greeting#2": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/with-house-greeting/docker#2"
+    },
+    "r1/skill/with-house-greeting#3": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/with-house-greeting/docker#3"
+    },
+    "r1/skill/with-house-greeting#4": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "skill-9c53c0",
+      "trial": "fake/with-house-greeting/docker#4"
+    },
+    "r1/writes-greet-js/baseline#1": {
+      "runId": "20261204T152819Z_d11e4f0_reeval-corpus_5b8d",
+      "evalSlug": "writes-greet-js-b165c7",
+      "trial": "fake/fake/fake#1"
+    }
+  },
+  "cited": {
+    "F1": "{\"kind\":\"pass@1\",\"run\":\"r1\",\"eval\":\"cases\",\"cells\":[{\"cell\":\"plain (baseline)\",\"pass\":\"0/2\",\"gated\":false},{\"cell\":\"with-house-greeting\",\"pass\":\"2/2\",\"gated\":true}],\"cases\":[\"Ada\",\"Grace\"]}"
+  }
+}

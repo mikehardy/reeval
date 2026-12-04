@@ -900,6 +900,10 @@ Each input of a cell fingerprint, hashed on its own, so a change can be named.
   Each `c.serve` call that listened, in call order: `{ command, port, portEnv, detected, address, readyMs }`. `port` is where it listens; `detected` is true when that isn't the `PORT` it was given (`portEnv`), so reeval took the one port that started listening after the command did. Absent when the trial served nothing.
 </Property>
 
+<Property name="services" type="ServiceRecord[]" optional>
+  Each declared service that started and was ready, in start order: `{ name, image, digest, startedAt, readyMs, stoppedBy }`. Absent when the eval declares no service.
+</Property>
+
 <Property name="checks" type="Array<{command: string; label?: string; exitCode: number; durationMs: number; turn?: number; log?: FileRef; retries?: number; tries?: ExecTry[]}>">
   Each foreground `c.exec`: its last try's exit code, and `durationMs` over all its tries. With `retries`, `tries` has each try's `{ exitCode, durationMs }` and the log each try's output.
 </Property>

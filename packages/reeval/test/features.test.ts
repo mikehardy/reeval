@@ -1478,6 +1478,18 @@ export const features: Feature[] = [
       const logs = filesNamed(runDir, 'payments.log')
       assert.equal(logs.length, 3, logs.join('\n'))
       for (const log of logs) assert.match(log, /[/\\]services[/\\]payments\.log$/)
+      const trials = run.evals.flatMap((e) => e.trials)
+      assert.equal(trials.length, 3)
+      for (const t of trials) {
+        const [svc, ...more] = t.services ?? []
+        assert.deepEqual(more, [], t.id)
+        assert.equal(svc?.name, 'payments', t.id)
+        assert.equal(svc.image, 'node:22-slim')
+        assert.match(svc.digest ?? '', /^sha256:[0-9a-f]{64}$/)
+        assert.ok(!Number.isNaN(Date.parse(svc.startedAt)), svc.startedAt)
+        assert.ok(svc.readyMs >= 0 && svc.readyMs < 60_000, String(svc.readyMs))
+        assert.equal(svc.stoppedBy, 'trial')
+      }
       const left = () =>
         [
           ['ps', '-a', '--filter', `label=${LABEL.service}`, '--format', '{{.Names}}'],

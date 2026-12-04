@@ -12,6 +12,7 @@ import {
   placeholder,
   type SubstituteIn,
   type Substitution,
+  serviceImageTag,
 } from '@reeval/sandbox-docker'
 import { run } from '@reeval/sandbox-docker/process'
 import { parse as parseYaml } from 'yaml'
@@ -52,6 +53,7 @@ import type {
   PluginSource,
   Secret,
   SecretTemplate,
+  Service,
   ServiceUrl,
   SkillPlacement,
   SkillSource,
@@ -147,6 +149,8 @@ export type ResolveOptions = {
   brokers?: boolean
   /** Each declared service's URL as the sandbox reaches it, by service name. */
   serviceUrls?: ReadonlyMap<string, string>
+  /** The eval's declared services, whose definitions join the digest. */
+  services?: readonly Service[]
 }
 
 /** A brokered secret, and whether the gateway swaps it in for the agent or only for checks. */
@@ -158,6 +162,23 @@ export type BrokeredSecret = Substitution & {
 
 const policyDigest = (policy: EgressPolicy) =>
   typeof policy === 'string' ? policy : [...policy.allow].sort()
+
+/** A service's definition as the digest sees it: env names only, since values may be secrets. */
+const serviceDigest = (svc: Service) => ({
+  name: svc.name,
+  image:
+    svc.dockerfile !== undefined
+      ? serviceImageTag(svc.dockerfile, svc.context)
+      : (svc.image ?? null),
+  command: svc.command ?? null,
+  env: Object.keys(svc.env ?? {}).sort(),
+  files: Object.entries(svc.files ?? {})
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([path, v]) => [path, sha256(typeof v === 'string' ? v : readFileSync(v.path))]),
+  setup: svc.setup ?? [],
+  port: svc.port,
+  ready: svc.ready ?? null,
+})
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const DEFAULT_SETUP_TIMEOUT = '5m'
@@ -1040,7 +1061,18 @@ export async function resolveEnvironment(
   const varNames = Object.keys(vars)
     .filter((n) => !isSecret(env[n]))
     .sort()
-  const literalVars = Object.fromEntries(varNames.map((n) => [n, vars[n]]))
+  // A service URL enters as its reference: the fake sandbox's host port differs per trial.
+  const literalVars = Object.fromEntries(
+    varNames.map((n) => {
+      const value = env[n]
+      return [
+        n,
+        typeof value === 'object' && value.kind === 'service-url'
+          ? `service:${value.service}`
+          : vars[n],
+      ]
+    }),
+  )
   const mcpShape = Object.fromEntries(
     Object.entries(resolvedMcp).map(([name, s]) =>
       s.transport === 'stdio'
@@ -1098,6 +1130,7 @@ export async function resolveEnvironment(
             workspace: workspaceRecord.init ? [workspaceRecord.tree, 'init'] : workspaceRecord.tree,
           }
         : {}),
+      ...(options.services?.length ? { services: options.services.map(serviceDigest) } : {}),
     }),
   )}`
   return {
