@@ -1382,7 +1382,16 @@ export async function doctor(
     })
   } else {
     try {
-      config = await loadConfig(configPath, 'doctor')
+      // Env files first so a defineConfig callback can read keys that live only in `.env.local`,
+      // then the suite selectSuite picks (`REEVAL_SUITE` or defaultSuite) so the callback sees it.
+      loadEnvFiles(configPath)
+      const named = process.env.REEVAL_SUITE || undefined
+      let loaded = await loadConfig(configPath, 'doctor', named)
+      const picked = selectSuite(loaded, undefined, process.env)
+      if (picked && picked.name !== named) {
+        loaded = await loadConfig(configPath, 'doctor', picked.name)
+      }
+      config = loaded
       checks.push({
         id: 'config',
         status: 'ok',
@@ -1398,7 +1407,6 @@ export async function doctor(
     }
   }
   if (config) {
-    loadEnvFiles(configPath)
     const envFile = fromCwd(join(config.root, '.env.local')) || '.env.local'
     const planned = await planUses(config, deps)
     if ('error' in planned) {
