@@ -19,6 +19,7 @@ import { UsageError } from '../errors.ts'
 import { cacheDir } from '../root.ts'
 import { hostEnv } from '../secrets-file.ts'
 import type { HostFile, MelliferaSandboxDescriptor } from '../types.ts'
+import { melliferaCodeMessage, melliferaErrorMessage } from './mellifera-errors.ts'
 import {
   type DecodedKeyEnvelope,
   decodeKeyEnvelope,
@@ -239,8 +240,9 @@ export async function ensureMelliferaKnownHosts(
       headers: { authorization: `Bearer ${material.bearer}` },
     })
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error)
-    throw new UsageError(`mellifera() could not GET /v1/trust (${why})`)
+    throw new UsageError(
+      `mellifera() ${melliferaErrorMessage(error, { origin: material.baseUrl, doing: 'GET /v1/trust' })}`,
+    )
   }
   let body: TrustBundle | null = null
   try {
@@ -254,21 +256,27 @@ export async function ensureMelliferaKnownHosts(
       typeof body === 'object' &&
       'error' in body &&
       typeof (body as { error?: unknown }).error === 'string'
-        ? ` (${(body as { error: string }).error})`
-        : ''
-    throw new UsageError(`mellifera() GET /v1/trust answered HTTP ${res.status}${code}`)
+        ? (body as { error: string }).error
+        : undefined
+    throw new UsageError(
+      code
+        ? `mellifera() ${melliferaCodeMessage(code, { origin: material.baseUrl })}`
+        : `mellifera() couldn't GET /v1/trust at ${material.baseUrl} (HTTP ${res.status})`,
+    )
   }
   if (!body || typeof body !== 'object') {
-    throw new UsageError('mellifera() GET /v1/trust returned no trust bundle')
+    throw new UsageError(
+      `mellifera() got no trust bundle from ${material.baseUrl}; check that MELLIFERA_API_KEY points at a Mellifera global core`,
+    )
   }
   if (body.bastion === null || body.bastion === undefined) {
     throw new UsageError(
-      'mellifera() needs bastion known hosts from GET /v1/trust, but the global returned bastion: null (set MELLIFERA_TRUST_BASTION_KNOWN_HOSTS on the global, or set MELLIFERA_KNOWN_HOSTS on the host)',
+      `mellifera() at ${material.baseUrl} sent no bastion host keys; ask your Mellifera operator, or set MELLIFERA_KNOWN_HOSTS to a known-hosts file`,
     )
   }
   if (typeof body.bastion.knownHosts !== 'string' || !body.bastion.knownHosts.trim()) {
     throw new UsageError(
-      'mellifera() GET /v1/trust returned an empty bastion.knownHosts; set MELLIFERA_KNOWN_HOSTS on the host or fix the global trust file',
+      `mellifera() at ${material.baseUrl} sent empty bastion host keys; ask your Mellifera operator, or set MELLIFERA_KNOWN_HOSTS to a known-hosts file`,
     )
   }
   mkdirSync(join(knownHostsPath, '..'), { recursive: true, mode: 0o700 })

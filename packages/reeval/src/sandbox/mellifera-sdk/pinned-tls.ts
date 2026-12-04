@@ -1,4 +1,4 @@
-// TLS against a Mellifera global using envelope SPKI pins (no CA file on disk).
+// TLS against a Mellifera core using envelope SPKI pins (no CA file on disk).
 import { X509Certificate } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
@@ -83,7 +83,7 @@ export function verifiedIssuerPath(leaf: tls.DetailedPeerCertificate): {
     cur = issuer
   }
   const leafX = out[0]
-  if (!leafX) throw new Error('the Mellifera global presented an empty certificate chain')
+  if (!leafX) throw new Error('Mellifera presented an empty certificate chain')
   return { path: out, leafSelfSigned: leafX.checkIssued(leafX) && leafX.verify(leafX.publicKey) }
 }
 
@@ -96,14 +96,14 @@ function presentedChain(
     const socket = tls.connect({ host, port, servername, rejectUnauthorized: false })
     const timer = setTimeout(() => {
       socket.destroy()
-      reject(new Error(`TLS dial to the Mellifera global timed out`))
+      reject(new Error(`TLS dial to Mellifera timed out`))
     }, DIAL_TIMEOUT_MS)
     socket.once('secureConnect', () => {
       clearTimeout(timer)
       const cert = socket.getPeerCertificate(true)
       socket.destroy()
       if (!cert?.raw) {
-        reject(new Error('the Mellifera global presented no certificate'))
+        reject(new Error('Mellifera presented no certificate'))
         return
       }
       resolve(cert)
@@ -113,7 +113,7 @@ function presentedChain(
       socket.destroy()
       reject(
         new Error(
-          `TLS dial to the Mellifera global failed (${(err as NodeJS.ErrnoException).code ?? err.message})`,
+          `TLS dial to Mellifera failed (${(err as NodeJS.ErrnoException).code ?? err.message})`,
         ),
       )
     })
@@ -151,7 +151,7 @@ export async function resolvePinnedCa(origin: string, pins: readonly string[]): 
     }
   }
   throw new Error(
-    "no certificate on the Mellifera global's chain matches the key's CA pin; check that the key is for this global",
+    "no certificate on Mellifera's chain matches the key's CA pin; check that the key is for this core",
   )
 }
 

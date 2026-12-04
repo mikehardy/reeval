@@ -370,10 +370,9 @@ if (!process.env[REQUESTER_KEY_WORKER])
           () => ensureMelliferaKnownHosts(knownPath, { bearer: SECRET, baseUrl }, globalThis.fetch),
           (error: unknown) => {
             assert.ok(error instanceof UsageError)
-            assert.match(
-              error.message,
-              /bastion: null|MELLIFERA_TRUST_BASTION_KNOWN_HOSTS|MELLIFERA_KNOWN_HOSTS/,
-            )
+            assert.match(error.message, /no bastion host keys/)
+            assert.match(error.message, /MELLIFERA_KNOWN_HOSTS/)
+            assert.doesNotMatch(error.message, /MELLIFERA_TRUST_BASTION_KNOWN_HOSTS|the global/)
             return true
           },
         )

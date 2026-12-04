@@ -59,6 +59,7 @@ const deps = (over: Partial<DoctorDeps> = {}): DoctorDeps => ({
   boatAccount: async () => [],
   daytonaAccount: async () => {},
   vercelAccount: async () => {},
+  melliferaAccount: async () => [],
   ...over,
 })
 
@@ -162,6 +163,108 @@ export default defineConfig({
       '.env.local',
     )
     assert.deepEqual(docker, [], 'no rows without boat()')
+  })
+
+  test('mellifera(): OpenSSH, missing key, offline shape, online probe rows', async () => {
+    const p = await project('doctor-mellifera', {
+      known_hosts: 'host ssh-ed25519 AAAA\n',
+      requester_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nprobe\n',
+      'reeval.config.ts': `import { defineConfig } from 'reeval'
+import { fakeAgent } from 'reeval/agent'
+import { createMellifera } from 'reeval/sandbox/mellifera'
+const mellifera = createMellifera({
+  knownHosts: { kind: 'file', path: './known_hosts' },
+  requesterKey: { kind: 'file', path: './requester_key' },
+})
+export default defineConfig({
+  agents: fakeAgent(),
+  sandbox: mellifera({ size: 'linux-self-hosted' }),
+  egress: 'allow-all',
+})
+`,
+    })
+    const config = await loadConfig(join(p.dir, 'reeval.config.ts'))
+    const uses = configuredUses(config).map((u) => ({
+      id: '',
+      harness: u.harness,
+      sandbox: u.sandbox,
+    }))
+    const rows = (over: Partial<DoctorDeps>, online = false) =>
+      checkSandboxes(config, deps(over), online, { uses }, '.env.local')
+
+    const missingKey = await rows({
+      env: {},
+      melliferaAccount: async () => [
+        {
+          status: 'fail',
+          summary: "mellifera() needs a Mellifera bearer key in MELLIFERA_API_KEY, which isn't set",
+          fix: 'set MELLIFERA_API_KEY to an mlf1 service envelope in your environment',
+        },
+      ],
+    })
+    assert.deepEqual(
+      missingKey.map((c) => `${c.id} ${c.status}`),
+      ['ssh ok', 'mellifera fail'],
+    )
+    assert.match(missingKey[1]?.summary ?? '', /MELLIFERA_API_KEY/)
+
+    const noSsh = await rows({
+      env: { MELLIFERA_API_KEY: SECRET, MELLIFERA_BASE_URL: 'http://127.0.0.1:9' },
+      missingSshTool: async () => 'ssh',
+      melliferaAccount: async () => [{ status: 'ok', summary: 'set' }],
+    })
+    assert.equal(noSsh[0]?.status, 'fail')
+    assert.match(noSsh[0]?.summary ?? '', /no ssh on PATH/)
+
+    const offline = await rows({
+      env: { MELLIFERA_API_KEY: SECRET, MELLIFERA_BASE_URL: 'http://127.0.0.1:9' },
+      melliferaAccount: async (_sandbox, _root, online) => [
+        {
+          status: 'ok',
+          summary: online
+            ? 'online-should-not-run'
+            : 'MELLIFERA_API_KEY and MELLIFERA_BASE_URL are set (--online asks Mellifera whether it takes the key)',
+        },
+      ],
+    })
+    assert.match(offline[1]?.summary ?? '', /--online asks Mellifera/)
+    assert.doesNotMatch(offline[1]?.summary ?? '', /accepts|authenticated|role service/)
+
+    const online = await rows(
+      {
+        env: { MELLIFERA_API_KEY: SECRET, MELLIFERA_BASE_URL: 'http://127.0.0.1:9' },
+        melliferaAccount: async (_sandbox, _root, isOnline) => {
+          assert.equal(isOnline, true)
+          return [
+            {
+              status: 'ok',
+              summary:
+                "Mellifera at http://core accepts MELLIFERA_API_KEY as role service, minted service default concurrent grant cap 32; size 'linux-self-hosted' is usable on the wait API",
+            },
+          ]
+        },
+      },
+      true,
+    )
+    assert.match(online[1]?.summary ?? '', /role service/)
+    assert.match(online[1]?.summary ?? '', /cap 32/)
+    assert.doesNotMatch(JSON.stringify(online), /the global|TRUST_BASTION/)
+
+    const garbage = await rows(
+      {
+        env: { MELLIFERA_API_KEY: 'not-a-key', MELLIFERA_BASE_URL: 'https://example.invalid' },
+        melliferaAccount: async () => [
+          {
+            status: 'fail',
+            summary:
+              "couldn't GET /v1/trust at https://example.invalid (ENOTFOUND (DNS lookup failed))",
+          },
+        ],
+      },
+      true,
+    )
+    assert.equal(garbage[1]?.status, 'fail')
+    assert.doesNotMatch(garbage[1]?.summary ?? '', /takes the key/)
   })
 
   test('daytona(): the OpenSSH client, then each organization by its key', async () => {

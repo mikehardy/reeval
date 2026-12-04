@@ -73,6 +73,7 @@ import type {
   Egress,
   EgressPolicy,
   GatewayName,
+  MelliferaSandboxDescriptor,
   PlannedEgress,
   ResolvedConfig,
   SandboxDescriptor,
@@ -146,6 +147,15 @@ export type DoctorDeps = {
    * configured credentials; throws with why not.
    */
   vercelAccount: (sandbox: VercelSandboxDescriptor, root: string, online: boolean) => Promise<void>
+  /**
+   * Offline: validates the Mellifera key shape. Online: probes the core (trust auth/role, wait API
+   * for the sandbox size, concurrent grant cap when the core reports it).
+   */
+  melliferaAccount: (
+    sandbox: MelliferaSandboxDescriptor,
+    root: string,
+    online: boolean,
+  ) => Promise<Array<Pick<Check, 'status' | 'summary' | 'fix'>>>
 }
 
 const run = (command: string, args: string[], cwd?: string) =>
@@ -234,6 +244,12 @@ export function defaultDeps(env: NodeJS.ProcessEnv = process.env): DoctorDeps {
     vercelAccount: async (sandbox, root, online) => {
       const vercel = await import('./sandbox/vercel.ts')
       await vercel.checkVercel(sandbox, root, online)
+    },
+    melliferaAccount: async (sandbox, _root, online) => {
+      const { probeMelliferaAccount } = await import('./sandbox/mellifera.ts')
+      // hostEnv() restores held secrets; process.env alone would see only the placeholder.
+      const { hostEnv } = await import('./secrets-file.ts')
+      return probeMelliferaAccount(sandbox, online, hostEnv(env))
     },
   }
 }

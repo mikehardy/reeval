@@ -5,25 +5,37 @@ import { readFile } from 'node:fs/promises'
 import { trialDebug } from '../debug/trial.ts'
 import type { Check } from '../doctor.ts'
 import { UsageError } from '../errors.ts'
-import { registerSecret } from '../redact.ts'
+import { redactSecrets, registerSecret } from '../redact.ts'
 import { hostEnv } from '../secrets-file.ts'
 import type { MelliferaSandboxDescriptor } from '../types.ts'
 import type { SandboxOptions } from './index.ts'
 import type { DoctorContext } from './kinds.ts'
 import type { OpenPool } from './machine-service.ts'
-import { fetchForCaFile, openMelliferaSession } from './mellifera-host.ts'
+import {
+  MELLIFERA_DEFAULT_SERVICE_MAX_CONCURRENT,
+  MELLIFERA_POOL_ROLES,
+  melliferaCodeMessage,
+  melliferaErrorMessage,
+} from './mellifera-errors.ts'
+import {
+  fetchForCaFile,
+  openMelliferaSession,
+  resolveMelliferaKeyMaterial,
+} from './mellifera-host.ts'
 import {
   adoptClaim,
   connect,
   extend,
   fromKey,
+  MelliferaRequestError,
   type Renewed,
   release,
   reserve,
   resumeHolderHeartbeat,
   stopHolderHeartbeat,
 } from './mellifera-sdk/index.ts'
-import { looksLikeKeyEnvelope } from './mellifera-sdk/key-envelope.ts'
+import { decodeKeyEnvelope, looksLikeKeyEnvelope } from './mellifera-sdk/key-envelope.ts'
+import { pinnedFetch, resolvePinnedCa } from './mellifera-sdk/pinned-tls.ts'
 import type { PoolProvider } from './pool.ts'
 import { PrepareError } from './provider.ts'
 import { createPooledSshSandbox, type PooledSshMachine, TTL_MARGIN_S } from './ssh-pool.ts'
@@ -182,13 +194,25 @@ export const openMelliferaPool: OpenPool<MelliferaSandboxDescriptor> = async (sa
       await release(client, id).catch(() => {})
     },
     async start(signal, ttlSeconds) {
-      const reservation = await reserve(client, {
-        kinds: [sandbox.size],
-        ttlMs: ttlSeconds * 1000 + TTL_MARGIN_S * 1000,
-        requesterKeyFingerprint: fingerprint,
-        heartbeat: false,
-        signal,
-      })
+      let reservation: Awaited<ReturnType<typeof reserve>>
+      try {
+        reservation = await reserve(client, {
+          kinds: [sandbox.size],
+          ttlMs: ttlSeconds * 1000 + TTL_MARGIN_S * 1000,
+          requesterKeyFingerprint: fingerprint,
+          heartbeat: false,
+          signal,
+        })
+      } catch (error) {
+        if (signal.aborted) throw signal.reason
+        throw new InfraError(melliferaErrorMessage(error, { origin: baseUrl, doing: 'reserve' }), {
+          transient:
+            error instanceof MelliferaRequestError &&
+            (error.code === 'limit-exceeded' ||
+              error.code === 'bastion-unavailable' ||
+              error.code === 'admission-deadline'),
+        })
+      }
       const drop = async () => {
         forgetGrant(o.runId, reservation.grantId)
         await release(client, reservation.grantId).catch(() => {})
@@ -326,37 +350,359 @@ export const checkMellifera = async (
   await clientFor(sandbox)
 }
 
+type TrustProbe = {
+  federationId?: string
+  principal?: { id?: string; role?: string }
+  bastion?: { knownHosts: string } | null
+  error?: string
+  message?: string
+}
+
+/**
+ * Online doctor probe: GET /v1/trust (auth + role), then POST /v1/pool/waits with `ttlMs: 0` so the
+ * core rejects before enqueueing. That proves the wait API, role, and kind without placing a grant.
+ */
+export async function probeMelliferaAccount(
+  sandbox: MelliferaSandboxDescriptor,
+  online: boolean,
+  env: NodeJS.ProcessEnv = hostEnv(),
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<Array<Pick<Check, 'status' | 'summary' | 'fix'>>> {
+  const keyName = sandbox.apiKey.from
+  const keyRaw = env[keyName]
+  if (!keyRaw) {
+    return [
+      {
+        status: 'fail',
+        summary: `mellifera() needs a Mellifera bearer key in ${keyName}, which isn't set`,
+        fix: `set ${keyName} to an mlf1 service envelope in your environment`,
+      },
+    ]
+  }
+  if (/\s/.test(keyRaw)) {
+    return [
+      {
+        status: 'fail',
+        summary: `${keyName} has whitespace or a line break in it; set it to the key alone`,
+        fix: `set ${keyName} again as one line`,
+      },
+    ]
+  }
+  if (looksLikeKeyEnvelope(keyRaw)) {
+    try {
+      decodeKeyEnvelope(keyRaw)
+    } catch (error) {
+      return [
+        {
+          status: 'fail',
+          summary: melliferaErrorMessage(error),
+          fix: `set ${keyName} to a valid mlf1 service envelope`,
+        },
+      ]
+    }
+  }
+  let material: ReturnType<typeof resolveMelliferaKeyMaterial>
+  try {
+    material = resolveMelliferaKeyMaterial(keyRaw, env[sandbox.baseUrl.from])
+  } catch (error) {
+    return [
+      {
+        status: 'fail',
+        summary: redactSecrets((error as Error).message),
+        fix: looksLikeKeyEnvelope(keyRaw)
+          ? `set ${keyName} to a valid mlf1 service envelope`
+          : `set ${keyName} and ${sandbox.baseUrl.from}`,
+      },
+    ]
+  }
+  if (!online) {
+    return [
+      {
+        status: 'ok',
+        summary: material.envelope
+          ? `${keyName} looks like an mlf1 envelope (--online asks Mellifera whether it takes the key)`
+          : `${keyName} and ${sandbox.baseUrl.from} are set (--online asks Mellifera whether it takes the key)`,
+      },
+    ]
+  }
+
+  let sessionFetch = fetchImpl
+  try {
+    if (material.pins.length > 0) {
+      const pinned = await resolvePinnedCa(material.baseUrl, material.pins)
+      sessionFetch = pinnedFetch(pinned.caPem, pinned.servername)
+    }
+  } catch (error) {
+    return [
+      {
+        status: 'fail',
+        summary: melliferaErrorMessage(error, {
+          origin: material.baseUrl,
+          doing: 'verify the key envelope TLS pin',
+        }),
+        fix: `check that ${keyName} is for ${material.baseUrl}`,
+      },
+    ]
+  }
+
+  const trustUrl = `${material.baseUrl.replace(/\/$/, '')}/v1/trust`
+  let trustRes: Response
+  try {
+    trustRes = await sessionFetch(trustUrl, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${material.bearer}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+  } catch (error) {
+    return [
+      {
+        status: 'fail',
+        summary: melliferaErrorMessage(error, {
+          origin: material.baseUrl,
+          doing: 'GET /v1/trust',
+        }),
+        fix: `check that ${material.baseUrl} is reachable and ${keyName} is a valid service key`,
+      },
+    ]
+  }
+  let trustBody: TrustProbe | null = null
+  try {
+    trustBody = (await trustRes.json()) as TrustProbe
+  } catch {
+    trustBody = null
+  }
+  if (trustRes.status === 401 || trustRes.status === 403) {
+    const code = trustBody?.error ?? ''
+    return [
+      {
+        status: 'fail',
+        summary:
+          code === 'role-denied' || code.includes('forbidden')
+            ? melliferaCodeMessage('role-denied', { origin: material.baseUrl })
+            : `Mellifera at ${material.baseUrl} rejected ${keyName} (HTTP ${trustRes.status})`,
+        fix: `set a valid Mellifera service key in ${keyName}`,
+      },
+    ]
+  }
+  if (!trustRes.ok) {
+    const code = typeof trustBody?.error === 'string' ? trustBody.error : undefined
+    const detail = typeof trustBody?.message === 'string' ? trustBody.message : undefined
+    return [
+      {
+        status: 'fail',
+        summary: code
+          ? melliferaCodeMessage(code, { origin: material.baseUrl, detail })
+          : `Mellifera at ${material.baseUrl} answered HTTP ${trustRes.status} for /v1/trust`,
+        fix:
+          code === 'unavailable' && detail && /needs? a global/i.test(detail)
+            ? `point ${keyName} (or ${sandbox.baseUrl.from}) at the global core that serves the global wait API`
+            : `check ${keyName} and that ${material.baseUrl} is the global core`,
+      },
+    ]
+  }
+  const role = trustBody?.principal?.role
+  if (!role) {
+    return [
+      {
+        status: 'fail',
+        summary: `Mellifera at ${material.baseUrl} sent no principal role on /v1/trust`,
+        fix: `check that ${keyName} is a Mellifera service key`,
+      },
+    ]
+  }
+  if (!MELLIFERA_POOL_ROLES.has(role)) {
+    return [
+      {
+        status: 'fail',
+        summary: melliferaCodeMessage('role-denied', { origin: material.baseUrl }),
+        fix: 'ask for a Mellifera service key (the global-only wait API)',
+      },
+    ]
+  }
+  if (role !== 'service') {
+    return [
+      {
+        status: 'fail',
+        summary: `Mellifera authenticated ${keyName} as role ${role}; reeval needs a service key for the global wait API`,
+        fix: 'ask for a Mellifera service key',
+      },
+    ]
+  }
+  if (trustBody?.bastion === null || trustBody?.bastion === undefined) {
+    return [
+      {
+        status: 'warn',
+        summary: `Mellifera at ${material.baseUrl} authenticated the service key, but sent no bastion host keys`,
+        fix: 'ask your Mellifera operator, or set MELLIFERA_KNOWN_HOSTS to a known-hosts file',
+      },
+    ]
+  }
+
+  // ttlMs: 0 fails validation after role and kinds, so nothing is queued and no grant is placed.
+  let maxConcurrentGrants: number | undefined
+  const waitUrl = `${material.baseUrl.replace(/\/$/, '')}/v1/pool/waits`
+  let waitRes: Response
+  try {
+    waitRes = await sessionFetch(waitUrl, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${material.bearer}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        kinds: [sandbox.size],
+        ttlMs: 0,
+        requesterKeyFingerprint: 'SHA256:reeval-doctor-probe',
+      }),
+      signal: AbortSignal.timeout(10_000),
+    })
+  } catch (error) {
+    return [
+      {
+        status: 'fail',
+        summary: melliferaErrorMessage(error, {
+          origin: material.baseUrl,
+          doing: 'probe the pool wait API',
+        }),
+        fix: `check that ${material.baseUrl} is reachable`,
+      },
+    ]
+  }
+  let waitBody: Record<string, unknown> = {}
+  try {
+    waitBody = (await waitRes.json()) as Record<string, unknown>
+  } catch {
+    waitBody = {}
+  }
+  const waitCode = typeof waitBody.error === 'string' ? waitBody.error : undefined
+  const waitMessage = typeof waitBody.message === 'string' ? waitBody.message : ''
+  if (waitRes.ok) {
+    // A placing response means the non-enqueue assumption broke; cancel best-effort then fail.
+    const waitId = typeof waitBody.waitId === 'string' ? waitBody.waitId : undefined
+    if (waitId) {
+      await sessionFetch(`${waitUrl}/${encodeURIComponent(waitId)}`, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${material.bearer}` },
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => {})
+    }
+    return [
+      {
+        status: 'fail',
+        summary: `Mellifera at ${material.baseUrl} placed a wait for the doctor probe; the probe must not place a grant`,
+        fix: 'report this: doctor should POST ttlMs: 0 and get a validation refusal before enqueue',
+      },
+    ]
+  } else if (waitRes.status === 400 && /ttlMs/i.test(waitMessage)) {
+    // Role and kind reached the wait API; nothing was queued.
+  } else if (waitCode === 'limit-exceeded') {
+    // Defensive: capacity checks sit after ttlMs validation, so a zero ttl should not reach here.
+    maxConcurrentGrants =
+      typeof waitBody.maxConcurrentGrants === 'number' &&
+      Number.isFinite(waitBody.maxConcurrentGrants)
+        ? waitBody.maxConcurrentGrants
+        : undefined
+    return [
+      {
+        status: 'warn',
+        summary: melliferaCodeMessage('limit-exceeded', {
+          maxConcurrentGrants,
+          origin: material.baseUrl,
+        }),
+        fix: 'wait for a grant to free, or ask for a higher concurrent grant cap',
+      },
+    ]
+  } else if (
+    (waitCode === 'invalid-request' || waitRes.status === 400) &&
+    /kind/i.test(waitMessage)
+  ) {
+    return [
+      {
+        status: 'fail',
+        summary: `Mellifera at ${material.baseUrl} does not know size '${sandbox.size}'`,
+        fix: `set mellifera({ size }) to a kind this core offers`,
+      },
+    ]
+  } else if (waitCode === 'role-denied') {
+    return [
+      {
+        status: 'fail',
+        summary: melliferaCodeMessage('role-denied', { origin: material.baseUrl }),
+        fix: 'ask for a Mellifera service key',
+      },
+    ]
+  } else if (waitCode === 'bastion-unavailable' || waitCode === 'requester-key-required') {
+    return [
+      {
+        status: 'fail',
+        summary: melliferaCodeMessage(waitCode, { origin: material.baseUrl }),
+      },
+    ]
+  } else {
+    return [
+      {
+        status: 'fail',
+        summary: waitCode
+          ? melliferaCodeMessage(waitCode, {
+              origin: material.baseUrl,
+              detail: waitMessage || undefined,
+            })
+          : `Mellifera at ${material.baseUrl} answered HTTP ${waitRes.status} for the wait API`,
+        fix: `check ${keyName} against ${material.baseUrl}`,
+      },
+    ]
+  }
+
+  // No live grant: report the minted service default, not a core-reported live cap.
+  const cap = role === 'service' ? MELLIFERA_DEFAULT_SERVICE_MAX_CONCURRENT : undefined
+  const capText =
+    typeof cap === 'number' ? `, minted service default concurrent grant cap ${cap}` : ''
+  return [
+    {
+      status: 'ok',
+      summary: `Mellifera at ${material.baseUrl} accepts ${keyName} as role ${role}${capText}; size '${sandbox.size}' is usable on the wait API`,
+    },
+  ]
+}
+
 export const melliferaDoctor = async (
   sandboxes: readonly MelliferaSandboxDescriptor[],
   ctx: DoctorContext,
 ): Promise<Check[]> => {
-  const checks: Check[] = []
-  const seen = new Set<string>()
+  const accounts = new Map<string, MelliferaSandboxDescriptor>()
   for (const sandbox of sandboxes) {
-    const key = `${sandbox.apiKey.from}\0${sandbox.baseUrl.from}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    const problem = melliferaConfigProblem(sandbox)
-    const keyRaw = hostEnv()[sandbox.apiKey.from] ?? ''
-    const envelope = Boolean(keyRaw && looksLikeKeyEnvelope(keyRaw))
-    checks.push(
-      problem
-        ? {
-            id: 'mellifera',
-            status: 'fail',
-            summary: problem,
-            fix: envelope
-              ? `set ${sandbox.apiKey.from} to an mlf1 envelope in ${ctx.envFile}`
-              : `set ${sandbox.apiKey.from} and ${sandbox.baseUrl.from} in ${ctx.envFile}`,
-          }
-        : {
-            id: 'mellifera',
-            status: 'ok',
-            summary: envelope
-              ? `Mellifera takes the mlf1 key in ${sandbox.apiKey.from} (core origin from the envelope when ${sandbox.baseUrl.from} is unset)`
-              : `Mellifera takes the key in ${sandbox.apiKey.from} and the core in ${sandbox.baseUrl.from}`,
-          },
-    )
+    accounts.set(`${sandbox.apiKey.from}\0${sandbox.baseUrl.from}\0${sandbox.size}`, sandbox)
+  }
+  if (!accounts.size) return []
+  const missing = await ctx.deps.missingSshTool()
+  const checks: Check[] = [
+    missing
+      ? {
+          id: 'ssh',
+          status: 'fail',
+          summary: `mellifera() runs every command over SSH, and there's no ${missing} on PATH`,
+          fix: 'install an OpenSSH client (openssh-client on Debian and Ubuntu)',
+        }
+      : { id: 'ssh', status: 'ok', summary: 'an OpenSSH client for mellifera()' },
+  ]
+  for (const sandbox of accounts.values()) {
+    try {
+      const found = await ctx.deps.melliferaAccount(sandbox, ctx.root, ctx.online)
+      for (const row of found) {
+        checks.push({
+          id: 'mellifera',
+          status: row.status,
+          summary: redactSecrets(row.summary),
+          ...(row.fix ? { fix: row.fix } : {}),
+        })
+      }
+    } catch (error) {
+      checks.push({
+        id: 'mellifera',
+        status: 'fail',
+        summary: redactSecrets((error as Error).message),
+      })
+    }
   }
   return checks
 }

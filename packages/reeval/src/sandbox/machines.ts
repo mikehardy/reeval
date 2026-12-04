@@ -4,6 +4,7 @@
 // from these as it loads, so nothing this module imports may import kinds.ts in turn.
 import { DOCKER_EGRESS, type EgressCapabilities } from '@reeval/sandbox-docker'
 import { tartVmLimit } from '../contract/tart.ts'
+import { hostEnv } from '../secrets-file.ts'
 import type {
   BoatSandboxDescriptor,
   CloudSandboxDescriptor,
@@ -179,7 +180,8 @@ export const MELLIFERA_MACHINE: MachineProvider<MelliferaSandboxDescriptor> = {
   credentials: (s) => {
     const rows = [{ names: [s.apiKey.from], line: `${s.apiKey.from} (for mellifera())` }]
     // An mlf1 envelope carries the core origin; a raw bearer still needs baseUrl.
-    const key = process.env[s.apiKey.from]
+    // hostEnv() sees held secrets; process.env alone would see only the placeholder.
+    const key = hostEnv()[s.apiKey.from]
     if (!key || !looksLikeKeyEnvelope(key)) {
       rows.push({ names: [s.baseUrl.from], line: `${s.baseUrl.from} (for mellifera())` })
     }

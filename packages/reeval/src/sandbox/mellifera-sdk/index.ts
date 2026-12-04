@@ -119,7 +119,8 @@ type Heartbeat = {
   timer?: ReturnType<typeof setInterval>
 }
 
-class MelliferaRequestError extends Error {
+/** A non-2xx Mellifera pool/status response with its stable `error` code. */
+export class MelliferaRequestError extends Error {
   readonly status: number
   readonly code: string
   readonly retryAfterMs?: number
