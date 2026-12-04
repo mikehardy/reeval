@@ -15,10 +15,25 @@ import { availableParallelism } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { encodeKeyEnvelope } from '../src/sandbox/mellifera-sdk/key-envelope.ts'
 import { fakeConfig, project, runCli } from './helpers.ts'
 import { fixture } from './support/fixture.ts'
 import { matchFile, type PlanCase, planJson, renderPlan } from './support/plan.ts'
 import { syncPythonFixtureProject } from './support/python-fixture.ts'
+
+/** Plan-only mlf1 key: loopback origin in the envelope, no MELLIFERA_BASE_URL. */
+const PLAN_MLF1_KEY = encodeKeyEnvelope({
+  url: 'http://127.0.0.1:9',
+  federationId: 'fed-plan-mlf1',
+  pins: [],
+  secret: 'a'.repeat(64),
+})
+const MELLIFERA_UNSET = {
+  MELLIFERA_API_KEY: '',
+  MELLIFERA_BASE_URL: '',
+  MELLIFERA_KNOWN_HOSTS: '',
+  MELLIFERA_REQUESTER_KEY: '',
+}
 
 /** The plan as on a host without Docker, whose image stages name the tags they'd build. */
 const NO_DOCKER = { DOCKER_HOST: 'unix:///nonexistent/reeval-plan.sock' }
@@ -476,6 +491,18 @@ export const cases: PlanCase[] = [
   { dir: 'environments', name: 'podman', args: ['podman*'] },
   { dir: 'environments', name: 'mellifera', args: ['mellifera*'] },
   {
+    dir: 'environments',
+    name: 'mellifera-keyless',
+    args: ['mellifera-auto'],
+    env: MELLIFERA_UNSET,
+  },
+  {
+    dir: 'environments',
+    name: 'mellifera-mlf1',
+    args: ['mellifera-auto'],
+    env: { ...MELLIFERA_UNSET, MELLIFERA_API_KEY: PLAN_MLF1_KEY },
+  },
+  {
     dir: 'providers',
     name: 'none',
     args: ['the-default-sandbox', 'a-toolchain-image', 'a-prebuilt-image', 'real-harnesses'],
@@ -666,6 +693,35 @@ describe('the JSON plan', { concurrency: CLIS }, () => {
       plan.estimateMs,
       plan.totals.trials * 30_000,
       'the fake agent in a Docker sandbox is estimated at its 30s setup a trial',
+    )
+  })
+
+  test('mellifera() without MELLIFERA_* plans and names the missing API key', async () => {
+    const plan = await planJson({
+      dir: 'environments',
+      args: ['mellifera-auto'],
+      env: MELLIFERA_UNSET,
+    })
+    assert.equal(plan.totals.evals, 1)
+    assert.ok(plan.secrets.includes('MELLIFERA_API_KEY'), plan.secrets.join(', '))
+    assert.ok(
+      plan.secrets.includes('MELLIFERA_BASE_URL'),
+      'without a key, plan also names the origin variable a raw bearer would need',
+    )
+  })
+
+  test('mellifera() with an mlf1 key plans without MELLIFERA_BASE_URL', async () => {
+    const plan = await planJson({
+      dir: 'environments',
+      args: ['mellifera-auto'],
+      env: { ...MELLIFERA_UNSET, MELLIFERA_API_KEY: PLAN_MLF1_KEY },
+    })
+    assert.equal(plan.totals.evals, 1)
+    assert.ok(plan.secrets.includes('MELLIFERA_API_KEY'), plan.secrets.join(', '))
+    assert.equal(
+      plan.secrets.includes('MELLIFERA_BASE_URL'),
+      false,
+      'an mlf1 envelope carries the core origin',
     )
   })
 

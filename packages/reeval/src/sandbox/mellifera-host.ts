@@ -31,6 +31,8 @@ import { newKey } from './ssh-pool.ts'
 export const MELLIFERA_CACHE_KNOWN_HOSTS = 'bastion_known_hosts'
 export const MELLIFERA_CACHE_REQUESTER_KEY = 'id_ed25519'
 export const MELLIFERA_CACHE_CA = 'global-ca.pem'
+/** Cache key when `mellifera()` builds auto host-file paths before the API key is set. */
+export const MELLIFERA_DEFERRED_CACHE_KEY = 'deferred'
 
 export type MelliferaKeyMaterial = {
   /** Bearer secret sent on API calls. */
@@ -105,7 +107,8 @@ export function resolveMelliferaKeyMaterial(
 }
 
 /**
- * Host file from an explicit option, an env path (must exist), or the auto cache path for `fileName`.
+ * Host file from an explicit option, an env path (must exist), or the auto cache path for
+ * `fileName`. Auto paths are path-only: directories are created when the session opens.
  */
 export function resolveMelliferaHostFile(input: {
   option?: HostFile
@@ -123,15 +126,35 @@ export function resolveMelliferaHostFile(input: {
     }
     return { kind: 'file', path: full }
   }
-  const dir = melliferaCacheDir(input.cacheKey)
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  return { kind: 'file', path: join(dir, input.fileName) }
+  return { kind: 'file', path: join(melliferaCacheDir(input.cacheKey), input.fileName) }
 }
 
 /** True when `path` is under reeval's mellifera cache (auto-managed). */
 export function isMelliferaCachePath(path: string): boolean {
   const root = join(cacheDir(), 'mellifera')
   return path === root || path.startsWith(`${root}/`) || path.startsWith(`${root}\\`)
+}
+
+/** True when `path` is the auto placeholder written before the API key was available. */
+export function isMelliferaDeferredPath(path: string): boolean {
+  const deferred = melliferaCacheDir(MELLIFERA_DEFERRED_CACHE_KEY)
+  return path === deferred || path.startsWith(`${deferred}/`) || path.startsWith(`${deferred}\\`)
+}
+
+/**
+ * Rewrite deferred auto host-file paths to the key's cache directory. Explicit option and env
+ * paths stay as the descriptor already has them.
+ */
+export function materializeMelliferaHostFiles(
+  sandbox: Pick<MelliferaSandboxDescriptor, 'knownHosts' | 'requesterKey'>,
+  cacheKey: string,
+): void {
+  if (isMelliferaDeferredPath(sandbox.knownHosts.path)) {
+    sandbox.knownHosts.path = join(melliferaCacheDir(cacheKey), MELLIFERA_CACHE_KNOWN_HOSTS)
+  }
+  if (isMelliferaDeferredPath(sandbox.requesterKey.path)) {
+    sandbox.requesterKey.path = join(melliferaCacheDir(cacheKey), MELLIFERA_CACHE_REQUESTER_KEY)
+  }
 }
 
 export type MelliferaSession = MelliferaKeyMaterial & {
@@ -147,8 +170,8 @@ type TrustBundle = {
 }
 
 /**
- * Build a session: bearer, origin, pinned fetch when the envelope has pins, and ensure
- * auto known-hosts / requester key files exist.
+ * Build a session: bearer, origin, pinned fetch when the envelope has pins, materialize
+ * deferred auto host-file paths, and ensure auto known-hosts / requester key files exist.
  */
 export async function openMelliferaSession(
   sandbox: Pick<MelliferaSandboxDescriptor, 'apiKey' | 'baseUrl' | 'knownHosts' | 'requesterKey'>,
@@ -172,6 +195,7 @@ export async function openMelliferaSession(
     )
   }
   const material = resolveMelliferaKeyMaterial(keyRaw, baseUrlEnv)
+  materializeMelliferaHostFiles(sandbox, material.cacheKey)
   let fetchImpl: typeof fetch = globalThis.fetch
   let caFile: string | null = null
   if (material.pins.length > 0) {

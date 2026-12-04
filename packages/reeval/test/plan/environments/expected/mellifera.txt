@@ -1,4 +1,5 @@
-no profile · 6 evals · 7 cells · 7 trials
+no profile · 7 evals · 8 cells · 8 trials
+mellifera-auto            fake/auto/mellifera                  baseline  gated any  ×1  egress "allow-all"
 mellifera-capped          fake/capped/mellifera                baseline  gated any  ×1  egress "allow-all"
 mellifera-macos           fake/macos/mellifera                 baseline  gated any  ×1  egress "allow-all"
 mellifera-nested          fake/nested/mellifera                baseline  gated any  ×1  egress "allow-all"

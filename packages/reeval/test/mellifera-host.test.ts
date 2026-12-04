@@ -9,11 +9,16 @@ import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { missingCredentials, resolveConfig } from '../src/config.ts'
 import { UsageError } from '../src/errors.ts'
+import { sandboxKind } from '../src/sandbox/kinds.ts'
 import {
   ensureMelliferaKnownHosts,
   ensureMelliferaRequesterKey,
   isMelliferaCachePath,
+  isMelliferaDeferredPath,
+  MELLIFERA_DEFERRED_CACHE_KEY,
+  materializeMelliferaHostFiles,
   melliferaCacheDir,
   resolveMelliferaHostFile,
   resolveMelliferaKeyMaterial,
@@ -132,6 +137,55 @@ if (!process.env[REQUESTER_KEY_WORKER])
       assert.equal(sandbox.knownHosts.path, join(melliferaCacheDir(FED), 'bastion_known_hosts'))
       assert.equal(sandbox.requesterKey.path, join(melliferaCacheDir(FED), 'id_ed25519'))
       assert.equal(isMelliferaCachePath(sandbox.knownHosts.path), true)
+      assert.equal(
+        existsSync(melliferaCacheDir(FED)),
+        false,
+        'mellifera() does not mkdir the host cache',
+      )
+    })
+
+    test('mellifera() without a key returns a deferred descriptor and lists the credential', () => {
+      delete process.env[MELLIFERA_API_KEY]
+      delete process.env[MELLIFERA_BASE_URL]
+      delete process.env[MELLIFERA_KNOWN_HOSTS]
+      delete process.env.MELLIFERA_REQUESTER_KEY
+
+      const mellifera = createMellifera()
+      const sandbox = mellifera({ size: 'linux-self-hosted' })
+      assert.equal(sandbox.kind, 'mellifera')
+      assert.equal(sandbox.apiKey.from, MELLIFERA_API_KEY)
+      assert.equal(
+        sandbox.knownHosts.path,
+        join(melliferaCacheDir(MELLIFERA_DEFERRED_CACHE_KEY), 'bastion_known_hosts'),
+      )
+      assert.equal(
+        sandbox.requesterKey.path,
+        join(melliferaCacheDir(MELLIFERA_DEFERRED_CACHE_KEY), 'id_ed25519'),
+      )
+      assert.equal(isMelliferaDeferredPath(sandbox.knownHosts.path), true)
+      assert.equal(existsSync(melliferaCacheDir(MELLIFERA_DEFERRED_CACHE_KEY)), false)
+
+      materializeMelliferaHostFiles(sandbox, FED)
+      assert.equal(sandbox.knownHosts.path, join(melliferaCacheDir(FED), 'bastion_known_hosts'))
+      assert.equal(sandbox.requesterKey.path, join(melliferaCacheDir(FED), 'id_ed25519'))
+      assert.equal(isMelliferaDeferredPath(sandbox.knownHosts.path), false)
+
+      const creds = sandboxKind(sandbox).credentials?.(sandbox) ?? []
+      assert.deepEqual(
+        creds.map((c) => c.names),
+        [[MELLIFERA_API_KEY], [MELLIFERA_BASE_URL]],
+      )
+      assert.deepEqual(
+        missingCredentials(
+          resolveConfig({}, cacheRoot),
+          {},
+          {
+            sandboxes: [sandbox],
+            harnesses: [],
+          },
+        ),
+        [`${MELLIFERA_API_KEY} (for mellifera())`, `${MELLIFERA_BASE_URL} (for mellifera())`],
+      )
     })
 
     test('explicit MELLIFERA_BASE_URL and known-hosts path win over the envelope', async () => {

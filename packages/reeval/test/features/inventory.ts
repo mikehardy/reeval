@@ -1283,8 +1283,12 @@ export const inventory: InventoryFeature[] = [
   {
     id: 'mellifera.sandbox',
     area: 'Sandbox',
-    name: '`mellifera()` and `createMellifera({ apiKey, baseUrl, knownHosts, requesterKey })`: one Mellifera pool grant per trial over the bastion `connectUrl`, under `allow-all`, with `size` one of `macos-self-hosted`, `linux-self-hosted` or `linux-nested-virt-self-hosted`, `trialsPerMachine` 1, and deny-all or proxy refused at plan time; an mlf1 `MELLIFERA_API_KEY` supplies the core origin and CA pins, and unset known-hosts / requester-key paths are filled from GET /v1/trust and a cached ed25519 key',
-    plan: ['environments/mellifera'],
+    name: '`mellifera()` and `createMellifera({ apiKey, baseUrl, knownHosts, requesterKey })`: one Mellifera pool grant per trial over the bastion `connectUrl`, under `allow-all`, with `size` one of `macos-self-hosted`, `linux-self-hosted` or `linux-nested-virt-self-hosted`, `trialsPerMachine` 1, and deny-all or proxy refused at plan time; descriptor creation is safe without a key (plan names `MELLIFERA_API_KEY`); an mlf1 `MELLIFERA_API_KEY` supplies the core origin and CA pins, and unset known-hosts / requester-key paths are filled from GET /v1/trust and a cached ed25519 key at prepare',
+    plan: [
+      'environments/mellifera',
+      'environments/mellifera-keyless',
+      'environments/mellifera-mlf1',
+    ],
     unit: [
       'reeval/test/sandbox-kinds.test.ts',
       'reeval/test/sandbox-provider-conformance.test.ts',

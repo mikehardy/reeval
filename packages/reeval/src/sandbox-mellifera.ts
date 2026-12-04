@@ -10,6 +10,7 @@ import { UsageError } from './errors.ts'
 import {
   MELLIFERA_CACHE_KNOWN_HOSTS,
   MELLIFERA_CACHE_REQUESTER_KEY,
+  MELLIFERA_DEFERRED_CACHE_KEY,
   resolveMelliferaHostFile,
   resolveMelliferaKeyMaterial,
 } from './sandbox/mellifera-host.ts'
@@ -36,9 +37,11 @@ const isOptions = (value: unknown) =>
  * with the bearer key and core origin, and `knownHosts` / `requesterKey` name the bastion
  * known-hosts file and requester private key the grant's `connectUrl` expects.
  *
- * An `mlf1` envelope in `apiKey` supplies the core origin and CA pins when `baseUrl` is unset.
- * When `knownHosts` / `requesterKey` (and their env defaults) are unset, reeval caches trust's
- * bastion known hosts and a generated ed25519 requester key under the host cache.
+ * Descriptor creation is pure when the key is unset: it does not throw and does not create
+ * cache directories. An `mlf1` envelope in `apiKey` supplies the core origin and CA pins when
+ * `baseUrl` is unset. When `knownHosts` / `requesterKey` (and their env defaults) are unset,
+ * prepare opens a session that fills trust's bastion known hosts and a generated ed25519
+ * requester key under the host cache (or materializes deferred auto paths once the key is set).
  */
 export function createMellifera(
   options: CreateMelliferaOptions = {},
@@ -62,14 +65,11 @@ export function createMellifera(
     const requesterFromEnv = Boolean(env[MELLIFERA_REQUESTER_KEY]?.trim())
     const needsAutoKnown = !options.knownHosts && !knownFromEnv
     const needsAutoRequester = !options.requesterKey && !requesterFromEnv
-    let cacheKey = 'unused'
-    if (needsAutoKnown || needsAutoRequester) {
-      if (!keyRaw) {
-        throw new UsageError(
-          `mellifera() needs ${apiKey.from} set to an mlf1 envelope (or a bearer with ${baseUrl.from}), or set ${MELLIFERA_KNOWN_HOSTS} and ${MELLIFERA_REQUESTER_KEY}`,
-        )
-      }
+    let cacheKey = MELLIFERA_DEFERRED_CACHE_KEY
+    if ((needsAutoKnown || needsAutoRequester) && keyRaw) {
       cacheKey = resolveMelliferaKeyMaterial(keyRaw, env[baseUrl.from]).cacheKey
+    } else if (!needsAutoKnown && !needsAutoRequester) {
+      cacheKey = 'unused'
     }
     const baseDir = callerDir() ?? process.cwd()
     return {
