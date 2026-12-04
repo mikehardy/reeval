@@ -71,6 +71,7 @@ import { PrepareError } from '../../src/sandbox/provider.ts'
 import { missingImagesMessage, pullSpaceMessage } from '../../src/sandbox/tart-images.ts'
 import { docker, fakeSandbox, podman, tart } from '../../src/sandbox.ts'
 import { readSecretsFile } from '../../src/secrets-file.ts'
+import { defineService } from '../../src/service.ts'
 import { defineSuite } from '../../src/suite.ts'
 import { checkTraitKeys, traitFilters, traitFlags } from '../../src/traits.ts'
 import type {
@@ -499,6 +500,8 @@ const envData = (spec: unknown) => ({
   name: 'x',
   layers: [{ name: 'x', spec }],
 })
+
+const SERVICE = defineService('payments', { image: 'node:22-slim', port: 8080 })
 
 export const CASES: Record<string, Case[]> = {
   shared: [
@@ -3302,6 +3305,90 @@ environment:
         { type: 'todo', name: 'later' },
       ]),
     ],
+  ],
+  service: [
+    ['define: a name with capitals', any(defineService, 'Payments', { image: 'x', port: 80 })],
+    ['define: a name with a dot', any(defineService, 'pay.ments', { image: 'x', port: 80 })],
+    ['define: a name ending in a dash', any(defineService, 'pay-', { image: 'x', port: 80 })],
+    ['define: a name of 64', any(defineService, 'a'.repeat(64), { image: 'x', port: 80 })],
+    ['define: not an object', any(defineService, 'pay', 'x')],
+    ['define: neither image nor dockerfile', any(defineService, 'pay', { port: 80 })],
+    [
+      'define: image and dockerfile',
+      any(defineService, 'pay', { image: 'x', dockerfile: join(DIR, 'Dockerfile'), port: 80 }),
+    ],
+    [
+      'define: context beside image',
+      any(defineService, 'pay', { image: 'x', context: '.', port: 80 }),
+    ],
+    ['define: no port', any(defineService, 'pay', { image: 'x' })],
+    ['define: port 0', any(defineService, 'pay', { image: 'x', port: 0 })],
+    ['define: port 70000', any(defineService, 'pay', { image: 'x', port: 70_000 })],
+    ['define: an unknown field', any(defineService, 'pay', { image: 'x', port: 80, lazy: true })],
+    ['define: ports for port', any(defineService, 'pay', { image: 'x', ports: [80] })],
+    ['define: img for image', any(defineService, 'pay', { img: 'x', port: 80 })],
+    ['define: a fractional port', any(defineService, 'pay', { image: 'x', port: 80.5 })],
+    [
+      'define: ready path without a slash',
+      any(defineService, 'pay', { image: 'x', port: 80, ready: { path: 'health' } }),
+    ],
+    [
+      'define: ready timeout soon',
+      any(defineService, 'pay', { image: 'x', port: 80, ready: { timeout: 'soon' } }),
+    ],
+    [
+      'define: a missing dockerfile',
+      any(defineService, 'pay', { dockerfile: join(DIR, 'nope/Dockerfile'), port: 80 }),
+    ],
+    ['good: define from an image', any(defineService, 'pay', { image: 'x', port: 80 })],
+    [
+      'good: define from a dockerfile',
+      any(defineService, 'pay', { dockerfile: join(DIR, 'Dockerfile'), port: 80 }),
+    ],
+    ['options: services not a list', options({ services: { image: 'x' } })],
+    ['options: services of a plain object', options({ services: [{ image: 'x', port: 80 }] })],
+    [
+      'options: a service whose url names another',
+      options({
+        services: [
+          {
+            ...defineService('pay', { image: 'x', port: 80 }),
+            url: { kind: 'service-url', service: 'db' },
+          },
+        ],
+      }),
+    ],
+    [
+      'options: two services named the same',
+      planned({
+        services: [
+          defineService('pay', { image: 'x', port: 80 }),
+          defineService('pay', { image: 'y', port: 80 }),
+        ],
+      }),
+    ],
+    ['good: options: the same service twice', planned({ services: [SERVICE, SERVICE] })],
+    ['good: plan beside the fake sandbox', planned({ services: [SERVICE] })],
+    ['good: plan beside docker()', planned({ services: [SERVICE] }, { sandbox: docker() })],
+    [
+      'plan: beside tart()',
+      planned({ services: [SERVICE] }, { sandbox: tart({ image: SEQUOIA }), egress: 'allow-all' }),
+    ],
+    [
+      'plan: beside a docker() placed on boat()',
+      planned(
+        { services: [SERVICE] },
+        { sandbox: docker(), egress: 'allow-all', provider: boat() },
+      ),
+    ],
+    [
+      'plan: beside a docker() placed on daytona()',
+      planned(
+        { services: [SERVICE] },
+        { sandbox: docker(), egress: 'allow-all', provider: daytona() },
+      ),
+    ],
+    ['plan: on a cloud run', plannedOnCloud({ services: [SERVICE] })],
   ],
   lifecycle: [
     ['start without its trial', start({ trial: undefined })],

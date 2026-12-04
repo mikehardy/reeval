@@ -19,6 +19,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import type { AgentLog } from '@reeval/agents'
 import { shellQuote } from '@reeval/sandbox-docker/process'
+import { fakeAgent } from '../src/agent.ts'
 import { regressions } from '../src/commands.ts'
 import {
   CONFIG_FILES,
@@ -89,13 +90,15 @@ import { backoffMs, isApiError, isTransient } from '../src/judge/retry.ts'
 import { overTokenLimit, withInputSize } from '../src/judge/size.ts'
 import { fakeJudge } from '../src/judge.ts'
 import { cascade, checkOptions, expand, type Resolved } from '../src/options.ts'
+import { planEval } from '../src/plan-eval.ts'
 import { createBoat } from '../src/provider-boat.ts'
 import { createDaytona } from '../src/provider-daytona.ts'
 import { createVercel } from '../src/provider-vercel.ts'
 import { redactSecrets, registerSecret } from '../src/redact.ts'
 import { createFakeSandbox, posixShell } from '../src/sandbox/fake.ts'
 import { InfraError, type Sandbox } from '../src/sandbox/types.ts'
-import { fakeSandbox } from '../src/sandbox.ts'
+import { fakeSandbox, tart } from '../src/sandbox.ts'
+import { defineService } from '../src/service.ts'
 import { defineSuite } from '../src/suite.ts'
 import { clip } from '../src/text.ts'
 import { createChecks } from '../src/trial/checks.ts'
@@ -2448,6 +2451,7 @@ const base: Resolved = {
   environment: [],
   compare: undefined,
   trials: 3,
+  services: [],
   env: {},
   egress: {},
   judge: {},
@@ -2458,6 +2462,106 @@ const base: Resolved = {
   tags: [],
   pin: [],
 }
+
+describe('services', () => {
+  test('defineService returns the service, named, with its url as a reference', () => {
+    const payments = defineService('payments', { image: 'node:22-slim', port: 8080 })
+    assert.deepEqual(payments, {
+      image: 'node:22-slim',
+      port: 8080,
+      kind: 'service',
+      name: 'payments',
+      url: { kind: 'service-url', service: 'payments' },
+    })
+    assert.ok(Object.isFrozen(payments))
+  })
+
+  test("defineService makes a Dockerfile's path absolute, and its context the Dockerfile's directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reeval-service-'))
+    mkdirSync(join(dir, 'api'))
+    writeFileSync(join(dir, 'api/Dockerfile'), 'FROM node:22-slim\n')
+    const api = defineService('api', { dockerfile: join(dir, 'api/Dockerfile'), port: 3000 })
+    assert.equal(api.dockerfile, join(dir, 'api/Dockerfile'))
+    assert.equal(api.context, join(dir, 'api'))
+    rmSync(dir, { recursive: true })
+  })
+
+  const payments = defineService('payments', { image: 'node:22-slim', port: 8080 })
+  const db = defineService('db', { image: 'postgres:16', port: 5432 })
+
+  test("cascade: a group's services and the eval's add up, the same service once", () => {
+    const { resolved } = cascade(
+      base,
+      [
+        { options: { services: [db] }, where: 'group("g")' },
+        { options: { services: [payments, structuredClone(db)] }, where: 'e' },
+      ],
+      'e',
+    )
+    assert.deepEqual(
+      resolved.services.map((s) => s.name),
+      ['db', 'payments'],
+    )
+  })
+
+  test('cascade: two different services with one name are refused', () => {
+    const other = defineService('db', { image: 'mysql:8', port: 3306 })
+    assert.throws(
+      () =>
+        cascade(
+          base,
+          [
+            { options: { services: [db] }, where: 'group("g")' },
+            { options: { services: [other] }, where: 'e' },
+          ],
+          'e',
+        ),
+      {
+        name: 'UsageError',
+        message: 'e declares two different services named db. Give each service its own name.',
+      },
+    )
+  })
+
+  const plan = (options: object) =>
+    planEval(
+      { name: 'e', mode: 'run', groups: [], options, source: { body: '0'.repeat(64) } },
+      {
+        config: resolveConfig(
+          { agents: fakeAgent(), sandbox: fakeSandbox() },
+          '/project',
+          'reeval.config.ts',
+        ),
+        suite: null,
+        tags: [],
+        concurrency: 1,
+        file: undefined,
+        order: 0,
+      },
+    )
+
+  test("a planned trial's spec carries the eval's services", () => {
+    const [test] = plan({ services: [payments] }).tests ?? []
+    assert.deepEqual(test?.spec?.services, [payments])
+    const [without] = plan({}).tests ?? []
+    assert.deepEqual(without?.spec?.services, [])
+  })
+
+  test('services beside a sandbox with no container engine are refused at plan time', () => {
+    assert.throws(
+      () =>
+        plan({
+          services: [payments],
+          sandbox: tart({ image: 'ghcr.io/cirruslabs/macos-sequoia-base:latest' }),
+          egress: 'allow-all',
+        }),
+      {
+        name: 'UsageError',
+        message: /evaluate\("e"\) declares the service payments, .* not tart\./,
+      },
+    )
+  })
+})
 
 test('expand: per harness, the baseline then each variant; labels name the role', () => {
   const plain = defineEnvironment('plain', { files: { 'from-baseline.txt': 'base' } })

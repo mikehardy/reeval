@@ -1069,6 +1069,13 @@ export const inventory: InventoryFeature[] = [
     unit: ['reeval/test/unit.test.ts'],
   },
   {
+    id: 'sandbox.services',
+    area: 'Sandbox',
+    name: "`defineService` and an eval's `services`: checked when defined, cascaded by name, refused at plan time beside a sandbox with no container engine",
+    plan: ['services/declared'],
+    unit: ['reeval/test/unit.test.ts'],
+  },
+  {
     id: 'sandbox.snapshot-private',
     area: 'Sandbox',
     name: "The diff's snapshot: no pre-seed content the agent can reach, unreadable in Docker",

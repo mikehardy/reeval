@@ -8,6 +8,7 @@ import { harnessProblem, opencodeModelError } from './contract/harness.ts'
 import { judgeProblem } from './contract/judge.ts'
 import { gateProblem, minScoreProblem, snapshotProblem } from './contract/plain.ts'
 import { isEvaluationModel, normalizeQuestion, questionsProblem } from './contract/questions.ts'
+import { servicesProblem } from './contract/service.ts'
 import { closest } from './contract/shared.ts'
 import { parseDuration } from './duration.ts'
 import { autoHosts, layerEgress, ownEgressLabel, plannedEgress } from './egress.ts'
@@ -77,6 +78,7 @@ import type {
   Revision,
   SandboxDescriptor,
   SandboxWarning,
+  Service,
   SnapshotOption,
   Trials,
 } from './types.ts'
@@ -89,6 +91,7 @@ export const EVAL_OPTION_KEYS = [
   'compare',
   'trials',
   'minScore',
+  'services',
   'gate',
   'env',
   'egress',
@@ -315,6 +318,8 @@ export function checkOptions(options: object, where: string, allowed = KNOWN): v
   if (o.trials !== undefined) checkTrials(o.trials, where)
   if (o.minScore !== undefined) checkMinScore(o.minScore, where)
   if (o.gate !== undefined) checkGate(o.gate, where)
+  const servicesIssue = o.services !== undefined && servicesProblem(o.services, where)
+  if (servicesIssue) throw new UsageError(servicesIssue)
   if (
     o.tags !== undefined &&
     (!Array.isArray(o.tags) || o.tags.some((t) => typeof t !== 'string'))
@@ -658,6 +663,8 @@ export type Resolved = {
   bestOf: number | undefined
   /** Per-trial score threshold (0 to 1, default `1`). */
   minScore: number
+  /** The services `c.service` may start: the groups' and the eval's, outermost first. */
+  services: Service[]
   /** Eval-level gate option before suite resolution. */
   gate: GateOption | undefined
   /** Whether this eval's resolved gates can fail the run. */
@@ -727,6 +734,15 @@ function applyLevel(
     out.bestOf = bestOf
   }
   if (options.minScore !== undefined) out.minScore = options.minScore
+  for (const service of options.services ?? []) {
+    const declared = out.services.find((s) => s.name === service.name)
+    if (!declared) out.services.push(service)
+    else if (JSON.stringify(declared) !== JSON.stringify(service)) {
+      throw new UsageError(
+        `${where} declares two different services named ${service.name}. Give each service its own name.`,
+      )
+    }
+  }
   if (options.gate !== undefined) out.gate = options.gate
   if (options.timeout !== undefined) out.timeout = options.timeout
   out.snapshot = mergeSnapshot(out.snapshot, options.snapshot)
@@ -776,6 +792,7 @@ export function cascade(
     judge: { ...base.judge },
     capture: { ...base.capture },
     questions: [...base.questions],
+    services: [...base.services],
     environment: [...base.environment],
     tags: [...base.tags],
     pin: [...base.pin],
