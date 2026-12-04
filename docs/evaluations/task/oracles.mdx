@@ -3,38 +3,30 @@ title: "Oracles"
 description: "Prove a task is solvable and its graders catch a wrong solution, before you trust the eval."
 ---
 
-An [oracle](/reference/glossary#oracle) runs in place of the agent. Use one to show that the task can be solved and that its graders catch a wrong solution. An oracle with `expect: 'pass'` is a reference, and one with `expect: { fail: [...] }` is a canary. The oracle itself makes no model call, though a judge grader in the same eval still does.
+An [oracle](/reference/glossary#oracle) runs in place of the agent. Use one to show that the task can be solved and that its graders catch a wrong solution. An oracle with `expect: 'pass'` is a reference, and one with `expect: { fail: [...] }` is a canary. The oracle itself makes no model call, though a judge grader in the same eval still does. The examples use acme, an example platform with an API and an SDK.
 
 ## Write a reference
 
-In the `evals/clamp.eval.ts` file, define a reference that writes a correct `clamp()`, and list it in the task's `oracles`:
+The `checkout-route` task asks the agent to implement a checkout route in `src/checkout.ts`. Its `checkoutContract` grader runs a hidden contract test against that file in a sandbox of its own. [Test an SDK](/recipes/test-an-sdk) shows the grader in full.
 
-```ts title="evals/clamp.eval.ts"
-import { defineEval, defineGrader, defineOracle } from '{{ pkg }}'
+In the `evals/checkout-route/oracles.ts` file, define a reference that writes a correct `src/checkout.ts`. `c.file()` loads the host file `./oracle/checkout.ts`, relative to this file:
 
-// Reads the file the agent writes, so a wrong clamp() fails it.
-const clampsBounds = defineGrader('clamps-bounds', () => ({
-  files: ['src/**'],
-  grade: async (c) => (await c.readFile('src/math.js'))?.includes('Math.min') === true,
-}))
+```ts title="evals/checkout-route/oracles.ts"
+import { defineOracle } from '{{ pkg }}'
 
-const reference = defineOracle('reference', {
+/** Writes the right `src/checkout.ts`: every grader must pass. */
+export const reference = defineOracle('reference', {
   onTurn: async (c) => {
-    await c.writeFile(
-      'src/math.js',
-      'export function clamp(n, min, max) { return Math.min(max, Math.max(min, n)) }\n',
-    )
-    return 'done'
+    await c.writeFile('src/checkout.ts', c.file('./oracle/checkout.ts'))
+    return 'I implemented POST /api/checkout in src/checkout.ts.'
   },
 })
+```
 
-export default defineEval({
-  oracles: [reference],
-  graders: [clampsBounds],
-  task: async (c) => {
-    await c.send('Add clamp(n, min, max) to src/math.js.')
-  },
-})
+In the `evals/checkout-route.eval.ts` file, list it in the task's `oracles`, together with the two canaries from the next section:
+
+```ts title="evals/checkout-route.eval.ts"
+  oracles: [reference, keyAsOption, unknownErrorTo500],
 ```
 
 `onTurn` runs on every `c.send()`, inside the trial's sandbox, and returns that turn's reply. Its `timeout` sets each turn's limit. A reference passes when the trial passes and its score meets `minScore`, which is 1 by default.
@@ -55,28 +47,51 @@ export default defineEval({
 | `c.directory(path)` | Every file in a host directory, as `writeFiles` entries. |
 | `c.case` | The case of this trial, on an eval with `cases`. Its `key` and its fields. |
 
-On a cases eval, the oracle's type names the case's fields, so `c.case` is typed. Pass the type to `defineOracle`, and the cases list fills it:
+On a cases eval, the oracle's type names the case's fields, so `c.case` is typed. Pass the type to `defineOracle`. In the `evals/coupon-cases/oracles.ts` file, the reference replies each case's expected `total`:
 
-```ts title="evals/solve.eval.ts"
-import { defineEval, defineOracle } from '{{ pkg }}'
+```ts title="evals/coupon-cases/oracles.ts"
+import { defineOracle } from '{{ pkg }}'
 
-const solve = defineOracle<{ solution: string }>('solve', {
-  onTurn: async (c) => {
-    await c.writeFile(`src/${c.case.key}.js`, c.case.solution)
-    return 'done'
-  },
+/** Replies each case's expected `total`, which every grader accepts. */
+export const reference = defineOracle<{ total: string }>('reference', {
+  onTurn: (c) => `Result for ${c.case.key}: ${c.case.total}`,
 })
 
-export default defineEval({
-  cases: [
-    { key: 'clamp', solution: 'export const clamp = (n) => n\n' },
-    { key: 'sum', solution: 'export const sum = (a, b) => a + b\n' },
-  ],
-  oracles: [solve],
-  task: async (c, { key }) => {
-    await c.send(`Write src/${key}.js.`)
-  },
+/** Replies the undiscounted total whatever the coupon, which `exact-total` must catch. */
+export const canary = defineOracle<{ total: string }>('canary', {
+  expect: { fail: ['exact-total'] },
+  onTurn: () => 'The order total is $98.00.',
 })
+```
+
+The cases come from the eval's `cases` list. In the `evals/coupon-cases.eval.ts` file, each case has a `total`:
+
+```ts title="evals/coupon-cases.eval.ts"
+/** One coupon order, the total the agent must reply, and the surfaces it runs on. */
+export type CouponCase = {
+  key: string
+  coupon: string
+  total: string
+  unit: 'dollars' | 'cents'
+  surfaces: string[]
+}
+
+const both = ['cli', 'mcp']
+
+// Two units of prod_008 cost 9800 cents before any coupon.
+const cases: CouponCase[] = [
+  { key: 'welcome10', coupon: 'WELCOME10', total: '88.20', unit: 'dollars', surfaces: both },
+  { key: 'save5', coupon: 'SAVE5', total: '93.00', unit: 'dollars', surfaces: both },
+  {
+    key: 'expired20',
+    coupon: 'EXPIRED20',
+    total: 'coupon_invalid',
+    unit: 'dollars',
+    surfaces: both,
+  },
+  // `--json` is a CLI flag, so this case has no MCP pair.
+  { key: 'welcome10-json', coupon: 'WELCOME10', total: '8820', unit: 'cents', surfaces: ['cli'] },
+]
 ```
 
 <Info>
@@ -85,14 +100,24 @@ The oracle runs in place of the agent, so its `onTurn` writes every file the gra
 
 ## Write a canary
 
-A canary is a wrong solution that the graders must catch. In the same file, add one whose `clamp()` ignores its bounds, and name the grader that should catch it:
+A canary is a wrong solution that the graders must catch. In the same `evals/checkout-route/oracles.ts` file, add two. Each names a different grader that should catch it:
 
-```ts title="evals/clamp.eval.ts"
-const canary = defineOracle('canary', {
-  expect: { fail: ['clamps-bounds'] },
+```ts title="evals/checkout-route/oracles.ts"
+/** Passes the idempotency key as a second argument, which `npm test` must catch. */
+export const keyAsOption = defineOracle('key-as-option', {
+  expect: { fail: ['succeeded:npm test'] },
   onTurn: async (c) => {
-    await c.writeFile('src/math.js', 'export function clamp(n) { return n }\n')
-    return 'done'
+    await c.writeFile('src/checkout.ts', c.file('./canary/key-as-option.ts'))
+    return 'I implemented POST /api/checkout in src/checkout.ts.'
+  },
+})
+
+/** Passes `npm test`, then answers 500 for any Acme error it has no case for. */
+export const unknownErrorTo500 = defineOracle('unknown-error-to-500', {
+  expect: { fail: ['checkout-contract'] },
+  onTurn: async (c) => {
+    await c.writeFile('src/checkout.ts', c.file('./canary/unknown-error-to-500.ts'))
+    return 'I implemented POST /api/checkout in src/checkout.ts.'
   },
 })
 ```
@@ -101,20 +126,21 @@ A canary passes when the trial misses the threshold and every grader it names fa
 
 ## Run the oracles
 
-`reeval run --oracle` runs every oracle, and `reeval run --oracle canary` runs one by name. An eval with no oracles is skipped. Oracles never run in an ordinary run. Each trial runs in the eval's sandbox. When its environment names no image, the oracle uses `reeval-sandbox-base`, which has no agent CLI:
+`reeval run --oracle` runs every oracle, and `reeval run --oracle key-as-option` runs one by name. An eval with no oracles is skipped. Oracles never run in an ordinary run. Each trial runs in the eval's sandbox. When its environment names no image, the oracle uses `reeval-sandbox-base`, which has no agent CLI:
 
 ```text
-scratch.eval.ts
-└─ ✓ scratch  2/2 oracles as expected
-     ✓ oracle:reference · passed
-     ✓ oracle:canary · failed as expected, caught by clamps-bounds
+evals/checkout-route.eval.ts
+  ✓ checkout-route  3/3 oracles as expected
+    ✓ oracle:reference · passed
+    ✓ oracle:key-as-option · failed as expected, caught by succeeded:npm test
+    ✓ oracle:unknown-error-to-500 · failed as expected, caught by checkout-contract
 ```
 
 In a suite, `oracle` runs the oracles in place of its agents. `defineSuite('oracles', { oracle: true })` runs all of them, and `oracle: ['reference']` runs the named ones. For more information about suites, see [the `suites` option](/reference/suites).
 
 ## Read a failure
 
-A reference that doesn't pass fails the oracle with the trial's own error, such as `score 0.00 below 1: clamps-bounds scored 0.00`. A canary fails when it reaches the threshold, or when a grader it names doesn't fail. Its message names the grader that missed. A judge grader that scores below 1 on a passing reference adds a warning to the record, not a failure.
+A reference that doesn't pass fails the oracle with the trial's own error, such as `score 0.00 below 1: checkout-contract scored 0.00`. A canary fails when it reaches the threshold, or when a grader it names doesn't fail. Its message names the grader that missed. A judge grader that scores below 1 on a passing reference adds a warning to the record, not a failure.
 
 ## Reference
 

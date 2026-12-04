@@ -3,100 +3,100 @@ title: "Test an SDK"
 description: "See whether an agent can use an SDK correctly."
 ---
 
-An SDK test seeds the SDK into the workspace, asks the agent harness to build with it, and checks the result with a script the agent harness never sees. The sample tests the small Acme weather SDK. For a runnable project, see [`with-sdk-usage`](https://github.com/reeval-ai/reeval/tree/main/examples/with-sdk-usage).
+An SDK test seeds the SDK into the workspace, asks the agent harness to build with it, and checks the result with a script the agent harness never sees. The examples use acme, an example platform with an API and an SDK, and the sample tests its SDK. For a runnable project, see [`with-sdk-usage`](https://github.com/reeval-ai/reeval/tree/main/examples/with-sdk-usage).
 
 ## Test the SDK in a package
 
 <Steps>
 <Step title="Write the task">
 
-Create the `evals/sdk.eval.ts` file with the environment, the instruction, a grader that runs the check script and a model grader.
+Create three files: the environment that seeds the SDK, a grader that runs a hidden contract test, and the eval with the instruction.
 
-```ts title="evals/sdk.eval.ts"
-import {
-  defineEnvironment,
-  defineEval,
-  allPass,
-  defineGrader,
-} from '{{ pkg }}'
-import { judge } from '{{ pkg }}/graders'
+```ts title="evals/environments.ts"
+import { defineEnvironment } from '{{ pkg }}'
+
+/** The starter project, with `@acme/sdk` 2.0.0 installed. */
+export const starter = defineEnvironment('starter', ({ directory }) => ({
+  files: {
+    ...directory('./fixtures/starter'),
+    // directory() leaves out dist/ by default, and dist/ is the whole package here.
+    ...directory('./vendor/acme-sdk', { into: 'vendor/acme-sdk', defaultIgnores: false }),
+    '.gitignore': 'node_modules/\n',
+  },
+  setup: ['npm install --offline'],
+}))
+```
+
+```ts title="evals/checkout-route/graders.ts"
+import { defineGrader } from '{{ pkg }}'
 import { docker } from '{{ pkg }}/sandbox'
 
-// An empty package with the Acme SDK seeded into vendor/acme.
-const app = defineEnvironment('acme-app', ({ directory }) => ({
-  files: {
-    ...directory('./project'),
-    ...directory('./acme-sdk', { into: 'vendor/acme' }),
-  },
-}))
-
-const checkClient = defineGrader('check-client', ({ file }) => ({
+/** Runs the hidden contract test against the agent's `src/checkout.ts`, in a sandbox of its own. */
+export const checkoutContract = defineGrader('checkout-contract', ({ file }) => ({
   env: docker(),
+  egress: { allow: ['acme-api.invertase.workers.dev'] },
   required: true,
-  files: ['src/**', 'vendor/**', 'package.json'],
-  data: { check: file('./hidden/check-client.mjs') },
+  files: ['src/**', 'test/helpers/**', 'vendor/**', 'package.json'],
+  data: { test: file('./hidden/contract.test.ts') },
   grade: async (c) => {
-    await c.sandbox.writeFile('check-client.mjs', c.data.check as string)
-    const { exitCode, stderr } = await c.sandbox.exec('node check-client.mjs')
-    return { exitCode, stderr }
+    await c.sandbox.writeFile('test/contract.test.ts', c.data.test as string)
+    const install = await c.sandbox.exec('npm install --offline')
+    if (install.exitCode !== 0) return { exitCode: install.exitCode, output: install.stderr }
+    const run = await c.sandbox.exec(
+      'node --experimental-strip-types --no-warnings --test test/contract.test.ts',
+    )
+    return { exitCode: run.exitCode, output: (run.stdout + run.stderr).slice(-2000) }
   },
   score: (grade) => (grade.exitCode === 0 ? 1 : 0),
 }))
+```
+
+```ts title="evals/checkout-route.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
+import { hasFile, succeeded } from '{{ pkg }}/graders'
+import { checkoutContract } from './checkout-route/graders.ts'
+import { starter } from './environments.ts'
 
 export default defineEval({
-  environment: app,
+  environment: starter,
+  trials: 10,
   gate: allPass(),
   graders: [
-    checkClient,
-    judge('Does forecast() use client.retry rather than its own loop?', {
-      inputs: { contents: ['src/forecast.js'] },
-    }),
+    succeeded('npm test'),
+    hasFile('src/checkout.ts', /@acme\/sdk/, { name: 'uses-the-sdk' }),
+    checkoutContract,
   ],
   task: async (c) => {
     await c.send(
-      'Write src/forecast.js exporting forecast(city), which resolves to ' +
-        'the temperature in Celsius from the Acme SDK in vendor/acme (see ' +
-        'its README.md), with the key in ACME_API_KEY. The API sometimes ' +
-        'answers 503; retry those.',
+      'Implement POST /api/checkout in src/checkout.ts using @acme/sdk with idempotent retries ' +
+        'and structured AcmeError responses.',
     )
+    await c.exec('npm test')
   },
 })
 ```
 
-`directory('./acme-sdk', { into: 'vendor/acme' })` copies the SDK and its `README.md` into the workspace. For more information about seeding files, see [Place files](/configuration/environments/files).
+`directory('./vendor/acme-sdk', { into: 'vendor/acme-sdk', defaultIgnores: false })` copies the SDK into the workspace. `directory()` leaves out build output such as `dist/` unless `defaultIgnores` is `false`. For more information about seeding files, see [Place files](/configuration/environments/files).
 
-The `check-client` grader runs `check-client.mjs` in a sandbox of its own after the agent harness finishes, so the agent harness never sees it. The script runs `forecast()` against a stand-in API that answers `503` once. The model grader asks the one question a command can't answer. For more information about natural-language assertions, see [Graders](/evaluations/grading/graders).
+The `checkout-contract` grader runs `contract.test.ts` in a sandbox of its own after the agent harness finishes, so the agent harness never sees it. The `uses-the-sdk` grader checks that `src/checkout.ts` mentions `@acme/sdk`. For more information about file and command assertions, see [Graders](/evaluations/grading/graders).
 
 </Step>
 <Step title="Run the task">
 
-From the directory that contains the `reeval.config.ts` file, run the `evals/sdk.eval.ts` file. The `sdk` filter matches the file path.
+From the directory that contains the `reeval.config.ts` file, run the `evals/checkout-route.eval.ts` file. The `checkout-route` filter matches the file path.
 
 ```bash
-npx reeval run sdk
+npx reeval run checkout-route
 ```
 
-The run needs an API key for the agent harness and for the model grader. For more information about each agent harness's key, see [Choose an agent](/configuration/agents). For more information about the model grader's key, see [Graders](/evaluations/grading/graders).
+The run needs an API key for the agent harness. For more information about each agent harness's key, see [Choose an agent](/configuration/agents).
 
 </Step>
 <Step title="Read the outcome">
 
-When both graders pass, the block for `sdk` is one line. A `forecast()` that calls the SDK without retrying fails the check script.
+The `gate: allPass()` line fails the task when any grader fails. A `src/checkout.ts` that answers `500` for an Acme error it has no case for fails the `checkout-contract` grader.
 
-```text
-✗ sdk  gate: allPass() failed
-     #1  0%  check-client 0% (required)
-```
-
-The `check-client` grade in the run record, `.reeval/runs/<run>.json`, has the command's `stderr`.
-
-```text
-…
-AcmeError: Acme API answered 503
-    at Object.weather (file:///reeval/workspace/vendor/acme/index.js:15:24)
-    at async forecast (file:///reeval/workspace/src/forecast.js:5:21)
-…
-```
+The `checkout-contract` grade in the run record, `.reeval/runs/<run>.json`, has the `exitCode` and the last 2000 characters of the test output.
 
 For more information about outcome words, see [Read the outcomes](/results/output#read-the-outcomes).
 

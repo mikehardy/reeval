@@ -3,7 +3,7 @@ title: "Compare agent harnesses"
 description: "Run one task on each agent and compare pass rate, tokens, tool calls, and time."
 ---
 
-You compare agents by running one task on each agent in one run, then reading each agent's pass rate, tokens, tool calls, and time side by side. For a runnable project, see [`with-many-agents`](https://github.com/reeval-ai/reeval/tree/main/examples/with-many-agents).
+You compare agents by running one task on each agent in one run, then reading each agent's pass rate, tokens, tool calls, and time side by side. The examples use acme, an example platform with an API and an SDK. For a runnable project, see [`with-many-agents`](https://github.com/reeval-ai/reeval/tree/main/examples/with-many-agents).
 
 To measure a change on each agent instead, add `compare` ([the `compare.agents` key](/reference/options#compare)).
 
@@ -12,36 +12,45 @@ To measure a change on each agent instead, add `compare` ([the `compare.agents` 
 <Steps>
 <Step title="Write the task">
 
-In the `evals/stream.eval.ts` file, list the agents in `agents` and give each agent four trials with `runs`:
+In the `evals/agent-matrix.eval.ts` file, list the agents in `agents` and give each agent four trials with `trials`:
 
-```ts title="evals/stream.eval.ts"
+```ts title="evals/agent-matrix.eval.ts"
 import { allPass, defineEval } from '{{ pkg }}'
 import { claudeCode, codex, cursor } from '{{ pkg }}/agent'
-import { hasFile } from '{{ pkg }}/graders'
+import { hasFile, succeeded } from '{{ pkg }}/graders'
+import { docker } from '{{ pkg }}/sandbox'
+import { checkoutContract } from './checkout-route/graders.ts'
+import { shared } from './shared.ts'
 
 export default defineEval({
+  ...shared,
   pin: ['agents'],
   agents: [
-    cursor({ model: 'composer-2.5' }),
     claudeCode({ model: 'claude-sonnet-5' }),
+    cursor({ model: 'composer-2.5' }),
     codex({ model: 'gpt-5.6-luna' }),
   ],
+  // Real harnesses run only in an isolated sandbox.
+  sandbox: docker(),
   trials: 4,
+  timeout: '20m',
   gate: allPass(),
   graders: [
-    hasFile('package.json', /"ai"/, { name: 'adds-the-ai-package' }),
-    hasFile('src/stream.ts', /streamText\(/, { name: 'uses-streamText' }),
+    succeeded('npm test'),
+    checkoutContract,
+    hasFile('src/checkout.ts', /@acme\/sdk/, { name: 'uses-the-sdk' }),
   ],
   task: async (c) => {
     await c.send(
-      'Add src/stream.ts with a streamChat(prompt) function that ' +
-        'streams a reply with Vercel AI SDK.',
+      'Implement POST /api/checkout in src/checkout.ts using @acme/sdk with idempotent retries ' +
+        'and structured AcmeError responses.',
     )
+    await c.exec('npm test')
   },
 })
 ```
 
-Each agent runs the same prompt and graders as its own cell. For more information about the agent harness factories, see [Pick an agent harness](/configuration/agents#pick-an-agent-harness). For more information about each agent harness's key, see [Agent harness behavior](/reference/options#harness-behavior). To plan the cells without starting one, see [Preview the plan](/evaluations/runs/running#preview-the-plan).
+`...shared` spreads the options several evals share, here the starter environment and the `sdk` tag. `sandbox: docker()` runs every trial in Docker, and `timeout: '20m'` limits each trial to 20 minutes. `checkoutContract` is a grader you declare with `defineGrader`: it runs a hidden contract test against `src/checkout.ts` in a sandbox of its own. A real run needs a key for each agent. Each agent runs the same prompt and graders as its own cell. For more information about the agent harness factories, see [Pick an agent harness](/configuration/agents#pick-an-agent-harness). For more information about each agent harness's key, see [Agent harness behavior](/reference/options#harness-behavior). To plan the cells without starting one, see [Preview the plan](/evaluations/runs/running#preview-the-plan).
 
 </Step>
 <Step title="Run the task">
@@ -49,26 +58,13 @@ Each agent runs the same prompt and graders as its own cell. For more informatio
 Run the task on every agent it lists:
 
 ```bash
-npx reeval run stream
+npx reeval run agent-matrix
 ```
 
 </Step>
 <Step title="Read the pass rate per agent">
 
-The block prints one row per agent. The counts can differ:
-
-```text
-fail             streams with Vercel AI SDK
-  harness                      pass
-  cursor:composer-2.5          4 of 4
-  claude-code:claude-sonnet-5  4 of 4
-  codex:gpt-5.6-luna           3 of 4
-    adds the ai package        3 of 4
-      expected file package.json to exist
-    +1 more passed
-```
-
-Here `codex:gpt-5.6-luna` failed `adds-the-ai-package` in one trial, and `gate: allPass()` needs every trial to pass, so it fails the task. For more information about the rows and gating, see [Read the result](/results/compare/lift#read-the-result).
+The block prints one row per agent, and the counts can differ. `gate: allPass()` needs every trial to pass, so an agent that fails one trial fails the task. For more information about the rows and gating, see [Read the result](/results/compare/lift#read-the-result).
 
 </Step>
 <Step title="Read the effort per agent">
