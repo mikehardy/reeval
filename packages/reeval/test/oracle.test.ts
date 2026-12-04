@@ -826,14 +826,16 @@ describe('reeval run --oracle', () => {
         })
       `,
     })
-    const started = Date.now()
     const res = await runCli(p.dir, ['run', '--oracle'])
-    const elapsed = Date.now() - started
     assert.equal(res.code, 1)
-    assert.ok(elapsed < 10_000, `expected quick timeout abort, took ${elapsed}ms`)
     const trial = latestRecord(p.dir).evals[0]?.trials[0]
     assert.equal(trial?.outcome, 'fail')
     assert.equal(trial?.error?.kind, 'timeout')
+    // A harness that ignores the abort is still cut off by the turn's stop grace, with the same
+    // timeout kind; only the turn's own error and status show whether the oracle stopped itself.
+    const turn = trial?.turns[0]
+    assert.equal(turn?.error, null, `the oracle's turn was cut off: ${turn?.error}`)
+    assert.notEqual(turn?.status, 'aborted')
   })
 
   test('readableInvocation preserves oracle and --retry-errors keeps oracle mode', async () => {
