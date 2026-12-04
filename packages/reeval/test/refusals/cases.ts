@@ -68,6 +68,11 @@ import { boat } from '../../src/provider-boat.ts'
 import { daytona } from '../../src/provider-daytona.ts'
 import { vercel } from '../../src/provider-vercel.ts'
 import { PrepareError } from '../../src/sandbox/provider.ts'
+import { dockerProblem } from '../../src/sandbox/providers.ts'
+import {
+  servicesDockerTooOldMessage,
+  servicesNeedDockerMessage,
+} from '../../src/sandbox/services-preflight.ts'
 import { missingImagesMessage, pullSpaceMessage } from '../../src/sandbox/tart-images.ts'
 import { docker, fakeSandbox, podman, tart } from '../../src/sandbox.ts'
 import { readSecretsFile } from '../../src/secrets-file.ts'
@@ -144,6 +149,12 @@ const refuseInfra = (message: string) => () => {
     message,
   })
 }
+/** A fake-sandbox eval's services, as preflight checks them. */
+const SERVICE_USE = {
+  eval: 'evaluate("e")',
+  services: ['payments'],
+  sandbox: { kind: 'fake' },
+} as const
 const SPACE = {
   needs: 50_167_797_401,
   free: 31e9,
@@ -3415,6 +3426,14 @@ environment:
     [
       'env: a service url with a stray field',
       env({ env: { PAYMENTS_URL: { kind: 'service-url', service: 'payments', port: 1 } } }),
+    ],
+    [
+      'preflight: beside the fake sandbox with Docker down',
+      refuse(servicesNeedDockerMessage(SERVICE_USE, dockerProblem('down', 'linux') ?? '')),
+    ],
+    [
+      'preflight: on a Docker Engine without the DNS fix',
+      refuse(servicesDockerTooOldMessage(SERVICE_USE, '24.0.7')),
     ],
   ],
   lifecycle: [

@@ -561,6 +561,7 @@ function planTests(
       ...(files.length ? { files } : {}),
       ...(pluginLabels.has(planned) ? { plugins: pluginLabels.get(planned) } : {}),
       ...(builds.length ? { pluginBuilds: builds } : {}),
+      ...(resolved.services.length ? { services: resolved.services.map((s) => s.name) } : {}),
       plan: skip ? { ...plan, skip } : plan,
       ...(skip ? { skip } : {}),
       ...(family ? { family } : {}),

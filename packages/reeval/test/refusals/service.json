@@ -34,5 +34,7 @@
   "plan: the eval's env reads an undeclared service's url": "UsageError: evaluate(\"e\"): env.PAYMENTS_URL reads the service payments, which the eval doesn't declare. Add it to the eval's services.",
   "plan: an MCP server's env reads an undeclared service's url": "UsageError: evaluate(\"e\"): mcp.pay.env.API reads the service payments, which the eval doesn't declare. Add it to the eval's services.",
   "good: plan: an environment env reads a declared service's url": null,
-  "env: a service url with a stray field": "DefinitionError: env.PAYMENTS_URL in defineEnvironment(\"e\"): defineService() has no \"port\" field."
+  "env: a service url with a stray field": "DefinitionError: env.PAYMENTS_URL in defineEnvironment(\"e\"): defineService() has no \"port\" field.",
+  "preflight: beside the fake sandbox with Docker down": "UsageError: evaluate(\"e\") declares the service payments, which runs in Docker even beside fakeSandbox(). Docker is not running. Start Docker and try again.",
+  "preflight: on a Docker Engine without the DNS fix": "UsageError: evaluate(\"e\") declares the service payments, which needs Docker Engine 25.0.5 (or 23.0.11 on the 23.0 line) or later: older engines let a container on an internal network resolve outside names, so a service could leak data (CVE-2024-29018). This Docker Engine is 24.0.7. Upgrade Docker and try again."
 }

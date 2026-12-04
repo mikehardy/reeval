@@ -3055,6 +3055,17 @@ async function executeRun(
             renderer.onEvent({ type: 'prepare', at: Date.now(), ...e })
           },
           ...(setup.registry ? { registry: setup.registry } : {}),
+          services: live.flatMap(({ trial: a }) =>
+            a.services
+              ? [
+                  {
+                    eval: `evaluate("${[...a.groups, a.name].join(' › ')}")`,
+                    services: a.services,
+                    sandbox: a.sandbox,
+                  },
+                ]
+              : [],
+          ),
         },
       )
     } catch (error) {

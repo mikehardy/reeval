@@ -8644,6 +8644,13 @@
             "type": "string"
           }
         },
+        "services": {
+          "description": "The names of the services its eval declares, which preflight checks Docker for; unset when there are none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "setBy": {
           "description": "The levels that set its sandbox and agent: `reeval.config.ts`, `suites.pr`, `group(\"net\")` or `defineEval`; with `pluginBuilds`, the environment its plugin builds come from (`environment review in evals/review.eval.ts`).",
           "type": "object",

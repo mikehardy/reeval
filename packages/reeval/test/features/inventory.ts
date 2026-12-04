@@ -1071,9 +1071,9 @@ export const inventory: InventoryFeature[] = [
   {
     id: 'sandbox.services',
     area: 'Sandbox',
-    name: "`defineService` and an eval's `services`: checked when defined, cascaded by name, refused at plan time beside a sandbox with no container engine",
+    name: "`defineService` and an eval's `services`: checked when defined, cascaded by name, refused at plan time beside a sandbox with no container engine, and in preflight when Docker isn't running beside a fake sandbox or lacks the CVE-2024-29018 fix",
     plan: ['services/declared'],
-    unit: ['reeval/test/unit.test.ts'],
+    unit: ['reeval/test/unit.test.ts', 'reeval/test/services-preflight.test.ts'],
   },
   {
     id: 'sandbox.services-isolated',

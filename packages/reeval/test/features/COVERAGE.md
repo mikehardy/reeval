@@ -122,7 +122,7 @@
 
 | Feature | unit | plan | fake | docker | podman | real |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| `defineService` and an eval's `services`: checked when defined, cascaded by name, refused at plan time beside a sandbox with no container engine | ✓ 1 | ✓ 1 | — | — | — | — |
+| `defineService` and an eval's `services`: checked when defined, cascaded by name, refused at plan time beside a sandbox with no container engine, and in preflight when Docker isn't running beside a fake sandbox or lacks the CVE-2024-29018 fix | ✓ 2 | ✓ 1 | — | — | — | — |
 | `c.service` in a trial: the sandbox reaches the service at `svc.url` and nothing else under `deny-all` and after a switch from `allow-all`, task code reaches it at `hostUrl`, an undeclared service is a `UsageError`, and its log lands in `services/` while its container and network are removed | — | — | — | ● 1 | — | — |
 | The diff's snapshot: no pre-seed content the agent can reach, unreadable in Docker | ✓ 2 | — | ● 2 | ● 3 | ● 1 | — |
 | Docker: run, diff, and removal, on timeout too | ✓ 1 | — | — | — | — | — |

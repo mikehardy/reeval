@@ -4306,6 +4306,8 @@ export type TrialMeta = {
   plugins?: string[]
   /** Its environment's plugins with a `build`, layered, which preflight builds into its image. */
   pluginBuilds?: PluginSource[]
+  /** The names of the services its eval declares, which preflight checks Docker for; unset when there are none. */
+  services?: string[]
   /** The sandboxes its graders' `env` start once its task returns, whose images preflight prepares. */
   graderSandboxes?: Array<{ grader: string; sandbox: SandboxDescriptor }>
   /**

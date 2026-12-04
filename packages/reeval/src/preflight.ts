@@ -14,6 +14,7 @@ import {
 import { targetHarness } from './sandbox/prepare.ts'
 import { PrepareError, type SandboxProvider } from './sandbox/provider.ts'
 import { createProviders, trialImage } from './sandbox/providers.ts'
+import { checkServiceEngines, type ServiceUse } from './sandbox/services-preflight.ts'
 
 export type SandboxImage = {
   ref: string
@@ -47,7 +48,7 @@ export class PreflightInfraError extends Error {
 /**
  * Before any eval starts: checks each sandbox provider, then prepares every distinct sandbox the
  * planned trials need (building Docker images), in parallel, and writes the results for the
- * run's workers. A config-level sandbox that fails stops the run (exit 2 for a mistake in the
+ * run's workers. Planned trials whose services can't run safely stop the run (exit 2). A config-level sandbox that fails stops the run (exit 2 for a mistake in the
  * config, exit 3 otherwise); any other failure fails only the trials that need it.
  */
 export async function preflight(
@@ -61,8 +62,11 @@ export async function preflight(
     delays?: number[]
     /** `--registry`: where a missing image is pulled from before it's built. */
     registry?: string
+    /** The planned trials that declare services. */
+    services?: ServiceUse[]
   },
 ): Promise<SandboxVersions> {
+  await checkServiceEngines(options.services ?? [], options.signal)
   const providers = options.providers ?? createProviders({ registry: options.registry ?? null })
   const targets = prepareTargets(uses, providers, prepareLabel)
   if (!targets.some((t) => capabilitiesOf(t.sandbox).preflight)) return { images: [] }
