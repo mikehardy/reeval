@@ -27,6 +27,7 @@ import type {
 } from '../types.ts'
 import type { ProgressUpdate } from '../ui/events.ts'
 import type { McpStartupLog } from './mcp-startup.ts'
+import type { TrialServices } from './service.ts'
 
 /** Extra time a trial gets, outside its eval timeout, when its image may need building. */
 const SETUP_BUDGET_MS = 20 * 60_000
@@ -81,6 +82,8 @@ export type Trial = {
   meter?: ResourceMeter
   session?: HarnessSession
   phases?: BrokerPhases
+  /** The eval's services, once the trial has its run. */
+  services?: TrialServices
   /**
    * Starts the sandbox and session on the first call that needs them (`who` names it in the
    * debug trace); every later or concurrent call shares that one start.

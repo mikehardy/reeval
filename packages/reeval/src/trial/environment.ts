@@ -25,6 +25,7 @@ export async function prepareEnvironment(
 ): Promise<void> {
   const { spec, record } = a
   await fetchHeldSecrets()
+  await a.services?.start(signal)
   const env = await resolveEnvironment(
     spec.environment,
     spec.env,

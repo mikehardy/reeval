@@ -103,9 +103,17 @@ import { defineSuite } from '../src/suite.ts'
 import { clip } from '../src/text.ts'
 import { createChecks } from '../src/trial/checks.ts'
 import { traceEnvironment } from '../src/trial/debug.ts'
+import { reachScript, serviceFor } from '../src/trial/service.ts'
 import { startWithRetry, writeFiles } from '../src/trial/session.ts'
 import type { Trial, TrialSpec } from '../src/trial/state.ts'
-import type { EvalOptions, ExecResult, Outcome, ResolvedSuite } from '../src/types.ts'
+import type {
+  EvalOptions,
+  ExecResult,
+  Outcome,
+  ResolvedSuite,
+  Service,
+  ServiceHandle,
+} from '../src/types.ts'
 import { gatePart } from '../src/view/gate.ts'
 import { runOutcome } from '../src/view/model.ts'
 import { splitPatch } from '../src/view/patch.ts'
@@ -2559,6 +2567,55 @@ describe('services', () => {
         name: 'UsageError',
         message: /evaluate\("e"\) declares the service payments, .* not tart\./,
       },
+    )
+  })
+
+  const trialWith = (services: Service[], handle?: ServiceHandle) => {
+    const starts: string[] = []
+    const a = {
+      spec: { services },
+      start: async (who: string) => {
+        starts.push(who)
+        return []
+      },
+      ...(handle && { services: { handle: () => handle } }),
+    } as unknown as Trial
+    return { a, starts }
+  }
+
+  test('c.service on a service the eval does not declare is a UsageError naming it', async () => {
+    const { a, starts } = trialWith([db])
+    await assert.rejects(serviceFor(a, payments), {
+      name: 'UsageError',
+      message:
+        'c.service("payments"): the eval doesn\'t declare the service payments. Add it to services in defineEval or a group.',
+    })
+    await assert.rejects(serviceFor(a, { name: 'db' } as unknown as Service), {
+      name: 'UsageError',
+      message: /^c\.service\(\) takes a service from defineService/,
+    })
+    assert.deepEqual(starts, [])
+  })
+
+  test('c.service starts the sandbox, then returns the same handle on every call', async () => {
+    const handle: ServiceHandle = {
+      name: 'payments',
+      url: 'http://payments.reeval.internal:8080',
+      hostUrl: 'http://127.0.0.1:49152',
+      host: 'payments.reeval.internal',
+      port: 8080,
+      stop: async () => {},
+    }
+    const { a, starts } = trialWith([payments], handle)
+    assert.equal(await serviceFor(a, payments), handle)
+    assert.equal(await serviceFor(a, structuredClone(payments)), handle)
+    assert.deepEqual(starts, ['c.service("payments")', 'c.service("payments")'])
+  })
+
+  test('the sandbox checks it reaches a service over TCP with bash', () => {
+    assert.equal(
+      reachScript('payments.reeval.internal', 8080),
+      `for i in 1 2 3 4 5 6 7 8 9 10; do timeout 2 bash -c 'exec 3<>/dev/tcp/payments.reeval.internal/8080' 2>/dev/null && exit 0; sleep 0.5; done; echo "no TCP connection" >&2; exit 1`,
     )
   })
 })

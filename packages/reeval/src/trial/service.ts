@@ -1,0 +1,325 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  createServiceNetwork,
+  type Engine,
+  LABEL,
+  removeServices,
+  type ServiceImageSource,
+  type StartedService,
+  serviceContainerName,
+  serviceExec,
+  serviceHost,
+  serviceImage,
+  serviceLogs,
+  serviceNetworkName,
+  serviceNonce,
+  startService,
+  waitForService,
+} from '@reeval/sandbox-docker'
+import { shellQuote } from '@reeval/sandbox-docker/process'
+import { parseDuration } from '../config.ts'
+import { got } from '../contract/shared.ts'
+import { debugLog } from '../debug/trial.ts'
+import { isSecret } from '../environment.ts'
+import { UsageError } from '../errors.ts'
+import { isObjectLike } from '../object.ts'
+import { redactSecrets, registerSecret } from '../redact.ts'
+import { composeLabels } from '../sandbox/labels.ts'
+import { InfraError, type Sandbox } from '../sandbox/types.ts'
+import { heldSecret } from '../secrets-file.ts'
+import { clip, formatDuration } from '../text.ts'
+import type { SandboxDescriptor, Service, ServiceHandle } from '../types.ts'
+import type { Trial } from './state.ts'
+
+const DEFAULT_READY_TIMEOUT = '60s'
+const LOG_LINES = 5000
+const READY_LOG_LINES = 20
+
+/** One trial's services: started before its environment resolves, removed at its teardown. */
+export type TrialServices = {
+  /** Each started service's address as the sandbox sees it, by name. */
+  readonly urls: ReadonlyMap<string, string>
+  /** Starts every declared service and waits until each is ready. */
+  start(signal: AbortSignal): Promise<void>
+  /** Joins the sandbox to the services' network, checks it reaches each, then runs their `setup`. */
+  attach(box: Sandbox, signal: AbortSignal): Promise<void>
+  /** A started service's handle, the same object on every call. */
+  handle(name: string): ServiceHandle
+  /** Saves each service's log, redacted, then removes the services; idempotent. */
+  teardown(): Promise<void>
+  /** Removes the services' network once the sandbox has left it; idempotent. */
+  removeNetwork(): Promise<void>
+}
+
+/** The {@link TrialServices} of a trial in `sandbox`, its logs saved under `logDir`. */
+export function trialServices(o: {
+  services: readonly Service[]
+  sandbox: SandboxDescriptor
+  runId: string
+  trial: string
+  logDir: string
+}): TrialServices {
+  const { services } = o
+  const onHost = o.sandbox.kind === 'fake'
+  const engine: Engine | undefined = o.sandbox.kind === 'docker' ? o.sandbox.engine : undefined
+  const nonce = serviceNonce()
+  const network = serviceNetworkName(nonce)
+  const labels = { [LABEL.run]: o.runId, ...composeLabels(o.runId, o.trial) }
+  const started = new Map<string, StartedService>()
+  const urls = new Map<string, string>()
+  const handles = new Map<string, ServiceHandle>()
+  const logs = new Map<string, string>()
+  const stopping = new Map<string, Promise<void>>()
+  let starting: Promise<void> | undefined
+  let tearing: Promise<void> | undefined
+  let removing: Promise<void> | undefined
+
+  const stop = (name: string): Promise<void> => {
+    let stopped = stopping.get(name)
+    if (!stopped) {
+      const container = serviceContainerName(nonce, name)
+      stopped = (async () => {
+        if (started.has(name)) {
+          logs.set(name, await serviceLogs(container, { tail: LOG_LINES, engine }))
+        }
+        await removeServices({ containers: [container] }, engine)
+      })()
+      stopping.set(name, stopped)
+    }
+    return stopped
+  }
+
+  async function startOne(svc: Service, signal: AbortSignal): Promise<void> {
+    const at = performance.now()
+    const s = await startService(network, {
+      nonce,
+      name: svc.name,
+      image: await serviceImage(imageSource(svc), { engine, signal }),
+      port: svc.port,
+      env: serviceEnv(svc),
+      ...(svc.command !== undefined && { command: svc.command }),
+      ...(svc.files && { files: serviceFiles(svc) }),
+      labels,
+      engine,
+      signal,
+    })
+    started.set(svc.name, s)
+    const timeoutMs = parseDuration(svc.ready?.timeout ?? DEFAULT_READY_TIMEOUT)
+    const command = svc.ready?.command
+    const ready =
+      command !== undefined
+        ? await commandReady(s.container, command, timeoutMs, engine, signal)
+        : await waitForService({
+            port: s.hostPort,
+            ...(svc.ready?.path !== undefined && { path: svc.ready.path }),
+            timeoutMs,
+            signal,
+          })
+    signal.throwIfAborted()
+    if (!ready) {
+      const probe =
+        command !== undefined
+          ? `ready.command ${JSON.stringify(clip(redactSecrets(command), 80))} never exited 0`
+          : svc.ready?.path !== undefined
+            ? `GET ${svc.ready.path} on port ${svc.port} never answered 2xx`
+            : `port ${svc.port} never accepted a connection`
+      const tail = await serviceLogs(s.container, { tail: READY_LOG_LINES, engine })
+      throw new InfraError(
+        `Service ${svc.name} wasn't ready after ${formatDuration(timeoutMs)}: ${probe}.${tail ? ` Its last log lines:\n${redactSecrets(tail).trimEnd()}` : ' It wrote no log.'}`,
+      )
+    }
+    const hostUrl = `http://127.0.0.1:${s.hostPort}`
+    const host = onHost ? '127.0.0.1' : serviceHost(svc.name)
+    const port = onHost ? s.hostPort : svc.port
+    const url = `http://${host}:${port}`
+    urls.set(svc.name, url)
+    handles.set(
+      svc.name,
+      Object.freeze({ name: svc.name, url, hostUrl, host, port, stop: () => stop(svc.name) }),
+    )
+    debugLog(
+      'container',
+      `service ${svc.name} ready in ${formatDuration(performance.now() - at)} · ${url}${onHost ? '' : ` · ${hostUrl} from the runner`}`,
+    )
+  }
+
+  const teardown = (): Promise<void> => {
+    tearing ??= (async () => {
+      if (!services.length) return
+      await starting?.catch(() => {})
+      await Promise.all(services.map((s) => stop(s.name).catch(() => {})))
+      if (!logs.size) return
+      await mkdir(o.logDir, { recursive: true })
+      for (const [name, text] of logs) {
+        await writeFile(join(o.logDir, `${name}.log`), redactSecrets(text))
+      }
+    })()
+    return tearing
+  }
+  return {
+    urls,
+    start(signal) {
+      if (tearing) return Promise.reject(new Error('the trial is tearing its services down'))
+      if (!services.length) return Promise.resolve()
+      starting ??= (async () => {
+        await createServiceNetwork(nonce, { labels, engine, signal })
+        for (const svc of services) await startOne(svc, signal)
+      })().catch((error: unknown) => {
+        signal.throwIfAborted()
+        if (error instanceof InfraError) throw error
+        throw new InfraError(
+          `Couldn't start the eval's services: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      })
+      return starting
+    },
+    async attach(box, signal) {
+      if (!services.length) return
+      await starting
+      if (!onHost) {
+        if (!box.joinServiceNetwork) {
+          throw new InfraError(
+            `services need a docker sandbox: ${services.map((s) => s.name).join(', ')} can't join this one`,
+          )
+        }
+        await box.joinServiceNetwork(network).catch((error: unknown) => {
+          throw new InfraError(
+            `The sandbox couldn't join the services' network: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        })
+        for (const svc of services) {
+          const host = serviceHost(svc.name)
+          const r = await box.exec(reachScript(host, svc.port), { signal })
+          if (r.exitCode !== 0) {
+            throw new InfraError(
+              `The sandbox can't reach service ${svc.name} at ${host}:${svc.port}${r.stderr.trim() ? `: ${clip(r.stderr.trim(), 200)}` : ''}`,
+            )
+          }
+        }
+      }
+      for (const svc of services) {
+        const container = serviceContainerName(nonce, svc.name)
+        for (const command of svc.setup ?? []) {
+          const at = performance.now()
+          const r = await serviceExec(container, command, { engine, signal })
+          signal.throwIfAborted()
+          const shown = clip(redactSecrets(command), 80)
+          if (r.exitCode !== 0) {
+            const output = redactSecrets(`${r.stdout}${r.stderr}`).trim().split('\n').slice(-10)
+            throw new InfraError(
+              `Service ${svc.name}'s setup "${shown}" exited ${r.exitCode}${output[0] ? `:\n${output.join('\n')}` : ''}`,
+            )
+          }
+          debugLog(
+            'env',
+            `service ${svc.name} setup $ ${shown} → exit 0 · ${formatDuration(performance.now() - at)}`,
+          )
+        }
+      }
+    },
+    handle(name) {
+      const handle = handles.get(name)
+      if (!handle) throw new InfraError(`Service ${name} didn't start`)
+      return handle
+    },
+    teardown,
+    removeNetwork() {
+      removing ??= (async () => {
+        if (!services.length) return
+        await teardown()
+        await removeServices({ containers: [], network }, engine).catch(() => {})
+      })()
+      return removing
+    },
+  }
+}
+
+/**
+ * `c.service(svc)`: the declared service's ready handle, starting the trial's sandbox first when
+ * it hasn't started.
+ */
+export async function serviceFor(a: Trial, svc: Service): Promise<ServiceHandle> {
+  const name = isObjectLike(svc) && typeof svc.name === 'string' ? svc.name : undefined
+  if (name === undefined || (svc as { kind?: unknown }).kind !== 'service') {
+    throw new UsageError(`c.service() takes a service from defineService (got ${got(svc)})`)
+  }
+  if (!a.spec.services.some((s) => s.name === name)) {
+    throw new UsageError(
+      `c.service("${name}"): the eval doesn't declare the service ${name}. Add it to services in defineEval or a group.`,
+    )
+  }
+  await a.start(`c.service("${name}")`)
+  if (!a.services) throw new InfraError(`Service ${name} didn't start`)
+  return a.services.handle(name)
+}
+
+function imageSource(svc: Service): ServiceImageSource {
+  if (svc.dockerfile !== undefined) {
+    return {
+      dockerfile: svc.dockerfile,
+      ...(svc.context !== undefined && { context: svc.context }),
+    }
+  }
+  return { image: svc.image }
+}
+
+function serviceEnv(svc: Service): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [name, value] of Object.entries(svc.env ?? {})) {
+    if (!isSecret(value)) {
+      env[name] = value
+      continue
+    }
+    const from = value.from ?? name
+    const real = heldSecret(from)?.value ?? process.env[from]
+    if (!real) {
+      if (value.optional) continue
+      throw new InfraError(
+        `Secret ${from === name ? name : `${name} (from ${from})`} for service ${svc.name} isn't set. Set it in the environment or .env.local.`,
+      )
+    }
+    registerSecret(real)
+    env[name] = real
+  }
+  return env
+}
+
+function serviceFiles(svc: Service): Record<string, string | Uint8Array> {
+  const files: Record<string, string | Uint8Array> = {}
+  for (const [path, value] of Object.entries(svc.files ?? {})) {
+    if (typeof value === 'string') {
+      files[path] = value
+      continue
+    }
+    if (!existsSync(value.path)) {
+      throw new InfraError(`${value.path} for service ${svc.name}'s ${path} doesn't exist.`)
+    }
+    files[path] = readFileSync(value.path)
+  }
+  return files
+}
+
+async function commandReady(
+  container: string,
+  command: string,
+  timeoutMs: number,
+  engine: Engine | undefined,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (!signal.aborted) {
+    const r = await serviceExec(container, command, { engine, signal }).catch(() => null)
+    if (r?.exitCode === 0) return true
+    if (Date.now() >= deadline) return false
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  return false
+}
+
+/** Retries a TCP connect from the sandbox for about 5s; needs bash for `/dev/tcp`. */
+export const reachScript = (host: string, port: number): string => {
+  const open = shellQuote(`exec 3<>/dev/tcp/${host}/${port}`)
+  return `for i in 1 2 3 4 5 6 7 8 9 10; do timeout 2 bash -c ${open} 2>/dev/null && exit 0; sleep 0.5; done; echo "no TCP connection" >&2; exit 1`
+}

@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import type { EngineEval, EngineRun } from '../engine/node.ts'
 import { NO_ENVIRONMENT } from '../environment.ts'
@@ -1242,6 +1242,13 @@ async function trialEvidence(
         mediaType: art.mediaType,
         ...(capture ? { capture } : {}),
       })
+    }
+  }
+  if (stagingRecord) {
+    const sidecar = stagingRecord.replace(/\.json$/, '.services')
+    for (const file of (await readdir(sidecar).catch(() => [])).sort()) {
+      const log = await readFile(join(sidecar, file), 'utf8').catch(() => null)
+      if (log !== null) out.add(`${dir}/services/${file}`, log)
     }
   }
   const snapshots = record?.snapshots

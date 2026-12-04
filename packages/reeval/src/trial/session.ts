@@ -626,6 +626,7 @@ export async function startSession(
   a.phases = brokerPhases(box, env.substitutions, spec.egress)
   if (a.signal.aborted) void box.destroy()
   a.signal.throwIfAborted()
+  await a.services?.attach(box, a.signal)
   a.report({ kind: 'sandbox-up' })
   await a.phases.start()
   if (env.substitutions.length) {
