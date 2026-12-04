@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/reeval"><img src="https://img.shields.io/npm/v/reeval.svg?style=flat-square" alt="npm version"></a>
   <a href="/LICENSE"><img src="https://img.shields.io/npm/l/reeval.svg?style=flat-square" alt="License"></a>
-  <a href="https://docs.reeval.ai/~docs-refresh/overview"><img src="https://img.shields.io/badge/docs-docs.reeval.ai-63D0BD?style=flat-square" alt="Docs"></a>
+  <a href="https://docs.reeval.ai/"><img src="https://img.shields.io/badge/docs-docs.reeval.ai-63D0BD?style=flat-square" alt="Docs"></a>
   <a href="https://x.com/reeval_ai"><img src="https://img.shields.io/badge/follow-%40reeval__ai-000000?style=flat-square&amp;logo=x&amp;logoColor=white" alt="Follow on X"></a>
 </p>
 
@@ -32,26 +32,26 @@ Each task is a `*.eval.ts` file in `evals/`, next to the tool it tests. Each run
 
 ## What you can find out
 
-- **[Whether a skill helps](https://docs.reeval.ai/~docs-refresh/recipes/measure-a-skill):** Run one task with and without the skill, and read the statistical lift.
-- **[Whether docs help](https://docs.reeval.ai/~docs-refresh/recipes/measure-your-docs):** Run one task with and without the docs, and read the effect.
-- **[Whether an MCP server helps](https://docs.reeval.ai/~docs-refresh/recipes/measure-mcp-servers):** Check that agents call the server's tools, and whether answers improve.
-- **[Whether agents can use an SDK or CLI](https://docs.reeval.ai/~docs-refresh/recipes/test-an-sdk):** Ask the agent to build with it, then run a hidden check.
-- **[Whether agents pick your product](https://docs.reeval.ai/~docs-refresh/recipes/test-recommendations):** Prompt for a final state without naming a tool, and judge what the agent picks.
-- **[Regressions before release](https://docs.reeval.ai/~docs-refresh/recipes/gate-pull-requests):** Fail a pull request when this run regresses against a past run.
+- **[Whether a skill helps](https://docs.reeval.ai/recipes/measure-a-skill):** Run one task with and without the skill, and read the statistical lift.
+- **[Whether docs help](https://docs.reeval.ai/recipes/measure-your-docs):** Run one task with and without the docs, and read the effect.
+- **[Whether an MCP server helps](https://docs.reeval.ai/recipes/measure-mcp-servers):** Check that agents call the server's tools, and whether answers improve.
+- **[Whether agents can use an SDK or CLI](https://docs.reeval.ai/recipes/test-an-sdk):** Ask the agent to build with it, then run a hidden check.
+- **[Whether agents pick your product](https://docs.reeval.ai/recipes/test-recommendations):** Prompt for a final state without naming a tool, and judge what the agent picks.
+- **[Regressions before release](https://docs.reeval.ai/recipes/gate-pull-requests):** Fail a pull request when this run regresses against a past run.
 
 ## Features
 
-- **[Real agents](https://docs.reeval.ai/~docs-refresh/configuration/agents):** An agent is an agent harness plus a model. The agent harness runs its own CLI with its own tools, skills and rules: Cursor, Claude Code, Codex, Antigravity, OpenCode, Goose, pi, fx or Grok Build. Each trial starts in a fresh [sandbox](https://docs.reeval.ai/~docs-refresh/configuration/sandboxes): Docker by default, or Podman, a macOS VM with Tart, Boat, Daytona or Vercel Sandbox.
-- **[Environments](https://docs.reeval.ai/~docs-refresh/configuration/environments):** `defineEnvironment()` sets what the agent starts with: files or a git repository at a pinned ref, setup commands, skills, MCP servers and rules. `.extend()` derives a variant from a baseline, so the two differ by one change.
-- **[Graders](https://docs.reeval.ai/~docs-refresh/evaluations/grading/graders):** A grader scores a trial's final state or trajectory. Deterministic graders such as `hasFile`, `succeeded`, `wrote`, `usedSkill` and `calledMcp` check files, commands and tool calls first, and `tokens`, `cost` and `withinLimits` cap what a trial spends. A [model grader](https://docs.reeval.ai/~docs-refresh/evaluations/grading/graders#grade-with-a-model), `judge()`, scores only what code can't decide. By default it reads the agent's last turn.
-- **[Trials and gates](https://docs.reeval.ai/~docs-refresh/evaluations/runs/gates):** `trials` runs each cell several times. A `gate` decides when a task fails: `allPass()` needs every trial to pass, `anyPass()` one, `passRate(rate)` a share, and `minLift()` a variant's lift over the baseline. Without a gate, a task only reports.
-- **[Compare](https://docs.reeval.ai/~docs-refresh/results/compare/lift):** `compare: { baseline, variants }` runs the same task on the baseline and on each variant. The statistical lift reads `helped` when a variant's pass rate is above the baseline's, `made it worse` when below, and `same` when equal. The 95% interval says whether the difference holds.
-- **[Secrets](https://docs.reeval.ai/~docs-refresh/configuration/environments/secrets):** Pass a key with `secret.fromEnv()` and the `hosts` it goes to. With `hosts`, the sandbox holds only a placeholder, and the egress gateway swaps in the real key on requests to those hosts. Without them, the sandbox gets the real value.
-- **[Record runs in Git](https://docs.reeval.ai/~docs-refresh/evaluations/runs/recording):** `reeval record` copies a run into the `.history` folder, to commit with the code. `reeval query` runs SQL over recorded runs, `reeval studio` opens the results viewer with each trajectory, diff and grade, and `reeval regrade` grades recorded trials again with today's graders.
+- **[Real agents](https://docs.reeval.ai/configuration/agents):** An agent is an agent harness plus a model. The agent harness runs its own CLI with its own tools, skills and rules: Cursor, Claude Code, Codex, Antigravity, OpenCode, Goose, pi, fx or Grok Build. Each trial starts in a fresh [sandbox](https://docs.reeval.ai/configuration/sandboxes): Docker by default, or Podman, a macOS VM with Tart, Boat, Daytona or Vercel Sandbox.
+- **[Environments](https://docs.reeval.ai/configuration/environments):** `defineEnvironment()` sets what the agent starts with: files or a git repository at a pinned ref, setup commands, skills, MCP servers and rules. `.extend()` derives a variant from a baseline, so the two differ by one change.
+- **[Graders](https://docs.reeval.ai/evaluations/grading/graders):** A grader scores a trial's final state or trajectory. Deterministic graders such as `hasFile`, `succeeded`, `wrote`, `usedSkill` and `calledMcp` check files, commands and tool calls first, and `tokens`, `cost` and `withinLimits` cap what a trial spends. A [model grader](https://docs.reeval.ai/evaluations/grading/graders#grade-with-a-model), `judge()`, scores only what code can't decide. By default it reads the agent's last turn.
+- **[Trials and gates](https://docs.reeval.ai/evaluations/runs/gates):** `trials` runs each cell several times. A `gate` decides when a task fails: `allPass()` needs every trial to pass, `anyPass()` one, `passRate(rate)` a share, and `minLift()` a variant's lift over the baseline. Without a gate, a task only reports.
+- **[Compare](https://docs.reeval.ai/results/compare/lift):** `compare: { baseline, variants }` runs the same task on the baseline and on each variant. The statistical lift reads `helped` when a variant's pass rate is above the baseline's, `made it worse` when below, and `same` when equal. The 95% interval says whether the difference holds.
+- **[Secrets](https://docs.reeval.ai/configuration/environments/secrets):** Pass a key with `secret.fromEnv()` and the `hosts` it goes to. With `hosts`, the sandbox holds only a placeholder, and the egress gateway swaps in the real key on requests to those hosts. Without them, the sandbox gets the real value.
+- **[Record runs in Git](https://docs.reeval.ai/evaluations/runs/recording):** `reeval record` copies a run into the `.history` folder, to commit with the code. `reeval query` runs SQL over recorded runs, `reeval studio` opens the results viewer with each trajectory, diff and grade, and `reeval regrade` grades recorded trials again with today's graders.
 
 ## Install
 
-To have your coding agent write the first task, paste this into your session, or point it at the [setup skill](skills/setup/SKILL.md). The [Quickstart](https://docs.reeval.ai/~docs-refresh/getting-started/quickstart) lists every requirement and explains each step.
+To have your coding agent write the first task, paste this into your session, or point it at the [setup skill](skills/setup/SKILL.md). The [Quickstart](https://docs.reeval.ai/getting-started/quickstart) lists every requirement and explains each step.
 
 ```text
 Add a reeval evaluation suite to this repository:
@@ -79,7 +79,7 @@ npx reeval run
 npx reeval studio
 ```
 
-`init` writes `evals/greet.eval.ts`. The agent gets one task in a fresh sandbox, two graders check the result, and the [environment](https://docs.reeval.ai/~docs-refresh/configuration/environments) sets the rules it starts with:
+`init` writes `evals/greet.eval.ts`. The agent gets one task in a fresh sandbox, two graders check the result, and the [environment](https://docs.reeval.ai/configuration/environments) sets the rules it starts with:
 
 ```ts title="evals/greet.eval.ts"
 import { defineEval } from 'reeval'
@@ -138,7 +138,7 @@ npx reeval doctor
 
 ## Examples
 
-The [Quickstart](https://docs.reeval.ai/~docs-refresh/getting-started/quickstart) has you create an unstyled page, then runs it with and without Anthropic's `brand-guidelines` skill. The baseline, `page`, has no skill. The variant, `brand-guidelines`, adds the one from `anthropics/skills`. Both arms get the same prompt and graders, four trials each.
+The [Quickstart](https://docs.reeval.ai/getting-started/quickstart) has you create an unstyled page, then runs it with and without Anthropic's `brand-guidelines` skill. The baseline, `page`, has no skill. The variant, `brand-guidelines`, adds the one from `anthropics/skills`. Both arms get the same prompt and graders, four trials each.
 
 ```ts title="evals/environments.ts"
 import { defineEnvironment } from 'reeval'
@@ -184,9 +184,9 @@ export default defineEval({
 })
 ```
 
-Run it with `npx reeval run brand`. The variant reads `helped` when its pass rate is above the baseline's and `made it worse` when below. The 95% interval says whether that difference holds. If zero is inside it, or the sample is small, the variant also gets a `too-few-trials` remark ([statistics](https://docs.reeval.ai/~docs-refresh/reference/statistics)).
+Run it with `npx reeval run brand`. The variant reads `helped` when its pass rate is above the baseline's and `made it worse` when below. The 95% interval says whether that difference holds. If zero is inside it, or the sample is small, the variant also gets a `too-few-trials` remark ([statistics](https://docs.reeval.ai/reference/statistics)).
 
-Explore [`examples/`](examples) for 81 `with-*` projects. Most run on a fake agent with no keys or Docker.
+Explore [`examples/`](examples) for ~80 `with-*` projects. Most run on a fake agent with no keys or Docker.
 
 ## Run in CI
 
@@ -200,7 +200,7 @@ Explore [`examples/`](examples) for 81 `with-*` projects. Most run on a fake age
 
 ## Documentation
 
-Read the [docs](https://docs.reeval.ai/~docs-refresh/overview) to learn more about writing tasks and graders, choosing agents, environments, and sandboxes, running in CI, and reading results and trajectories.
+Read the [docs](https://docs.reeval.ai/) to learn more about writing tasks and graders, choosing agents, environments, and sandboxes, running in CI, and reading results and trajectories.
 
 ## License
 
