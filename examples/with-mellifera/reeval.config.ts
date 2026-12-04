@@ -1,8 +1,8 @@
 import { defineConfig, defineEnvironment } from 'reeval'
 import { fakeAgent, pi } from 'reeval/agent'
 import { openrouter } from 'reeval/gateway'
+import { mellifera } from 'reeval/internal/mellifera'
 import { fakeSandbox } from 'reeval/sandbox'
-import { mellifera } from 'reeval/sandbox/mellifera'
 import { profiles } from '../profiles.ts'
 
 /** Cheapest current tool-capable OpenRouter model pi accepts (RM-D22). */
@@ -19,14 +19,14 @@ export default defineConfig(({ hostEnv }) => {
 
   const melliferaProfiles = melliferaReady
     ? Object.fromEntries(
-        KINDS.flatMap((size) => [
+        KINDS.flatMap((kind) => [
           [
-            size,
+            kind,
             {
               tags: ['demo'],
               defaults: {
                 agents: piOpenRouter,
-                sandbox: mellifera({ size }),
+                sandbox: mellifera({ kind }),
                 egress: 'allow-all' as const,
                 runs: 6,
               },
@@ -34,13 +34,13 @@ export default defineConfig(({ hostEnv }) => {
             },
           ],
           [
-            `heartbeat-${size}`,
+            `heartbeat-${kind}`,
             {
               tags: ['heartbeat'],
               defaults: {
                 agents: piOpenRouter,
-                environments: defineEnvironment(size, {
-                  sandbox: mellifera({ size }),
+                environments: defineEnvironment(kind, {
+                  sandbox: mellifera({ kind }),
                   egress: 'allow-all',
                   setup: ['sleep 240'],
                 }),

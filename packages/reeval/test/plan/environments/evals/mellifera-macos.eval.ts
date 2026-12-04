@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineEnvironment, defineEval } from 'reeval'
-import { createMellifera } from 'reeval/sandbox/mellifera'
+import { createMellifera } from 'reeval/internal/mellifera'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const mellifera = createMellifera({
@@ -10,7 +10,7 @@ const mellifera = createMellifera({
 })
 
 const macos = defineEnvironment('macos', {
-  sandbox: mellifera({ size: 'macos-self-hosted' }),
+  sandbox: mellifera({ kind: 'macos-self-hosted' }),
   egress: 'allow-all',
 })
 

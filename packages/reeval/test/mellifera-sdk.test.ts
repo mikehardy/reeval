@@ -296,6 +296,7 @@ describe('mellifera pool client', () => {
       requesterKeyFingerprint: 'requester-fp',
     })
     assert.equal(Object.hasOwn(harness.calls[0]?.body ?? {}, 'waitMs'), false)
+    assert.equal(Object.hasOwn(harness.calls[0]?.body ?? {}, 'requires'), false)
     assert.deepEqual(
       harness.calls.map((call) => `${call.method} ${call.path}`),
       [
@@ -327,6 +328,21 @@ describe('mellifera pool client', () => {
     })
     assert.equal(harness.calls.length, beforeConnect)
     assertAuth(harness.calls)
+  })
+
+  test('reserve passes requires through on the wait body', async (t) => {
+    const harness = boot(t)
+    const reservation = await reserve(harness.client, {
+      ...reserveInput,
+      requires: { arch: 'arm64', size: 'M', xcode: ['16.2'] },
+    })
+    harness.hold(reservation)
+    assert.deepEqual(harness.calls[0]?.body, {
+      kinds: ['linux-self-hosted'],
+      ttlMs: 60_000,
+      requesterKeyFingerprint: 'requester-fp',
+      requires: { arch: 'arm64', size: 'M', xcode: ['16.2'] },
+    })
   })
 
   test('an explicit deadline is sent as waitMs', async (t) => {

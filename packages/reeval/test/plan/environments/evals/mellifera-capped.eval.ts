@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineEnvironment, defineEval } from 'reeval'
-import { createMellifera } from 'reeval/sandbox/mellifera'
+import { createMellifera } from 'reeval/internal/mellifera'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const mellifera = createMellifera({
@@ -10,7 +10,7 @@ const mellifera = createMellifera({
 })
 
 const capped = defineEnvironment('capped', {
-  sandbox: mellifera({ size: 'linux-self-hosted', maxConcurrent: 6 }),
+  sandbox: mellifera({ kind: 'linux-self-hosted', maxConcurrent: 6 }),
   egress: 'allow-all',
 })
 

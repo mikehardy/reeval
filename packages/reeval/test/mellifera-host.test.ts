@@ -11,6 +11,12 @@ import { after, before, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { missingCredentials, resolveConfig } from '../src/config.ts'
 import { UsageError } from '../src/errors.ts'
+import {
+  createMellifera,
+  MELLIFERA_API_KEY,
+  MELLIFERA_BASE_URL,
+  MELLIFERA_KNOWN_HOSTS,
+} from '../src/internal-mellifera.ts'
 import { sandboxKind } from '../src/sandbox/kinds.ts'
 import {
   ensureMelliferaKnownHosts,
@@ -31,12 +37,6 @@ import {
   looksLikeKeyEnvelope,
 } from '../src/sandbox/mellifera-sdk/key-envelope.ts'
 import { newKey } from '../src/sandbox/ssh-pool.ts'
-import {
-  createMellifera,
-  MELLIFERA_API_KEY,
-  MELLIFERA_BASE_URL,
-  MELLIFERA_KNOWN_HOSTS,
-} from '../src/sandbox-mellifera.ts'
 
 const REQUESTER_KEY_WORKER = 'REEVAL_MELLIFERA_REQUESTER_KEY_WORKER'
 const REQUESTER_KEY_WORKER_CACHE = 'REEVAL_MELLIFERA_REQUESTER_KEY_WORKER_CACHE'
@@ -133,7 +133,7 @@ if (!process.env[REQUESTER_KEY_WORKER])
       assert.equal(material.envelope, true)
 
       const mellifera = createMellifera()
-      const sandbox = mellifera({ size: 'linux-self-hosted' })
+      const sandbox = mellifera({ kind: 'linux-self-hosted' })
       assert.equal(sandbox.knownHosts.path, join(melliferaCacheDir(FED), 'bastion_known_hosts'))
       assert.equal(sandbox.requesterKey.path, join(melliferaCacheDir(FED), 'id_ed25519'))
       assert.equal(isMelliferaCachePath(sandbox.knownHosts.path), true)
@@ -144,6 +144,18 @@ if (!process.env[REQUESTER_KEY_WORKER])
       )
     })
 
+    test('mellifera({ kind, requires }) maps kind to descriptor.size and keeps requires', () => {
+      delete process.env[MELLIFERA_API_KEY]
+      const mellifera = createMellifera()
+      const sandbox = mellifera({
+        kind: 'macos-self-hosted',
+        requires: { arch: 'arm64', xcode: ['16.2'], size: 'L' },
+      })
+      assert.equal(sandbox.kind, 'mellifera')
+      assert.equal(sandbox.size, 'macos-self-hosted')
+      assert.deepEqual(sandbox.requires, { arch: 'arm64', xcode: ['16.2'], size: 'L' })
+    })
+
     test('mellifera() without a key returns a deferred descriptor and lists the credential', () => {
       delete process.env[MELLIFERA_API_KEY]
       delete process.env[MELLIFERA_BASE_URL]
@@ -151,8 +163,9 @@ if (!process.env[REQUESTER_KEY_WORKER])
       delete process.env.MELLIFERA_REQUESTER_KEY
 
       const mellifera = createMellifera()
-      const sandbox = mellifera({ size: 'linux-self-hosted' })
+      const sandbox = mellifera({ kind: 'linux-self-hosted' })
       assert.equal(sandbox.kind, 'mellifera')
+      assert.equal(sandbox.size, 'linux-self-hosted')
       assert.equal(sandbox.apiKey.from, MELLIFERA_API_KEY)
       assert.equal(
         sandbox.knownHosts.path,
@@ -216,7 +229,7 @@ if (!process.env[REQUESTER_KEY_WORKER])
       assert.equal(isMelliferaCachePath(file.path), false)
 
       const mellifera = createMellifera()
-      const sandbox = mellifera({ size: 'linux-self-hosted' })
+      const sandbox = mellifera({ kind: 'linux-self-hosted' })
       assert.equal(sandbox.knownHosts.path, known)
       assert.equal(sandbox.requesterKey.path, join(melliferaCacheDir(FED), 'id_ed25519'))
     })

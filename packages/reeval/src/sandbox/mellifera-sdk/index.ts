@@ -43,10 +43,20 @@ export type MelliferaClientOptions = {
   onRenew?: (renewed: Renewed) => void
 }
 
+export type ReserveRequires = {
+  arch?: 'arm64' | 'x86_64'
+  os?: string
+  image?: string
+  size?: 'S' | 'M' | 'L'
+  xcode?: string[]
+}
+
 export type ReserveInput = {
   kinds: readonly string[]
   ttlMs: number
   requesterKeyFingerprint: string
+  /** Soft placement filters; sent as `requires` on `POST /v1/pool/waits` when set. */
+  requires?: ReserveRequires
   /**
    * Admission deadline, sent as `waitMs` only when set. A short one fail-fasts
    * while admission still expects the default window, so the default omits it.
@@ -174,6 +184,9 @@ export async function reserve(client: MelliferaClient, input: ReserveInput): Pro
     kinds: [...input.kinds],
     ttlMs: input.ttlMs,
     requesterKeyFingerprint: input.requesterKeyFingerprint,
+  }
+  if (input.requires && Object.keys(input.requires).length > 0) {
+    body.requires = { ...input.requires }
   }
   if (typeof input.waitMs === 'number') body.waitMs = input.waitMs
   // Shared with check-in and claim so a waitMs deadline covers the limit wait too.

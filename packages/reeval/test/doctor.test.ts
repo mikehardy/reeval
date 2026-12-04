@@ -171,14 +171,14 @@ export default defineConfig({
       requester_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nprobe\n',
       'reeval.config.ts': `import { defineConfig } from 'reeval'
 import { fakeAgent } from 'reeval/agent'
-import { createMellifera } from 'reeval/sandbox/mellifera'
+import { createMellifera } from 'reeval/internal/mellifera'
 const mellifera = createMellifera({
   knownHosts: { kind: 'file', path: './known_hosts' },
   requesterKey: { kind: 'file', path: './requester_key' },
 })
 export default defineConfig({
   agents: fakeAgent(),
-  sandbox: mellifera({ size: 'linux-self-hosted' }),
+  sandbox: mellifera({ kind: 'linux-self-hosted' }),
   egress: 'allow-all',
 })
 `,

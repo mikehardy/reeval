@@ -13,6 +13,7 @@ import { createServer } from 'node:http'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
+import { mellifera } from '../src/internal-mellifera.ts'
 import { cloud } from '../src/internal-vm.ts'
 import { runLabels, runPrefix } from '../src/sandbox/boat.ts'
 import { CLOUD_PREFIX, VM_TOKEN, VM_URL } from '../src/sandbox/cloud.ts'
@@ -32,7 +33,6 @@ import {
   setVercelFetch,
   vercelRunPrefix,
 } from '../src/sandbox/vercel.ts'
-import { mellifera } from '../src/sandbox-mellifera.ts'
 import { openSpan, type SpanInput, setLocalSpanSink, withTrialSpan } from '../src/trace/spans.ts'
 import { parseProbe, probeScript } from '../src/trial/serve.ts'
 import { type FakeBoat, fakeBoat } from './support/boat.ts'
@@ -251,7 +251,7 @@ const BACKENDS: Record<MachineKind, Backend> = {
         else process.env[name] = value
       }
     },
-    descriptor: () => mellifera({ size: 'linux-self-hosted' }),
+    descriptor: () => mellifera({ kind: 'linux-self-hosted' }),
     machines: (runId) => {
       const tracked = new Set(liveRunGrants(runId))
       return (melliferaApi?.live() ?? []).filter((id) => tracked.has(id))

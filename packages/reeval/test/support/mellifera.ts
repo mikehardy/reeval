@@ -6,13 +6,13 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { newKey } from '../../src/sandbox/ssh-pool.ts'
 import {
   MELLIFERA_API_KEY,
   MELLIFERA_BASE_URL,
   MELLIFERA_KNOWN_HOSTS,
   MELLIFERA_REQUESTER_KEY,
-} from '../../src/sandbox-mellifera.ts'
+} from '../../src/internal-mellifera.ts'
+import { newKey } from '../../src/sandbox/ssh-pool.ts'
 import { type SshVm, startSshVm } from './ssh-vm.ts'
 
 type Grant = {

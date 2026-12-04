@@ -62,8 +62,9 @@ describe('sandbox kinds', () => {
   })
 
   test('each kind names its helpers, and messages list every one but the internal kinds', () => {
-    assert.equal(sandboxHelpers(), 'docker(), podman(), fakeSandbox(), host(), tart() or mellifera()')
+    assert.equal(sandboxHelpers(), 'docker(), podman(), fakeSandbox(), host() or tart()')
     assert.equal(SANDBOX_KINDS.cloud.internal, true)
+    assert.equal(SANDBOX_KINDS.mellifera.internal, true)
     assert.equal(SANDBOX_KINDS.boat.internal, true, 'boat() is a provider')
     assert.equal(SANDBOX_KINDS.daytona.internal, true, 'daytona() is a provider')
     assert.equal(SANDBOX_KINDS.vercel.internal, true, 'vercel() is a provider')
@@ -215,7 +216,7 @@ describe('which sandbox a real harness runs in', () => {
   test('the fake sandbox names what it lacks and the sandbox that has it', () => {
     assert.equal(
       agentSandboxProblem(AGENTS.cursor, fakeSandbox()),
-      "The Cursor harness can't run in the fake sandbox, which has no harness session and can't keep CURSOR_API_KEY out of it: set sandbox: docker(), tart() or mellifera() (or host() without key brokering) for this eval, or use fakeAgent() with fakeSandbox()",
+      "The Cursor harness can't run in the fake sandbox, which has no harness session and can't keep CURSOR_API_KEY out of it: set sandbox: docker() or tart() (or host() without key brokering) for this eval, or use fakeAgent() with fakeSandbox()",
     )
   })
 

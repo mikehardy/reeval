@@ -140,6 +140,7 @@ const MELLIFERA_EGRESS: EgressCapabilities = { enforce: 'none', record: true, sw
 export const MELLIFERA_MACHINE: MachineProvider<MelliferaSandboxDescriptor> = {
   kind: 'mellifera',
   helpers: ['mellifera'],
+  internal: true,
   os: 'linux',
   platform: (s) => (s.size === 'macos-self-hosted' ? 'darwin' : 'linux'),
   capabilities: { egress: MELLIFERA_EGRESS, processTable: true, listeners: 'proc' },
@@ -159,6 +160,7 @@ export const MELLIFERA_MACHINE: MachineProvider<MelliferaSandboxDescriptor> = {
         s.apiKey.from,
         s.baseUrl.from,
         s.size,
+        s.requires ?? null,
         s.knownHosts.path,
         s.requesterKey.path,
         Boolean((s as { reuse?: boolean }).reuse),

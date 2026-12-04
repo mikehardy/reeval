@@ -1,4 +1,4 @@
-// `reeval/sandbox/mellifera`: Mellifera pool grants as sandboxes.
+// `reeval/internal/mellifera`: Mellifera pool grants as sandboxes, not part of reeval's public API.
 import {
   type CreateMelliferaOptions,
   checkCreateMelliferaOptions,
@@ -17,10 +17,13 @@ import {
 import { hostEnv } from './secrets-file.ts'
 import type { MelliferaSandboxDescriptor } from './types.ts'
 
+/** @internal */
 export type { CreateMelliferaOptions, MelliferaOptions } from './contract/mellifera.ts'
+/** @internal */
 export type {
   MelliferaApiKey,
   MelliferaMachineKind,
+  MelliferaRequires,
   MelliferaSandboxDescriptor,
 } from './types.ts'
 
@@ -37,11 +40,16 @@ const isOptions = (value: unknown) =>
  * with the bearer key and core origin, and `knownHosts` / `requesterKey` name the bastion
  * known-hosts file and requester private key the grant's `connectUrl` expects.
  *
+ * Authenticate with a **service** `mlf1` key against the **global-only** socketless wait API.
+ * Minted service keys default to a concurrent grant cap of **32**. Needs `egress: 'allow-all'`.
+ *
  * Descriptor creation is pure when the key is unset: it does not throw and does not create
  * cache directories. An `mlf1` envelope in `apiKey` supplies the core origin and CA pins when
  * `baseUrl` is unset. When `knownHosts` / `requesterKey` (and their env defaults) are unset,
  * prepare opens a session that fills trust's bastion known hosts and a generated ed25519
  * requester key under the host cache (or materializes deferred auto paths once the key is set).
+ *
+ * @internal Not part of reeval's public API; it may change or go away in any release.
  */
 export function createMellifera(
   options: CreateMelliferaOptions = {},
@@ -72,6 +80,9 @@ export function createMellifera(
       cacheKey = 'unused'
     }
     const baseDir = callerDir() ?? process.cwd()
+    // Authoring `kind` → descriptor `size` (sandbox `kind` is the discriminator; machine.size
+    // keeps the pool kind string on the record).
+    const { kind: poolKind, ...rest } = structuredClone(sandbox)
     return {
       kind: 'mellifera',
       apiKey,
@@ -91,14 +102,18 @@ export function createMellifera(
         baseDir,
       }),
       trialsPerMachine: 1,
-      ...structuredClone(sandbox),
+      size: poolKind,
+      ...rest,
     }
   }
 }
 
 /**
- * One Mellifera grant per trial. The agent, setup steps and checks reach the guest over the
- * bastion `connectUrl` with the requester key and known-hosts file; credentials stay on the host
- * behind the egress gateway. Needs `egress: 'allow-all'`.
+ * One Mellifera grant per trial. Pass `kind` (one of the pool kinds) and optional `requires`
+ * (`arch`, `os`, `image`, `size` S|M|L, `xcode`) for wait filters. The agent, setup steps and
+ * checks reach the guest over the bastion `connectUrl` with the requester key and known-hosts
+ * file; credentials stay on the host behind the egress gateway. Needs `egress: 'allow-all'`.
+ *
+ * @internal Not part of reeval's public API; it may change or go away in any release.
  */
 export const mellifera = createMellifera()

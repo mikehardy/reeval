@@ -1623,36 +1623,6 @@ export type CloudMachineSize = 'small' | 'medium' | 'large' | 'xlarge'
  *
  * @internal Not part of reeval's public API.
  */
-/** A Mellifera pool machine kind, as `resources.machine.size` names it. */
-export type MelliferaMachineKind =
-  | 'macos-self-hosted'
-  | 'linux-self-hosted'
-  | 'linux-nested-virt-self-hosted'
-/** The host variable holding a Mellifera bearer key, made by `secret.fromEnv`. */
-export type MelliferaApiKey = { kind: 'secret'; from: string }
-/** A self-hosted Mellifera grant per trial, made by `mellifera()` from `reeval/sandbox/mellifera`. */
-export type MelliferaSandboxDescriptor = {
-  kind: 'mellifera'
-  /** Cell id; defaults to `mellifera`. */
-  id?: string
-  /** The host variable with the Mellifera bearer key, read on the host only. */
-  apiKey: MelliferaApiKey
-  /** The host variable with the Mellifera core origin, read on the host only. */
-  baseUrl: MelliferaApiKey
-  /** The bastion host key file `ssh` checks for the grant's `connectUrl`. */
-  knownHosts: HostFile
-  /** The requester private key file the bastion accepts for the grant. */
-  requesterKey: HostFile
-  /** The pool kind for the grant. */
-  size: MelliferaMachineKind
-  /** The most trials on Mellifera at once, across the run. */
-  maxConcurrent?: number
-  /**
-   * The trials one machine runs at once. Default 1; Mellifera grants one trial per machine
-   * today.
-   */
-  trialsPerMachine?: number
-}
 export type CloudSandboxDescriptor = {
   kind: 'cloud'
   /**
@@ -1700,6 +1670,68 @@ export type CloudSandboxDescriptor = {
   /**
    * The trials one machine runs at once, each in a container of its own, as
    * `boat({ trialsPerMachine })` does. Default 1.
+   */
+  trialsPerMachine?: number
+}
+/**
+ * A Mellifera pool machine kind (`mellifera({ kind })`). Recorded as `resources.machine.size`.
+ *
+ * @internal Not part of reeval's public API: import from `reeval/internal/mellifera`.
+ */
+export type MelliferaMachineKind =
+  | 'macos-self-hosted'
+  | 'linux-self-hosted'
+  | 'linux-nested-virt-self-hosted'
+/** The host variable holding a Mellifera bearer key, made by `secret.fromEnv`. @internal */
+export type MelliferaApiKey = { kind: 'secret'; from: string }
+/**
+ * Soft placement filters for `POST /v1/pool/waits` `requires` (`mellifera({ requires })`).
+ *
+ * @internal Not part of reeval's public API: import from `reeval/internal/mellifera`.
+ */
+export type MelliferaRequires = {
+  /** Guest CPU architecture. */
+  arch?: 'arm64' | 'x86_64'
+  /** Guest OS filter the core understands. */
+  os?: string
+  /** Guest image filter the core understands. */
+  image?: string
+  /** Relative machine size class on the pool unit. */
+  size?: 'S' | 'M' | 'L'
+  /** Acceptable Xcode versions (macOS kinds). */
+  xcode?: string[]
+}
+/**
+ * A self-hosted Mellifera grant per trial, made by `mellifera()` from `reeval/internal/mellifera`.
+ * Authoring uses `mellifera({ kind })`; the descriptor stores that pool kind as `size` because
+ * sandbox `kind` is the discriminator `"mellifera"`, and `resources.machine.size` keeps the string.
+ *
+ * @internal Not part of reeval's public API.
+ */
+export type MelliferaSandboxDescriptor = {
+  kind: 'mellifera'
+  /** Cell id; defaults to `mellifera`. */
+  id?: string
+  /** The host variable with the Mellifera bearer key, read on the host only. */
+  apiKey: MelliferaApiKey
+  /** The host variable with the Mellifera core origin, read on the host only. */
+  baseUrl: MelliferaApiKey
+  /** The bastion host key file `ssh` checks for the grant's `connectUrl`. */
+  knownHosts: HostFile
+  /** The requester private key file the bastion accepts for the grant. */
+  requesterKey: HostFile
+  /**
+   * Pool kind for the grant (`mellifera({ kind })`). Named `size` on the descriptor so it feeds
+   * `resources.machine.size`; sandbox `kind` is already the discriminator.
+   */
+  size: MelliferaMachineKind
+  /** Soft placement filters passed through to `POST /v1/pool/waits` `requires`. */
+  requires?: MelliferaRequires
+  /** The most trials on Mellifera at once, across the run. */
+  maxConcurrent?: number
+  /**
+   * The trials one machine runs at once. Default 1; Mellifera grants one trial per machine
+   * today.
    */
   trialsPerMachine?: number
 }

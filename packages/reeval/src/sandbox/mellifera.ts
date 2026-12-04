@@ -198,6 +198,7 @@ export const openMelliferaPool: OpenPool<MelliferaSandboxDescriptor> = async (sa
       try {
         reservation = await reserve(client, {
           kinds: [sandbox.size],
+          ...(sandbox.requires ? { requires: sandbox.requires } : {}),
           ttlMs: ttlSeconds * 1000 + TTL_MARGIN_S * 1000,
           requesterKeyFingerprint: fingerprint,
           heartbeat: false,
@@ -619,8 +620,8 @@ export async function probeMelliferaAccount(
     return [
       {
         status: 'fail',
-        summary: `Mellifera at ${material.baseUrl} does not know size '${sandbox.size}'`,
-        fix: `set mellifera({ size }) to a kind this core offers`,
+        summary: `Mellifera at ${material.baseUrl} does not know kind '${sandbox.size}'`,
+        fix: `set mellifera({ kind }) to a kind this core offers`,
       },
     ]
   } else if (waitCode === 'role-denied') {
@@ -660,7 +661,7 @@ export async function probeMelliferaAccount(
   return [
     {
       status: 'ok',
-      summary: `Mellifera at ${material.baseUrl} accepts ${keyName} as role ${role}${capText}; size '${sandbox.size}' is usable on the wait API`,
+      summary: `Mellifera at ${material.baseUrl} accepts ${keyName} as role ${role}${capText}; kind '${sandbox.size}' is usable on the wait API`,
     },
   ]
 }
@@ -671,7 +672,10 @@ export const melliferaDoctor = async (
 ): Promise<Check[]> => {
   const accounts = new Map<string, MelliferaSandboxDescriptor>()
   for (const sandbox of sandboxes) {
-    accounts.set(`${sandbox.apiKey.from}\0${sandbox.baseUrl.from}\0${sandbox.size}`, sandbox)
+    accounts.set(
+      `${sandbox.apiKey.from}\0${sandbox.baseUrl.from}\0${sandbox.size}\0${JSON.stringify(sandbox.requires ?? null)}`,
+      sandbox,
+    )
   }
   if (!accounts.size) return []
   const missing = await ctx.deps.missingSshTool()

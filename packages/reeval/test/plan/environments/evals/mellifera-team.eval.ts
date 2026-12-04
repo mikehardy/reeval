@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineEnvironment, defineEval } from 'reeval'
-import { createMellifera } from 'reeval/sandbox/mellifera'
+import { createMellifera } from 'reeval/internal/mellifera'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const team = defineEnvironment('team', {
@@ -9,7 +9,7 @@ const team = defineEnvironment('team', {
     knownHosts: { kind: 'file', path: join(here, 'known_hosts') },
     requesterKey: { kind: 'file', path: join(here, 'requester_key') },
     apiKey: { kind: 'secret', from: 'TEAM_MELLIFERA_API_KEY' },
-  })({ size: 'linux-self-hosted' }),
+  })({ kind: 'linux-self-hosted' }),
   egress: 'allow-all',
 })
 

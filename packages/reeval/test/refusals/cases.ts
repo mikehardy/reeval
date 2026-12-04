@@ -60,6 +60,7 @@ import {
 import { defineGrader } from '../../src/grade/define.ts'
 import { judge } from '../../src/grade/judge-grader.ts'
 import { refusedMcp } from '../../src/harness/agents.ts'
+import { createMellifera } from '../../src/internal-mellifera.ts'
 import { cloud } from '../../src/internal-vm.ts'
 import { judgeRoute } from '../../src/judge/index.ts'
 import { checkHarnesses, checkOptions } from '../../src/options.ts'
@@ -70,7 +71,6 @@ import { vercel } from '../../src/provider-vercel.ts'
 import { PrepareError } from '../../src/sandbox/provider.ts'
 import { missingImagesMessage, pullSpaceMessage } from '../../src/sandbox/tart-images.ts'
 import { docker, fakeSandbox, podman, tart } from '../../src/sandbox.ts'
-import { createMellifera } from '../../src/sandbox-mellifera.ts'
 import { readSecretsFile } from '../../src/secrets-file.ts'
 import { defineSuite } from '../../src/suite.ts'
 import { checkTraitKeys, traitFilters, traitFlags } from '../../src/traits.ts'
@@ -950,7 +950,7 @@ export const CASES: Record<string, Case[]> = {
           sandbox: createMellifera({
             knownHosts: { kind: 'file', path: '/dev/null' },
             requesterKey: { kind: 'file', path: '/dev/null' },
-          })({ size: 'linux-self-hosted' }),
+          })({ kind: 'linux-self-hosted' }),
         },
       ),
     ],
@@ -963,7 +963,7 @@ export const CASES: Record<string, Case[]> = {
           sandbox: createMellifera({
             knownHosts: { kind: 'file', path: '/dev/null' },
             requesterKey: { kind: 'file', path: '/dev/null' },
-          })({ size: 'linux-self-hosted' }),
+          })({ kind: 'linux-self-hosted' }),
           egress: 'deny-all',
         },
       ),
@@ -1114,6 +1114,56 @@ export const CASES: Record<string, Case[]> = {
         agents: cursor({ model: 'composer-2.5' }),
         egress: 'deny-all',
       }),
+    ],
+    [
+      'mellifera() kind unknown',
+      any(
+        createMellifera({
+          knownHosts: { kind: 'file', path: '/dev/null' },
+          requesterKey: { kind: 'file', path: '/dev/null' },
+        }),
+        { kind: 'huge' },
+      ),
+    ],
+    [
+      'mellifera() size, the old option name',
+      any(
+        createMellifera({
+          knownHosts: { kind: 'file', path: '/dev/null' },
+          requesterKey: { kind: 'file', path: '/dev/null' },
+        }),
+        { size: 'linux-self-hosted' },
+      ),
+    ],
+    [
+      'mellifera() floors',
+      any(
+        createMellifera({
+          knownHosts: { kind: 'file', path: '/dev/null' },
+          requesterKey: { kind: 'file', path: '/dev/null' },
+        }),
+        { kind: 'linux-self-hosted', floors: ['linux-self-hosted'] },
+      ),
+    ],
+    [
+      'mellifera() kinds list',
+      any(
+        createMellifera({
+          knownHosts: { kind: 'file', path: '/dev/null' },
+          requesterKey: { kind: 'file', path: '/dev/null' },
+        }),
+        { kind: 'linux-self-hosted', kinds: ['linux-self-hosted'] },
+      ),
+    ],
+    [
+      'mellifera() requires.arch unknown',
+      any(
+        createMellifera({
+          knownHosts: { kind: 'file', path: '/dev/null' },
+          requesterKey: { kind: 'file', path: '/dev/null' },
+        }),
+        { kind: 'linux-self-hosted', requires: { arch: 'riscv' } },
+      ),
     ],
     [
       'cursor on cloud()',
