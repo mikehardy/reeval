@@ -78,7 +78,7 @@ import {
   SANDBOX_USER,
 } from '../src/image.ts'
 import { pullLayer, registryRef } from '../src/registry.ts'
-import { memorySwap } from '../src/session.ts'
+import { isServiceNetwork, memorySwap } from '../src/session.ts'
 import { type DockerCommand, onDockerCommand, traceDocker } from '../src/trace.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -317,6 +317,18 @@ test('--memory-swap is memory plus swap: as much again by default, memory alone 
   assert.equal(memorySwap({ memory: '1.5g' }), '3g')
   assert.equal(memorySwap({ memory: 1000, swap: 24 }), '1k')
   assert.equal(memorySwap({ memory: 1000 }), '2000')
+})
+
+test("a service network is internal and reeval-managed in Docker's and Podman's inspect JSON", () => {
+  const managed = { 'ai.reeval.managed': 'true' }
+  assert.equal(isServiceNetwork({ Internal: true, Labels: managed }), true, 'Docker')
+  assert.equal(isServiceNetwork({ internal: true, labels: managed }), true, 'Podman')
+  assert.equal(isServiceNetwork({ Internal: false, Labels: managed }), false)
+  assert.equal(isServiceNetwork({ internal: false, labels: managed }), false)
+  assert.equal(isServiceNetwork({ Internal: true, Labels: null }), false)
+  assert.equal(isServiceNetwork({ internal: true, labels: {} }), false)
+  assert.equal(isServiceNetwork({ internal: true }), false)
+  assert.equal(isServiceNetwork({}), false)
 })
 
 describe('request transformations', () => {

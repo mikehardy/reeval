@@ -227,6 +227,11 @@ export type DockerSession = HarnessV1NetworkSandboxSession & {
    * networks, which `allow-all` and `proxy` both leave to it.
    */
   setEgress?(o: { policy: NetworkPolicy; direct: boolean; phase: string }): Promise<void>
+  /**
+   * A local container's: connects it to `network`, an internal network reeval made, which policy
+   * switches never detach. Throws for any other network.
+   */
+  joinServiceNetwork?(network: string): Promise<void>
   /** Processes the kernel killed at the memory limit so far; `null` when Docker can't say. */
   oomKills(): Promise<number | null>
   /**
@@ -413,6 +418,18 @@ async function networkMode(id: string, engine?: Engine): Promise<string> {
   return r?.exitCode === 0 ? r.stdout.toString('utf8').trim() || 'unknown' : 'unknown'
 }
 
+/** Whether `network inspect --format '{{json .}}'` output, Docker's or Podman's, is an internal reeval-managed network. */
+export function isServiceNetwork(inspected: {
+  Internal?: boolean
+  internal?: boolean
+  Labels?: Record<string, string> | null
+  labels?: Record<string, string> | null
+}): boolean {
+  const internal = inspected.Internal ?? inspected.internal
+  const labels = inspected.Labels ?? inspected.labels
+  return internal === true && labels?.[LABEL.managed] === 'true'
+}
+
 /**
  * A harness sandbox session backed by one local Docker container. Commands and file I/O go
  * through `docker exec`. With the egress gateway, ports are reached through its tunnel whatever
@@ -501,6 +518,8 @@ export async function createDockerSession(options: SessionOptions): Promise<Dock
   const direct = (policy: NetworkPolicy) => directNow && !isRestricted(policy)
   // Networks the container was detached from, to reattach if the policy opens up again.
   let detached: string[] = []
+  // Service networks: internal, so they give no route out, and kept through every policy.
+  const exempt = new Set<string>()
   /**
    * Its networks, or a throw when it has a route out that no disconnect can take away: the host's
    * network (Docker lists it as one, Podman as a mode) or rootless Podman's slirp4netns or pasta.
@@ -518,7 +537,26 @@ export async function createDockerSession(options: SessionOptions): Promise<Dock
         { network: true },
       )
     }
-    return networks
+    return networks.filter((n) => !exempt.has(n))
+  }
+  const joinServiceNetwork = async (network: string) => {
+    const r = await docker(['network', 'inspect', '--format', '{{json .}}', network], { engine })
+    if (r.exitCode !== 0) {
+      throw new Error(`Can't join service network ${network}: ${r.stderr.trim()}`)
+    }
+    if (!isServiceNetwork(JSON.parse(r.stdout.toString('utf8')))) {
+      throw new Error(
+        `Refusing to join ${network}: a service network must be internal and labeled ${LABEL.managed}=true, or it would give the sandbox a route out around the egress policy`,
+      )
+    }
+    // Exempt before connecting, so a policy switch meanwhile doesn't detach it.
+    exempt.add(network)
+    try {
+      await dockerOk(['network', 'connect', network, id], { engine })
+    } catch (error) {
+      exempt.delete(network)
+      throw error
+    }
   }
   const attach = async (policy: NetworkPolicy) => {
     if (!direct(policy) && detached.length === 0) {
@@ -843,6 +881,7 @@ export async function createDockerSession(options: SessionOptions): Promise<Dock
     ...brokering,
     ...substituting,
     oomKills: () => oomKills(id, engine, execUser(options)),
+    joinServiceNetwork,
     run,
     runPrivileged,
     spawnPrivileged,

@@ -123,6 +123,18 @@ describe('the gateway over an exec transport', { timeout: 30_000 }, () => {
     }
   })
 
+  test('sends loopback and service hosts around the proxy', async () => {
+    const { transport } = localTransport({ exitCode: 0 })
+    const gateway = await startGateway(transport, { policy: { mode: 'deny-all' } })
+    try {
+      const expected = 'localhost,127.0.0.1,::1,[::1],.reeval.internal'
+      assert.equal(gateway.env.NO_PROXY, expected)
+      assert.equal(gateway.env.no_proxy, expected)
+    } finally {
+      gateway.close()
+    }
+  })
+
   test('a failed CA install starts no forwarder', async () => {
     const { transport, traced } = localTransport({ exitCode: 1, stderr: 'read-only file system\n' })
     await assert.rejects(

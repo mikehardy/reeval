@@ -283,7 +283,7 @@ export async function startGateway(
 
   const proxyUrl = `http://127.0.0.1:${port}`
   // Node's fetch matches an IPv6 URL's host with its brackets, curl without.
-  const noProxy = 'localhost,127.0.0.1,::1,[::1]'
+  const noProxy = 'localhost,127.0.0.1,::1,[::1],.reeval.internal'
   return {
     env: {
       HTTPS_PROXY: proxyUrl,
