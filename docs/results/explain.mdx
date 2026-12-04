@@ -3,28 +3,25 @@ title: "Explain a run"
 description: "Explain a run's results with an analysis model."
 ---
 
-Set an analysis model when you want a language model to explain a run. `reeval explain` writes an analysis of one run.
+Set an analysis model when you want a language model to explain a run. `reeval explain` writes an analysis of one run. The examples use acme, an example platform with an SDK.
 
 For more information about what an analysis is, see [Analysis](/reference/glossary#analysis).
 
 ## Set an analysis model
 
-In the `reeval.config.ts` file, set `explain.model` to a language model. `reeval init` writes this value. reeval refuses an evaluation model, which only scores yes-or-no questions.
+In the `reeval.config.ts` file, set `explain.model` to a language model. `reeval init` writes `explain: { model: 'google/gemini-3.8-flash' }`, and acme uses `anthropic/claude-sonnet-5` instead. reeval refuses an evaluation model, which only scores yes-or-no questions.
 
 ```ts title="reeval.config.ts"
-import { defineConfig } from '{{ pkg }}'
-import { claudeCode } from '{{ pkg }}/agent'
-
-export default defineConfig({
-  agents: claudeCode({ model: 'claude-sonnet-5' }),
-  explain: { model: 'google/gemini-3.8-flash' },
-})
+  explain: {
+    model: 'anthropic/claude-sonnet-5',
+    instructions: 'Fewer tool calls count as a win. The SDK under test is @acme/sdk.',
+  },
 ```
 
 In the `.env.local` file, add the key for the analysis model:
 
 ```bash title=".env.local"
-GOOGLE_GENERATIVE_AI_API_KEY=replace-with-your-key
+ANTHROPIC_API_KEY=replace-with-your-key
 ```
 
 For more information about other model prefixes, see [`AI_GATEWAY_API_KEY`](/reference/environment-variables#aigatewayapikey).
@@ -40,10 +37,10 @@ For more information about the other `explain` fields, see [the `explain` option
 1. In the `reeval.config.ts` file, set `explain.instructions` to the question you want answered:
 
    ```ts title="reeval.config.ts"
-   explain: {
-     model: 'google/gemini-3.8-flash',
-     instructions: 'Fewer tool calls count as a win.',
-   },
+     explain: {
+       model: 'anthropic/claude-sonnet-5',
+       instructions: 'Fewer tool calls count as a win. The SDK under test is @acme/sdk.',
+     },
    ```
 
 2. Run the analysis:

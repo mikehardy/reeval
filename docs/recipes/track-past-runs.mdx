@@ -3,7 +3,7 @@ title: "Track past runs"
 description: "Follow a task's outcomes and flaky cells across recorded runs."
 ---
 
-You follow each task's outcomes across the runs you keep in Git, and you find cells that both passed and failed. For runnable projects, see [`with-history`](https://github.com/reeval-ai/reeval/tree/main/examples/with-history) and [`with-query`](https://github.com/reeval-ai/reeval/tree/main/examples/with-query). For more information about the `record` and `history` options, see [Recording](/evaluations/runs/recording).
+You follow each task's outcomes across the runs you keep in Git, and you find cells that both passed and failed. The examples use acme, an example platform. For runnable projects, see [`with-history`](https://github.com/reeval-ai/reeval/tree/main/examples/with-history) and [`with-query`](https://github.com/reeval-ai/reeval/tree/main/examples/with-query). For more information about the `record` and `history` options, see [Recording](/evaluations/runs/recording).
 
 ## Follow outcomes across recorded runs
 
@@ -13,11 +13,11 @@ You follow each task's outcomes across the runs you keep in Git, and you find ce
 In the `reeval.config.ts` file, add a suite named `track`. Leave every other key in the `reeval.config.ts` file in place.
 
 ```ts title="reeval.config.ts"
-import { defineConfig, defineSuite } from '{{ pkg }}'
-
-export default defineConfig({
-  suites: [defineSuite('track', { record: 'always' })],
-})
+  suites: [
+    defineSuite('pr', { maxTrials: 1, budget: { trials: 40 } }),
+    defineSuite('nightly', { trials: 4, record: 'always', budget: { duration: '2h' } }),
+    defineSuite('track', { record: 'always' }),
+  ],
 ```
 
 A run that uses the `track` suite is copied into the history folder when its status is `complete` or `budget`. Tasks that fail still leave the run `complete`. An interrupted run stays in the `.reeval/runs` directory.

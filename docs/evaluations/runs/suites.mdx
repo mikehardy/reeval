@@ -3,26 +3,19 @@ title: "Suites"
 description: "Size a run for pull requests, nightly runs, and local work with named suites."
 ---
 
-Size a [run](/reference/glossary#run) with a named suite in the `reeval.config.ts` file: which evaluations run, the trials and caps over them, a budget, and the gate. One set of evaluation files then serves a cheap pull-request run and a thorough nightly one. For more information about wiring a suite into a workflow, see [CI](/evaluations/runs/ci).
+Size a [run](/reference/glossary#run) with a named suite in the `reeval.config.ts` file: which evaluations run, the trials and caps over them, a budget, and the gate. One set of evaluation files then serves a cheap pull-request run and a thorough nightly one. For more information about wiring a suite into a workflow, see [CI](/evaluations/runs/ci). The examples use acme, an example platform with an SDK.
 
 ## Define a suite
 
 In the `reeval.config.ts` file, add a `suites` list with `defineSuite(name, spec)` entries:
 
 ```ts title="reeval.config.ts"
-import { defineConfig, defineSuite } from '{{ pkg }}'
-
-export default defineConfig({
   defaultSuite: { ci: 'pr' },
   suites: [
-    defineSuite('pr', { maxTrials: 1, budget: { trials: 10 } }),
-    defineSuite('nightly', {
-      trials: 4,
-      record: 'always',
-      budget: { duration: '2h' },
-    }),
+    defineSuite('pr', { maxTrials: 1, budget: { trials: 40 } }),
+    defineSuite('nightly', { trials: 4, record: 'always', budget: { duration: '2h' } }),
+    defineSuite('track', { record: 'always' }),
   ],
-})
 ```
 
 For a runnable project, see [`with-profiles`](https://github.com/reeval-ai/reeval/tree/main/examples/with-profiles). For one suite per agent, each in Docker with its own judge, see the examples' shared [`agents.ts`](https://github.com/reeval-ai/reeval/blob/main/examples/agents.ts).
@@ -59,9 +52,9 @@ reeval picks `defaultSuite.ci` when the `CI` variable is set and `defaultSuite.l
 
 ## Limit a suite
 
-A suite's caps (`maxTrials`, `compare: false`, `agents`) narrow what evaluations ask for. In the `reeval.config.ts` file, restrict the `pr` suite to one agent:
+A suite's caps (`maxTrials`, `compare: false`, `agents`) narrow what evaluations ask for. This separate, small example restricts a `pr` suite to one agent and turns compare off:
 
-```ts title="reeval.config.ts"
+```ts title="suites.ts"
 defineSuite('pr', {
   maxTrials: 1,
   compare: false,
@@ -83,13 +76,13 @@ For more information about each cap key, see the [Suites reference](/reference/s
 
 ## Pin an evaluation
 
-An evaluation or group's `pin` option names the keys a suite's caps may not narrow: `'trials'`, `'compare'`, or `'agents'`. For a regression that must keep its variant on every run, pin `compare` and `trials` in the `evals/brand.eval.ts` file:
+An evaluation or group's `pin` option names the keys a suite's caps may not narrow: `'trials'`, `'compare'`, or `'agents'`. For a regression that must keep its variant on every run, pin `compare` and `trials` in the `evals/sdk-skill.eval.ts` file:
 
-```ts title="evals/brand.eval.ts"
+```ts title="evals/sdk-skill.eval.ts"
 pin: ['compare', 'trials'],
 ```
 
-Under the `pr` suite, the plan lists both cells and notes `pinned: compare, trials`. A group's `pin` covers every evaluation in it.
+The acme `pr` suite sets `maxTrials: 1`, so the plan keeps the four trials of each `sdk-skill` cell and notes `pinned: trials`. A group's `pin` covers every evaluation in it.
 
 ## Set a budget
 
@@ -102,13 +95,13 @@ npx reeval run --suite pr --dry-run
 The header's `Scope` row shows whether the plan fits:
 
 ```text
-  ➜  Scope:     1 eval file · 1 eval · 1 cell · 6 trials (budget: 5 ✗)
+  ➜  Scope:     8 eval files · 8 evals · 15 cells · 32 trials (budget: 40 ✓)
 ```
 
-A run over the cap stops before it starts:
+With `--trials 2`, the same plan grows to 52 trials. A run over the cap stops before it starts:
 
 ```text
-reeval: this run plans 6 trials, over budget.trials 5 (suite pr).
+reeval: this run plans 52 trials, over budget.trials 40 (suite pr).
 Narrow it with --tag or --trials, or raise the budget.
 (--force runs it anyway)
 ```

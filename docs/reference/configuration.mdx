@@ -5,7 +5,7 @@ description: "defineConfig sets a project's defaults, reeval finds reeval.config
 
 ## `defineConfig()`
 
-`defineConfig(config)` returns its argument unchanged. Put the project defaults in `reeval.config.ts`:
+`defineConfig(config)` returns its argument unchanged. Put the project defaults in `reeval.config.ts`. The examples use acme, an example platform with an SDK. This first example is a separate, small one that passes a plain object:
 
 ```ts title="reeval.config.ts"
 import { defineConfig } from '{{ pkg }}'
@@ -49,18 +49,32 @@ For more information about the precedence of the `.env.local` file, the `.env` f
 
 ## `ConfigHelpers`
 
-The callback form of the `defineConfig()` function receives one `ConfigHelpers` object. The following configuration destructures the helpers it uses:
+The callback form of the `defineConfig()` function receives one `ConfigHelpers` object. The following acme configuration destructures `ci` and `suite`. `starter` is the acme starter project environment, which `./evals/environments.ts` exports:
 
 ```ts title="reeval.config.ts"
-// ...
-export default defineConfig(({ secret, ci, suite }) => ({
-  trials: ci ? 1 : 4,
-  record: suite === 'nightly' ? 'always' : 'ci',
-  env: {
-    GITHUB_TOKEN: secret.fromEnv('GITHUB_TOKEN', {
-      hosts: secret.hosts.github,
-    }),
+import { defineConfig, defineSuite } from '{{ pkg }}'
+import { claudeCode } from '{{ pkg }}/agent'
+import { starter } from './evals/environments.ts'
+
+export default defineConfig(({ ci, suite }) => ({
+  include: ['evals/**/*.eval.ts'],
+  agents: claudeCode({ model: 'claude-sonnet-5' }),
+  judge: { model: 'anthropic/claude-sonnet-5' },
+  environment: starter,
+  explain: {
+    model: 'anthropic/claude-sonnet-5',
+    instructions: 'Fewer tool calls count as a win. The SDK under test is @acme/sdk.',
   },
+  exports: ['atif'],
+  defaultSuite: { ci: 'pr' },
+  suites: [
+    defineSuite('pr', { maxTrials: 1, budget: { trials: 40 } }),
+    defineSuite('nightly', { trials: 4, record: 'always', budget: { duration: '2h' } }),
+    defineSuite('track', { record: 'always' }),
+  ],
+  // A suite can't set the timeout.
+  timeout: suite === 'nightly' ? '30m' : '15m',
+  concurrency: ci ? 2 : undefined,
 }))
 ```
 
