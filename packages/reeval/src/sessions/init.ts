@@ -12,6 +12,7 @@ export const CLAUDE_CODE_EVENTS = [
   'UserPromptSubmit',
   'InstructionsLoaded',
   'Stop',
+  'SubagentStop',
   'SessionEnd',
 ] as const
 

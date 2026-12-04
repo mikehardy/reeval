@@ -6,10 +6,11 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import picomatch from 'picomatch'
 import {
@@ -34,10 +35,12 @@ import {
   summarizeToolDetail,
 } from './paths.ts'
 import { harnessLazyTokens, snapshotContext, snapshotLazyTokensForHarness } from './snapshot.ts'
+import { parseClaudeSubagents } from './subagents.ts'
 import { normalizeToolCall, parseTranscriptJsonl } from './transcript.ts'
 import type {
   ContextFileSnapshot,
   NormalizedEvent,
+  SessionAgentRecord,
   SessionHarness,
   SessionRecord,
   SessionSpec,
@@ -244,13 +247,25 @@ function deleteSpool(repoRoot: string, harness: SessionHarness, sessionId: strin
 }
 
 /** Scales estimated tokens for a file read by `lineLimit / file.lines` when bounded. */
+/** Whether `dir` is `root` or inside it. */
+function isWithin(root: string, dir: string): boolean {
+  const rel = relative(root, dir)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
 function attributeReadTokens(
   events: NormalizedEvent[],
   snapshotFiles: readonly ContextFileSnapshot[],
   harness: SessionHarness,
-): { events: NormalizedEvent[]; lazyTokensRead: number } {
+): {
+  events: NormalizedEvent[]
+  lazyTokensRead: number
+  /** The part of `lazyTokensRead` each subagent read, by agent id. */
+  lazyTokensReadByAgent: Map<string, number>
+} {
   const byPath = new Map(snapshotFiles.map((f) => [f.path, f]))
   let lazyTokensRead = 0
+  const lazyTokensReadByAgent = new Map<string, number>()
   const enriched = events.map((e) => {
     if (e.type !== 'file_read' || !e.path) return e
     const file = byPath.get(e.path)
@@ -273,6 +288,12 @@ function attributeReadTokens(
     // Per-turn prompt attachments and always-applied rules are not agent lazy reads.
     if (isLazyDoc && e.loadReason !== 'frontmatter_always_apply' && e.loadReason !== 'attachment') {
       lazyTokensRead += estTokens
+      if (e.agentId) {
+        lazyTokensReadByAgent.set(
+          e.agentId,
+          (lazyTokensReadByAgent.get(e.agentId) ?? 0) + estTokens,
+        )
+      }
     }
     return {
       ...e,
@@ -280,7 +301,7 @@ function attributeReadTokens(
       ...(isLazyDoc ? { isLazyDoc: true } : {}),
     }
   })
-  return { events: enriched, lazyTokensRead }
+  return { events: enriched, lazyTokensRead, lazyTokensReadByAgent }
 }
 
 /** Simulates Cursor `.cursor/rules/*.mdc` frontmatter `alwaysApply` and `globs` loads. */
@@ -597,13 +618,16 @@ function ingestClaudeCode(
         toolCalls: existing?.toolCalls ?? 0,
         toolErrors: existing?.toolErrors ?? 0,
         preCompacts: existing?.preCompacts ?? 0,
+        subagentCount: existing?.subagentCount ?? 0,
         updatedAt: ts,
       }
       upsertSessionWithEvents(db, session, [{ type: 'session_start', ts }])
       return
     }
 
-    if (lower === 'stop' || lower === 'sessionend') {
+    // A subagent finishing re-reads the session the same way `Stop` does, so a background
+    // subagent that outlives its turn is still recorded.
+    if (lower === 'stop' || lower === 'subagentstop' || lower === 'sessionend') {
       let startHash = existing?.bundleHashStart ?? null
       let eagerTokens = existing?.eagerTokens ?? 0
       let lazyTokensAvailable = existing?.lazyTokensAvailable ?? 0
@@ -631,6 +655,27 @@ function ingestClaudeCode(
 
       const transcriptPath = asString(payload.transcript_path) ?? ''
       const parsed = parseTranscriptJsonl(transcriptPath, worktreeRoot)
+      // A subagent working anywhere inside the session's checkout, including a nested repository
+      // such as a mounted `.agents/`, reports paths against the session's checkout. Only one that
+      // ran outside it (another worktree) resolves its own.
+      const rootByCwd = new Map<string, string>()
+      const rootForCwd = (dir: string): string => {
+        let root = rootByCwd.get(dir)
+        if (root === undefined) {
+          root =
+            !existsSync(dir) || isWithin(worktreeRoot, realpathSync(dir))
+              ? worktreeRoot
+              : resolveCheckout(dir).worktreeRoot
+          rootByCwd.set(dir, root)
+        }
+        return root
+      }
+      const subagents = parseClaudeSubagents(
+        transcriptPath,
+        worktreeRoot,
+        parsed.spawns,
+        rootForCwd,
+      )
       const spool = readSpool(repoRoot, 'claude-code', sessionId)
       const spooledEvents = spool.flatMap((entry) => (entry.kind === 'event' ? [entry.event] : []))
       const spoolTitle =
@@ -643,9 +688,21 @@ function ingestClaudeCode(
         { type: 'session_start', ts: existing?.startedAt ?? ts },
         ...spooledEvents,
         ...parsed.events,
+        ...subagents.flatMap((sub) => sub.events),
         ...(lower === 'sessionend' ? [{ type: 'session_end' as const, ts }] : []),
       ]
-      const { events, lazyTokensRead } = attributeReadTokens(combined, snapshotFiles, 'claude-code')
+      const { events, lazyTokensRead, lazyTokensReadByAgent } = attributeReadTokens(
+        combined,
+        snapshotFiles,
+        'claude-code',
+      )
+      const agents: SessionAgentRecord[] = subagents.map((sub) => ({
+        ...sub.agent,
+        sessionId,
+        lazyTokensRead: lazyTokensReadByAgent.get(sub.agent.agentId) ?? 0,
+      }))
+      const sumAgents = (pick: (a: SessionAgentRecord) => number) =>
+        agents.reduce((acc, a) => acc + pick(a), 0)
 
       const startedAt = existing?.startedAt ?? ts
       const endedAt = lower === 'sessionend' ? ts : (existing?.endedAt ?? null)
@@ -675,10 +732,10 @@ function ingestClaudeCode(
         gitSha,
         gitBranch,
         turns: Math.max(parsed.turns, existing?.turns ?? 0),
-        inputTokens: parsed.inputTokens,
-        outputTokens: parsed.outputTokens,
-        cacheReadTokens: parsed.cacheReadTokens,
-        cacheWriteTokens: parsed.cacheWriteTokens,
+        inputTokens: parsed.inputTokens + sumAgents((a) => a.inputTokens),
+        outputTokens: parsed.outputTokens + sumAgents((a) => a.outputTokens),
+        cacheReadTokens: parsed.cacheReadTokens + sumAgents((a) => a.cacheReadTokens),
+        cacheWriteTokens: parsed.cacheWriteTokens + sumAgents((a) => a.cacheWriteTokens),
         turn1InputTokens: parsed.turn1InputTokens ?? existing?.turn1InputTokens ?? null,
         costUsd: parsed.costUsd ?? existing?.costUsd ?? null,
         bundleHashStart: startHash,
@@ -687,12 +744,13 @@ function ingestClaudeCode(
         eagerTokens,
         lazyTokensAvailable,
         lazyTokensRead,
-        toolCalls: parsed.toolCalls,
-        toolErrors: parsed.toolErrors,
+        toolCalls: parsed.toolCalls + sumAgents((a) => a.toolCalls),
+        toolErrors: parsed.toolErrors + sumAgents((a) => a.toolErrors),
         preCompacts: existing?.preCompacts ?? 0,
+        subagentCount: agents.length,
         updatedAt: ts,
       }
-      upsertSessionWithEvents(db, session, events)
+      upsertSessionWithEvents(db, session, events, agents)
       if (lower === 'sessionend') deleteSpool(repoRoot, 'claude-code', sessionId)
     }
   } finally {

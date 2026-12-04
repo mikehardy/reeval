@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { redactSecrets } from '../redact.ts'
 import { formatDuration, plural } from '../text.ts'
 import {
+  listAgentsForSessions,
   listEventsForSessions,
   listSessions,
   openSessionsDb,
@@ -23,6 +24,7 @@ import { evaluateSpec, loadRepoSpecs, resolveSpec, type SpecEvaluationSummary } 
 import type {
   ContextFileSnapshot,
   NormalizedEvent,
+  SessionAgentRecord,
   SessionHarness,
   SessionRecord,
 } from './types.ts'
@@ -144,6 +146,10 @@ export type SessionReportItem = {
   costUsd: number | null
   bundleHashStart: string | null
   bundleModified: boolean
+  /** Subagents the session spawned; their tokens and tool calls are in the session's totals. */
+  subagents: number
+  /** Populated when `verbose: true` (`--verbose` / `-v`): each subagent, in start order. */
+  agents?: Array<Omit<SessionAgentRecord, 'sessionId'>>
   /** Populated when `verbose: true` (`--verbose` / `-v`). */
   context?: SessionContextItem[]
   /** Populated when `verbose: true` (`--verbose` / `-v`). */
@@ -198,6 +204,21 @@ function median(values: readonly number[]): number {
 function pct(part: number, total: number): number {
   if (total <= 0) return 0
   return Math.round((part / total) * 1000) / 10
+}
+
+/** One subagent on a line: type, label, duration, tools, tokens and okf reads, then its state. */
+function formatAgentLine(a: Omit<SessionAgentRecord, 'sessionId'>): string {
+  const parts = [
+    `${a.agentType ?? 'agent'}${a.description ? `: ${a.description}` : ''}`,
+    a.durationMs !== null ? formatDuration(a.durationMs) : 'active',
+    `${plural(a.toolCalls, 'tool')}${a.toolErrors > 0 ? ` (${a.toolErrors} err)` : ''}`,
+    `in ~${formatNum(a.inputTokens + a.cacheReadTokens + a.cacheWriteTokens)}`,
+    `out ~${formatNum(a.outputTokens)}`,
+    `lazy ~${formatNum(a.lazyTokensRead)}`,
+  ]
+  if (a.background) parts.push('background')
+  if (!a.finished) parts.push('unfinished')
+  return parts.join(' · ')
 }
 
 function formatNum(n: number): string {
@@ -462,6 +483,12 @@ export function buildSessionsReport(options: {
       db,
       sessions.map((s) => s.sessionId),
     )
+    const agentsBySession = options.verbose
+      ? listAgentsForSessions(
+          db,
+          sessions.map((s) => s.sessionId),
+        )
+      : new Map<string, SessionAgentRecord[]>()
 
     // Latest context snapshot (from DB, falling back to live disk snapshot if DB has none).
     const latestHash = readLatestSnapshotHash(db, repoRoot)
@@ -716,8 +743,12 @@ export function buildSessionsReport(options: {
         costUsd: s.costUsd,
         bundleHashStart: s.bundleHashStart,
         bundleModified: s.bundleModified,
+        subagents: s.subagentCount ?? 0,
       }
       if (options.verbose) {
+        item.agents = (agentsBySession.get(s.sessionId) ?? []).map(
+          ({ sessionId: _sessionId, ...agent }) => agent,
+        )
         const snapForSession =
           s.bundleHashStart && s.bundleHashStart !== latestHash
             ? readSnapshotFiles(db, repoRoot, s.bundleHashStart)
@@ -1340,12 +1371,20 @@ export function formatSessionsReport(r: SessionsReport, options?: { verbose?: bo
         `eager ~${formatNum(s.eagerTokens)}`,
         `lazy ~${formatNum(s.lazyTokensRead)}`,
       ]
+      if (s.subagents > 0) meta.push(plural(s.subagents, 'subagent'))
       if (s.costUsd !== null) meta.push(`$${s.costUsd.toFixed(3)}`)
 
       lines.push('', `  ${s.title}  [${s.sessionId.slice(0, 12)}]`)
       lines.push(`  ${meta.join(' · ')}`)
       if (s.worktreePath) {
         lines.push(`  Worktree: ${s.worktreePath}`)
+      }
+
+      if (s.agents && s.agents.length > 0) {
+        lines.push('  Subagents:')
+        for (const a of s.agents) {
+          lines.push(`    ${'  '.repeat(Math.max(0, a.depth - 1))}${formatAgentLine(a)}`)
+        }
       }
 
       if (s.context && s.context.length > 0) {
@@ -1603,11 +1642,19 @@ export function formatSessionsMarkdown(r: SessionsReport, options?: { verbose?: 
         `eager ~${formatNum(s.eagerTokens)}`,
         `lazy ~${formatNum(s.lazyTokensRead)}`,
       ]
+      if (s.subagents > 0) meta.push(plural(s.subagents, 'subagent'))
       if (s.costUsd !== null) meta.push(`$${s.costUsd.toFixed(3)}`)
 
       lines.push('', `### ${s.title} (\`${s.sessionId.slice(0, 12)}\`)`, '', meta.join(' · '))
       if (s.worktreePath) {
         lines.push('', `Worktree: \`${s.worktreePath}\``)
+      }
+
+      if (s.agents && s.agents.length > 0) {
+        lines.push('', '**Subagents:**', '')
+        for (const a of s.agents) {
+          lines.push(`${'  '.repeat(Math.max(0, a.depth - 1))}- ${formatAgentLine(a)}`)
+        }
       }
 
       if (s.context && s.context.length > 0) {

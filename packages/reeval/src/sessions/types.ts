@@ -73,6 +73,42 @@ export type NormalizedEvent = {
   estTokens?: number
   isLazyDoc?: boolean
   durationMs?: number
+  /** The subagent that produced the event; absent for the session's main agent. */
+  agentId?: string
+}
+
+/**
+ * One subagent a session's agent spawned (Claude Code's Agent/Task tool, a nested subagent, or a
+ * workflow agent). Its tokens, tool calls and events also count toward the session's totals.
+ */
+export type SessionAgentRecord = {
+  sessionId: string
+  agentId: string
+  /** The subagent that spawned this one; null when the session's main agent did. */
+  parentAgentId: string | null
+  /** The spawning tool call's id (Claude Code `toolUseId`); null for workflow agents. */
+  spawnToolUseId: string | null
+  /** e.g. `general-purpose`, `Explore`, a custom agent's name, or `workflow-subagent`. */
+  agentType: string | null
+  /** The spawn's short task label, secret-scrubbed and clipped like a session title. */
+  description: string | null
+  model: string | null
+  /** 1 for a subagent the main agent spawned, 2 for one a subagent spawned, and so on. */
+  depth: number
+  /** Started in the background, so it can outlive the turn that spawned it. */
+  background: boolean
+  /** The harness marked it finished; false while it is still running or after it was stopped. */
+  finished: boolean
+  startedAt: string | null
+  endedAt: string | null
+  durationMs: number | null
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  toolCalls: number
+  toolErrors: number
+  lazyTokensRead: number
 }
 
 /** One row in the `sessions` table. */
@@ -106,6 +142,8 @@ export type SessionRecord = {
   toolCalls: number
   toolErrors: number
   preCompacts: number
+  /** Subagents the session spawned (see {@link SessionAgentRecord}); 0 when it spawned none. */
+  subagentCount?: number
   updatedAt: string
 }
 

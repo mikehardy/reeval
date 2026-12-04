@@ -18,7 +18,12 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import { configDir } from '../src/login/credentials.ts'
 import { sessionsCommand, shouldUseSessionsTui } from '../src/sessions/command.ts'
-import { getSession, listSessionEvents, openSessionsDb } from '../src/sessions/db.ts'
+import {
+  getSession,
+  listAgentsForSessions,
+  listSessionEvents,
+  openSessionsDb,
+} from '../src/sessions/db.ts'
 import { ingestHookPayload, isCursorInvocation } from '../src/sessions/hook.ts'
 import {
   buildHookCommand,
@@ -2247,6 +2252,301 @@ describe('RNFB real-agent dogfood regressions', () => {
     )
     assert.ok(report.topReadDocs.some((d) => d.path === 'okf-bundle/ios-spm-native-imports.md'))
     assert.ok(report.topShellPrograms.some((p) => p.program === 'rg' && p.calls === 1))
+  })
+})
+
+describe('Claude Code subagents', () => {
+  const at = (s: number) => new Date(Date.UTC(2026, 11, 4, 10, 0, s)).toISOString()
+  const line = (row: Record<string, unknown>) => JSON.stringify(row)
+  const userPrompt = (s: number, text: string, cwd: string) =>
+    line({ type: 'user', timestamp: at(s), cwd, message: { role: 'user', content: text } })
+  const assistantTools = (
+    s: number,
+    id: string,
+    cwd: string,
+    tools: Array<{ id: string; name: string; input: Record<string, unknown> }>,
+    usage = { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 100 },
+  ) =>
+    line({
+      type: 'assistant',
+      timestamp: at(s),
+      cwd,
+      message: {
+        id,
+        role: 'assistant',
+        model: 'claude-sonnet-5-5',
+        usage,
+        content: tools.map((t) => ({ type: 'tool_use', ...t })),
+      },
+    })
+  const toolResults = (s: number, cwd: string, ids: string[]) =>
+    line({
+      type: 'user',
+      timestamp: at(s),
+      cwd,
+      message: {
+        role: 'user',
+        content: ids.map((id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' })),
+      },
+    })
+
+  /**
+   * A session whose main agent spawns `aaa` (foreground, working in a nested git repo inside the
+   * checkout) and a workflow agent `ccc` (background, unfinished); `aaa` spawns `bbb`, which runs
+   * in a linked worktree of the repo.
+   */
+  function writeSessionWithSubagents(repo: string): { transcript: string; worktree: string } {
+    const nested = join(repo, '.agents')
+    mkdirSync(nested, { recursive: true })
+    execFileSync('git', ['init', '-q', nested], { stdio: 'ignore' })
+    const worktreeParent = mkdtempSync(join(tmpdir(), 'reeval-subagent-wt-'))
+    dirs.push(worktreeParent)
+    const worktree = join(worktreeParent, 'wt')
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat/sub', worktree], {
+      cwd: repo,
+      stdio: 'ignore',
+    })
+
+    const transcript = join(repo, '.reeval', 'cc-subagents.jsonl')
+    const subDir = join(repo, '.reeval', 'cc-subagents', 'subagents')
+    const workflowDir = join(subDir, 'workflows', 'run-1')
+    mkdirSync(workflowDir, { recursive: true })
+    writeFileSync(
+      transcript,
+      [
+        userPrompt(0, 'Fix the bug and validate it', repo),
+        assistantTools(1, 'msg_main_1', repo, [
+          { id: 'tu_agent_aaa', name: 'Agent', input: { description: 'Implement fix' } },
+        ]),
+        toolResults(30, repo, ['tu_agent_aaa']),
+        assistantTools(31, 'msg_main_2', repo, [
+          { id: 'tu_workflow', name: 'Workflow', input: { name: 'review' } },
+        ]),
+        toolResults(32, repo, ['tu_workflow']),
+      ].join('\n'),
+      'utf8',
+    )
+
+    writeFileSync(
+      join(subDir, 'agent-aaa.meta.json'),
+      JSON.stringify({
+        agentType: 'general-purpose',
+        description:
+          'Implement fix with sk-ant-api03-1234567890abcdef1234567890abcdef1234567890abcdef',
+        toolUseId: 'tu_agent_aaa',
+        spawnDepth: 1,
+        requestShape: 'foreground',
+        model: 'sonnet',
+        finished: true,
+      }),
+      'utf8',
+    )
+    writeFileSync(
+      join(subDir, 'agent-aaa.jsonl'),
+      [
+        userPrompt(2, 'Implement the fix', nested),
+        assistantTools(3, 'msg_aaa_1', nested, [
+          {
+            id: 'tu_aaa_read',
+            name: 'Read',
+            input: { file_path: join(repo, 'okf-bundle/guide.md') },
+          },
+          { id: 'tu_aaa_edit', name: 'Edit', input: { file_path: join(repo, 'src/app.ts') } },
+        ]),
+        toolResults(4, nested, ['tu_aaa_read', 'tu_aaa_edit']),
+        assistantTools(5, 'msg_aaa_2', nested, [
+          { id: 'tu_nested', name: 'Agent', input: { description: 'Run the tests' } },
+        ]),
+        toolResults(20, nested, ['tu_nested']),
+      ].join('\n'),
+      'utf8',
+    )
+
+    writeFileSync(
+      join(subDir, 'agent-bbb.meta.json'),
+      JSON.stringify({
+        agentType: 'Explore',
+        description: 'Run the tests',
+        toolUseId: 'tu_nested',
+        spawnDepth: 2,
+        requestShape: 'foreground',
+        finished: true,
+      }),
+      'utf8',
+    )
+    writeFileSync(
+      join(subDir, 'agent-bbb.jsonl'),
+      [
+        userPrompt(6, 'Run the tests', worktree),
+        assistantTools(7, 'msg_bbb_1', worktree, [
+          {
+            id: 'tu_bbb_read',
+            name: 'Read',
+            input: { file_path: join(worktree, 'okf-bundle/guide.md') },
+          },
+          { id: 'tu_bbb_test', name: 'Bash', input: { command: 'pnpm test' } },
+        ]),
+        toolResults(10, worktree, ['tu_bbb_read', 'tu_bbb_test']),
+      ].join('\n'),
+      'utf8',
+    )
+
+    writeFileSync(
+      join(workflowDir, 'agent-ccc.meta.json'),
+      JSON.stringify({
+        agentType: 'workflow-subagent',
+        requestShape: 'background',
+        finished: false,
+      }),
+      'utf8',
+    )
+    writeFileSync(
+      join(workflowDir, 'agent-ccc.jsonl'),
+      [
+        userPrompt(31, 'Review the diff', repo),
+        assistantTools(33, 'msg_ccc_1', repo, [], {
+          input_tokens: 5,
+          output_tokens: 7,
+          cache_read_input_tokens: 0,
+        }),
+      ].join('\n'),
+      'utf8',
+    )
+    return { transcript, worktree }
+  }
+
+  function makeSubagentRepo(): string {
+    return makeTempRepo({
+      'AGENTS.md': '# Guide\n',
+      'okf-bundle/guide.md': '# Bundle guide\nHow to validate a change.\n'.repeat(40),
+      'src/app.ts': 'export const app = 1\n',
+      '.reeval/specs.json': JSON.stringify({ name: 'okf', bundleGlobs: ['okf-bundle/**/*.md'] }),
+    })
+  }
+
+  test('groups subagent transcripts under the parent session, with one row per subagent', () => {
+    const repo = makeSubagentRepo()
+    const { transcript } = writeSessionWithSubagents(repo)
+    ingestHookPayload(
+      'claude-code',
+      { session_id: 'cc-sub-1', cwd: repo, timestamp: at(0) },
+      'SessionStart',
+    )
+    ingestHookPayload(
+      'claude-code',
+      { session_id: 'cc-sub-1', cwd: repo, transcript_path: transcript, timestamp: at(40) },
+      'Stop',
+    )
+
+    const db = openSessionsDb()
+    try {
+      const sess = getSession(db, 'cc-sub-1')
+      assert.ok(sess)
+      assert.equal(sess.subagentCount, 3)
+      assert.equal(sess.turns, 1, 'subagent prompts are not human turns')
+      // main: 2 calls; aaa: Read, Edit, Agent; bbb: Read, Bash; ccc: none
+      assert.equal(sess.toolCalls, 7)
+      // 2 main + 2 aaa + 1 bbb assistant messages at 10 input each, plus ccc's 5
+      assert.equal(sess.inputTokens, 55)
+      assert.equal(sess.outputTokens, 107)
+
+      const agents = listAgentsForSessions(db, ['cc-sub-1']).get('cc-sub-1') ?? []
+      const byId = new Map(agents.map((a) => [a.agentId, a]))
+      assert.deepEqual([...byId.keys()].sort(), ['aaa', 'bbb', 'ccc'])
+
+      const aaa = byId.get('aaa')
+      assert.ok(aaa)
+      assert.equal(aaa.parentAgentId, null)
+      assert.equal(aaa.spawnToolUseId, 'tu_agent_aaa')
+      assert.equal(aaa.agentType, 'general-purpose')
+      assert.equal(aaa.depth, 1)
+      assert.equal(aaa.finished, true)
+      assert.equal(aaa.model, 'claude-sonnet-5-5')
+      assert.equal(aaa.toolCalls, 3)
+      assert.ok(aaa.description?.startsWith('Implement fix'))
+      assert.equal(aaa.description?.includes('sk-ant-api03'), false, 'descriptions are scrubbed')
+      assert.ok(aaa.lazyTokensRead > 0)
+
+      const bbb = byId.get('bbb')
+      assert.ok(bbb)
+      assert.equal(bbb.parentAgentId, 'aaa')
+      assert.equal(bbb.depth, 2)
+      assert.ok(bbb.lazyTokensRead > 0)
+
+      const ccc = byId.get('ccc')
+      assert.ok(ccc)
+      assert.equal(ccc.agentType, 'workflow-subagent')
+      assert.equal(ccc.spawnToolUseId, null)
+      assert.equal(ccc.background, true)
+      assert.equal(ccc.finished, false)
+
+      assert.equal(
+        sess.lazyTokensRead,
+        aaa.lazyTokensRead + bbb.lazyTokensRead,
+        'only subagents read the bundle here',
+      )
+
+      const events = listSessionEvents(db, 'cc-sub-1')
+      const bbbRead = events.find((e) => e.agentId === 'bbb' && e.type === 'file_read')
+      assert.equal(bbbRead?.path, 'okf-bundle/guide.md', 'paths normalize against the worktree')
+      assert.equal(bbbRead?.turn, 1, 'a nested subagent inherits the turn that spawned its parent')
+      assert.ok(events.some((e) => e.agentId === 'bbb' && e.command === 'pnpm test'))
+      assert.equal(
+        events.find((e) => e.agentId === 'aaa' && e.type === 'file_edit')?.path,
+        'src/app.ts',
+        'a nested repo inside the checkout still reports checkout-relative paths',
+      )
+      assert.equal(
+        events.some((e) => e.agentId && e.type === 'turn_start'),
+        false,
+        'subagent prompts add no turn_start rows',
+      )
+      assert.ok(events.some((e) => !e.agentId && e.tool === 'Agent'))
+    } finally {
+      db.close()
+    }
+  })
+
+  test('spec verdicts count commands subagents ran, and SubagentStop records them idempotently', () => {
+    const repo = makeSubagentRepo()
+    const { transcript } = writeSessionWithSubagents(repo)
+    for (const event of ['SubagentStop', 'Stop', 'Stop']) {
+      ingestHookPayload(
+        'claude-code',
+        { session_id: 'cc-sub-2', cwd: repo, transcript_path: transcript, timestamp: at(40) },
+        event,
+      )
+    }
+
+    const db = openSessionsDb()
+    try {
+      const sess = getSession(db, 'cc-sub-2')
+      assert.ok(sess)
+      assert.equal(sess.subagentCount, 3)
+      assert.equal(sess.toolCalls, 7)
+      const events = listSessionEvents(db, 'cc-sub-2')
+      assert.equal(events.filter((e) => e.agentId === 'bbb' && e.command === 'pnpm test').length, 1)
+
+      const spec: SessionSpec = {
+        name: 'okf',
+        slices: [{ name: 'src', globs: ['src/**'], requiredCommands: ['pnpm test'] }],
+      }
+      const summary = evaluateSpec([sess], new Map([['cc-sub-2', events]]), spec)
+      assert.equal(summary.verdicts[0]?.slice, 'src')
+      assert.equal(summary.verdicts[0]?.omissionEligible, true)
+      assert.deepEqual(summary.verdicts[0]?.omissionErrors, [])
+    } finally {
+      db.close()
+    }
+
+    const report = buildSessionsReport({ cwd: repo, verbose: true })
+    const item = report.sessions.find((s) => s.sessionId === 'cc-sub-2')
+    assert.equal(item?.subagents, 3)
+    assert.equal(item?.agents?.length, 3)
+    const text = formatSessionsReport(report, { verbose: true })
+    assert.ok(text.includes('Subagents:'))
+    assert.ok(text.includes('Explore: Run the tests'))
+    assert.ok(text.includes('background · unfinished'))
   })
 })
 

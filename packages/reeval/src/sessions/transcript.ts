@@ -28,6 +28,21 @@ export type ParsedTranscript = {
   toolCalls: number
   toolErrors: number
   events: NormalizedEvent[]
+  /** The first `cwd` a row recorded (Claude Code writes one on every message row). */
+  cwd: string | null
+  /** Timestamps of the first and last user or assistant rows. */
+  firstTs: string | null
+  lastTs: string | null
+  /** Agent/Task tool calls in this transcript, each with the turn it ran in. */
+  spawns: Array<{ toolUseId: string; turn: number }>
+}
+
+export type ParseTranscriptOptions = {
+  /**
+   * The root to normalize paths against for a transcript whose rows ran in `cwd`, when that can
+   * differ from the caller's root (a subagent working in another worktree).
+   */
+  rootForCwd?: (cwd: string) => string
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -71,6 +86,7 @@ const EDIT_TOOLS = new Set([
 ])
 const SHELL_TOOLS = new Set(['bash', 'shell', 'run_terminal_cmd', 'terminal', 'exec'])
 const SKILL_TOOLS = new Set(['skill', 'load_skill'])
+const SPAWN_TOOLS = new Set(['agent', 'task'])
 
 function extractPathFromInput(input: Record<string, unknown>): string | undefined {
   return (
@@ -98,7 +114,11 @@ function extractExitCodeFromResult(result: Record<string, unknown>): number | nu
  * Parses a Claude Code or Cursor JSONL transcript from byte 0 into strictly metadata-only totals
  * and normalized events. Safe to call repeatedly on `Stop` and `SessionEnd` with identical output.
  */
-export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): ParsedTranscript {
+export function parseTranscriptJsonl(
+  transcriptPath: string,
+  repoRoot: string,
+  options: ParseTranscriptOptions = {},
+): ParsedTranscript {
   const empty: ParsedTranscript = {
     model: null,
     title: null,
@@ -113,6 +133,10 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     toolCalls: 0,
     toolErrors: 0,
     events: [],
+    cwd: null,
+    firstTs: null,
+    lastTs: null,
+    spawns: [],
   }
   if (!transcriptPath || !existsSync(transcriptPath)) return empty
 
@@ -138,6 +162,10 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
   let hasActiveDuration = false
   let currentTurnStartMs: number | null = null
   let currentTurnLastMs: number | null = null
+  let cwd: string | null = null
+  let firstTs: string | null = null
+  let lastTs: string | null = null
+  const spawns: Array<{ toolUseId: string; turn: number }> = []
 
   const flushTurnDuration = () => {
     if (
@@ -184,6 +212,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     const rawTs = asString(row.timestamp) ?? asString(row.ts)
     const ts = rawTs ?? new Date().toISOString()
     const rowMs = rawTs ? Date.parse(rawTs) : Number.NaN
+    if (cwd === null) cwd = asString(row.cwd) ?? null
 
     // Claude Code 2.1+ writes cumulative `cost-state` records with `totalCostUSD`.
     if (rowType === 'cost-state') {
@@ -206,6 +235,11 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     // and no timestamp). Cursor transcripts omit `type` and use top-level `role`.
     if (rowType && rowType !== 'user' && rowType !== 'assistant') {
       continue
+    }
+
+    if (rawTs && (rowType === 'user' || rowType === 'assistant')) {
+      firstTs ??= rawTs
+      lastTs = rawTs
     }
 
     const message = isObj(row.message) ? row.message : undefined
@@ -337,6 +371,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
           }
           timelineItems.push({ kind: 'tool', tool: entry })
           toolById.set(id, entry)
+          if (SPAWN_TOOLS.has(name.toLowerCase())) spawns.push({ toolUseId: id, turn: entry.turn })
         }
       }
     }
@@ -353,6 +388,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     cacheWriteTokens += u.cacheWrite
   }
 
+  const root = cwd !== null && options.rootForCwd ? options.rootForCwd(cwd) : repoRoot
   const events: NormalizedEvent[] = []
   for (const item of timelineItems) {
     if (item.kind === 'turn_start') {
@@ -363,7 +399,7 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     const normalized = normalizeToolCall({
       tool: t.tool,
       input: t.input,
-      repoRoot,
+      repoRoot: root,
       ts: t.ts,
       turn: t.turn,
       ok: t.ok,
@@ -396,6 +432,10 @@ export function parseTranscriptJsonl(transcriptPath: string, repoRoot: string): 
     toolCalls,
     toolErrors,
     events,
+    cwd,
+    firstTs,
+    lastTs,
+    spawns,
   }
 }
 
