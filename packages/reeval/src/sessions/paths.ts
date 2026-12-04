@@ -14,11 +14,26 @@ const MAX_TOOL_DETAIL_CHARS = 256
 
 const toPosix = (p: string) => p.split(sep).join('/')
 
-function safeRealpath(dir: string): string {
+function safeRealpath(target: string): string {
+  const resolved = resolve(target)
   try {
-    return realpathSync(dir)
+    return realpathSync(resolved)
   } catch {
-    return resolve(dir)
+    // Non-existent files (e.g. a newly written or deleted path) still need symlinked ancestors
+    // resolved so paths like macOS `/var/...` normalize against `/private/var/...`.
+    const tail: string[] = []
+    let cur = resolved
+    for (;;) {
+      const parent = dirname(cur)
+      if (parent === cur) return resolved
+      tail.push(basename(cur))
+      cur = parent
+      try {
+        return join(realpathSync(cur), ...tail.reverse())
+      } catch {
+        // Keep walking up until an ancestor exists on disk.
+      }
+    }
   }
 }
 
@@ -130,7 +145,10 @@ export function resolveRepoRoot(startDir: string): string {
 function readRefFromDisk(gitDir: string, commonDir: string, ref: string): string | null {
   for (const dir of gitDir === commonDir ? [gitDir] : [gitDir, commonDir]) {
     const refPath = join(dir, ref)
-    if (existsSync(refPath)) return readFileSync(refPath, 'utf8').trim() || null
+    if (existsSync(refPath)) {
+      const value = readFileSync(refPath, 'utf8').trim()
+      if (/^[0-9a-f]{7,64}$/i.test(value)) return value
+    }
   }
   const packed = join(commonDir, 'packed-refs')
   if (!existsSync(packed)) return null

@@ -10,6 +10,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,6 +29,7 @@ import {
   uninstallSessionHooks,
 } from '../src/sessions/init.ts'
 import {
+  normalizeSessionPath,
   readGitHead,
   resolveRepoRoot,
   resolveWorktreeRoot,
@@ -3865,5 +3867,44 @@ describe('hooks and git layout in linked worktrees', () => {
     const result = initSessionHooks({ cwd: cursorOnly, harnesses: ['cursor'] })
     assert.equal(result.worktreeInclude, null)
     assert.equal(existsSync(join(cursorOnly, '.worktreeinclude')), false)
+  })
+
+  test('normalizes non-existent file paths through symlinked repo roots (e.g. macOS /var -> /private/var)', () => {
+    const repo = makeTempRepo({ 'AGENTS.md': '# Repo\n' })
+    const linkParent = mkdtempSync(join(tmpdir(), 'reeval-symlink-'))
+    dirs.push(linkParent)
+    const symlinkRepo = join(linkParent, 'repo-link')
+    symlinkSync(repo, symlinkRepo, 'dir')
+
+    // Non-existent nested path passed via the symlink must still normalize relative to physical repoRoot.
+    assert.equal(
+      normalizeSessionPath(realpathSync(repo), join(symlinkRepo, 'docs/guide.mdx')),
+      'docs/guide.mdx',
+    )
+
+    // End-to-end thrash check when tool edits reference non-existent paths through a symlinked repo root.
+    for (const ts of ['2026-12-03T13:00:05Z', '2026-12-03T13:00:10Z', '2026-12-03T13:00:15Z']) {
+      ingestHookPayload(
+        'cursor',
+        {
+          session_id: 'sess-symlink-thrash',
+          cwd: symlinkRepo,
+          tool_name: 'edit_file',
+          tool_input: { file_path: join(symlinkRepo, 'docs/guide.mdx') },
+          timestamp: ts,
+        },
+        'postToolUse',
+      )
+    }
+    ingestHookPayload(
+      'cursor',
+      { session_id: 'sess-symlink-thrash', cwd: symlinkRepo, timestamp: '2026-12-03T13:00:20Z' },
+      'sessionEnd',
+    )
+
+    const report = buildSessionsReport({ cwd: repo })
+    assert.ok(
+      report.thrashFiles.some((f) => f.path === 'docs/guide.mdx' && f.maxEditsInSession === 3),
+    )
   })
 })
