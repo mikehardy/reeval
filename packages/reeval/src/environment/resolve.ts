@@ -29,6 +29,7 @@ import {
   stepCommand,
   workspaceLabel,
 } from '../environment.ts'
+import { UsageError } from '../errors.ts'
 import { layoutOf, refusedPlugins } from '../harness/agents.ts'
 import { sha256 } from '../ids.ts'
 import { isOtelVar, otelRefusal } from '../otel-env.ts'
@@ -51,6 +52,7 @@ import type {
   PluginSource,
   Secret,
   SecretTemplate,
+  ServiceUrl,
   SkillPlacement,
   SkillSource,
 } from '../types.ts'
@@ -143,6 +145,8 @@ export type ResolveOptions = {
   setupEgress?: EgressPolicy
   /** Whether the sandbox can broker a secret: `false` refuses one `REEVAL_SECRETS_FILE` brokers. */
   brokers?: boolean
+  /** Each declared service's URL as the sandbox reaches it, by service name. */
+  serviceUrls?: ReadonlyMap<string, string>
 }
 
 /** A brokered secret, and whether the gateway swaps it in for the agent or only for checks. */
@@ -739,6 +743,16 @@ export async function resolveEnvironment(
   options: ResolveOptions = {},
 ): Promise<ResolvedEnvironment> {
   const envWhere = `environment ${environment.name} (${where})`
+  const serviceUrls = options.serviceUrls ?? new Map<string, string>()
+  const serviceUrl = (label: string, value: ServiceUrl): string => {
+    const url = serviceUrls.get(value.service)
+    if (url === undefined) {
+      throw new UsageError(
+        `${label} in ${envWhere} reads the service ${value.service}, which the eval doesn't declare. Add it to the eval's services.`,
+      )
+    }
+    return url
+  }
   const overrides = new Set<string>()
   const env: EnvVars = { ...optionsEnv }
   const files = new Map<string, string | HostFile>()
@@ -927,7 +941,10 @@ export async function resolveEnvironment(
       vars[name] = value
       continue
     }
-    if (value.kind === 'service-url') throw new Error('not implemented: service env reference')
+    if (value.kind === 'service-url') {
+      vars[name] = serviceUrl(`env.${name}`, value)
+      continue
+    }
     const resolved = hostValue(name, value, envWhere, secrets, value.hosts)
     if (resolved === undefined) continue
     if (value.to === 'graders') checkVars[name] = resolved
@@ -938,9 +955,10 @@ export async function resolveEnvironment(
     key: string,
     header: boolean,
     hosts: readonly string[] | undefined,
+    label: string,
   ): string | undefined => {
     if (typeof value === 'string') return value
-    if (value.kind === 'service-url') throw new Error('not implemented: service env reference')
+    if (value.kind === 'service-url') return serviceUrl(label, value)
     if (isSecretTemplate(value)) return template(value, envWhere, secrets, hosts)
     if (isOtelVar(value.from ?? key)) {
       throw new InfraError(otelRefusal(`the secret ${value.from ?? key} for ${key} in ${envWhere}`))
@@ -954,7 +972,7 @@ export async function resolveEnvironment(
       const e: Record<string, string> = {}
       for (const [k, v] of Object.entries(s.env)) {
         if (isOtelVar(k)) throw new InfraError(otelRefusal(`mcp.${name}.env.${k} in ${envWhere}`))
-        const r = secretOf(v, k, false, isSecret(v) ? v.hosts : undefined)
+        const r = secretOf(v, k, false, isSecret(v) ? v.hosts : undefined, `mcp.${name}.env.${k}`)
         if (r !== undefined) e[k] = r
       }
       resolvedMcp[name] = { transport: 'stdio', command: s.command, args: s.args, env: e }
@@ -962,7 +980,13 @@ export async function resolveEnvironment(
       const h: Record<string, string> = {}
       for (const [k, v] of Object.entries(s.headers)) {
         if (typeof v === 'string' && maskedHeaderValue(k, v)) registerSecret(v)
-        const r = secretOf(v, k, true, typeof v === 'string' ? undefined : mcpHeaderHosts(v, s.url))
+        const r = secretOf(
+          v,
+          k,
+          true,
+          typeof v === 'string' ? undefined : mcpHeaderHosts(v, s.url),
+          `mcp.${name}.headers.${k}`,
+        )
         if (r !== undefined) h[k] = r
       }
       resolvedMcp[name] = { transport: s.transport, url: s.url, headers: h }

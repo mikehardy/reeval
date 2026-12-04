@@ -2618,6 +2618,71 @@ describe('services', () => {
       `for i in 1 2 3 4 5 6 7 8 9 10; do timeout 2 bash -c 'exec 3<>/dev/tcp/payments.reeval.internal/8080' 2>/dev/null && exit 0; sleep 0.5; done; echo "no TCP connection" >&2; exit 1`,
     )
   })
+
+  test("an environment env that reads an undeclared service's URL is refused at plan time", () => {
+    const environment = defineEnvironment('e', { env: { DB_URL: db.url } })
+    assert.throws(() => plan({ services: [payments], environment }), {
+      name: 'UsageError',
+      message:
+        'evaluate("e"): env.DB_URL reads the service db, which the eval doesn\'t declare. Add it to the eval\'s services.',
+    })
+    assert.doesNotThrow(() => plan({ services: [payments, db], environment }))
+  })
+
+  const urls = new Map([['payments', 'http://payments.reeval.internal:8080']])
+
+  test('resolve: a service URL is a plain var beside strings and secrets, never a secret', async () => {
+    process.env.REEVAL_UNIT_SERVICE_KEY = 'sk-unit'
+    try {
+      const env = defineEnvironment('e', ({ secret, mcp }) => ({
+        env: {
+          PAYMENTS_URL: payments.url,
+          MODE: 'test',
+          KEY: secret.fromEnv('REEVAL_UNIT_SERVICE_KEY'),
+        },
+        mcp: { pay: mcp.stdio('pay-mcp', [], { env: { API: payments.url } }) },
+      }))
+      const r = await resolveEnvironment(
+        applied(env),
+        {},
+        '/p',
+        'e',
+        'AGENTS.md',
+        undefined,
+        undefined,
+        {
+          serviceUrls: urls,
+        },
+      )
+      assert.equal(r.vars.PAYMENTS_URL, 'http://payments.reeval.internal:8080')
+      assert.equal(r.vars.MODE, 'test')
+      assert.equal(r.vars.KEY, 'sk-unit')
+      assert.deepEqual(r.mcp.pay, {
+        transport: 'stdio',
+        command: 'pay-mcp',
+        args: [],
+        env: { API: 'http://payments.reeval.internal:8080' },
+      })
+      assert.deepEqual(r.record.secrets, ['KEY'])
+      assert.deepEqual(r.record.vars, ['MODE', 'PAYMENTS_URL'])
+    } finally {
+      delete process.env.REEVAL_UNIT_SERVICE_KEY
+    }
+  })
+
+  test('resolve: a service URL the map lacks is a UsageError', async () => {
+    const env = defineEnvironment('e', { env: { DB_URL: db.url } })
+    await assert.rejects(
+      resolveEnvironment(applied(env), {}, '/p', 't', 'AGENTS.md', undefined, undefined, {
+        serviceUrls: urls,
+      }),
+      {
+        name: 'UsageError',
+        message:
+          "env.DB_URL in environment e (t) reads the service db, which the eval doesn't declare. Add it to the eval's services.",
+      },
+    )
+  })
 })
 
 test('expand: per harness, the baseline then each variant; labels name the role', () => {
