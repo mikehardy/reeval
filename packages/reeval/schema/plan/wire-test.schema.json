@@ -345,7 +345,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["read", "write", "edit", "bash", "grep", "glob", "webSearch"]
+            "enum": [
+              "read",
+              "write",
+              "edit",
+              "bash",
+              "grep",
+              "glob",
+              "webSearch"
+            ]
           }
         }
       },
@@ -1257,7 +1265,13 @@
               "type": ["number", "null"]
             }
           },
-          "required": ["cacheRead", "cacheWrite", "input", "output", "reasoning"],
+          "required": [
+            "cacheRead",
+            "cacheWrite",
+            "input",
+            "output",
+            "reasoning"
+          ],
           "additionalProperties": false
         },
         "withSkill": {
@@ -1584,6 +1598,23 @@
       "required": ["harness", "model"],
       "additionalProperties": false
     },
+    "HostFile": {
+      "description": "A file on the host, read when a trial starts. Made by the `file` helper.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "file"
+        },
+        "path": {
+          "description": "Its path on the host, absolute or relative to the directory of the file it's written in.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": ["kind", "path"],
+      "additionalProperties": false
+    },
     "HostSandboxDescriptor": {
       "description": "A host-native sandbox running real harnesses directly on this machine, made by `host()`.",
       "type": "object",
@@ -1678,6 +1709,170 @@
         "workspace"
       ]
     },
+    "MelliferaApiKey": {
+      "description": "The host variable holding a Mellifera bearer key, made by `secret.fromEnv`.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "secret"
+        }
+      },
+      "required": ["from", "kind"]
+    },
+    "MelliferaMachineKind": {
+      "description": "A Mellifera pool machine kind (`mellifera({ kind })`). Recorded as `resources.machine.size`.",
+      "enum": [
+        "linux-nested-virt-self-hosted",
+        "linux-self-hosted",
+        "macos-self-hosted"
+      ]
+    },
+    "MelliferaRequires": {
+      "description": "Soft placement filters for `POST /v1/pool/waits` `requires` (`mellifera({ requires })`).",
+      "type": "object",
+      "properties": {
+        "arch": {
+          "description": "Guest CPU architecture.",
+          "enum": ["arm64", "x86_64"]
+        },
+        "image": {
+          "description": "Guest image filter the core understands.",
+          "type": "string"
+        },
+        "os": {
+          "description": "Guest OS filter the core understands.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Relative machine size class on the pool unit.",
+          "enum": ["L", "M", "S"]
+        },
+        "xcode": {
+          "description": "Acceptable Xcode versions (macOS kinds).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": []
+    },
+    "MelliferaSandboxDescriptor": {
+      "description": "A self-hosted Mellifera grant per trial, made by `mellifera()` from `reeval/internal/mellifera`. Authoring uses `mellifera({ kind })`; the descriptor stores that pool kind as `size` because sandbox `kind` is the discriminator `\"mellifera\"`, and `resources.machine.size` keeps the string.",
+      "type": "object",
+      "properties": {
+        "apiKey": {
+          "description": "The host variable with the Mellifera bearer key, read on the host only.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "secret"
+            }
+          },
+          "required": ["from", "kind"],
+          "additionalProperties": false
+        },
+        "baseUrl": {
+          "description": "The host variable with the Mellifera core origin, read on the host only.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "secret"
+            }
+          },
+          "required": ["from", "kind"],
+          "additionalProperties": false
+        },
+        "id": {
+          "description": "Cell id; defaults to `mellifera`.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "kind": {
+          "type": "string",
+          "const": "mellifera"
+        },
+        "knownHosts": {
+          "description": "The bastion host key file `ssh` checks for the grant's `connectUrl`.",
+          "$ref": "#/$defs/HostFile"
+        },
+        "maxConcurrent": {
+          "description": "The most trials on Mellifera at once, across the run.",
+          "type": "number"
+        },
+        "requesterKey": {
+          "description": "The requester private key file the bastion accepts for the grant.",
+          "$ref": "#/$defs/HostFile"
+        },
+        "requires": {
+          "description": "Soft placement filters passed through to `POST /v1/pool/waits` `requires`.",
+          "type": "object",
+          "properties": {
+            "arch": {
+              "type": "string",
+              "enum": ["arm64", "x86_64"]
+            },
+            "image": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "os": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "size": {
+              "type": "string",
+              "enum": ["S", "M", "L"]
+            },
+            "xcode": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "size": {
+          "description": "Pool kind for the grant (`mellifera({ kind })`). Named `size` on the descriptor so it feeds `resources.machine.size`; sandbox `kind` is already the discriminator.",
+          "type": "string",
+          "enum": [
+            "macos-self-hosted",
+            "linux-self-hosted",
+            "linux-nested-virt-self-hosted"
+          ]
+        },
+        "trialsPerMachine": {
+          "description": "The trials one machine runs at once. Default 1; Mellifera grants one trial per machine today.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "apiKey",
+        "baseUrl",
+        "kind",
+        "knownHosts",
+        "requesterKey",
+        "size"
+      ],
+      "additionalProperties": false
+    },
     "OpenCodeAgent": {
       "description": "OpenCode through `@reeval/harness-opencode` (`opencode acp`), made by `opencode()`. It runs on any provider whose key OpenCode sends in a header on known hosts, with that provider's key, and reports no usage (its ACP server counts one call).",
       "type": "object",
@@ -1738,7 +1933,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["read", "write", "edit", "bash", "grep", "glob", "webSearch"]
+            "enum": [
+              "read",
+              "write",
+              "edit",
+              "bash",
+              "grep",
+              "glob",
+              "webSearch"
+            ]
           }
         }
       },
@@ -2441,6 +2644,9 @@
         },
         {
           "$ref": "#/$defs/TartSandboxDescriptor"
+        },
+        {
+          "$ref": "#/$defs/MelliferaSandboxDescriptor"
         },
         {
           "$ref": "#/$defs/CloudSandboxDescriptor"

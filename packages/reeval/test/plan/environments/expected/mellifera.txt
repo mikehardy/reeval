@@ -1,10 +1,10 @@
-no profile · 7 evals · 8 cells · 8 trials
-mellifera-auto            fake/auto/mellifera                  baseline  gated any  ×1  egress "allow-all"
-mellifera-capped          fake/capped/mellifera                baseline  gated any  ×1  egress "allow-all"
-mellifera-macos           fake/macos/mellifera                 baseline  gated any  ×1  egress "allow-all"
-mellifera-nested          fake/nested/mellifera                baseline  gated any  ×1  egress "allow-all"
-mellifera-on-real-agents  cursor:composer-2.5/linux/mellifera  baseline  gated any  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5; medium on pi:gemini-3.8-flash · egress "allow-all"
-                          pi:gemini-3.8-flash/linux/mellifera  baseline  gated any  ×1  effort medium · egress "allow-all"
-mellifera-team            fake/team/mellifera                  baseline  gated any  ×1  egress "allow-all"
-mellifera                 fake/linux/mellifera                 baseline  gated any  ×1  egress "allow-all"
+no suite · 7 evals · 8 cells · 8 trials
+mellifera-auto            fake/auto/mellifera                  baseline  ungated  ×1  egress "allow-all"
+mellifera-capped          fake/capped/mellifera                baseline  ungated  ×1  egress "allow-all"
+mellifera-macos           fake/macos/mellifera                 baseline  ungated  ×1  egress "allow-all"
+mellifera-nested          fake/nested/mellifera                baseline  ungated  ×1  egress "allow-all"
+mellifera-on-real-agents  cursor:composer-2.5/linux/mellifera  baseline  ungated  ×1  effort: cursor:composer-2.5 not checked against Cursor's model catalog (CURSOR_API_KEY isn't set) · efforts differ: not checked on cursor:composer-2.5; medium on pi:gemini-3.8-flash · egress "allow-all"
+                          pi:gemini-3.8-flash/linux/mellifera  baseline  ungated  ×1  effort medium · egress "allow-all"
+mellifera-team            fake/team/mellifera                  baseline  ungated  ×1  egress "allow-all"
+mellifera                 fake/linux/mellifera                 baseline  ungated  ×1  egress "allow-all"
 excluded: —
