@@ -37,6 +37,7 @@ description: "Options set how evaluations run. Each key is accepted in set place
 | [`explain`](#explain) | ✓ |  |  |
 | [`provider`](#provider) | ✓ |  |  |
 | [`compare`](#compare) |  | ✓ | ✓ |
+| [`services`](#services) |  |  | ✓ |
 | [`questions`](#questions) |  |  | ✓ |
 | [`tags`](#tags) |  | ✓ | ✓ |
 | [`pin`](#pin) |  |  | ✓ |
@@ -1083,6 +1084,14 @@ export default defineEval({
 </Property>
 
 For more information, see [Evaluate many cases](/evaluations/task/cases).
+
+## `services`
+
+`services` lists the services an evaluation's task may start with `c.service`.
+
+<Property name="services" type="Service[]" optional>
+  Services made by [`defineService()`](/reference/authoring-api#defineservice), each in its own container beside the sandbox. Groups' and the evaluation's lists merge by name, and reeval refuses two different services with one name. Only a `docker()` sandbox runs them.
+</Property>
 
 ## `questions`
 

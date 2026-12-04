@@ -49,6 +49,7 @@ describe('the egress cascade', () => {
       compare: undefined,
       trials: 1,
       gate: undefined,
+      services: [],
       env: {},
       egress: { inherited: { allow: ['config.example.com'] } },
       judge: {},

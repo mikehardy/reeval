@@ -1439,19 +1439,16 @@ class SecretTemplate(TypedDict):
 class ServiceService(TypedDict):
     # The command it runs; default the image's own entrypoint.
     command: NotRequired[str]
-    # The build context; default the Dockerfile's directory.
-    context: NotRequired[str]
-    # A Dockerfile path, relative to the file it's written in.
-    dockerfile: str
     # Variables the service gets; secrets get their real values.
-    env: NotRequired[dict[str, Secret | str]]
+    env: NotRequired[dict[str, str | Secret]]
     # Files copied into the service before it starts, by path in the service.
-    files: NotRequired[dict[str, HostFile | str]]
+    files: NotRequired[dict[str, str | HostFile]]
+    image: str
     kind: Literal["service"]
     # Its name, unique among the eval's services.
     name: str
     # The port it listens on.
-    port: float
+    port: int
     # How reeval decides it's ready.
     ready: NotRequired[ServiceReady]
     # Commands run in the service, in order, once it's ready.
@@ -1463,17 +1460,19 @@ class ServiceService(TypedDict):
 class ServiceService2(TypedDict):
     # The command it runs; default the image's own entrypoint.
     command: NotRequired[str]
+    # The build context; default the Dockerfile's directory.
+    context: NotRequired[str]
+    # A Dockerfile path, relative to the file it's written in.
+    dockerfile: str
     # Variables the service gets; secrets get their real values.
-    env: NotRequired[dict[str, Secret | str]]
+    env: NotRequired[dict[str, str | Secret]]
     # Files copied into the service before it starts, by path in the service.
-    files: NotRequired[dict[str, HostFile | str]]
-    # An image reference, such as `postgres:16`.
-    image: str
+    files: NotRequired[dict[str, str | HostFile]]
     kind: Literal["service"]
     # Its name, unique among the eval's services.
     name: str
     # The port it listens on.
-    port: float
+    port: int
     # How reeval decides it's ready.
     ready: NotRequired[ServiceReady]
     # Commands run in the service, in order, once it's ready.
@@ -1493,7 +1492,7 @@ class ServiceReady(TypedDict):
     # An HTTP GET path that must answer 2xx.
     path: NotRequired[str]
     # How long to wait before the trial fails as infrastructure; default 60s.
-    timeout: NotRequired[float | str]
+    timeout: NotRequired[Duration]
 
 
 # A service's sandbox address (`svc.url`), filled in when reeval builds the sandbox's env.

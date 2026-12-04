@@ -90,6 +90,7 @@ import {
 } from './plain.ts'
 import { nonCompareQuestionSchema, questionSchema } from './questions.ts'
 import { installStepSchema } from './recipe.ts'
+import { serviceReadySchema, serviceSchema } from './service.ts'
 import { durationSchema, jsonValueSchema } from './shared.ts'
 import { tartSandboxSchema } from './tart.ts'
 import { vercelProviderSchema, vercelSandboxSchema } from './vercel.ts'
@@ -144,6 +145,8 @@ export const CONTRACT_SCHEMAS: Record<string, z.ZodType> = {
   Secret: secretSchema,
   SecretTemplate: secretTemplateSchema,
   ServiceUrl: serviceUrlSchema,
+  ServiceReady: serviceReadySchema,
+  Service: serviceSchema,
   SubstituteIn: substituteInSchema,
   EnvValue: envValueSchema,
   EnvVars: envVarsSchema,
