@@ -628,6 +628,21 @@ function ingestClaudeCode(
     // A subagent finishing re-reads the session the same way `Stop` does, so a background
     // subagent that outlives its turn is still recorded.
     if (lower === 'stop' || lower === 'subagentstop' || lower === 'sessionend') {
+      // Keep the parent session's canonical repo and worktree when a subagent hook fires from a
+      // nested git repository (such as `.agents/`) or another worktree.
+      const sessionRepoRoot = existing?.repoRoot ?? repoRoot
+      const sessionWorktreeRoot = existing?.worktreePath ?? worktreeRoot
+      const sessionCheckout =
+        sessionRepoRoot === repoRoot && sessionWorktreeRoot === worktreeRoot
+          ? checkout
+          : existsSync(sessionWorktreeRoot)
+            ? resolveCheckout(sessionWorktreeRoot)
+            : checkout
+      const sessionSpecs =
+        sessionRepoRoot === repoRoot && sessionWorktreeRoot === worktreeRoot
+          ? specs
+          : readSpecsForCheckout(sessionWorktreeRoot, sessionRepoRoot)
+
       let startHash = existing?.bundleHashStart ?? null
       let eagerTokens = existing?.eagerTokens ?? 0
       let lazyTokensAvailable = existing?.lazyTokensAvailable ?? 0
@@ -635,7 +650,7 @@ function ingestClaudeCode(
       let gitBranch = existing?.gitBranch ?? null
 
       if (!startHash) {
-        const snap = snapshotContext(checkout, specs)
+        const snap = snapshotContext(sessionCheckout, sessionSpecs)
         saveContextSnapshot(db, snap, ts)
         startHash = snap.hash
         eagerTokens = snap.eagerTokensClaude
@@ -647,14 +662,14 @@ function ingestClaudeCode(
       let endHash = existing?.bundleHashEnd ?? null
       let bundleModified = existing?.bundleModified ?? false
       if (lower === 'sessionend') {
-        const endSnap = snapshotContext(checkout, specs)
+        const endSnap = snapshotContext(sessionCheckout, sessionSpecs)
         saveContextSnapshot(db, endSnap, ts)
         endHash = endSnap.hash
         bundleModified = startHash !== null && endHash !== startHash
       }
 
       const transcriptPath = asString(payload.transcript_path) ?? ''
-      const parsed = parseTranscriptJsonl(transcriptPath, worktreeRoot)
+      const parsed = parseTranscriptJsonl(transcriptPath, sessionWorktreeRoot)
       // A subagent working anywhere inside the session's checkout, including a nested repository
       // such as a mounted `.agents/`, reports paths against the session's checkout. Only one that
       // ran outside it (another worktree) resolves its own.
@@ -662,33 +677,47 @@ function ingestClaudeCode(
       const rootForCwd = (dir: string): string => {
         let root = rootByCwd.get(dir)
         if (root === undefined) {
+          let realDir: string | null = null
+          try {
+            if (existsSync(dir)) realDir = realpathSync(dir)
+          } catch {}
           root =
-            !existsSync(dir) || isWithin(worktreeRoot, realpathSync(dir))
-              ? worktreeRoot
-              : resolveCheckout(dir).worktreeRoot
+            !realDir || isWithin(sessionWorktreeRoot, realDir)
+              ? sessionWorktreeRoot
+              : resolveCheckout(realDir).worktreeRoot
           rootByCwd.set(dir, root)
         }
         return root
       }
       const subagents = parseClaudeSubagents(
         transcriptPath,
-        worktreeRoot,
+        sessionWorktreeRoot,
         parsed.spawns,
         rootForCwd,
       )
-      const spool = readSpool(repoRoot, 'claude-code', sessionId)
+      const spool = readSpool(sessionRepoRoot, 'claude-code', sessionId)
       const spooledEvents = spool.flatMap((entry) => (entry.kind === 'event' ? [entry.event] : []))
       const spoolTitle =
         spool.find(
           (entry): entry is Extract<SpoolEntry, { kind: 'title' }> => entry.kind === 'title',
         )?.title ?? null
 
-      const snapshotFiles = startHash ? readSnapshotFiles(db, repoRoot, startHash) : []
+      const snapshotFiles = startHash ? readSnapshotFiles(db, sessionRepoRoot, startHash) : []
+      const subagentEvents = subagents.flatMap((sub) => sub.events)
+      const bodyEvents = [...spooledEvents, ...parsed.events, ...subagentEvents]
+      const orderedBody =
+        subagentEvents.length > 0
+          ? bodyEvents
+              .map((ev, idx) => {
+                const ms = Date.parse(ev.ts)
+                return { ev, idx, ms: Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY }
+              })
+              .sort((a, b) => a.ms - b.ms || a.idx - b.idx)
+              .map((x) => x.ev)
+          : bodyEvents
       const combined: NormalizedEvent[] = [
         { type: 'session_start', ts: existing?.startedAt ?? ts },
-        ...spooledEvents,
-        ...parsed.events,
-        ...subagents.flatMap((sub) => sub.events),
+        ...orderedBody,
         ...(lower === 'sessionend' ? [{ type: 'session_end' as const, ts }] : []),
       ]
       const { events, lazyTokensRead, lazyTokensReadByAgent } = attributeReadTokens(
@@ -721,8 +750,8 @@ function ingestClaudeCode(
 
       const session: SessionRecord = {
         sessionId,
-        repoRoot,
-        worktreePath: existing?.worktreePath ?? worktreeRoot,
+        repoRoot: sessionRepoRoot,
+        worktreePath: sessionWorktreeRoot,
         harness: 'claude-code',
         model: parsed.model ?? asString(payload.model) ?? existing?.model ?? null,
         title: existing?.title ?? spoolTitle ?? parsed.title ?? null,
@@ -751,7 +780,7 @@ function ingestClaudeCode(
         updatedAt: ts,
       }
       upsertSessionWithEvents(db, session, events, agents)
-      if (lower === 'sessionend') deleteSpool(repoRoot, 'claude-code', sessionId)
+      if (lower === 'sessionend') deleteSpool(sessionRepoRoot, 'claude-code', sessionId)
     }
   } finally {
     db.close()

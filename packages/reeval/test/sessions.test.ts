@@ -2548,6 +2548,77 @@ describe('Claude Code subagents', () => {
     assert.ok(text.includes('Explore: Run the tests'))
     assert.ok(text.includes('background · unfinished'))
   })
+
+  test('SubagentStop from a nested repo keeps parent repoRoot and multi-turn timelines stay chronological in TUI', () => {
+    const repo = makeSubagentRepo()
+    const { transcript } = writeSessionWithSubagents(repo)
+    // Append a second human turn to the main transcript after Turn 1's subagents ran.
+    const existingMain = readFileSync(transcript, 'utf8')
+    writeFileSync(
+      transcript,
+      [
+        existingMain,
+        userPrompt(60, 'Follow-up check', repo),
+        assistantTools(61, 'msg_main_3', repo, [
+          { id: 'tu_main_t2', name: 'Read', input: { file_path: join(repo, 'src/app.ts') } },
+        ]),
+        toolResults(62, repo, ['tu_main_t2']),
+      ].join('\n'),
+      'utf8',
+    )
+
+    // Parent session starts in `repo`.
+    ingestHookPayload(
+      'claude-code',
+      { session_id: 'cc-sub-3', cwd: repo, timestamp: at(0) },
+      'SessionStart',
+    )
+    // SubagentStop fires with `cwd` inside the nested `.agents` git repository.
+    ingestHookPayload(
+      'claude-code',
+      {
+        session_id: 'cc-sub-3',
+        cwd: join(repo, '.agents'),
+        transcript_path: transcript,
+        timestamp: at(65),
+      },
+      'SubagentStop',
+    )
+
+    const db = openSessionsDb()
+    try {
+      const sess = getSession(db, 'cc-sub-3')
+      assert.ok(sess)
+      assert.equal(sess.repoRoot, realpathSync(repo), 'parent repoRoot is not overwritten')
+      assert.ok(sess.lazyTokensRead > 0, 'parent snapshot files still attribute lazy reads')
+      assert.equal(sess.subagentCount, 3)
+      assert.equal(sess.turns, 2)
+    } finally {
+      db.close()
+    }
+
+    // TUI loads the thread with subagentCount and chronological timeline (Turn 1 subagents before Turn 2).
+    const snapshot = loadTuiSnapshot({ cwd: repo })
+    const thread = [...snapshot.active, ...snapshot.historic].find(
+      (t) => t.sessionId === 'cc-sub-3',
+    )
+    assert.ok(thread)
+    assert.equal(thread.subagentCount, 3)
+    assert.equal(thread.turns, 2)
+    assert.equal(thread.toolCalls, 8)
+
+    const entries = buildTimelineEntries(thread)
+    const turn2Idx = entries.findIndex((e) => e.kind === 'turn_divider' && e.turn === 2)
+    const subReadIdx = entries.findIndex(
+      (e) => e.kind === 'event' && e.event.agentId === 'aaa' && e.event.type === 'file_read',
+    )
+    const turn2ReadIdx = entries.findIndex(
+      (e) => e.kind === 'event' && !e.event.agentId && e.event.path === 'src/app.ts',
+    )
+    assert.ok(turn2Idx > 0, 'Turn 2 divider present')
+    assert.ok(subReadIdx >= 0 && subReadIdx < turn2Idx, 'Turn 1 subagent stays before Turn 2')
+    assert.ok(turn2ReadIdx > turn2Idx, 'Turn 2 main read appears after Turn 2 divider')
+  })
 })
 
 describe('sessions title, live TUI model, and agent selection', () => {

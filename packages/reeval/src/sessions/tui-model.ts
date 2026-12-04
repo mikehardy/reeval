@@ -99,6 +99,7 @@ export type TuiThread = {
   turns: number
   toolCalls: number
   toolErrors: number
+  subagentCount: number
   eagerTokens: number
   lazyTokensAvailable: number
   lazyTokensRead: number
@@ -628,6 +629,7 @@ function buildThreadFromRecord(
     turns,
     toolCalls,
     toolErrors,
+    subagentCount: session.subagentCount ?? 0,
     eagerTokens: session.eagerTokens,
     lazyTokensAvailable: session.lazyTokensAvailable,
     lazyTokensRead: session.lazyTokensRead,
@@ -1764,6 +1766,7 @@ function renderThreadMetaLines(
     `${c.dim('ID')} ${c.muted(idShort)}`,
     `${c.dim('Model')} ${t.model ?? c.dim('(unknown)')}`,
     `${c.dim('Branch')} ${c.muted(branchInfo)}`,
+    t.subagentCount > 0 ? `${c.dim('Subagents')} ${c.muted(String(t.subagentCount))}` : null,
     t.costUsd !== null ? `${c.dim('Cost')} ${c.green(`$${t.costUsd.toFixed(4)}`)}` : null,
   ].filter(Boolean)
   out.push({ text: `${pad}${metaParts.join(c.dim('  ·  '))}`, itemId: t.sessionId })
