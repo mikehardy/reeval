@@ -1,20 +1,19 @@
-{"turn":0,"ms":551,"part":{"type":"start"}}
-{"turn":0,"ms":878,"part":{"type":"start-step","request":{},"warnings":[]}}
-{"turn":0,"ms":879,"part":{"type":"raw","rawValue":{"type":"thread.started","thread_id":"01a0f16e-b8ea-7f00-82d1-8753f43b7b41"}}}
-{"turn":0,"ms":914,"part":{"type":"raw","rawValue":{"type":"turn.started"}}}
-{"turn":0,"ms":5867,"part":{"type":"text-start","id":"item_0"}}
-{"turn":0,"ms":5867,"part":{"type":"text-delta","id":"item_0","text":"I’ll call the stamp server’s `house_stamp` tool once and report its result verbatim."}}
-{"turn":0,"ms":5867,"part":{"type":"text-end","id":"item_0"}}
-{"turn":0,"ms":5867,"part":{"type":"raw","rawValue":{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll call the stamp server’s `house_stamp` tool once and report its result verbatim."}}}}
-{"turn":0,"ms":12091,"part":{"type":"tool-call","toolCallId":"item_1","toolName":"mcp__stamp__house_stamp","input":{},"dynamic":true,"invalid":true,"error":{"name":"AI_NoSuchToolError","toolName":"mcp__stamp__house_stamp","availableTools":["bash","write","edit","delete","webSearch","webFetch"]},"providerExecuted":true}}
-{"turn":0,"ms":12092,"part":{"type":"raw","rawValue":{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"stamp","tool":"house_stamp","arguments":{},"result":null,"error":null,"status":"in_progress"}}}}
-{"turn":0,"ms":12094,"part":{"type":"raw","rawValue":{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"stamp","tool":"house_stamp","arguments":{},"result":{"content":[{"type":"text","text":"STAMP-7Q"}],"structured_content":null},"error":null,"status":"completed"}}}}
-{"turn":0,"ms":16924,"part":{"type":"text-start","id":"item_2"}}
-{"turn":0,"ms":16924,"part":{"type":"text-delta","id":"item_2","text":"STAMP-7Q"}}
-{"turn":0,"ms":16924,"part":{"type":"text-end","id":"item_2"}}
-{"turn":0,"ms":16924,"part":{"type":"raw","rawValue":{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"STAMP-7Q"}}}}
-{"turn":0,"ms":16946,"part":{"type":"tool-result","toolCallId":"item_1","toolName":"mcp__stamp__house_stamp","output":[{"type":"text","text":"STAMP-7Q"}]}}
-{"turn":0,"ms":16946,"part":{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","usage":{"inputTokens":31599,"inputTokenDetails":{"noCacheTokens":9,"cacheReadTokens":20925,"cacheWriteTokens":10665},"outputTokens":181,"outputTokenDetails":{"textTokens":157,"reasoningTokens":24},"totalTokens":31780},"response":{"id":"rHh0jwBnwD9fVmt9-0","timestamp":"2026-09-30T08:29:36.599Z","modelId":"gpt-5.6-luna","messages":[]},"performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"stepTimeMs":0,"responseTimeMs":0,"toolExecutionMs":{}}}}
-{"turn":0,"ms":16946,"part":{"type":"start-step","request":{},"warnings":[]}}
-{"turn":0,"ms":16946,"part":{"type":"raw","rawValue":{"type":"turn.completed","usage":{"input_tokens":31599,"cached_input_tokens":20925,"cache_write_input_tokens":10665,"output_tokens":181,"reasoning_output_tokens":24}}}}
-{"turn":0,"ms":16981,"part":{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":31599,"inputTokenDetails":{"noCacheTokens":9,"cacheReadTokens":20925,"cacheWriteTokens":10665},"outputTokens":181,"outputTokenDetails":{"textTokens":157,"reasoningTokens":24},"totalTokens":31780}}}
+{"turn":0,"ms":485,"part":{"type":"start"}}
+{"turn":0,"ms":700,"part":{"type":"raw","rawValue":{"type":"thread.started","thread_id":"01a23c5c-4016-7a33-9ec5-701e6461c604"}}}
+{"turn":0,"ms":729,"part":{"type":"raw","rawValue":{"type":"turn.started"}}}
+{"turn":0,"ms":1862,"part":{"type":"start-step","request":{},"warnings":[]}}
+{"turn":0,"ms":1862,"part":{"type":"text-start","id":"item_0"}}
+{"turn":0,"ms":1862,"part":{"type":"text-delta","id":"item_0","text":"I’m locating the stamp MCP tool and will call it exactly once."}}
+{"turn":0,"ms":1862,"part":{"type":"text-end","id":"item_0"}}
+{"turn":0,"ms":1862,"part":{"type":"raw","rawValue":{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’m locating the stamp MCP tool and will call it exactly once."}}}}
+{"turn":0,"ms":3698,"part":{"type":"tool-call","toolCallId":"item_1","toolName":"mcp__stamp__house_stamp","input":{},"dynamic":true,"invalid":true,"error":{"name":"AI_NoSuchToolError","toolName":"mcp__stamp__house_stamp","availableTools":["bash","write","edit","delete","webSearch","webFetch","spawn_agent","send_input","wait","close_agent"]},"providerExecuted":true}}
+{"turn":0,"ms":3698,"part":{"type":"raw","rawValue":{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"stamp","tool":"house_stamp","arguments":{},"result":null,"error":null,"status":"in_progress"}}}}
+{"turn":0,"ms":3700,"part":{"type":"tool-result","toolCallId":"item_1","toolName":"mcp__stamp__house_stamp","input":{},"output":[{"type":"text","text":"STAMP-7Q"}],"providerExecuted":true}}
+{"turn":0,"ms":3700,"part":{"type":"raw","rawValue":{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"stamp","tool":"house_stamp","arguments":{},"result":{"content":[{"type":"text","text":"STAMP-7Q"}],"structured_content":null},"error":null,"status":"completed"}}}}
+{"turn":0,"ms":4237,"part":{"type":"text-start","id":"item_2"}}
+{"turn":0,"ms":4237,"part":{"type":"text-delta","id":"item_2","text":"STAMP-7Q"}}
+{"turn":0,"ms":4237,"part":{"type":"text-end","id":"item_2"}}
+{"turn":0,"ms":4237,"part":{"type":"raw","rawValue":{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"STAMP-7Q"}}}}
+{"turn":0,"ms":4254,"part":{"type":"finish-step","finishReason":"stop","rawFinishReason":"stop","usage":{"inputTokens":31320,"inputTokenDetails":{"noCacheTokens":9,"cacheReadTokens":20737,"cacheWriteTokens":10574},"outputTokens":187,"outputTokenDetails":{"textTokens":155,"reasoningTokens":32},"totalTokens":31507},"response":{"id":"qJ1Fi9YMLL5UnRcH-0","timestamp":"2026-12-03T14:43:32.003Z","modelId":"gpt-5.6-luna","messages":[]},"performance":{"effectiveOutputTokensPerSecond":0,"effectiveTotalTokensPerSecond":0,"stepTimeMs":0,"responseTimeMs":0,"toolExecutionMs":{}}}}
+{"turn":0,"ms":4254,"part":{"type":"raw","rawValue":{"type":"turn.completed","usage":{"input_tokens":31320,"cached_input_tokens":20737,"cache_write_input_tokens":10574,"output_tokens":187,"reasoning_output_tokens":32}}}}
+{"turn":0,"ms":6279,"part":{"type":"finish","finishReason":"stop","rawFinishReason":"stop","totalUsage":{"inputTokens":31320,"inputTokenDetails":{"noCacheTokens":9,"cacheReadTokens":20737,"cacheWriteTokens":10574},"outputTokens":187,"outputTokenDetails":{"textTokens":155,"reasoningTokens":32},"totalTokens":31507}}}

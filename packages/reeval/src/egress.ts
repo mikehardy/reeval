@@ -214,9 +214,13 @@ function unenforceablePhase(
 ): string | undefined {
   const capabilities = capabilitiesOf(sandbox)
   const can = capabilities.egress.enforce
-  // `proxy` promises the gateway is the only way out, which a sandbox of its own that enforces
-  // nothing can't keep; on the host (the fake sandbox) there's no way out to close.
-  if (planned.policy === 'proxy' && capabilities.isolated && can === 'none') {
+  // `proxy` promises the gateway is the only way out, which a sandbox that runs real harnesses
+  // without enforcing egress can't keep; on the fake sandbox there's no way out to close.
+  if (
+    planned.policy === 'proxy' &&
+    (capabilities.isolated || capabilities.harnessSession) &&
+    can === 'none'
+  ) {
     return `${where} runs under ${key} 'proxy', where the egress gateway is the only way out, but ${named(sandbox)} enforces no egress policy: its traffic that ignores the proxy goes out directly. Set ${key}: 'allow-all' to run it there, or ${instead(sandbox, (c) => c.isolated && c.egress.enforce !== 'none')}.`
   }
   const needs = egressNeeds(planned)

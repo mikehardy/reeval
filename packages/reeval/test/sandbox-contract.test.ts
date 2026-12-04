@@ -31,6 +31,11 @@ const kinds: Array<{
 }> = [
   { name: 'fake', descriptor: () => ({ kind: 'fake', dir: tempDir('contract') }), skip: false },
   {
+    name: 'host',
+    descriptor: () => ({ kind: 'host', dir: tempDir('contract-host') }),
+    skip: false,
+  },
+  {
     name: 'docker',
     descriptor: () => ({ kind: 'docker' }),
     skip: !dockerReady && !requireDocker && `needs Docker and ${DEFAULT_IMAGE}`,

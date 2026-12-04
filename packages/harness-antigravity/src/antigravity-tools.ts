@@ -100,6 +100,10 @@ export const ANTIGRAVITY_BUILTIN_TOOLS = {
   // What it lists, checks, sends input to and kills its background tasks with (commands, subagent
   // tasks, `schedule` timers): it runs no command itself.
   manage_task: native('manage_task', 'Manage Task'),
+  // Tracks the agent's live step checklist during multi-step turns.
+  update_steps: native('update_steps', 'Update Steps'),
+  // Runs a Python workflow script that fans work out to subagents.
+  run_workflow: native('run_workflow', 'Run Workflow'),
   // What it waits on a subagent with: `schedule` prompts it again after `DurationSeconds`.
   schedule: native('schedule', 'Schedule'),
   wait: native('wait', 'Wait'),

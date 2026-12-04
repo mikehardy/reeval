@@ -123,7 +123,7 @@ test("the model's provider calls over HTTP, where the gateway reads the served m
 
 test("effort goes in the request body's own field for the model's provider", () => {
   assert.deepEqual(openCodeEffortBody('google/gemini-3.8-flash', 'low'), {
-    generationConfig: { thinkingConfig: { thinkingLevel: 'low', includeThoughts: true } },
+    generation_config: { thinking_level: 'low', thinking_summaries: 'auto' },
   })
   assert.deepEqual(openCodeEffortBody('google-vertex/gemini-3.8-flash', 'low'), {
     generationConfig: { thinkingConfig: { thinkingLevel: 'low', includeThoughts: true } },

@@ -449,7 +449,7 @@ DeclaredNode: TypeAlias = "DeclaredEval | DeclaredGroup | DeclaredTodo"
 
 
 # A sandbox an eval, environment, profile or config sets.
-DeclaredSandbox: TypeAlias = "FakeSandboxDescriptor | DockerSandboxDescriptor | TartSandboxDescriptor | CloudSandboxDescriptor"
+DeclaredSandbox: TypeAlias = "FakeSandboxDescriptor | HostSandboxDescriptor | DockerSandboxDescriptor | TartSandboxDescriptor | CloudSandboxDescriptor"
 
 
 # An eval's own source as the SDK that declared it reads it: sha256 (hex) of its body's source
@@ -668,7 +668,7 @@ class EvalOptionsDataCompare(TypedDict):
     revision: NotRequired[float | str]
     # The default machine when the resolved environment omits `sandbox`. Cascades like `agents`.
     # Not an environment: it does not invent skills, files or a name.
-    sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | TartSandboxDescriptor]
+    sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | HostSandboxDescriptor | TartSandboxDescriptor]
     # When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
     # the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
     snapshot: NotRequired[SnapshotOptions | Literal["turns"] | bool]
@@ -754,7 +754,7 @@ class EvalOptionsData2(TypedDict):
     revision: NotRequired[float | str]
     # The default machine when the resolved environment omits `sandbox`. Cascades like `agents`.
     # Not an environment: it does not invent skills, files or a name.
-    sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | TartSandboxDescriptor]
+    sandbox: NotRequired[CloudSandboxDescriptor | DockerSandboxDescriptor | FakeSandboxDescriptor | HostSandboxDescriptor | TartSandboxDescriptor]
     # When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after
     # the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.
     snapshot: NotRequired[SnapshotOptions | Literal["turns"] | bool]
@@ -1102,6 +1102,17 @@ class HostFile(TypedDict):
     kind: Literal["file"]
     # Its path on the host, absolute or relative to the directory of the file it's written in.
     path: str
+
+
+# A host-native sandbox running real harnesses directly on this machine, made by `host()`.
+class HostSandboxDescriptor(TypedDict):
+    # Parent directory for per-trial temporary directories (defaults to the OS temp dir).
+    dir: NotRequired[str]
+    # Cell id; defaults to `host`.
+    id: NotRequired[str]
+    kind: Literal["host"]
+    # The most trials on this sandbox kind at once, across the run.
+    maxConcurrent: NotRequired[float]
 
 
 class InstallStepRun(TypedDict):

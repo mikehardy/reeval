@@ -40,32 +40,32 @@ export const HARNESS_PACKAGES: Record<
 > = {
   cursor: {
     name: '@reeval/harness-cursor-sdk',
-    version: '0.1.9',
+    version: '0.1.10',
   },
   'claude-code': {
     name: '@ai-sdk/harness-claude-code',
-    version: '1.0.176',
-    patch: '3b2ddb94',
+    version: '1.0.204',
+    patch: '75496d29',
   },
   antigravity: {
     name: '@reeval/harness-antigravity',
-    version: '0.1.17',
+    version: '0.1.18',
   },
   opencode: {
     name: '@reeval/harness-opencode',
-    version: '0.2.16',
+    version: '0.2.17',
   },
   goose: {
     name: '@reeval/harness-goose',
-    version: '0.1.17',
+    version: '0.1.18',
   },
   pi: {
     name: '@reeval/harness-pi',
-    version: '0.2.10',
+    version: '0.2.11',
   },
   codex: {
     name: '@reeval/harness-codex',
-    version: '0.1.14',
+    version: '0.1.15',
   },
   fx: {
     name: '@reeval/harness-fx',

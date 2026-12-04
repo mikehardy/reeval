@@ -22,8 +22,9 @@ const n = (fields: Record<string, number>, key: string) => fields[key] ?? 0
  * The tokens a model call's response named, as reeval counts them: `input` without cache reads
  * and writes, and `output` with reasoning. Each API counts its own way: Anthropic's `input_tokens`
  * leaves the cache out, and its `thinking_tokens` are in `output_tokens`; OpenAI's (Responses and
- * Chat Completions) and Gemini's prompt counts include cache reads, and the Responses API's include
- * its `cache_write_tokens`; Gemini's `candidatesTokenCount` leaves its thoughts out. Null when it
+ * Chat Completions) and Gemini's (both `usageMetadata` and Interactions API `total_input_tokens`)
+ * prompt counts include cache reads, and the Responses API's include its `cache_write_tokens`;
+ * Gemini's `candidatesTokenCount` and `total_output_tokens` leave thoughts out. Null when it
  * named none.
  */
 export function callUsage(fields: Record<string, number> | undefined): TokenUsage | null {
@@ -34,6 +35,17 @@ export function callUsage(fields: Record<string, number> | undefined): TokenUsag
     return {
       input: Math.max(0, n(fields, 'promptTokenCount') - cached),
       output: n(fields, 'candidatesTokenCount') + (thoughts ?? 0),
+      cacheRead: cached,
+      cacheWrite: 0,
+      reasoning: thoughts ?? null,
+    }
+  }
+  if ('total_input_tokens' in fields || 'total_output_tokens' in fields) {
+    const cached = n(fields, 'total_cached_tokens')
+    const thoughts = fields.total_thought_tokens
+    return {
+      input: Math.max(0, n(fields, 'total_input_tokens') - cached),
+      output: n(fields, 'total_output_tokens') + (thoughts ?? 0),
       cacheRead: cached,
       cacheWrite: 0,
       reasoning: thoughts ?? null,

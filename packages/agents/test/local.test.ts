@@ -89,3 +89,18 @@ test('local() refuses writing to stdin it did not pipe', async () => {
   await proc.exited
   await runner.close()
 })
+
+test('local() honors an explicit home override for info() and spawned HOME', async () => {
+  const cwd = await workspace()
+  const customHome = await workspace()
+  const isolated = local({ cwd, home: join(customHome, '.'), inherit: false })
+  const inherited = local({ cwd, home: customHome, inherit: true })
+  try {
+    assert.equal((await isolated.info()).home, customHome)
+    assert.equal((await inherited.info()).home, customHome)
+    assert.equal((await run(isolated, 'printf %s "$HOME"')).stdout, customHome)
+    assert.equal((await run(inherited, 'printf %s "$HOME"')).stdout, customHome)
+  } finally {
+    await Promise.all([isolated.close(), inherited.close()])
+  }
+})

@@ -156,7 +156,8 @@ export const providerModelResponses = (provider: OpenCodeProvider) =>
 
 /**
  * The model a request to the provider's API says served it: from the URL where the path names
- * it (Gemini's API), else from the response's `model`, with the reasoning effort it reports.
+ * it (e.g. Bedrock's or a URL-keyed Gemini API), else from the response's `model`, with the
+ * reasoning effort it reports.
  */
 export function providerServedModel(
   provider: OpenCodeProvider,
@@ -253,11 +254,13 @@ export function openCodeEffortRefusal(model: string, effort: string): string | u
 /**
  * What OpenCode adds to the body of each call on `model` for `effort` (its config's per-model
  * `body`; OpenCode 2 has no per-model provider options), in the API's own field: Gemini's
- * `thinkingConfig` (Gemini's API and Vertex AI), Anthropic's `output_config.effort`, the Responses API's `reasoning.effort`,
- * OpenRouter's `reasoning.effort` (which it sends a Gemini model as its thinking level), and a
- * Gemini model's `thinkingConfig` under Vercel AI Gateway's `providerOptions` (Vercel's own effort
- * field maps every Gemini 3 level but `low` to `high`). Undefined for a provider whose field no
- * run has checked, and for a model whose API refuses the field ({@link openCodeEffortRefusal}).
+ * Interactions API `generation_config.thinking_level` (`google`), Vertex AI's
+ * `generationConfig.thinkingConfig`, Anthropic's `output_config.effort`, the Responses API's
+ * `reasoning.effort`, OpenRouter's `reasoning.effort` (which it sends a Gemini model as its
+ * thinking level), and a Gemini model's `thinkingConfig` under Vercel AI Gateway's
+ * `providerOptions` (Vercel's own effort field maps every Gemini 3 level but `low` to `high`).
+ * Undefined for a provider whose field no run has checked, and for a model whose API refuses the
+ * field ({@link openCodeEffortRefusal}).
  */
 export function openCodeEffortBody(
   model: string,
@@ -266,8 +269,12 @@ export function openCodeEffortBody(
   if (openCodeEffortRefusal(model, effort)) return undefined
   const parts = splitModel(model)
   if (parts?.provider === 'openrouter') return { reasoning: { effort } }
-  if (parts?.provider === 'google' || parts?.provider === OPENCODE_VERTEX_PROVIDER)
+  if (parts?.provider === 'google') {
+    return { generation_config: { thinking_level: effort, thinking_summaries: 'auto' } }
+  }
+  if (parts?.provider === OPENCODE_VERTEX_PROVIDER) {
     return { generationConfig: geminiThinking(effort) }
+  }
   if (parts?.provider === 'anthropic') return { output_config: { effort } }
   if (parts?.provider === 'openai') return { reasoning: { effort } }
   if (parts?.provider === 'vercel' && splitModel(parts.model)?.provider === 'google') {

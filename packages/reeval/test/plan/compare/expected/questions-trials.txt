@@ -16,4 +16,4 @@ questions-trials/each-trial        a/-/docker        baseline         ungated  �
                                    question: How did the agent find the failing test? · no language model
 excluded: —
 image docker · cursor · 4 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

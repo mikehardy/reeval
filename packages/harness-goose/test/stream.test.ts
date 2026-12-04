@@ -6,14 +6,18 @@ import { GOOSE_BUILTIN_TOOLS } from '../src/goose-tools.ts'
 type Part = { type: string; [key: string]: unknown }
 
 /** Goose's ACP `tool_call` for one call, and the parts `@ai-sdk/harness-acp` makes of it. */
-const call = (id: string, toolName: string, extensionName: string): Part[] => [
+const call = (id: string, toolName: string, extensionName?: string): Part[] => [
   {
     type: 'raw',
     rawValue: {
       sessionUpdate: 'tool_call',
       toolCallId: id,
       title: `${toolName} · x`,
-      _meta: { goose: { toolCall: { toolName, extensionName } } },
+      _meta: {
+        goose: {
+          toolCall: extensionName ? { toolName, extensionName } : { toolName },
+        },
+      },
     },
   },
   { type: 'tool-call', toolCallId: id, toolName: `acp_tool_${id}`, input: '{}' },
@@ -48,10 +52,8 @@ test('names a call from its tool_call metadata, and drops the usage', () => {
   assert.equal(finish.totalUsage.outputTokens?.total, undefined)
 })
 
-test("the skills and summon extensions' loaders are named, and in the catalog", () => {
-  const loaders = names(
-    turn([...call('s1', 'load_skill', 'skills'), ...call('s2', 'load', 'summon')]),
-  )
+test('the skills and summon loaders are named (with or without extensionName), and in the catalog', () => {
+  const loaders = names(turn([...call('s1', 'load_skill'), ...call('s2', 'load', 'summon')]))
   assert.deepEqual(loaders, ['load_skill', 'load'])
   for (const name of loaders) assert.ok(name in GOOSE_BUILTIN_TOOLS, name)
 })

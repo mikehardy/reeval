@@ -525,6 +525,10 @@ describe('requested effort', () => {
       requestedEffort('{"thinking":{"budget_tokens":2048}}'),
       'thinking.budget_tokens=2048',
     )
+    assert.equal(
+      requestedEffort('{"generation_config":{"thinking_level":"low"}}'),
+      'generation_config.thinking_level=low',
+    )
   })
 
   test('twin: none for a body with no setting, an object where a value goes, or not JSON', () => {

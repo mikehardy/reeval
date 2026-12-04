@@ -174,7 +174,7 @@ export function renderMatrix(facts, { href }) {
     h.row.servedModel && !h.row.servedModelGap ? '✓' : h.row.wireModel ? 'partial' : '✗',
     yes(h.web.search),
     yes(h.web.fetch),
-    h.sandbox.split(' or ').map(code).join(' or '),
+    h.sandbox.replace(/[a-zA-Z]+\(\)/g, (m) => code(m)),
   ])
   const line = (cells) => `| ${cells.join(' | ')} |`
   return [line(head), `|${head.map(() => '---').join('|')}|`, ...rows.map(line)].join('\n')

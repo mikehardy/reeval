@@ -10,10 +10,10 @@ pinned  b/-/docker                                baseline  ungated  ×1  gatewa
 excluded: —
 not in the cloud: vertex() calls models on this machine's Google Cloud credentials (greets)
 image docker · claude-code · 1 evals
-  base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:claude-code-1.0.204-patch.75496d29  (reeval's image: pulled or built when missing or when its key changed)
 image docker · codex · 1 evals
-  base  reeval-sandbox:codex-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:codex-0.1.15  (reeval's image: pulled or built when missing or when its key changed)
 image docker · fx · 1 evals
   base  reeval-sandbox:fx-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

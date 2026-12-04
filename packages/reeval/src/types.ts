@@ -1203,6 +1203,16 @@ export type FakeSandboxDescriptor = {
   /** The most trials on this sandbox kind at once, across the run. */
   maxConcurrent?: number
 }
+/** A host-native sandbox running real harnesses directly on this machine, made by `host()`. */
+export type HostSandboxDescriptor = {
+  kind: 'host'
+  /** Cell id; defaults to `host`. */
+  id?: string
+  /** Parent directory for per-trial temporary directories (defaults to the OS temp dir). */
+  dir?: string
+  /** The most trials on this sandbox kind at once, across the run. */
+  maxConcurrent?: number
+}
 /** A local Docker container, made by `docker()`, or a Podman one, made by `podman()`. */
 export type DockerSandboxDescriptor = {
   kind: 'docker'
@@ -1666,6 +1676,7 @@ export type CloudSandboxDescriptor = {
 /** A sandbox an eval, environment, profile or config sets. */
 export type DeclaredSandbox =
   | FakeSandboxDescriptor
+  | HostSandboxDescriptor
   | DockerSandboxDescriptor
   | TartSandboxDescriptor
   | CloudSandboxDescriptor

@@ -20,6 +20,7 @@ import type {
   DaytonaSandboxDescriptor,
   DockerSandboxDescriptor,
   FakeSandboxDescriptor,
+  HostSandboxDescriptor,
   PluginSource,
   SandboxBase,
   TartSandboxDescriptor,
@@ -254,6 +255,22 @@ export const trialImage = (handle: PreparedHandle): TrialImage => {
   const { plugins: _, ...image } = preparedImage(handle)
   return image
 }
+
+/** The host sandbox runs directly on this machine: nothing to check or prepare in preflight. */
+export const hostProvider = (): SandboxProvider<HostSandboxDescriptor> => ({
+  kind: 'host',
+  check: async () => {},
+  key: () => 'host',
+  prepare: async () => null,
+  classify: (error) => ({
+    class: 'config',
+    stage: 'host',
+    ref: null,
+    cause: null,
+    log: null,
+    message: error instanceof Error ? error.message : String(error),
+  }),
+})
 
 /** The fake sandbox is a temp directory on the host: nothing to check or prepare. */
 export const fakeProvider = (): SandboxProvider<FakeSandboxDescriptor> => ({
@@ -827,6 +844,7 @@ export const createProviders = (
   docker: dockerProvider(options),
   podman: dockerProvider({ ...options, engine: 'podman' }),
   fake: fakeProvider(),
+  host: hostProvider(),
   ...machineProviders({ pull: !!options.pull, force: !!options.force }),
 })
 

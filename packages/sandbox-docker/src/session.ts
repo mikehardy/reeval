@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
 import { Readable } from 'node:stream'
-import type { HarnessV1NetworkSandboxSession, HarnessV1SandboxProvider } from '@ai-sdk/harness'
+import type { HarnessV1NetworkSandboxSession } from '@ai-sdk/harness'
 import { deviceArgs, deviceGid, type SandboxDevice } from './devices.ts'
 import {
   docker,
@@ -922,9 +922,6 @@ export async function createDockerSession(options: SessionOptions): Promise<Dock
       }
       return { url: `${scheme}://127.0.0.1:${hostPort}` }
     },
-    async getPortUrl(o) {
-      return (await session.getPortEndpoint(o)).url
-    },
     stop: remove,
     destroy: remove,
     restricted: () => {
@@ -949,14 +946,3 @@ export async function createDockerSession(options: SessionOptions): Promise<Dock
   }
   return session
 }
-
-/** The session as an AI SDK harness sandbox provider. */
-export const dockerSandboxProvider = (options: SessionOptions): HarnessV1SandboxProvider => ({
-  specificationVersion: 'harness-sandbox-v1',
-  providerId: options.engine === 'podman' ? 'reeval-podman' : 'reeval-docker',
-  async createSession(o) {
-    const session = await createDockerSession({ ...options, abortSignal: o?.abortSignal })
-    await o?.onFirstCreate?.(session, { abortSignal: o.abortSignal })
-    return session
-  },
-})

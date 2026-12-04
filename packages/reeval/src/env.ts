@@ -5,6 +5,12 @@ import { pinStartEnv } from './startup.ts'
 import { withoutBom } from './text.ts'
 
 /**
+ * Security-sensitive opt-in flags that must come from the caller's process environment, never from
+ * a repository's `.env` or `.env.local` file.
+ */
+const ENV_FILE_BLOCKLIST = new Set(['REEVAL_ALLOW_HOST_SANDBOX'])
+
+/**
  * Loads .env.local, then .env, from the config file's directory (the current one only without a
  * config), so `reeval run` from a subdirectory reads the project's. Neither overrides a variable
  * that's already set, so the environment wins over .env.local, which wins over .env. Returns the
@@ -17,6 +23,7 @@ export function loadEnvFiles(configPath: string | undefined): string[] {
     const path = join(dir, name)
     if (!existsSync(path)) continue
     for (const [key, value] of Object.entries(parseEnv(withoutBom(readFileSync(path, 'utf8'))))) {
+      if (ENV_FILE_BLOCKLIST.has(key)) continue
       process.env[key] ??= value
     }
     read.push(path)

@@ -247,6 +247,23 @@ describe('tools', () => {
     })
   })
 
+  test('update_steps and run_workflow are in the catalog', () => {
+    const steps = { Steps: [{ Id: '1', Status: 'in_progress', Title: 'Edit notes.txt' }] }
+    assert.deepEqual(projectToolCall('update_steps', steps), {
+      toolName: 'update_steps',
+      nativeName: 'update_steps',
+      input: steps,
+      dynamic: false,
+    })
+    const workflow = { Script: 'return 1' }
+    assert.deepEqual(projectToolCall('run_workflow', workflow), {
+      toolName: 'run_workflow',
+      nativeName: 'run_workflow',
+      input: workflow,
+      dynamic: false,
+    })
+  })
+
   test('the tools it waits on a subagent with are in the catalog (CLI 1.4.3)', () => {
     const p = { DurationSeconds: 2, Prompt: 'Check if subagent has finished or replied.' }
     assert.equal(projectToolCall('schedule', p).dynamic, false)

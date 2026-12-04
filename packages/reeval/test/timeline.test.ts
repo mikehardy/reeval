@@ -74,6 +74,15 @@ describe('callUsage', () => {
       }),
       { input: 60, output: 15, cacheRead: 20, cacheWrite: 0, reasoning: 5 },
     )
+    assert.deepEqual(
+      callUsage({
+        total_input_tokens: 80,
+        total_cached_tokens: 20,
+        total_output_tokens: 10,
+        total_thought_tokens: 5,
+      }),
+      { input: 60, output: 15, cacheRead: 20, cacheWrite: 0, reasoning: 5 },
+    )
   })
   test('none named is null', () => {
     assert.equal(callUsage(undefined), null)

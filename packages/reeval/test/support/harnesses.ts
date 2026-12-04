@@ -264,10 +264,10 @@ export const harnesses: HarnessRow[] = [
     autoHosts: ['generativelanguage.googleapis.com', 'mcp.exa.ai'],
     apiHost: 'generativelanguage.googleapis.com',
     tokens: true,
-    // Its ACP server names no model; the turn records the one the gateway saw it request.
+    // Its ACP server names no model; the turn records the one the gateway saw the API answer with.
     servedModel: /^gemini-3\.8-flash$/,
     wireModel: /^gemini-3\.8-flash$/,
-    effort: { value: 'low', asked: /^generationConfig\.thinkingConfig\.thinkingLevel=low$/ },
+    effort: { value: 'low', asked: /^generation_config\.thinking_level=low$/ },
     reasoning: { tokens: true, text: true },
   },
   {

@@ -1217,11 +1217,12 @@ export function environmentWarnings(trials: PlannedTrial[]): string[] {
   return [...out]
 }
 
-/** Secrets an isolated sandbox's trial would get as real values, because they have no `hosts`. */
+/** Secrets a sandbox with real harnesses or isolation would get as real values, because they have no `hosts`. */
 export function unbrokered(env: EnvVars, trials: PlannedTrial[]): UnbrokeredSecret[] {
   const out = new Map<string, UnbrokeredSecret>()
   for (const a of trials) {
-    if (!capabilitiesOf(a.sandbox).isolated) continue
+    const can = capabilitiesOf(a.sandbox)
+    if (!can.isolated && !can.harnessSession) continue
     for (const s of unbrokeredSecrets(env, a.environment.layers)) out.set(s.label, s)
   }
   return [...out.values()]

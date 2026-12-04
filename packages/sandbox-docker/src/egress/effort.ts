@@ -5,6 +5,7 @@
 const PATHS = [
   'generationConfig.thinkingConfig.thinkingLevel',
   'generationConfig.thinkingConfig.thinkingBudget',
+  'generation_config.thinking_level',
   'providerOptions.*.thinkingConfig.thinkingLevel',
   'providerOptions.*.thinkingConfig.thinkingBudget',
   'providerOptions.*.reasoningEffort',

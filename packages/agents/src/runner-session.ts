@@ -226,7 +226,6 @@ export async function runnerSession(
     defaultWorkingDirectory: info.cwd,
     ports: options.ports ?? [],
     getPortEndpoint,
-    getPortUrl: async (o) => (await getPortEndpoint(o)).url,
     stop: release,
     destroy: release,
     ...(network?.setNetworkPolicy && { setNetworkPolicy: network.setNetworkPolicy }),

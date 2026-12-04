@@ -164,7 +164,7 @@ async function leftRunning(a: Trial, box: Sandbox, env: ResolvedEnvironment) {
 const WORKSPACE_TAR = '.reeval-workspace.tar'
 
 /** Unpacks the git workspace's tarball into the (empty) workspace. */
-async function copyWorkspace(
+export async function copyWorkspace(
   box: Sandbox,
   workspace: NonNullable<ResolvedEnvironment['workspace']>,
   signal: AbortSignal,

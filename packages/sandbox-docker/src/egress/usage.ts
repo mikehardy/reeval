@@ -1,8 +1,8 @@
 /**
  * The usage fields of the model APIs the agents call: Anthropic's Messages, OpenAI's Responses
- * and Chat Completions (and the APIs shaped like them), and Gemini's `usageMetadata`. A nested
- * details object (`input_tokens_details`, `output_tokens_details`) gives its fields by their own
- * names.
+ * and Chat Completions (and the APIs shaped like them), and Gemini's `usageMetadata` and
+ * Interactions API. A nested details object (`input_tokens_details`, `output_tokens_details`)
+ * gives its fields by their own names.
  */
 const FIELDS = new Set([
   'input_tokens',
@@ -19,6 +19,10 @@ const FIELDS = new Set([
   'candidatesTokenCount',
   'cachedContentTokenCount',
   'thoughtsTokenCount',
+  'total_input_tokens',
+  'total_output_tokens',
+  'total_cached_tokens',
+  'total_thought_tokens',
 ])
 
 /** xAI's `context_details` repeats `input_tokens` and `output_tokens` as the context counts them. */

@@ -7,4 +7,4 @@ cases/keyed  a/base/docker     baseline         ungated  ×1  1 of 2 cases · tr
              case grace        a/base/docker ×1, a/skilled/docker ×1, b/base/docker ×1, b/skilled/docker ×1
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

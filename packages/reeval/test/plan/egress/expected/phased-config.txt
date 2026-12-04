@@ -11,4 +11,4 @@ the-default-list-spreads                         fake/installs/docker    baselin
 the-eval-replaces-the-environment                fake/closed/docker      baseline  ungated  ×1  egress {"allow":["eval.example.com"]}
 excluded: —
 image docker · cursor · 10 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

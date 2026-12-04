@@ -1,16 +1,16 @@
 diff --git a/dist/bridge/index.mjs b/dist/bridge/index.mjs
-index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc252133824c6b 100644
+index 9ea98c50674b93e866978752387558a94ae70fe4..900398f319ab2e943e2f566002924b10a29a7743 100644
 --- a/dist/bridge/index.mjs
 +++ b/dist/bridge/index.mjs
 @@ -1,5 +1,6 @@
-+// Modified by Invertase with patches/@ai-sdk__harness-claude-code@1.0.176.patch; see THIRD_PARTY_NOTICES.md.
- import { appendFile, lstat, mkdir, realpath, writeFile } from "node:fs/promises";
++// Modified by Invertase with patches/@ai-sdk__harness-claude-code@1.0.204.patch; see THIRD_PARTY_NOTICES.md.
+ import { appendFile, lstat, mkdir, readdir, realpath, stat, writeFile } from "node:fs/promises";
 -import { existsSync, readFileSync } from "node:fs";
 +import { existsSync, readFileSync, realpathSync } from "node:fs";
- import { randomUUID } from "node:crypto";
+ import { createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
  import { argv, env, pid, stdout } from "node:process";
  import { WebSocketServer } from "ws";
-@@ -732,7 +733,8 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
+@@ -1004,7 +1005,8 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
  	let streamStarted = false;
  	return (msg) => {
  		const type = msg.type;
@@ -20,7 +20,7 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  			const initModel = type === "system" && msg.subtype === "init" && typeof msg.model === "string" ? msg.model : void 0;
  			emit({
  				type: "stream-start",
-@@ -1192,9 +1194,13 @@ function parseMcpToolResult(content) {
+@@ -1481,9 +1483,13 @@ function parseMcpToolResult(content) {
  		return content;
  	}
  }
@@ -34,7 +34,7 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  	return {
  		inputTokens: {
  			total: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
-@@ -1202,7 +1208,11 @@ function mapUsage(usage) {
+@@ -1491,7 +1497,11 @@ function mapUsage(usage) {
  			cacheRead: u.cache_read_input_tokens ?? 0,
  			cacheWrite: u.cache_creation_input_tokens ?? 0
  		},
@@ -47,9 +47,9 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  			total: u.output_tokens ?? 0,
  			text: u.output_tokens ?? 0
  		}
-@@ -1915,6 +1925,33 @@ async function runTurn(start, turn) {
- 			toolUseId
- 		})
+@@ -2289,9 +2299,36 @@ async function runTurn(start, turn) {
+ 		approvalRequestedToolUseIds: streamEventState.approvalRequestedToolUseIds,
+ 		emittedToolCallIds: streamEventState.emittedToolCallIds
  	});
 +	const { REEVAL_SYSTEM_PROMPT: replacedPrompt, REEVAL_ALLOWED_COMMANDS: allowedCommands, ...startEnv } = start.env ?? {};
 +	const commandPrefixes = allowedCommands ? JSON.parse(allowedCommands) : [];
@@ -78,16 +78,14 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
 +		}
 +		return reevalDecision("allow");
 +	};
- 	const queryArgs = {
- 		prompt: queryInput.input,
- 		options: {
-@@ -1926,12 +1963,12 @@ async function runTurn(start, turn) {
- 			...start.forwardSubagentText !== void 0 ? { forwardSubagentText: start.forwardSubagentText } : {},
- 			...start.env !== void 0 ? { env: {
- 				...env,
--				...start.env
-+				...startEnv
- 			} } : {},
+ 	const sdkEnv = {
+ 		...env,
+-		...start.env
++		...startEnv
+ 	};
+ 	const modelOverrides = createGatewayModelOverrides(start.model, sdkEnv);
+ 	const deferredToolUseIds = /* @__PURE__ */ new Set();
+@@ -2340,7 +2377,7 @@ async function runTurn(start, turn) {
  			...skillsOption ? { skills: skillsOption } : {},
  			...nativeTools !== void 0 ? { tools: nativeTools } : {},
  			...inactiveNativeTools.length > 0 ? { disallowedTools: inactiveNativeTools } : {},
@@ -96,19 +94,28 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  			thinking: start.thinking,
  			...start.effort !== void 0 ? { effort: start.effort } : {},
  			...start.responseFormat?.type === "json" && start.responseFormat.schema != null ? { outputFormat: {
-@@ -1940,7 +1977,10 @@ async function runTurn(start, turn) {
+@@ -2349,11 +2386,15 @@ async function runTurn(start, turn) {
  			} } : {},
  			includePartialMessages: true,
  			hooks: {
 -				PreToolUse: [...permissionMode === "allow-all" ? [] : [{ hooks: [approvalPreToolUseHook] }], {
+-					matcher: "AskUserQuestion",
+-					hooks: [questionPreToolUseHook],
+-					...start.questionTimeoutMs !== void 0 ? { timeout: Math.ceil(start.questionTimeoutMs / 1e3) } : {}
+-				}],
 +				PreToolUse: [
 +					...permissionMode === "allow-all" ? [] : [{ hooks: [approvalPreToolUseHook] }],
 +					...commandPrefixes.length > 0 ? [{ hooks: [reevalCommandGuard] }] : [],
 +					{
- 					matcher: "AskUserQuestion",
- 					hooks: [questionPreToolUseHook],
- 					...start.questionTimeoutMs !== void 0 ? { timeout: Math.ceil(start.questionTimeoutMs / 1e3) } : {}
-@@ -1952,6 +1992,11 @@ async function runTurn(start, turn) {
++						matcher: "AskUserQuestion",
++						hooks: [questionPreToolUseHook],
++						...start.questionTimeoutMs !== void 0 ? { timeout: Math.ceil(start.questionTimeoutMs / 1e3) } : {}
++					}
++				],
+ 				PostCompact: [{ hooks: [async (input) => {
+ 					if (typeof input?.compact_summary === "string") compaction.onSummary(input.compact_summary);
+ 					return {};
+@@ -2361,6 +2402,11 @@ async function runTurn(start, turn) {
  			},
  			...start.resumeSessionId ?? lastClaudeSessionId ? { resume: start.resumeSessionId ?? lastClaudeSessionId } : start.continue === true || !turn.firstTurn ? { continue: true } : {},
  			...permissionOptions,
@@ -119,8 +126,8 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
 +			} : {},
  			...Object.keys(settings).length > 0 ? { settings } : {},
  			mcpServers,
- 			cwd: workdir,
-@@ -1972,6 +2017,7 @@ async function runTurn(start, turn) {
+ 			...Object.keys(toolAliases).length > 0 ? { toolAliases } : {},
+@@ -2383,6 +2429,7 @@ async function runTurn(start, turn) {
  	};
  	let turnUsage;
  	let totalCostUsd;
@@ -128,7 +135,7 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  	let deferredDecision;
  	const requestDeferredApproval = (call) => {
  		for (const droppedToolUseId of deferredToolUseIds) {
-@@ -2079,7 +2125,10 @@ async function runTurn(start, turn) {
+@@ -2491,7 +2538,10 @@ async function runTurn(start, turn) {
  			if (type === "result" && msg.terminal_reason === "tool_deferred" && msg.deferred_tool_use?.id != null) {
  				const harnessUsage = mapUsage(msg.usage ?? msg.message?.usage);
  				if (harnessUsage) turnUsage = addUsage(turnUsage, harnessUsage);
@@ -140,19 +147,19 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  				deferredToolUseId = msg.deferred_tool_use.id;
  				requestDeferredApproval({
  					toolUseId: msg.deferred_tool_use.id,
-@@ -2100,7 +2149,10 @@ async function runTurn(start, turn) {
+@@ -2512,7 +2562,10 @@ async function runTurn(start, turn) {
  					}
  					const harnessUsage = mapUsage(msg.usage ?? msg.message?.usage);
  					if (harnessUsage) turnUsage = addUsage(turnUsage, harnessUsage);
 -					if (typeof msg.total_cost_usd === "number") totalCostUsd = msg.total_cost_usd;
 +					if (typeof msg.total_cost_usd === "number") {
-+					totalCostUsd = msg.total_cost_usd;
-+					costGuessed = guessedCost(msg);
-+				}
++						totalCostUsd = msg.total_cost_usd;
++						costGuessed = guessedCost(msg);
++					}
  					if (start.responseFormat?.type === "json" && msg.structured_output !== void 0) {
  						const id = randomUUID();
  						emit({
-@@ -2161,6 +2213,7 @@ async function runTurn(start, turn) {
+@@ -2573,6 +2626,7 @@ async function runTurn(start, turn) {
  		totalUsage: turnUsage ?? streamEventState.stepUsage ?? defaultUsage(),
  		...totalCostUsd !== void 0 || lastClaudeSessionId !== void 0 ? { harnessMetadata: { "claude-code": {
  			...totalCostUsd !== void 0 ? { costUsd: totalCostUsd } : {},
@@ -161,10 +168,10 @@ index 2aceefb94d9f7b05454bdcaed8cbe1c583a032c1..bd08a2b3a1a41ba81040a71b74fc2521
  		} } } : {}
  	});
 diff --git a/src/bridge/create-emit-stream-event.ts b/src/bridge/create-emit-stream-event.ts
-index b9d020f904e691b72cbc62786822a6772d213174..d629e47b02daf468b3aacd79154532a6b949a7c6 100644
+index 24193c29a9eae499d40168abb6bc60747f64bb68..65787cd66b200b39c5a07aba3ff0cb6ba482b99f 100644
 --- a/src/bridge/create-emit-stream-event.ts
 +++ b/src/bridge/create-emit-stream-event.ts
-@@ -205,9 +205,16 @@ export function createEmitStreamEvent({
+@@ -209,9 +209,16 @@ export function createEmitStreamEvent({
       * forwards them (e.g. `queued` and `started` for the prompt) straight to
       * the output stream, independently of the engine that yields
       * `system`/`init` at the start of each turn, so they can arrive before
@@ -183,7 +190,7 @@ index b9d020f904e691b72cbc62786822a6772d213174..d629e47b02daf468b3aacd79154532a6
        const initModel =
          type === 'system' &&
          msg.subtype === 'init' &&
-@@ -923,7 +930,14 @@ export function mapUsage(usage: unknown): Record<string, unknown> | undefined {
+@@ -967,7 +974,14 @@ export function mapUsage(usage: unknown): Record<string, unknown> | undefined {
      cache_creation_input_tokens?: number;
      cache_read_input_tokens?: number;
      output_tokens?: number;
@@ -198,7 +205,7 @@ index b9d020f904e691b72cbc62786822a6772d213174..d629e47b02daf468b3aacd79154532a6
    return {
      inputTokens: {
        total:
-@@ -934,10 +948,17 @@ export function mapUsage(usage: unknown): Record<string, unknown> | undefined {
+@@ -978,10 +992,17 @@ export function mapUsage(usage: unknown): Record<string, unknown> | undefined {
        cacheRead: u.cache_read_input_tokens ?? 0,
        cacheWrite: u.cache_creation_input_tokens ?? 0,
      },
@@ -221,10 +228,10 @@ index b9d020f904e691b72cbc62786822a6772d213174..d629e47b02daf468b3aacd79154532a6
  }
  
 diff --git a/src/bridge/index.ts b/src/bridge/index.ts
-index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e057bad8ff 100644
+index 6843522686aaa13d15a901b74795c2f92a1fb446..62f20f05118959b7f3a9a23a549218386be0194b 100644
 --- a/src/bridge/index.ts
 +++ b/src/bridge/index.ts
-@@ -15,6 +15,8 @@ import {
+@@ -16,6 +16,8 @@ import {
  import { createCompactionLatch } from './compaction-latch';
  import type { StartMessage } from '../claude-code-bridge-protocol';
  import { randomUUID } from 'node:crypto';
@@ -233,7 +240,7 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
  import { argv, env as procEnv, stdout } from 'node:process';
  
  /*
-@@ -551,6 +553,16 @@ function nativeToolRequiresApproval(input: {
+@@ -696,6 +698,16 @@ function nativeToolRequiresApproval(input: {
    return kind === 'edit' || kind === 'bash';
  }
  
@@ -248,12 +255,13 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
 +}
 +
  async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
-   const emit: Emit = msg => turn.emit(msg as BridgeEvent);
- 
-@@ -773,6 +785,75 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
-       clearWaitingOnHostInput({ state: streamEventState, toolUseId }),
+   /*
+    * The host settles an aborted turn before its query finishes interrupting.
+@@ -919,7 +931,76 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+     approvalRequestedToolUseIds: streamEventState.approvalRequestedToolUseIds,
+     emittedToolCallIds: streamEventState.emittedToolCallIds,
    });
- 
+-  const sdkEnv = { ...procEnv, ...start.env };
 +  // reeval's: a system prompt in place of the claude_code preset, and the Bash
 +  // command prefixes allowed, every other command refused in dontAsk mode.
 +  const {
@@ -323,17 +331,11 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
 +    return reevalDecision('allow');
 +  };
 +
-   const queryArgs = {
-     prompt: queryInput.input,
-     options: {
-@@ -790,15 +871,18 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
-       ...(start.forwardSubagentText !== undefined
-         ? { forwardSubagentText: start.forwardSubagentText }
-         : {}),
--      ...(start.env !== undefined ? { env: { ...procEnv, ...start.env } } : {}),
-+      ...(start.env !== undefined ? { env: { ...procEnv, ...startEnv } } : {}),
-       ...(skillsOption ? { skills: skillsOption } : {}),
-       ...(nativeTools !== undefined ? { tools: nativeTools } : {}),
++  const sdkEnv = { ...procEnv, ...startEnv };
+   const modelOverrides = createGatewayModelOverrides(start.model, sdkEnv);
+   const deferredToolUseIds = new Set<string>();
+   const approvalPreToolUseHook = createApprovalPreToolUseHook({
+@@ -977,9 +1058,12 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
        ...(inactiveNativeTools.length > 0
          ? { disallowedTools: inactiveNativeTools }
          : {}),
@@ -349,7 +351,7 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
        thinking: start.thinking,
        ...(start.effort !== undefined ? { effort: start.effort } : {}),
        ...(start.responseFormat?.type === 'json' &&
-@@ -819,6 +903,9 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+@@ -1000,6 +1084,9 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
            ...(permissionMode === 'allow-all'
              ? []
              : [{ hooks: [approvalPreToolUseHook] }]),
@@ -359,7 +361,7 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
            {
              matcher: 'AskUserQuestion',
              hooks: [questionPreToolUseHook],
-@@ -859,6 +946,13 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+@@ -1040,6 +1127,13 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
            ? { continue: true }
            : {}),
        ...permissionOptions,
@@ -372,8 +374,8 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
 +        : {}),
        ...(Object.keys(settings).length > 0 ? { settings } : {}),
        mcpServers,
-       cwd: workdir,
-@@ -889,6 +983,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+       ...(Object.keys(toolAliases).length > 0 ? { toolAliases } : {}),
+@@ -1072,6 +1166,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
    };
    let turnUsage: Record<string, unknown> | undefined;
    let totalCostUsd: number | undefined;
@@ -381,7 +383,7 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
  
    /*
     * Claude Code ended the turn at a call that needs host approval. Every other
-@@ -1047,6 +1142,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+@@ -1231,6 +1326,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
          if (harnessUsage) turnUsage = addUsage(turnUsage, harnessUsage);
          if (typeof msg.total_cost_usd === 'number') {
            totalCostUsd = msg.total_cost_usd;
@@ -389,7 +391,7 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
          }
          deferredToolUseId = msg.deferred_tool_use.id;
          requestDeferredApproval({
-@@ -1082,6 +1178,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+@@ -1266,6 +1362,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
            if (harnessUsage) turnUsage = addUsage(turnUsage, harnessUsage);
            if (typeof msg.total_cost_usd === 'number') {
              totalCostUsd = msg.total_cost_usd;
@@ -397,7 +399,7 @@ index 70595bf9f01bf84ae6585b1c6eb08e1401d303c8..9b60de318a65d307df8b9b35f9f926e0
            }
            if (
              start.responseFormat?.type === 'json' &&
-@@ -1169,6 +1266,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
+@@ -1353,6 +1450,7 @@ async function runTurn(start: StartMessage, turn: BridgeTurn): Promise<void> {
            harnessMetadata: {
              'claude-code': {
                ...(totalCostUsd !== undefined ? { costUsd: totalCostUsd } : {}),

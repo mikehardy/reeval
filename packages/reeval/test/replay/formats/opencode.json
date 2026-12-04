@@ -21,6 +21,7 @@
   "prompt-response .usage.outputTokens",
   "prompt-response .usage.thoughtTokens",
   "prompt-response .usage.totalTokens",
+  "session_info_update .title",
   "tool_call .kind",
   "tool_call .locations",
   "tool_call .name",

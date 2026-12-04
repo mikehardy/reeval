@@ -12,10 +12,10 @@ toolchain-deny-all  cursor:composer-2.5/python/docker:python:3.12-slim  baseline
                     pi:gemini-3.8-flash/python/docker:python:3.12-slim  baseline  ungated  ×1  effort medium · egress "deny-all" + generativelanguage.googleapis.com
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker · pi · 3 evals
-  base  reeval-sandbox:pi-0.2.10  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:pi-0.2.11  (reeval's image: pulled or built when missing or when its key changed)
 image docker:python:3.12-slim · cursor · 1 evals
-  from python:3.12-slim  reeval-sandbox:cursor-0.1.9-python-3-12-slim-63a9deef  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)
+  from python:3.12-slim  reeval-sandbox:cursor-0.1.10-python-3-12-slim-63a9deef  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)
 image docker:python:3.12-slim · pi · 1 evals
-  from python:3.12-slim  reeval-sandbox:pi-0.2.10-python-3-12-slim-63a9deef  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)
+  from python:3.12-slim  reeval-sandbox:pi-0.2.11-python-3-12-slim-63a9deef  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)

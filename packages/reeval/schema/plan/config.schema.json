@@ -700,6 +700,9 @@
           "$ref": "#/$defs/FakeSandboxDescriptor"
         },
         {
+          "$ref": "#/$defs/HostSandboxDescriptor"
+        },
+        {
           "$ref": "#/$defs/DockerSandboxDescriptor"
         },
         {
@@ -1999,6 +2002,32 @@
         }
       },
       "required": ["kind", "path"],
+      "additionalProperties": false
+    },
+    "HostSandboxDescriptor": {
+      "description": "A host-native sandbox running real harnesses directly on this machine, made by `host()`.",
+      "type": "object",
+      "properties": {
+        "dir": {
+          "description": "Parent directory for per-trial temporary directories (defaults to the OS temp dir).",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "id": {
+          "description": "Cell id; defaults to `host`.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "kind": {
+          "type": "string",
+          "const": "host"
+        },
+        "maxConcurrent": {
+          "description": "The most trials on this sandbox kind at once, across the run.",
+          "type": "number"
+        }
+      },
+      "required": ["kind"],
       "additionalProperties": false
     },
     "InstallStep": {

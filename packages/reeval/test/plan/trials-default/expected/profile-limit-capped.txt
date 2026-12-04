@@ -4,4 +4,4 @@ compare-trials-2  a/base/docker     baseline         ungated  ×1  trials 2 → 
                   a/skilled/docker  variant skilled  ungated  ×1
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

@@ -14,20 +14,20 @@ e  codex:gpt-5.6-sol/-/docker                 baseline  ungated  ×1  effort med
    cursor:gpt-5.6-luna/-/docker               baseline  ungated  ×1
 excluded: —
 image docker · codex · 1 evals
-  base  reeval-sandbox:codex-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:codex-0.1.15  (reeval's image: pulled or built when missing or when its key changed)
 image docker · claude-code · 1 evals
-  base  reeval-sandbox:claude-code-1.0.176-patch.3b2ddb94  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:claude-code-1.0.204-patch.75496d29  (reeval's image: pulled or built when missing or when its key changed)
 image docker · antigravity · 1 evals
-  base  reeval-sandbox:antigravity-0.1.17  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:antigravity-0.1.18  (reeval's image: pulled or built when missing or when its key changed)
 image docker · opencode · 1 evals
-  base  reeval-sandbox:opencode-0.2.16  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:opencode-0.2.17  (reeval's image: pulled or built when missing or when its key changed)
 image docker · goose · 1 evals
-  base  reeval-sandbox:goose-0.1.17  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:goose-0.1.18  (reeval's image: pulled or built when missing or when its key changed)
 image docker · pi · 1 evals
-  base  reeval-sandbox:pi-0.2.10  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:pi-0.2.11  (reeval's image: pulled or built when missing or when its key changed)
 image docker · grok-build · 1 evals
   base  reeval-sandbox:grok-build-0.1.13  (reeval's image: pulled or built when missing or when its key changed)
 image docker · fx · 1 evals
   base  reeval-sandbox:fx-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

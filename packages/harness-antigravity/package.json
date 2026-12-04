@@ -1,6 +1,6 @@
 {
   "name": "@reeval/harness-antigravity",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "private": true,
   "description": "An AI SDK harness adapter for the Google Antigravity CLI (agy), over its stream-json headless mode",
   "license": "Apache-2.0",
@@ -38,9 +38,9 @@
     "test": "node --test --experimental-strip-types --no-warnings test/*.test.ts"
   },
   "dependencies": {
-    "@ai-sdk/harness": "1.0.172",
-    "@ai-sdk/provider": "4.0.35",
-    "@ai-sdk/provider-utils": "5.0.73",
+    "@ai-sdk/harness": "1.0.200",
+    "@ai-sdk/provider": "4.0.40",
+    "@ai-sdk/provider-utils": "5.0.87",
     "zod": "4.6.7"
   }
 }

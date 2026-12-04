@@ -13,4 +13,4 @@ questions/two     a/base/docker     baseline         ungated  ×1  compare off (
                   question: Which follows the house style more closely? · pairwise · skipped (compare: false) · no language model
 excluded: —
 image docker · cursor · 3 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

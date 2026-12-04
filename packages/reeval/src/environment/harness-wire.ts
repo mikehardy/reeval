@@ -306,7 +306,8 @@ const openaiServedModel: ServedModel = ({ host, path, responseModel, responseEff
 /**
  * OpenCode on the model's provider (`anthropic/claude-haiku-4-5` is Anthropic's): its key, the
  * requests OpenCode sends it on, its hosts plus Exa's for web search, and the served model from
- * the URL (Gemini's API, Bedrock's) or the response body. Bedrock's hosts are its `AWS_REGION`'s.
+ * the URL (for URL-keyed paths such as Bedrock's) or the response body. Bedrock's hosts are its
+ * `AWS_REGION`'s.
  */
 export function opencodeForModel(
   model: string,
@@ -534,7 +535,7 @@ export const WIRE = {
   goose: {
     // The model's provider's: the requests Goose sends its key on, with session naming off.
     forModel: gooseForModel,
-    // Goose 1.59.0 refreshes its model catalog from models.dev/api.json in every session, and
+    // Goose 1.61.1 refreshes its model catalog from models.dev/api.json in every session, and
     // falls back to the one it bundles when that's refused.
     expectedBlocked: {
       hosts: ['models.dev'],

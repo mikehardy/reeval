@@ -13,6 +13,7 @@ import type {
 } from '../types.ts'
 import { cloudProblem } from './cloud.ts'
 import { containerFieldMessage, containerFields } from './container.ts'
+import { hostProblem } from './host.ts'
 import {
   installMessage,
   type installStepSchema,
@@ -193,6 +194,7 @@ export const providerAsSandbox = (kind: 'boat' | 'daytona' | 'vercel') =>
  */
 export function sandboxProblem(value: SandboxDescriptor) {
   if (value.kind === 'tart') return tartProblem(value)
+  if (value.kind === 'host') return hostProblem(value)
   if (value.kind === 'boat' || value.kind === 'daytona' || value.kind === 'vercel') {
     return providerAsSandbox(value.kind)
   }

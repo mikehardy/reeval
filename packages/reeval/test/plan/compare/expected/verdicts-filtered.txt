@@ -22,4 +22,4 @@ verdicts/three-runs   b/base/docker     baseline         ungated  ×3
                       b/skilled/docker  variant skilled  ungated  ×3
 excluded: —
 image docker · cursor · 5 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

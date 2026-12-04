@@ -4,6 +4,6 @@ docker  fake/plain/docker             baseline  ungated  ×1
         fake/rooted/docker:debian:12  baseline  ungated  ×1
 excluded: —
 image docker · cursor · 1 evals
-  base  reeval-sandbox:cursor-0.1.9  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)
 image docker:debian:12 · cursor · 1 evals
-  from debian:12  reeval-sandbox:cursor-0.1.9-debian-12-8563643f  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)
+  from debian:12  reeval-sandbox:cursor-0.1.10-debian-12-8563643f  (Node, git and the harness bootstrap on top; reeval image build refreshes a moved tag)
