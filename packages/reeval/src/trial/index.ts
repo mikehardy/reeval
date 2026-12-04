@@ -2,12 +2,13 @@
 // the session (session.ts), run turns (turns.ts) and commands (checks.ts), tear down, grade
 // (grade.ts) and write the record (record.ts). They share one `Trial` (state.ts).
 
+import { join } from 'node:path'
 import { trialDebugDir } from '../debug/files.ts'
 import { TrialDebug, withDebug } from '../debug/trial.ts'
 import { getRunContext, type TestHandle } from '../engine/runtime.ts'
 import { TimeoutError } from '../errors.ts'
 import { checkGraderImages } from '../grade/sandbox.ts'
-import { evalId, evalSlug, relativeFile, trialId, trialKey } from '../ids.ts'
+import { evalId, evalSlug, recordFileName, relativeFile, trialId, trialKey } from '../ids.ts'
 import type { OracleDef } from '../oracle/define.ts'
 import { verifyOracle } from '../oracle/verify.ts'
 import { InfraError } from '../sandbox/types.ts'
@@ -46,6 +47,7 @@ import {
   recordTimeline,
   writeRecord,
 } from './record.ts'
+import { serviceFor, trialServices } from './service.ts'
 import { startSession } from './session.ts'
 import { snapshotSidecar, takeSnapshot } from './snapshot.ts'
 import { bindTrialContext, createTrial, evalTimer, type TrialSpec } from './state.ts'
@@ -128,11 +130,24 @@ async function trialBody(
     },
     snapshotSidecar(stagingDir, key),
   )
+  const services = trialServices({
+    services: spec.services,
+    sandbox: spec.sandbox,
+    runId,
+    trial: key,
+    logDir: join(stagingDir, 'evals', recordFileName(key).replace(/\.json$/, '.services')),
+  })
+  a.services = services
   // The running turn's CLI stores its usage in the sandbox: read it before the sandbox goes.
-  const destroy = () =>
+  const destroy = () => {
+    void services.teardown()
     void Promise.resolve(a.session?.salvage?.())
       .catch(() => {})
-      .finally(() => a.sandbox?.destroy())
+      .finally(async () => {
+        await a.sandbox?.destroy()
+        await services.removeNetwork()
+      })
+  }
   testSignal.addEventListener('abort', destroy, { once: true })
 
   const takeContext = contextTaker(a)
@@ -170,7 +185,7 @@ async function trialBody(
     observe: observer(a),
     serve: (command, port) => serveCommand(a, command, port),
     capture: (target, options) => capturePage(a, target, options),
-    service: () => Promise.reject(new Error('not implemented: c.service')),
+    service: (svc) => serviceFor(a, svc),
     trial: { id: trialId(spec.cell.key, spec.n), cell: spec.cell, n: spec.n },
     send: turnSender(a, takeContext, { exec, readFile }, tracing ? onTurnEnd : undefined),
     decide: decider(a),
@@ -233,7 +248,9 @@ async function trialBody(
     if (sandbox && a.session && !a.signal.aborted) {
       await keepWorkspace(a, sandbox, workspaceSidecar(stagingDir, key))
     }
+    await services.teardown()
     await sandbox?.destroy()
+    await services.removeNetwork()
     recordTimeline(a, sandbox)
     reclassifyTimeout(a)
     if (sandbox) {

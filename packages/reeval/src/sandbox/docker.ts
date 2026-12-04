@@ -306,6 +306,7 @@ export async function sessionSandbox(
         : network.writeBinaryFile({ path: resolve(path), content }),
     getPortEndpoint: async ({ port, protocol = 'http' }) =>
       network.getPortEndpoint({ port, protocol }),
+    ...(network.joinServiceNetwork && { joinServiceNetwork: network.joinServiceNetwork }),
     oomKills: options.oomKills,
     meter: () =>
       (options.resources.shared ? sharedMeter : startMeter)(

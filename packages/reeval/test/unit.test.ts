@@ -103,13 +103,22 @@ import { defineSuite } from '../src/suite.ts'
 import { clip } from '../src/text.ts'
 import { createChecks } from '../src/trial/checks.ts'
 import { traceEnvironment } from '../src/trial/debug.ts'
+import { reachScript, serviceFor, trialServices } from '../src/trial/service.ts'
 import { startWithRetry, writeFiles } from '../src/trial/session.ts'
 import type { Trial, TrialSpec } from '../src/trial/state.ts'
-import type { EvalOptions, ExecResult, Outcome, ResolvedSuite } from '../src/types.ts'
+import type {
+  EvalOptions,
+  ExecResult,
+  Outcome,
+  ResolvedSuite,
+  Service,
+  ServiceHandle,
+} from '../src/types.ts'
 import { gatePart } from '../src/view/gate.ts'
 import { runOutcome } from '../src/view/model.ts'
 import { splitPatch } from '../src/view/patch.ts'
-import { project } from './helpers.ts'
+import { project, tempDir } from './helpers.ts'
+import { dockerRunning } from './support/minio.ts'
 
 test("the -v broker line names each brokered endpoint's path matcher", () => {
   const brokerLine = (kind: AgentKind, model = 'm') => {
@@ -624,6 +633,7 @@ test('destroying an already-removed fake sandbox is a no-op', async () => {
   assert.equal(existsSync(box.home), false)
 })
 
+const hostDocker = await dockerRunning()
 const silentLog: AgentLog = { log() {}, trace() {} }
 
 test('a harness reports into the log it is given, not a global one', async () => {
@@ -2624,6 +2634,102 @@ describe('services', () => {
         message:
           "env.DB_URL in environment e (t) reads the service db, which the eval doesn't declare. Add it to the eval's services.",
       },
+    )
+  })
+
+  const trialWith = (services: Service[], handle?: ServiceHandle) => {
+    const starts: string[] = []
+    const a = {
+      spec: { services },
+      start: async (who: string) => {
+        starts.push(who)
+        return []
+      },
+      ...(handle && { services: { handle: () => handle } }),
+    } as unknown as Trial
+    return { a, starts }
+  }
+
+  test('c.service on a service the eval does not declare is a UsageError naming it', async () => {
+    const { a, starts } = trialWith([db])
+    await assert.rejects(serviceFor(a, payments), {
+      name: 'UsageError',
+      message:
+        'c.service("payments"): the eval doesn\'t declare the service payments. Add it to services in defineEval or a group.',
+    })
+    await assert.rejects(serviceFor(a, { name: 'db' } as unknown as Service), {
+      name: 'UsageError',
+      message: /^c\.service\(\) takes a service from defineService/,
+    })
+    assert.deepEqual(starts, [])
+  })
+
+  test('c.service starts the sandbox, then returns the same handle on every call', async () => {
+    const handle: ServiceHandle = {
+      name: 'payments',
+      url: 'http://payments.reeval.internal:8080',
+      hostUrl: 'http://127.0.0.1:49152',
+      host: 'payments.reeval.internal',
+      port: 8080,
+      stop: async () => {},
+    }
+    const { a, starts } = trialWith([payments], handle)
+    assert.equal(await serviceFor(a, payments), handle)
+    assert.equal(await serviceFor(a, structuredClone(payments)), handle)
+    assert.deepEqual(starts, ['c.service("payments")', 'c.service("payments")'])
+  })
+
+  for (const [when, wait] of [
+    ['at once', ''],
+    ['while its probe polls', 'sleep 1; '],
+  ]) {
+    test(`a service that exits ${when} fails the trial promptly, naming its exit code`, {
+      skip: !hostDocker && 'needs Docker and node:22-slim',
+    }, async () => {
+      const dies = defineService('dies', {
+        image: 'node:22-slim',
+        command: `${wait}echo "token=$TOKEN"; echo "giving up" >&2; exit 1`,
+        env: { TOKEN: { kind: 'secret', from: 'REEVAL_UNIT_DIES_TOKEN' } },
+        port: 8080,
+        ready: { path: '/health', timeout: '120s' },
+      })
+      process.env.REEVAL_UNIT_DIES_TOKEN = 'reeval-unit-dies-token-0c4f2a9e'
+      const logDir = tempDir('service-exits')
+      const services = trialServices({
+        services: [dies],
+        sandbox: fakeSandbox(),
+        runId: 'unit-run',
+        trial: 'unit-trial',
+        logDir,
+      })
+      const at = Date.now()
+      try {
+        await assert.rejects(services.start(new AbortController().signal), (error: Error) => {
+          assert.equal(error.name, 'InfraError')
+          assert.match(
+            error.message,
+            /^Service dies exited 1 before it was ready\. Its last log lines:\n[\s\S]*giving up/,
+          )
+          assert.ok(!error.message.includes('reeval-unit-dies-token'), error.message)
+          return true
+        })
+        assert.ok(Date.now() - at < 30_000, `took ${Date.now() - at}ms of a 120s ready.timeout`)
+      } finally {
+        delete process.env.REEVAL_UNIT_DIES_TOKEN
+        await services.removeNetwork()
+      }
+      assert.match(readFileSync(join(logDir, 'dies.log'), 'utf8'), /giving up/)
+    })
+  }
+
+  test('the sandbox checks it reaches a service over TCP with bash, else node, else says why', () => {
+    assert.equal(
+      reachScript('payments.reeval.internal', 8080),
+      [
+        `if ! command -v bash >/dev/null 2>&1 && ! command -v node >/dev/null 2>&1; then echo "the sandbox has neither bash nor node to check a TCP connection with" >&2; exit 1; fi`,
+        `probe() { if command -v bash >/dev/null 2>&1 && timeout 2 bash -c 'exec 3<>/dev/tcp/payments.reeval.internal/8080' 2>/dev/null; then return 0; fi; command -v node >/dev/null 2>&1 && node -e 'const s = require('\\''net'\\'').connect(8080, '\\''payments.reeval.internal'\\''); s.setTimeout(2000, () => process.exit(1)); s.on('\\''connect'\\'', () => process.exit(0)); s.on('\\''error'\\'', () => process.exit(1))' 2>/dev/null; }`,
+        `for i in 1 2 3 4 5 6 7 8 9 10; do probe && exit 0; sleep 0.5; done; echo "no TCP connection" >&2; exit 1`,
+      ].join('\n'),
     )
   })
 })

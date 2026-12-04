@@ -554,7 +554,9 @@ const trialRefs = (a: TrialRecord, level: ArtifactLevel = 'all'): FileRef[] => {
   return [
     ...Object.values(files).flatMap((v) => (v ? [v] : [])),
     ...withPages(a.finalState.artifacts),
-    ...(evidencePass(a, level) ? [] : a.checks.flatMap((c) => (c.log ? [c.log] : []))),
+    ...(evidencePass(a, level)
+      ? []
+      : [...a.checks.flatMap((c) => (c.log ? [c.log] : [])), ...(a.finalState.serviceLogs ?? [])]),
   ]
 }
 
@@ -942,6 +944,7 @@ async function leveled(
         for (const ref of trialRefs(a, all ? 'all' : level)) await keep(ref)
         if (evidencePass(a, level) && !all) {
           a.finalState.files = evidenceFiles(a.finalState.files)
+          delete a.finalState.serviceLogs
           for (const c of a.checks) delete c.log
         }
         continue
@@ -952,6 +955,7 @@ async function leveled(
       const diff = level !== 'none' && caseFailed ? a.finalState.files.diff : undefined
       a.finalState.files = diff ? { diff } : {}
       a.finalState.artifacts = []
+      delete a.finalState.serviceLogs
       if (diff) await keep(diff)
       for (const c of a.checks) delete c.log
     }

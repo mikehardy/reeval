@@ -3337,6 +3337,13 @@
         "files": {
           "description": "Sidecar files beside the run record for this trial.",
           "$ref": "#/$defs/TrialFiles"
+        },
+        "serviceLogs": {
+          "description": "Each service's log, redacted, at `services/<name>.log`; unset when the eval has no services.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          }
         }
       },
       "required": ["artifacts", "changedFiles", "files"]

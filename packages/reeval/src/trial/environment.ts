@@ -25,6 +25,7 @@ export async function prepareEnvironment(
 ): Promise<void> {
   const { spec, record } = a
   await fetchHeldSecrets()
+  await a.services?.start(signal)
   const env = await resolveEnvironment(
     spec.environment,
     spec.env,
@@ -37,6 +38,7 @@ export async function prepareEnvironment(
       harness: spec.agent,
       allowed: allowedHosts(spec.egress),
       brokers: capabilitiesOf(spec.sandbox).brokers,
+      ...(a.services ? { serviceUrls: a.services.urls } : {}),
       ...(spec.egress.setup ? { setupEgress: spec.egress.setup.policy } : {}),
     },
   )

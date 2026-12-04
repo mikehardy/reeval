@@ -214,6 +214,8 @@ export type FinalState = {
    * instructions ended, `artifacts/<name>.step-<n>.png`, kept when the capture fails too.
    */
   artifacts: ArtifactRef[]
+  /** Each service's log, redacted, at `services/<name>.log`; unset when the eval has no services. */
+  serviceLogs?: FileRef[]
 }
 
 /** A line of a trial's `execs.jsonl`: one foreground `c.exec`, its output masked. */

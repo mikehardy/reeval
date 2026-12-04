@@ -15,6 +15,7 @@ import type { RunRecord } from '../src/history/types.ts'
 import { readableRunReport } from '../src/view/report/schema.ts'
 import { baseEnv, fakeConfig, project, readRun, recordedRuns, runCli, tempDir } from './helpers.ts'
 import { fixture } from './support/fixture.ts'
+import { dockerRunning } from './support/minio.ts'
 
 const GIT_ENV = {
   ...baseEnv,
@@ -27,6 +28,7 @@ const sh = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, env: GIT_ENV, encoding: 'utf8' }).trim()
 
 const HISTORY = 'evals/.history'
+const docker = await dockerRunning()
 const agent = `import { defineEval } from 'reeval'
 import { judge } from 'reeval/graders'
 export default defineEval({
@@ -700,6 +702,44 @@ export default defineEval({
         'evidence may keep a passing diff',
       )
     }
+  })
+
+  test('a recorded trial keeps its services/<name>.log, redacted', {
+    skip: !docker && 'needs Docker for the service container',
+  }, async () => {
+    const token = 'reeval-history-service-token-5b2e81c7'
+    const p = await gitProject('record-service-log', {
+      'evals/served.eval.ts': `import assert from 'node:assert/strict'
+import { defineEval, defineService } from 'reeval'
+const echo = defineService('echo', {
+  image: 'node:22-slim',
+  env: { TOKEN: { kind: 'secret', from: 'REEVAL_HISTORY_TOKEN' } },
+  command: 'echo "hello token=$TOKEN"; exec node -e "require(\\'net\\').createServer(() => {}).listen(8080)"',
+  port: 8080,
+})
+export default defineEval({
+  services: [echo],
+  async task(c) {
+    await c.service(echo)
+    assert.fail('fails, so evidence keeps its logs')
+  },
+})
+`,
+    })
+    const r = await runCli(p.dir, ['run', '--record'], {
+      env: { REEVAL_HISTORY_TOKEN: token },
+      timeoutMs: 180_000,
+    })
+    assert.equal(r.code, 1, r.stdout + r.stderr)
+    const { run, dir } = readRun(p.dir, { history: HISTORY })
+    const logs = run.evals[0]?.trials[0]?.finalState.serviceLogs ?? []
+    assert.deepEqual(
+      logs.map((l) => l.path.split('/').slice(-2).join('/')),
+      ['services/echo.log'],
+    )
+    const log = readFileSync(join(dir, logs[0]?.path ?? ''), 'utf8')
+    assert.match(log, /^hello token=/m)
+    assert.ok(!log.includes(token), log)
   })
 
   test("'failures' keeps a passing trial's diff beside a failure of its own case only", async () => {

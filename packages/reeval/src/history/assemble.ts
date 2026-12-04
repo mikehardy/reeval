@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import type { EngineEval, EngineRun } from '../engine/node.ts'
 import { NO_ENVIRONMENT } from '../environment.ts'
@@ -945,6 +945,10 @@ async function addPreviousTrial(
     }
     copiedArtifacts.push(copy)
   }
+  const serviceLogs = []
+  for (const ref of kept.finalState.serviceLogs ?? []) {
+    serviceLogs.push(await copyRef(ref, previousArtifacts, out))
+  }
   const checks = []
   for (const c of kept.checks) {
     checks.push({
@@ -975,6 +979,7 @@ async function addPreviousTrial(
       changedFiles: keptFinalState.changedFiles,
       files,
       artifacts: copiedArtifacts,
+      ...(serviceLogs.length ? { serviceLogs } : {}),
     },
     checks,
     ...(observations.length ? { observations } : {}),
@@ -1244,6 +1249,14 @@ async function trialEvidence(
       })
     }
   }
+  const serviceLogs: FileRef[] = []
+  if (stagingRecord) {
+    const sidecar = stagingRecord.replace(/\.json$/, '.services')
+    for (const file of (await readdir(sidecar).catch(() => [])).sort()) {
+      const log = await readFile(join(sidecar, file), 'utf8').catch(() => null)
+      if (log !== null) serviceLogs.push(out.add(`${dir}/services/${file}`, log))
+    }
+  }
   const snapshots = record?.snapshots
     ? await placeSnapshots(
         record.snapshots,
@@ -1363,6 +1376,7 @@ async function trialEvidence(
       changedFiles: changedFiles(record?.diff?.files ?? [], rawPatch),
       files,
       artifacts: capturedArtifacts,
+      ...(serviceLogs.length ? { serviceLogs } : {}),
     },
   }
 }
