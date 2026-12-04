@@ -203,6 +203,25 @@ export {
   sshEngine,
 } from './remote-engine.ts'
 export {
+  createServiceNetwork,
+  removeServices,
+  SERVICE_DOMAIN,
+  type ServiceContainerOptions,
+  type ServiceImageSource,
+  type ServiceWait,
+  type StartedService,
+  serviceContainerName,
+  serviceExec,
+  serviceExited,
+  serviceHost,
+  serviceImage,
+  serviceLogs,
+  serviceNetworkName,
+  serviceNonce,
+  startService,
+  waitForService,
+} from './service.ts'
+export {
   createDockerSession,
   DEFAULT_LIMITS,
   type DockerSession,
