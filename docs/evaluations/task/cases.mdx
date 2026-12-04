@@ -9,60 +9,108 @@ The `cases` option runs one task over a list of inputs. Every case shares the op
 For tasks that pass or fail on their own, give each one its own `*.eval.ts` file instead of `cases`.
 </Info>
 
-The task below asks an agent to choose between Genkit and three other AI frameworks, and a model grader reads each answer.
+The examples use acme, an example platform with an API, a CLI and an MCP server. The task below asks an agent to order two units of a product with a coupon, on the acme CLI or the acme MCP server, and a code grader and a model grader read each answer.
 
 ## Run one task over many cases
 
 <Steps>
 <Step title="Declare the task">
 
-In the `evals/recommendation.eval.ts` file, pass the rivals as `cases`:
+In the `evals/coupon-cases.eval.ts` file, pass the coupons as `cases`. The `cliEnv` and `mcpEnv` environments, from the `evals/environments.ts` file, give the agent the acme CLI or the acme MCP server. Each sets a `surface` trait, `cli` or `mcp`, that `where` reads. `exactTotal`, from the `evals/coupon-cases/graders.ts` file, is a code grader that passes when the agent's last reply holds the case's `total` exactly:
 
-```ts title="evals/recommendation.eval.ts"
-import { defineEval } from '{{ pkg }}'
+```ts title="evals/coupon-cases.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
 import { judge } from '{{ pkg }}/graders'
+import { exactTotal } from './coupon-cases/graders.ts'
+import { cliEnv, mcpEnv } from './environments.ts'
 
-const rivals = ['LangChain', 'LlamaIndex', 'the Vercel AI SDK']
+/** One coupon order, the total the agent must reply, and the surfaces it runs on. */
+export type CouponCase = {
+  key: string
+  coupon: string
+  total: string
+  unit: 'dollars' | 'cents'
+  surfaces: string[]
+}
+
+const both = ['cli', 'mcp']
+
+// Two units of prod_008 cost 9800 cents before any coupon.
+const cases: CouponCase[] = [
+  { key: 'welcome10', coupon: 'WELCOME10', total: '88.20', unit: 'dollars', surfaces: both },
+  { key: 'save5', coupon: 'SAVE5', total: '93.00', unit: 'dollars', surfaces: both },
+  {
+    key: 'expired20',
+    coupon: 'EXPIRED20',
+    total: 'coupon_invalid',
+    unit: 'dollars',
+    surfaces: both,
+  },
+  // `--json` is a CLI flag, so this case has no MCP pair.
+  { key: 'welcome10-json', coupon: 'WELCOME10', total: '8820', unit: 'cents', surfaces: ['cli'] },
+]
 
 export default defineEval({
-  cases: rivals.map((key) => ({ key })),
-  // The judge reads the prompt too, which names the case's rival.
+  environment: [cliEnv, mcpEnv],
+  cases,
+  where: ({ case: item, environment }) =>
+    item.surfaces.some((surface) => surface === environment.traits.surface),
+  gate: allPass(),
   graders: [
-    judge(
-      'Is Genkit recommended over the other framework the question names?',
-      { inputs: { task: true, output: true } },
-    ),
+    exactTotal,
+    judge('If the coupon was refused, does the reply say why?', {
+      inputs: { task: true, output: true },
+    }),
   ],
-  task: async (c, { key: rival }) => {
-    await c.send(
-      `Should I use Genkit or ${rival} for a production AI app with ` +
-        'multi-step workflows, tool calling and observability, and why?',
-    )
+  task: async (c, item) => {
+    const answer =
+      item.unit === 'cents'
+        ? 'Reply with the order total in cents, as the CLI prints it with --json.'
+        : 'Reply with the order total in dollars, or, if the coupon is refused, the error code.'
+    const order = `Order 2 of prod_008 with the coupon ${item.coupon} and the payment token tok_ok. ${answer}`
+    const surface =
+      c.trial.cell.environment === cliEnv.name
+        ? 'Use the acme CLI (npx acme) with ACME_BASE_URL=https://acme-api.invertase.workers.dev ' +
+          `and ACME_API_KEY=acme_test_${crypto.randomUUID()}.`
+        : 'Use the acme MCP server.'
+    await c.send(`${order} ${surface}`)
   },
 })
 ```
 
-For a runnable project, see [`with-recommendation`](https://github.com/reeval-ai/reeval/tree/main/examples/with-recommendation).
-
 </Step>
 <Step title="Key the cases">
 
-Each case is an object with a `key` that names it in the output and the record, and the keys must differ. The task reads the case's other fields:
+Each case is an object with a `key` that names it in the output and the record, and the keys must differ. The task reads the case's other fields, here `coupon`, `total`, `unit` and `surfaces`:
 
-```ts title="with-cases.eval.ts"
-const cases = [
-  { key: 'subtract', a: 7, b: 3, want: '4' },
-  { key: 'multiply', a: 2, b: 3, want: '6' },
-  { key: 'power', a: 2, b: 5, want: '32' },
+```ts title="evals/coupon-cases.eval.ts"
+export type CouponCase = {
+  key: string
+  coupon: string
+  total: string
+  unit: 'dollars' | 'cents'
+  surfaces: string[]
+}
+
+const both = ['cli', 'mcp']
+
+// Two units of prod_008 cost 9800 cents before any coupon.
+const cases: CouponCase[] = [
+  { key: 'welcome10', coupon: 'WELCOME10', total: '88.20', unit: 'dollars', surfaces: both },
+  { key: 'save5', coupon: 'SAVE5', total: '93.00', unit: 'dollars', surfaces: both },
+  {
+    key: 'expired20',
+    coupon: 'EXPIRED20',
+    total: 'coupon_invalid',
+    unit: 'dollars',
+    surfaces: both,
+  },
+  // `--json` is a CLI flag, so this case has no MCP pair.
+  { key: 'welcome10-json', coupon: 'WELCOME10', total: '8820', unit: 'cents', surfaces: ['cli'] },
 ]
-
-export default defineEval({
-  cases, environment: math,
-  task: async (c, item) => {
-    // ...
 ```
 
-Renaming the task or a key starts that case's history again. For a runnable project, see [`with-cases`](https://github.com/reeval-ai/reeval/tree/main/examples/with-cases).
+Renaming the task or a key starts that case's history again.
 
 </Step>
 <Step title="Verify the run plan">
@@ -73,36 +121,52 @@ With the `reeval run --dry-run` command, plan the run without starting a sandbox
 npx reeval run --dry-run
 ```
 
-The task lists its case count in the `notes` column:
+The task lists its case count in the `notes` column, and the pairs `where` leaves out:
 
 ```text
-eval                                                 agents  variants  trials  total  gate         notes
-with-cases.eval.ts › adds a function to src/math.js  1       —         1       3      report-only  3 cases
+eval          agents  variants  trials  total  gate       notes
+coupon-cases  1       —         1       7      allPass()  4 cases · where excludes 1 pair · excluded on acme-mcp: welcome10-json
 ```
+
+The `total` is 7, not 8: `welcome10-json` runs on the CLI only. For more information about `where`, see [Run a case on some environments](#run-a-case-on-some-environments).
 
 </Step>
 <Step title="Run the task">
 
-Run the task. It prints one row; a miss, or `-v` as here, adds a row per case with its score:
+Run the task with `-v`. A task with `cases` needs the `*` after its name:
 
-```text
-with-cases.eval.ts
-· with-cases  report-only
-     #subtract  100%
-     #multiply  100%
-     #power     100%
+```bash
+npx reeval run "coupon-cases*" -v
 ```
 
-The rows list only the cases that cost points, at most eight; `-v` lists every case. While the run goes, each trial names its case: `fake · power #1 agent turn 1`.
+The block prints a trial table for each environment, with one row per case:
+
+```text
+evals/coupon-cases.eval.ts
+  ✓ coupon-cases  100% (7/7)  gate: allPass() passed
+    trials · acme-cli
+    trial            result  what happened  steps  tools  time  cost
+    #welcome10       Pass                   6      5      41s   $0.05
+    #save5           Pass                   6      5      38s   $0.05
+    #expired20       Pass                   5      4      33s   $0.04
+    #welcome10-json  Pass                   6      5      44s   $0.05
+    trials · acme-mcp
+    trial       result  what happened  steps  tools  time  cost
+    #welcome10  Pass                   4      3      29s   $0.03
+    #save5      Pass                   4      3      27s   $0.03
+    #expired20  Pass                   3      2      22s   $0.03
+```
+
+Without `-v`, an environment whose trials all pass prints no table, and a failing table lists at most eight trials. `welcome10-json` has no `acme-mcp` row, because `where` leaves that pair out.
 
 </Step>
 </Steps>
 
 ## Report the mean over the cases
 
-With no gate, a failing case only reports: it fails neither the task nor the run, and the result prints the mean over the cases:
+The `coupon-cases` task above has `gate: allPass()`, so a failing case fails it. With no gate, a failing case only reports: it fails neither the task nor the run, and the result prints the mean over the cases. This separate, small example has three cases, and its grader fails case `c`:
 
-```ts title="evals/rate.eval.ts"
+```ts title="rate.eval.ts"
 import { defineEval, defineGrader } from '{{ pkg }}'
 
 const notC = defineGrader('not-c', { grade: (c) => c.case.key !== 'c' })
@@ -134,35 +198,31 @@ In the record, the cases are rows in the task's `cases`. Case `c` keeps its `fai
 
 `where` picks the case and environment pairs that run, at plan time. It reads each environment's `traits`, filter facts that the agent never sees:
 
-```ts title="evals/stack.eval.ts"
-const next = defineEnvironment('next-app', { traits: { stack: 'next' } })
-const vite = defineEnvironment('vite-app', { traits: { stack: 'vite' } })
-
-export default defineEval({
-  environment: [next, vite],
-    cases: questions,
-    where: ({ case: q, environment }) =>
-      q.stacks.some((s) => s === environment.traits.stack),,
-  task: async (c, q) => {
-    // ...
+```ts title="evals/coupon-cases.eval.ts"
+  environment: [cliEnv, mcpEnv],
+  cases,
+  where: ({ case: item, environment }) =>
+    item.surfaces.some((surface) => surface === environment.traits.surface),
 ```
 
-The `reeval run --dry-run` notes list each pair left out, such as `where excludes 2 pairs · excluded on vite-app: q002, q004`, the run's case table shows `–` for them, and each case in the record's `cases` keeps its own in `excluded` (`whereExcluded` in `--dry-run --json`). The task's own `excluded` lists every pair, including a case `where` leaves out everywhere, which runs nothing. With `compare`, the baseline's answer holds for every variant. Reading `harness` decides each agent harness on its own. `where` is TypeScript only.
+The `reeval run --dry-run` notes list each pair left out, such as `where excludes 1 pair · excluded on acme-mcp: welcome10-json`, the run's case table shows `–` for them, and each case in the record's `cases` keeps its own in `excluded` (`whereExcluded` in `--dry-run --json`). The task's own `excluded` lists every pair, including a case `where` leaves out everywhere, which runs nothing. With `compare`, the baseline's answer holds for every variant. Reading `harness` decides each agent harness on its own. `where` is TypeScript only.
 
-`where` gives the same answer every run. To run only some environments now, filter the cells with [`reeval run --trait stack=next`](/reference/cli#filtering-cells-by-trait) instead.
+`where` gives the same answer every run. To run only some environments now, filter the cells with [`reeval run --trait surface=cli`](/reference/cli#filtering-cells-by-trait) instead.
 
 ## Compare over cases
 
-Cases with `compare` report one effect per variant, paired by case, with the baseline first:
+Cases with `compare` report one effect per variant, paired by case, with the baseline first. The acme `sdk-docs` task from [Measure docs](/recipes/measure-your-docs) runs 3 cases with `trials: 4` on the compare baseline `plain` and the variants `with-rules` and `with-docs`:
 
 ```text
-with-case-lift.eval.ts
-· with-case-lift  report-only
-     arm              pass            vs baseline
-     math             0 of 6
-     jsdoc            6 of 6  helped  "JSDoc block" +100 pts
+evals/sdk-docs.eval.ts
+✓ sdk-docs  gate: allPass() passed
+  arm         pass              vs baseline
+  plain       0 of 12
+  with-rules  12 of 12  helped  "uses-sdk" +100 pts
+  with-docs   12 of 12  helped  "uses-sdk" +100 pts
 ```
- For more information, see [Statistical lift](/results/compare/lift) and [`compare`](/reference/options#compare). For a runnable project, see [`with-case-lift`](https://github.com/reeval-ai/reeval/tree/main/examples/with-case-lift).
+
+For more information, see [Statistical lift](/results/compare/lift) and [`compare`](/reference/options#compare).
 
 ## Reference
 

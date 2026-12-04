@@ -3,25 +3,38 @@ title: "Authoring API reference"
 description: "defineEval, defineEnvironment, and defineConfig declare evaluations and environments, with the types they take."
 ---
 
+The examples use acme, an example platform with an API, a CLI, an MCP server and an SDK.
+
 ## `defineEval()`
 
-`defineEval(spec)` declares one evaluation. Each `*.eval.ts` file holds exactly one eval and exports it as the default:
+`defineEval(spec)` declares one evaluation. Each `*.eval.ts` file holds exactly one eval and exports it as the default. In the following file, `starter` is the starter project with the acme SDK installed, and `checkoutContract` is a grader that runs a hidden contract test against `src/checkout.ts`:
 
-```ts title="evals/shoehorn/build-only-fields.eval.ts"
-import { defineEval } from '{{ pkg }}'
-import { hasFile } from '{{ pkg }}/graders'
-import { shared } from './shared.ts'
+```ts title="evals/checkout-route.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
+import { hasFile, succeeded } from '{{ pkg }}/graders'
+import { checkoutContract } from './checkout-route/graders.ts'
+import { starter } from './environments.ts'
 
 export default defineEval({
-  ...shared,
-  graders: [hasFile('src/user.test.ts', /fromPartial(<\w+>)?\(/)],
+  environment: starter,
+  trials: 10,
+  gate: allPass(),
+  graders: [
+    succeeded('npm test'),
+    hasFile('src/checkout.ts', /@acme\/sdk/, { name: 'uses-the-sdk' }),
+    checkoutContract,
+  ],
   task: async (c) => {
-    await c.send('Add a Vitest test for getUserId in src/user.test.ts.')
+    await c.send(
+      'Implement POST /api/checkout in src/checkout.ts using @acme/sdk with idempotent retries ' +
+        'and structured AcmeError responses.',
+    )
+    await c.exec('npm test')
   },
 })
 ```
 
-The eval's id is its file path under the eval root without `.eval.ts`, such as `shoehorn/build-only-fields`. Results and history list that id first.
+The eval's id is its file path under the eval root without `.eval.ts`, such as `checkout-route`. Results and history list that id first.
 
 <Property name="spec" type="EvalOptions & { task: EvalFn | CaseFn<T>; graders?: Grader[] }" required>
   A plain object of eval options plus `task`, the body called once per trial. With `cases`, `task` is `(c, item) => Promise<void>`. `environments` is not accepted; use `environment`, one environment or a list.
@@ -35,23 +48,32 @@ For more information about `EvalOptions` and the type of each key, see [Options 
 
 ## Cases
 
-`cases` runs one evaluation over a list of inputs, and `task` receives each as its second argument:
+`cases` runs one evaluation over a list of inputs, and `task` receives each as its second argument. Here `plain` is the starter project, `withRules` and `withDocs` are its variants, and `usesSdk` is a grader that passes when `src/<key>.ts` imports `@acme/sdk`:
 
-```ts title="evals/shoehorn/handlers.eval.ts"
-import { defineEval } from '{{ pkg }}'
-import { plain, withShoehorn } from './shared.ts'
+```ts title="evals/sdk-docs.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
+import { succeeded } from '{{ pkg }}/graders'
+import { plain, withDocs, withRules } from './sdk-docs/environments.ts'
+import { usesSdk } from './sdk-docs/graders.ts'
 
-const handlers = [
-  { key: 'getUserId' },
-  { key: 'getUserEmail' },
-  { key: 'getUserRole' },
+const helpers = [
+  { key: 'products', ask: 'listProducts(), which returns every product' },
+  { key: 'orders', ask: 'listOrders(), which returns every order' },
+  { key: 'carts', ask: 'createCart(lines), which makes a cart of { productId, quantity } lines' },
 ]
 
 export default defineEval({
-  cases: handlers,
-  compare: { baseline: plain, variants: [withShoehorn] },
-  async task(c, { key: handler }) {
-    // ...
+  cases: helpers,
+  compare: { baseline: plain, variants: [withRules, withDocs] },
+  questions: [{ question: 'Which helper handles a failed request more clearly?', pairwise: true }],
+  trials: 4,
+  gate: allPass(),
+  graders: [succeeded('npm test'), usesSdk],
+  task: async (c, { key, ask }) => {
+    await c.send(
+      `Add src/${key}.ts for the shop backend. It exports ${ask}. Check it with npm test.`,
+    )
+    await c.exec('npm test')
   },
 })
 ```
@@ -104,15 +126,39 @@ For more information about `TrialContext` and the types the methods of `c` take 
 
 ## `defineEnvironment()`
 
-`defineEnvironment(name, spec)` defines what an evaluation runs in. The following declaration extends a baseline into a variant:
+`defineEnvironment(name, spec)` defines what an evaluation runs in. The following declarations define the `starter` environment and extend it into `catalog` and the variant `catalog-skill`:
 
 ```ts title="evals/environments.ts"
-export const plain = defineEnvironment('plain', {
-  // ...
-})
+import { defineEnvironment } from '{{ pkg }}'
 
-export const withShoehorn = plain.extend('with-shoehorn', ({ skill }) => ({
-  // ...
+/** The starter project, with `@acme/sdk` 2.0.0 installed. */
+export const starter = defineEnvironment('starter', ({ directory }) => ({
+  files: {
+    ...directory('./fixtures/starter'),
+    // directory() leaves out dist/ by default, and dist/ is the whole package here.
+    ...directory('./vendor/acme-sdk', { into: 'vendor/acme-sdk', defaultIgnores: false }),
+    '.gitignore': 'node_modules/\n',
+  },
+  setup: ['npm install --offline'],
+}))
+```
+
+```ts title="evals/sdk-skill/environments.ts"
+import { starter } from '../environments.ts'
+
+/** The starter project with a failing `test/catalog.test.ts` and no `GET /api/catalog` yet. */
+export const catalog = starter.extend('catalog', ({ file }) => ({
+  files: {
+    'src/app.ts': file('./fixtures/catalog/app.ts'),
+    'src/catalog.ts': file('./fixtures/catalog/catalog.ts'),
+    'src/checkout.ts': file('./fixtures/catalog/checkout.ts'),
+    'test/catalog.test.ts': file('./fixtures/catalog/catalog.test.ts'),
+  },
+}))
+
+/** `catalog` plus the `acme-sdk` skill. */
+export const withSkill = catalog.extend('catalog-skill', ({ skill }) => ({
+  skills: [skill.local('../fixtures/skills/acme-sdk')],
 }))
 ```
 
@@ -166,14 +212,13 @@ For more information about `EnvironmentSpec`, `EnvironmentHelpers`, each field's
 
 `shellCommands(subject)` returns the programs the agent ran from its shell calls, the tool calls named `bash` or `shell`, in order. The subject is a turn from `c.send()`, a list of turns such as `c.turns`, or `c`.
 
-```ts title="evals/adoption.eval.ts"
+```ts title="evals/cli-orders.eval.ts"
 import { defineEval, shellCommands } from '{{ pkg }}'
 // ...
-  const runs = shellCommands(c).filter((r) => r.program === 'genkit')
-  c.observe('genkit runs', runs.length)
+    c.observe('acme-runs', shellCommands(c).filter((r) => r.program === 'acme').length)
 ```
 
-Each command line gives one entry per segment, read the way the `ran` grader reads it: `cd app && npx genkit flow:run x` gives `cd` with `['app']`, then `genkit` with `['flow:run', 'x']`. Each entry is a `ShellCommand`:
+Each command line gives one entry per segment, read the way the `ran` grader reads it: `cd app && npx acme products list` gives `cd` with `['app']`, then `acme` with `['products', 'list']`. Each entry is a `ShellCommand`:
 
 <Property name="program" type="string" required>
   The program's name without its directory, after env assignments and wrappers. A package runner's package drops its version.
@@ -188,7 +233,7 @@ Each command line gives one entry per segment, read the way the `ran` grader rea
 </Property>
 
 <Property name="ok" type="boolean | null" required>
-  Whether the shell call succeeded, or `null` when the harness never reported its result. It's the whole call's result, not the program's, so every segment of one line has the same `ok`: in `cd missing && genkit start`, `genkit` has `ok: false` though it never ran.
+  Whether the shell call succeeded, or `null` when the harness never reported its result. It's the whole call's result, not the program's, so every segment of one line has the same `ok`: in `cd missing && acme products list`, `acme` has `ok: false` though it never ran.
 </Property>
 
 <Property name="turn" type="number" required>

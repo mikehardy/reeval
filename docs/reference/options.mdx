@@ -964,17 +964,13 @@ For more information about comparisons, see [Measure lift against a baseline](/r
 
 ## `cases`
 
-`cases` runs one evaluation over a list of inputs. It is accepted on `defineEval()` only.
+`cases` runs one evaluation over a list of inputs. It is accepted on `defineEval()` only. The example uses acme, an example platform with an API, a CLI and an MCP server.
 
-```ts
-export default defineEval({
-  environment: [next, vite],
-  cases: questions,
-  where: fits,
-  async task(c, q) {
-    // ...
-  },
-})
+```ts title="evals/coupon-cases.eval.ts"
+  environment: [cliEnv, mcpEnv],
+  cases,
+  where: ({ case: item, environment }) =>
+    item.surfaces.some((surface) => surface === environment.traits.surface),
 ```
 
 <Property name="cases" type="Case<T>[]" optional>
