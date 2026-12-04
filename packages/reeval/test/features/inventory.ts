@@ -1294,6 +1294,8 @@ export const inventory: InventoryFeature[] = [
       'reeval/test/sandbox-provider-conformance.test.ts',
       'reeval/test/mellifera-sdk.test.ts',
       'reeval/test/mellifera-host.test.ts',
+      'reeval/test/mellifera-errors.test.ts',
+      'reeval/test/mellifera-grant-id.test.ts',
       'reeval/test/refusals.test.ts',
     ],
   },

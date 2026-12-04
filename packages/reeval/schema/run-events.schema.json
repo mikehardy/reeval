@@ -460,7 +460,14 @@
           "const": "family"
         }
       },
-      "required": ["cells", "fingerprint", "index", "key", "outcome", "passRate"]
+      "required": [
+        "cells",
+        "fingerprint",
+        "index",
+        "key",
+        "outcome",
+        "passRate"
+      ]
     },
     "Cell": {
       "description": "A cell of an evaluation combines a harness, an environment (`-` when none is set), and that environment's sandbox id. With `compare`, the baseline is `compare.baseline` and each variant is that environment on its own, including its sandbox.",
@@ -1062,7 +1069,15 @@
           "description": "The only built-in tools the agent has, by the AI SDK's common names: `read`, `write`, `edit`, `bash`, `grep`, `glob` and `webSearch`. Its other built-in tools are off; skills and MCP tools stay. OpenCode keeps `write` and `edit` only together.",
           "type": "array",
           "items": {
-            "enum": ["bash", "edit", "glob", "grep", "read", "webSearch", "write"]
+            "enum": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "read",
+              "webSearch",
+              "write"
+            ]
           }
         }
       },
@@ -1966,7 +1981,14 @@
                 "type": "string"
               }
             },
-            "required": ["commit", "excluded", "name", "placement", "sha256", "source"]
+            "required": [
+              "commit",
+              "excluded",
+              "name",
+              "placement",
+              "sha256",
+              "source"
+            ]
           }
         },
         "unset": {
@@ -2909,7 +2931,13 @@
               ]
             }
           },
-          "required": ["cacheRead", "cacheWrite", "input", "output", "reasoning"]
+          "required": [
+            "cacheRead",
+            "cacheWrite",
+            "input",
+            "output",
+            "reasoning"
+          ]
         },
         "withSkill": {
           "description": "Files and message used instead when the environment gives the agent a skill.",
@@ -3294,7 +3322,17 @@
           }
         }
       },
-      "required": ["cases", "file", "group", "id", "lifts", "name", "outcome", "ran", "rates"]
+      "required": [
+        "cases",
+        "file",
+        "group",
+        "id",
+        "lifts",
+        "name",
+        "outcome",
+        "ran",
+        "rates"
+      ]
     },
     "FamilyVerdict": {
       "description": "`lift` / `drop`: the interval excludes 0. `noise`: it doesn't. `insufficient`: fewer than 6 discordant pairs (one trial a case) or 6 paired cases (several), where no test can decide.",
@@ -3405,7 +3443,15 @@
           "type": "string"
         }
       },
-      "required": ["agentCli", "context", "environment", "harness", "image", "judge", "sources"]
+      "required": [
+        "agentCli",
+        "context",
+        "environment",
+        "harness",
+        "image",
+        "judge",
+        "sources"
+      ]
     },
     "FreeformQuestionAnswer": {
       "description": "A freeform eval-level question answer.",
@@ -4516,7 +4562,14 @@
           "type": "boolean"
         }
       },
-      "required": ["baseline", "interval", "points", "variant", "vs", "withinNoise"]
+      "required": [
+        "baseline",
+        "interval",
+        "points",
+        "variant",
+        "vs",
+        "withinNoise"
+      ]
     },
     "LocalInput": {
       "description": "One host file or directory a run reads.",
@@ -4584,22 +4637,13 @@
       },
       "required": ["ms", "server"]
     },
-    "MelliferaApiKey": {
-      "description": "The host variable holding a Mellifera bearer key, made by `secret.fromEnv`.",
-      "type": "object",
-      "properties": {
-        "from": {
-          "type": "string"
-        },
-        "kind": {
-          "const": "secret"
-        }
-      },
-      "required": ["from", "kind"]
-    },
     "MelliferaMachineKind": {
       "description": "A Mellifera pool machine kind (`mellifera({ kind })`). Recorded as `resources.machine.size`.",
-      "enum": ["linux-nested-virt-self-hosted", "linux-self-hosted", "macos-self-hosted"]
+      "enum": [
+        "linux-nested-virt-self-hosted",
+        "linux-self-hosted",
+        "macos-self-hosted"
+      ]
     },
     "MelliferaRequires": {
       "description": "Soft placement filters for `POST /v1/pool/waits` `requires` (`mellifera({ requires })`).",
@@ -4637,11 +4681,11 @@
       "properties": {
         "apiKey": {
           "description": "The host variable with the Mellifera bearer key, read on the host only.",
-          "$ref": "#/$defs/MelliferaApiKey"
+          "$ref": "#/$defs/MelliferaVar"
         },
         "baseUrl": {
           "description": "The host variable with the Mellifera core origin, read on the host only.",
-          "$ref": "#/$defs/MelliferaApiKey"
+          "$ref": "#/$defs/MelliferaVar"
         },
         "id": {
           "description": "Cell id; defaults to `mellifera`.",
@@ -4675,7 +4719,27 @@
           "type": "number"
         }
       },
-      "required": ["apiKey", "baseUrl", "kind", "knownHosts", "requesterKey", "size"]
+      "required": [
+        "apiKey",
+        "baseUrl",
+        "kind",
+        "knownHosts",
+        "requesterKey",
+        "size"
+      ]
+    },
+    "MelliferaVar": {
+      "description": "A host variable Mellifera reads (`apiKey` or `baseUrl`), made by `secret.fromEnv`.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "secret"
+        }
+      },
+      "required": ["from", "kind"]
     },
     "Observation": {
       "description": "A `c.observe(name, value)` call: the last value given for the name.",
@@ -4769,7 +4833,15 @@
           "description": "The only built-in tools the agent has, by the AI SDK's common names: `read`, `write`, `edit`, `bash`, `grep`, `glob` and `webSearch`. Its other built-in tools are off; skills and MCP tools stay. OpenCode keeps `write` and `edit` only together.",
           "type": "array",
           "items": {
-            "enum": ["bash", "edit", "glob", "grep", "read", "webSearch", "write"]
+            "enum": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "read",
+              "webSearch",
+              "write"
+            ]
           }
         }
       },
@@ -5367,7 +5439,15 @@
           "type": "string"
         }
       },
-      "required": ["build", "commit", "marketplace", "name", "parts", "sha256", "source"]
+      "required": [
+        "build",
+        "commit",
+        "marketplace",
+        "name",
+        "parts",
+        "sha256",
+        "source"
+      ]
     },
     "PluginSource": {
       "description": "A plugin to place for the agent, in Claude Code's layout, made by the `plugin` helper.",
@@ -5809,7 +5889,15 @@
               "type": "string"
             }
           },
-          "required": ["at", "bytes", "cache", "kind", "name", "received", "version"]
+          "required": [
+            "at",
+            "bytes",
+            "cache",
+            "kind",
+            "name",
+            "received",
+            "version"
+          ]
         },
         {
           "type": "object",
@@ -5887,7 +5975,15 @@
               "type": "number"
             }
           },
-          "required": ["at", "fileEdits", "kind", "ms", "status", "tools", "turn"]
+          "required": [
+            "at",
+            "fileEdits",
+            "kind",
+            "ms",
+            "status",
+            "tools",
+            "turn"
+          ]
         },
         {
           "type": "object",
@@ -5993,7 +6089,15 @@
               "enum": ["error", "fail", "pass"]
             }
           },
-          "required": ["at", "kind", "ms", "question", "score", "threshold", "verdict"]
+          "required": [
+            "at",
+            "kind",
+            "ms",
+            "question",
+            "score",
+            "threshold",
+            "verdict"
+          ]
         },
         {
           "type": "object",
@@ -6266,7 +6370,16 @@
           "type": "string"
         }
       },
-      "required": ["evalId", "evidence", "firstSeenRun", "fix", "id", "kind", "severity", "text"]
+      "required": [
+        "evalId",
+        "evidence",
+        "firstSeenRun",
+        "fix",
+        "id",
+        "kind",
+        "severity",
+        "text"
+      ]
     },
     "ResolvedGate": {
       "description": "A gate after combining eval and suite gates, with its provenance.",
@@ -6424,7 +6537,16 @@
           "enum": ["all", "last"]
         }
       },
-      "required": ["checks", "contents", "diff", "files", "output", "task", "trajectory", "turns"]
+      "required": [
+        "checks",
+        "contents",
+        "diff",
+        "files",
+        "output",
+        "task",
+        "trajectory",
+        "turns"
+      ]
     },
     "ResourceFailureRecord": {
       "description": "The sandbox ran out of a resource during the trial: `oom` is the kernel killing `kills` processes at its memory limit. The trial is then an infra error, whatever its checks said.",
@@ -6565,7 +6687,15 @@
               }
             }
           },
-          "required": ["at", "details", "header", "hints", "line", "type", "warnings"]
+          "required": [
+            "at",
+            "details",
+            "header",
+            "hints",
+            "line",
+            "type",
+            "warnings"
+          ]
         },
         {
           "type": "object",
@@ -7457,7 +7587,13 @@
               "type": "number"
             }
           },
-          "required": ["cells", "estimateMs", "evals", "sandboxWarnings", "trials"]
+          "required": [
+            "cells",
+            "estimateMs",
+            "evals",
+            "sandboxWarnings",
+            "trials"
+          ]
         },
         "redaction": {
           "type": "object",
@@ -7656,7 +7792,15 @@
           "required": ["fail", "pass"]
         }
       },
-      "required": ["evals", "fail", "infraError", "notGated", "pass", "skipped", "trials"]
+      "required": [
+        "evals",
+        "fail",
+        "infraError",
+        "notGated",
+        "pass",
+        "skipped",
+        "trials"
+      ]
     },
     "SandboxBase": {
       "description": "The saved image a VM sandbox's trial ran in: the provider's snapshot its VM started from, and the image in it that the trial's container ran, built from the sandbox's image recipe.",
@@ -7858,7 +8002,14 @@
           "type": "number"
         }
       },
-      "required": ["address", "command", "detected", "port", "portEnv", "readyMs"]
+      "required": [
+        "address",
+        "command",
+        "detected",
+        "port",
+        "portEnv",
+        "readyMs"
+      ]
     },
     "SetupProcess": {
       "description": "A process the setup steps left running in a Docker sandbox with a `to: 'graders'` secret without `hosts` in its environment: it holds the real value while the agent works.",
@@ -8037,7 +8188,14 @@
                 }
               }
             },
-            "required": ["effort", "id", "kind", "model", "resolvedEffort", "resolvedModels"]
+            "required": [
+              "effort",
+              "id",
+              "kind",
+              "model",
+              "resolvedEffort",
+              "resolvedModels"
+            ]
           }
         },
         "images": {
@@ -8121,7 +8279,15 @@
                 }
               }
             },
-            "required": ["agentCli", "base", "dockerfile", "id", "install", "ref", "repoDigests"]
+            "required": [
+              "agentCli",
+              "base",
+              "dockerfile",
+              "id",
+              "install",
+              "ref",
+              "repoDigests"
+            ]
           }
         },
         "judge": {
@@ -9682,7 +9848,9 @@
         },
         "vcpus": {
           "description": "vCPU count (`1`, or even `2`..`32`; 2 GB RAM per vCPU). Default `2`.",
-          "enum": [1, 10, 12, 14, 16, 18, 2, 20, 22, 24, 26, 28, 30, 32, 4, 6, 8]
+          "enum": [
+            1, 10, 12, 14, 16, 18, 2, 20, 22, 24, 26, 28, 30, 32, 4, 6, 8
+          ]
         }
       },
       "required": ["kind", "prefix"]

@@ -21,10 +21,10 @@ import type { MelliferaSandboxDescriptor } from './types.ts'
 export type { CreateMelliferaOptions, MelliferaOptions } from './contract/mellifera.ts'
 /** @internal */
 export type {
-  MelliferaApiKey,
   MelliferaMachineKind,
   MelliferaRequires,
   MelliferaSandboxDescriptor,
+  MelliferaVar,
 } from './types.ts'
 
 export const MELLIFERA_API_KEY = 'MELLIFERA_API_KEY'

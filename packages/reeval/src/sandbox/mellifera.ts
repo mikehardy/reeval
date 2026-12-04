@@ -552,6 +552,7 @@ export async function probeMelliferaAccount(
       },
       body: JSON.stringify({
         kinds: [sandbox.size],
+        ...(sandbox.requires ? { requires: sandbox.requires } : {}),
         ttlMs: 0,
         requesterKeyFingerprint: 'SHA256:reeval-doctor-probe',
       }),

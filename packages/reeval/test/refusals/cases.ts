@@ -1126,7 +1126,7 @@ export const CASES: Record<string, Case[]> = {
       ),
     ],
     [
-      'mellifera() size, the old option name',
+      'mellifera() size instead of kind',
       any(
         createMellifera({
           knownHosts: { kind: 'file', path: '/dev/null' },

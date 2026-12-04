@@ -29,7 +29,13 @@ const sandbox = (over: Partial<MelliferaSandboxDescriptor> = {}): MelliferaSandb
   ...over,
 })
 
-type WaitPost = { kinds?: string[]; ttlMs?: number; waitMs?: number }
+type WaitPost = {
+  kinds?: string[]
+  requires?: MelliferaSandboxDescriptor['requires']
+  ttlMs?: number
+  waitMs?: number
+  requesterKeyFingerprint?: string
+}
 
 async function withFakeCore(
   handler: (req: {
@@ -205,7 +211,8 @@ describe('probeMelliferaAccount', () => {
         return undefined
       },
       async (baseUrl, hits, posts, deletes) => {
-        const ok = await probeMelliferaAccount(sandbox(), true, {
+        const requires = { arch: 'arm64' as const, size: 'M' as const }
+        const ok = await probeMelliferaAccount(sandbox({ requires }), true, {
           MELLIFERA_API_KEY: 'good-key',
           MELLIFERA_BASE_URL: baseUrl,
         })
@@ -222,8 +229,18 @@ describe('probeMelliferaAccount', () => {
         assert.ok(hits.includes('POST /v1/pool/waits'))
         assert.equal(posts.length, 1)
         assert.equal(posts[0]?.ttlMs, 0)
+        assert.deepEqual(posts[0]?.requires, requires)
         assert.equal(Object.hasOwn(posts[0] ?? {}, 'waitMs'), false)
         assert.deepEqual(deletes, [], 'cancel path must not be the safety net')
+
+        posts.length = 0
+        const withoutRequires = await probeMelliferaAccount(sandbox(), true, {
+          MELLIFERA_API_KEY: 'good-key',
+          MELLIFERA_BASE_URL: baseUrl,
+        })
+        assert.equal(withoutRequires[0]?.status, 'ok')
+        assert.equal(posts.length, 1)
+        assert.equal(Object.hasOwn(posts[0] ?? {}, 'requires'), false)
 
         const bad = await probeMelliferaAccount(sandbox(), true, {
           MELLIFERA_API_KEY: 'bad-key',

@@ -3,10 +3,10 @@
 import { z } from 'zod'
 import { UsageError } from '../errors.ts'
 import type {
-  MelliferaApiKey,
   MelliferaMachineKind,
   MelliferaRequires,
   MelliferaSandboxDescriptor,
+  MelliferaVar,
 } from '../types.ts'
 import { hostFileSchema, VAR } from './plain.ts'
 import { type Assert, closest, got, type Issue, nonEmpty, refusal, type Same } from './shared.ts'
@@ -47,9 +47,9 @@ export const melliferaSandboxSchema = z.strictObject({
 
 export type CreateMelliferaOptions = {
   /** The host variable with the bearer key. Default `MELLIFERA_API_KEY`. */
-  apiKey?: MelliferaApiKey
+  apiKey?: MelliferaVar
   /** The host variable with the core origin. Default `MELLIFERA_BASE_URL`. */
-  baseUrl?: MelliferaApiKey
+  baseUrl?: MelliferaVar
   /** The bastion known-hosts file. Default `MELLIFERA_KNOWN_HOSTS`. */
   knownHosts?: MelliferaSandboxDescriptor['knownHosts']
   /** The requester private key file. Default `MELLIFERA_REQUESTER_KEY`. */

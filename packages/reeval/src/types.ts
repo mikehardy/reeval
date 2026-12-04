@@ -1682,8 +1682,12 @@ export type MelliferaMachineKind =
   | 'macos-self-hosted'
   | 'linux-self-hosted'
   | 'linux-nested-virt-self-hosted'
-/** The host variable holding a Mellifera bearer key, made by `secret.fromEnv`. @internal */
-export type MelliferaApiKey = { kind: 'secret'; from: string }
+/**
+ * A host variable Mellifera reads (`apiKey` or `baseUrl`), made by `secret.fromEnv`.
+ *
+ * @internal Not part of reeval's public API: import from `reeval/internal/mellifera`.
+ */
+export type MelliferaVar = { kind: 'secret'; from: string }
 /**
  * Soft placement filters for `POST /v1/pool/waits` `requires` (`mellifera({ requires })`).
  *
@@ -1713,9 +1717,9 @@ export type MelliferaSandboxDescriptor = {
   /** Cell id; defaults to `mellifera`. */
   id?: string
   /** The host variable with the Mellifera bearer key, read on the host only. */
-  apiKey: MelliferaApiKey
+  apiKey: MelliferaVar
   /** The host variable with the Mellifera core origin, read on the host only. */
-  baseUrl: MelliferaApiKey
+  baseUrl: MelliferaVar
   /** The bastion host key file `ssh` checks for the grant's `connectUrl`. */
   knownHosts: HostFile
   /** The requester private key file the bastion accepts for the grant. */

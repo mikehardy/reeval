@@ -423,7 +423,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["read", "write", "edit", "bash", "grep", "glob", "webSearch"]
+            "enum": [
+              "read",
+              "write",
+              "edit",
+              "bash",
+              "grep",
+              "glob",
+              "webSearch"
+            ]
           }
         }
       },
@@ -1513,7 +1521,13 @@
               "type": ["number", "null"]
             }
           },
-          "required": ["cacheRead", "cacheWrite", "input", "output", "reasoning"],
+          "required": [
+            "cacheRead",
+            "cacheWrite",
+            "input",
+            "output",
+            "reasoning"
+          ],
           "additionalProperties": false
         },
         "withSkill": {
@@ -2192,22 +2206,13 @@
         }
       ]
     },
-    "MelliferaApiKey": {
-      "description": "The host variable holding a Mellifera bearer key, made by `secret.fromEnv`.",
-      "type": "object",
-      "properties": {
-        "from": {
-          "type": "string"
-        },
-        "kind": {
-          "const": "secret"
-        }
-      },
-      "required": ["from", "kind"]
-    },
     "MelliferaMachineKind": {
       "description": "A Mellifera pool machine kind (`mellifera({ kind })`). Recorded as `resources.machine.size`.",
-      "enum": ["linux-nested-virt-self-hosted", "linux-self-hosted", "macos-self-hosted"]
+      "enum": [
+        "linux-nested-virt-self-hosted",
+        "linux-self-hosted",
+        "macos-self-hosted"
+      ]
     },
     "MelliferaRequires": {
       "description": "Soft placement filters for `POST /v1/pool/waits` `requires` (`mellifera({ requires })`).",
@@ -2329,7 +2334,11 @@
         "size": {
           "description": "Pool kind for the grant (`mellifera({ kind })`). Named `size` on the descriptor so it feeds `resources.machine.size`; sandbox `kind` is already the discriminator.",
           "type": "string",
-          "enum": ["macos-self-hosted", "linux-self-hosted", "linux-nested-virt-self-hosted"]
+          "enum": [
+            "macos-self-hosted",
+            "linux-self-hosted",
+            "linux-nested-virt-self-hosted"
+          ]
         },
         "trialsPerMachine": {
           "description": "The trials one machine runs at once. Default 1; Mellifera grants one trial per machine today.",
@@ -2338,8 +2347,28 @@
           "maximum": 1
         }
       },
-      "required": ["apiKey", "baseUrl", "kind", "knownHosts", "requesterKey", "size"],
+      "required": [
+        "apiKey",
+        "baseUrl",
+        "kind",
+        "knownHosts",
+        "requesterKey",
+        "size"
+      ],
       "additionalProperties": false
+    },
+    "MelliferaVar": {
+      "description": "A host variable Mellifera reads (`apiKey` or `baseUrl`), made by `secret.fromEnv`.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "secret"
+        }
+      },
+      "required": ["from", "kind"]
     },
     "OpenCodeAgent": {
       "description": "OpenCode through `@reeval/harness-opencode` (`opencode acp`), made by `opencode()`. It runs on any provider whose key OpenCode sends in a header on known hosts, with that provider's key, and reports no usage (its ACP server counts one call).",
@@ -2401,7 +2430,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["read", "write", "edit", "bash", "grep", "glob", "webSearch"]
+            "enum": [
+              "read",
+              "write",
+              "edit",
+              "bash",
+              "grep",
+              "glob",
+              "webSearch"
+            ]
           }
         }
       },
@@ -3508,7 +3545,14 @@
           ]
         }
       },
-      "required": ["archive", "artifacts", "debug", "debugArchive", "dir", "store"]
+      "required": [
+        "archive",
+        "artifacts",
+        "debug",
+        "debugArchive",
+        "dir",
+        "store"
+      ]
     },
     "ResolvedSnapshot": {
       "description": "`snapshot` once every level is merged.",
@@ -3812,7 +3856,14 @@
           "enum": [0, 1, 2]
         }
       },
-      "required": ["concurrency", "config", "runId", "stagingDir", "suite", "tags"]
+      "required": [
+        "concurrency",
+        "config",
+        "runId",
+        "stagingDir",
+        "suite",
+        "tags"
+      ]
     },
     "S3StoreDescriptor": {
       "description": "An S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO: `s3()` from `reeval/store/s3`. reeval keeps a copy of it in `.reeval/store/` that every history command reads.",
@@ -4212,7 +4263,15 @@
               "const": "inline"
             }
           },
-          "required": ["content", "description", "files", "kind", "name", "placement", "source"],
+          "required": [
+            "content",
+            "description",
+            "files",
+            "kind",
+            "name",
+            "placement",
+            "source"
+          ],
           "additionalProperties": false
         }
       ]
