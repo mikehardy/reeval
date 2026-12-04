@@ -20,7 +20,7 @@ import {
   pluginCall,
   pluginSourceLabel,
 } from './environment/plugins.ts'
-import { filesOf, workspaceOf } from './environment.ts'
+import { filesOf, serviceReferences, workspaceOf } from './environment.ts'
 import { UsageError } from './errors.ts'
 import { caseHash, optionsHash } from './eval-source.ts'
 import { fellBackToDirect, resolveModelGateway } from './gateway/models.ts'
@@ -432,6 +432,14 @@ function planTests(
       throw new UsageError(
         `${where} declares the service ${service.name}, which runs beside a docker() or fakeSandbox() sandbox only, not ${planned.sandbox.kind}. Run the eval in one of those.`,
       )
+    }
+    const declared = new Set(resolved.services.map((s) => s.name))
+    for (const [label, name] of serviceReferences(resolved.env, planned.environment.layers)) {
+      if (!declared.has(name)) {
+        throw new UsageError(
+          `${where}: ${label} reads the service ${name}, which the eval doesn't declare. Add it to the eval's services.`,
+        )
+      }
     }
     const on = `${where} on ${harnessId(planned.agent)}`
     const mcp = refusedMcp(planned.agent, planned.environment.layers)

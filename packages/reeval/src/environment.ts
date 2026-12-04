@@ -15,6 +15,7 @@ import {
   mcpServerSchema,
   pluginSourceSchema,
   secretSchema,
+  serviceUrlSchema,
   skillSourceSchema,
   VAR,
 } from './contract/plain.ts'
@@ -56,6 +57,7 @@ import type {
   SecretHelper,
   SecretOptions,
   SecretTemplate,
+  ServiceUrl,
   SkillHelper,
   SubstituteIn,
   Traits,
@@ -105,6 +107,9 @@ export const isSecret = (value: unknown): value is Secret =>
 
 export const isSecretTemplate = (value: unknown): value is SecretTemplate =>
   isObjectLike(value) && value.kind === 'secret-template'
+
+const isServiceUrl = (value: unknown): value is ServiceUrl =>
+  isObjectLike(value) && value.kind === 'service-url'
 
 export const isHostFile = (value: unknown): value is HostFile =>
   isObjectLike(value) && value.kind === 'file'
@@ -313,6 +318,30 @@ export function plannedSecrets(env: EnvVars, layers: readonly EnvironmentLayer[]
     }
   }
   return [...out.values()]
+}
+
+/**
+ * The services that `env` and the layers' env and MCP values read the URL of, as `[label, service]`,
+ * layered as the trial resolves them.
+ */
+export function serviceReferences(
+  env: EnvVars,
+  layers: readonly EnvironmentLayer[],
+): Array<[string, string]> {
+  const vars: EnvVars = { ...env }
+  for (const { spec } of layers) Object.assign(vars, spec.env)
+  const out: Array<[string, string]> = []
+  const from = (values: Record<string, unknown>, prefix: string) => {
+    for (const [name, value] of Object.entries(values)) {
+      if (isServiceUrl(value)) out.push([`${prefix}${name}`, value.service])
+    }
+  }
+  from(vars, 'env.')
+  for (const [server, s] of layeredServers(layers)) {
+    if (s.transport === 'stdio') from(s.env, `mcp.${server}.env.`)
+    else from(s.headers, `mcp.${server}.headers.`)
+  }
+  return out
 }
 
 /** The layers' MCP servers and their local plugins', a later one replacing an earlier one of its name. */
@@ -1109,7 +1138,7 @@ export function helpersFor(base: string): EnvironmentHelpers {
   }
 }
 
-/** Throws on env variables that aren't strings or secrets, or look like literal secrets. */
+/** Throws on env variables that aren't strings, secrets or service URLs, or look like literal secrets. */
 export function checkEnv(env: unknown, where: string, Err = DefinitionError): void {
   if (typeof env !== 'object' || env === null || Array.isArray(env)) {
     throw new Err(
@@ -1127,9 +1156,14 @@ export function checkEnv(env: unknown, where: string, Err = DefinitionError): vo
       if (problem) throw new Err(`env.${name} in ${where}: ${problem}`)
       continue
     }
+    if (isServiceUrl(value)) {
+      const problem = descriptorProblem(serviceUrlSchema, value, 'defineService')
+      if (problem) throw new Err(`env.${name} in ${where}: ${problem}`)
+      continue
+    }
     if (typeof value !== 'string') {
       throw new Err(
-        `env.${name} in ${where} must be a string or secret.fromEnv() (got ${JSON.stringify(value)})`,
+        `env.${name} in ${where} must be a string, secret.fromEnv() or a service's url (got ${JSON.stringify(value)})`,
       )
     }
     if (SECRET_NAME.test(name)) {
