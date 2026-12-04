@@ -3,7 +3,7 @@ title: "Run tasks"
 description: "Run the tasks in a project."
 ---
 
-`reeval run` runs the tasks in a project. The command prints the plan, starts the trials, and ends with one block per task.
+`reeval run` runs the tasks in a project. The command prints the plan, starts the trials, and ends with one block per task. The examples use acme, an example platform with an SDK.
 
 For more information about the result blocks, see [Read a run's output](/results/output).
 
@@ -21,10 +21,10 @@ By default, reeval includes every `.eval.ts` and `.eval.py` file under the `eval
 
 Pass a substring of a file path, a task name, or a cell key. Substrings of one kind match if any of them matches. A path substring and a name or cell substring both have to match.
 
-Select the `evals/brand.eval.ts` file:
+Select the `evals/checkout-route.eval.ts` file:
 
 ```bash
-npx reeval run brand
+npx reeval run checkout-route
 ```
 
 Pass one `--tag` for each tag a task must carry. Quote a value that starts with `!` to exclude that tag:
@@ -40,19 +40,20 @@ If a filter or tag matches nothing, reeval exits before it starts any trial.
 To print the plan without starting a sandbox or an agent harness, pass `--dry-run`:
 
 ```bash
-npx reeval run --dry-run
+npx reeval run checkout-route --dry-run
 ```
 
-The command needs no API key. If you omit the run id, the counts and the estimate look like this:
+The command needs no API key. The header shows the agent harness, the sandbox, the counts and the estimate. Here the run id is shortened to `…`:
 
 ```text
 REEVAL v0.16.1  dry run
 
   ➜  Run:       …
-  ➜  Harness:   cursor:composer-2.5 (effort: not checked)
+  ➜  Agent:     claude-code:claude-sonnet-5 (effort: medium)
   ➜  Sandbox:   docker
-  ➜  Scope:     1 eval file · 1 eval · 1 cell · 1 trial
-  ➜  Est. Time: ~3m 00s (serial)
+  ➜  Judge:     anthropic/claude-sonnet-5
+  ➜  Scope:     1 eval file · 1 eval · 1 cell · 10 trials
+  ➜  Est. Time: ~3m 45s (concurrency: 8) · ~30m 00s (serial)
 ```
 
 A table under that block lists each task. To print the same plan as one JSON document, pass `--json` as well:
@@ -65,16 +66,10 @@ The document lists every cell, and any task set to `skip` or `todo`.
 
 ## Set the trials
 
-The `trials` option sets how many trials each cell gets, and it defaults to 1. Each trial runs in a fresh sandbox. In the `evals/camelcase.eval.ts` file, add `trials` to the options:
+The `trials` option sets how many trials each cell gets, and it defaults to 1. Each trial runs in a fresh sandbox. In the `evals/checkout-route.eval.ts` file, add `trials` to the options:
 
-```ts title="evals/camelcase/separators.eval.ts"
-export default defineEval({
-  environment: camelcase,
-  trials: 4,
-  task: async (c) => {
-    // ...
-  },
-})
+```ts title="evals/checkout-route.eval.ts"
+trials: 10,
 ```
 
 To set it for one run, pass `--trials`, which replaces the option:

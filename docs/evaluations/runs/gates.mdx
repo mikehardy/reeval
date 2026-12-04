@@ -3,18 +3,10 @@ title: "Gates"
 description: "Choose the gate that decides when an evaluation fails its run."
 ---
 
-A [gate](/reference/glossary#gate) decides whether an evaluation fails its run. Without one, an evaluation only reports: its misses print, and the run still exits 0. Set the `gate` option on a task, a suite, or the config, and a miss exits the run with code 1.
+A [gate](/reference/glossary#gate) decides whether an evaluation fails its run. Without one, an evaluation only reports: its misses print, and the run still exits 0. Set the `gate` option on a task, a suite, or the config, and a miss exits the run with code 1. The examples use acme, an example platform with an SDK.
 
-```ts title="evals/clamp.eval.ts"
-import { allPass, defineEval } from '{{ pkg }}'
-
-export default defineEval({
-  gate: allPass(),
-  graders: [/* ... */],
-  task: async (c) => {
-    await c.send('Add clamp(n, min, max) to src/math.js.')
-  },
-})
+```ts title="evals/checkout-route.eval.ts"
+gate: allPass(),
 ```
 
 ## Choose a gate
@@ -34,17 +26,31 @@ A trial passes when its score reaches [`minScore`](/reference/options#minscore),
 
 ## Gate a comparison
 
-Under `compare`, the gate applies to the variant cells only. The baseline reports its own pass rate and never fails the run. `minLift()` is the gate that compares a variant with its baseline.
+Under `compare`, the gate applies to the variant cells only. The baseline reports its own pass rate and never fails the run. `minLift()` is the gate that compares a variant with its baseline. Here `catalog` is the shop backend with a failing test, and `withSkill` adds the `acme-sdk` skill to it.
 
-```ts title="evals/clamp.eval.ts"
-import { defineEval, minLift } from '{{ pkg }}'
-import { page, withSkill } from './environments.ts'
+```ts title="evals/sdk-skill.eval.ts"
+import { allPass, defineEval, minLift } from '{{ pkg }}'
+import { hasFile, succeeded, usedSkill } from '{{ pkg }}/graders'
+import { catalog, withSkill } from './sdk-skill/environments.ts'
 
 export default defineEval({
-  compare: { baseline: page, variants: [withSkill] },
+  compare: { baseline: catalog, variants: [withSkill] },
   trials: 4,
-  gate: minLift(0.2),
-  // ...
+  gate: [allPass(), minLift(0.2)],
+  pin: ['compare', 'trials'],
+  graders: [
+    succeeded('npm test'),
+    hasFile('src/catalog.ts', /nextCursor/),
+    // The baseline has no skill to load, so weight: 0 records the grade without scoring it.
+    usedSkill('acme-sdk', { weight: 0 }),
+  ],
+  task: async (c) => {
+    await c.send(
+      'Add GET /api/catalog to the shop backend. It returns every product that is in stock, ' +
+        'as { data: [...] }. Put the handler in src/catalog.ts.',
+    )
+    await c.exec('npm test')
+  },
 })
 ```
 
@@ -52,8 +58,8 @@ export default defineEval({
 
 A list of gates passes only when every gate in it passes:
 
-```ts title="evals/clamp.eval.ts"
-gate: [allPass(), minLift()],
+```ts title="evals/sdk-skill.eval.ts"
+gate: [allPass(), minLift(0.2)],
 ```
 
 A suite's `gate` adds to the evaluation's gates, so both must pass. A suite can set `gate: false` to turn gating off for its run. For the suite keys, see [Suites](/reference/suites).
