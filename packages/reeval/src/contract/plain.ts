@@ -23,6 +23,7 @@ import type {
   PluginSource,
   Secret,
   SecretTemplate,
+  ServiceUrl,
   SkillPlacement,
   SkillSource,
   SnapshotOption,
@@ -169,7 +170,12 @@ export const secretTemplateSchema = z.strictObject({
   template: z.string(),
 })
 
-export const envValueSchema = z.union([z.string(), secretSchema])
+export const serviceUrlSchema = z.strictObject({
+  kind: z.literal('service-url'),
+  service: nonEmpty(),
+})
+
+export const envValueSchema = z.union([z.string(), secretSchema, serviceUrlSchema])
 
 export const envVarsSchema = z.record(z.string(), envValueSchema)
 
@@ -328,6 +334,7 @@ export type _SameAsSchema = [
   Assert<Same<z.infer<typeof secretSchema>, Secret>>,
   Assert<Same<keyof z.infer<typeof secretSchema>, keyof Secret>>,
   Assert<Same<z.infer<typeof secretTemplateSchema>, SecretTemplate>>,
+  Assert<Same<z.infer<typeof serviceUrlSchema>, ServiceUrl>>,
   Assert<Same<z.infer<typeof envValueSchema>, EnvValue>>,
   Assert<Same<z.infer<typeof envVarsSchema>, EnvVars>>,
   Assert<Same<z.infer<typeof hostFileSchema>, HostFile>>,

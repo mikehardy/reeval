@@ -118,6 +118,8 @@ export const LABEL = {
   fromDigest: 'ai.reeval.from-digest',
   /** On every image reeval builds: its content key, which a registry pull must match. */
   key: 'ai.reeval.key',
+  /** On a service's container: the service's name. */
+  service: 'ai.reeval.service',
 } as const
 
 /**

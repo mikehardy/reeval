@@ -1040,13 +1040,16 @@
       "additionalProperties": false
     },
     "EnvValue": {
-      "description": "A variable's value: a literal string, or a host secret.",
+      "description": "A variable's value: a literal string, a host secret, or a service's address.",
       "anyOf": [
         {
           "type": "string"
         },
         {
           "$ref": "#/$defs/Secret"
+        },
+        {
+          "$ref": "#/$defs/ServiceUrl"
         }
       ]
     },
@@ -1359,6 +1362,13 @@
                   "$ref": "#/$defs/TartSandboxDescriptor"
                 }
               ]
+            },
+            "services": {
+              "description": "Services `c.service` may start, each in its own container beside the sandbox.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Service"
+              }
             },
             "snapshot": {
               "description": "When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.",
@@ -1707,6 +1717,13 @@
                   "$ref": "#/$defs/TartSandboxDescriptor"
                 }
               ]
+            },
+            "services": {
+              "description": "Services `c.service` may start, each in its own container beside the sandbox.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Service"
+              }
             },
             "snapshot": {
               "description": "When each trial's workspace is copied into its directory in `.reeval/runs`: `true` after the graders, `'turns'` after each `c.send` too, `false` never. Default `true`.",
@@ -3251,6 +3268,211 @@
         }
       },
       "required": ["kind", "template"],
+      "additionalProperties": false
+    },
+    "Service": {
+      "description": "A service an eval declares in `services` and starts with `c.service`. Made by `defineService`.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "description": "The command it runs; default the image's own entrypoint.",
+              "type": "string"
+            },
+            "context": {
+              "description": "The build context; default the Dockerfile's directory.",
+              "type": "string"
+            },
+            "dockerfile": {
+              "description": "A Dockerfile path, relative to the file it's written in.",
+              "type": "string"
+            },
+            "env": {
+              "description": "Variables the service gets; secrets get their real values.",
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Secret"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "files": {
+              "description": "Files copied into the service before it starts, by path in the service.",
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/HostFile"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "kind": {
+              "const": "service"
+            },
+            "name": {
+              "description": "Its name, unique among the eval's services.",
+              "type": "string"
+            },
+            "port": {
+              "description": "The port it listens on.",
+              "type": "number"
+            },
+            "ready": {
+              "description": "How reeval decides it's ready.",
+              "$ref": "#/$defs/ServiceReady"
+            },
+            "setup": {
+              "description": "Commands run in the service, in order, once it's ready.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "url": {
+              "description": "Its sandbox address, for an environment's `env`.",
+              "$ref": "#/$defs/ServiceUrl"
+            }
+          },
+          "required": ["dockerfile", "kind", "name", "port", "url"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "description": "The command it runs; default the image's own entrypoint.",
+              "type": "string"
+            },
+            "env": {
+              "description": "Variables the service gets; secrets get their real values.",
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Secret"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "files": {
+              "description": "Files copied into the service before it starts, by path in the service.",
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/HostFile"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "image": {
+              "description": "An image reference, such as `postgres:16`.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "service"
+            },
+            "name": {
+              "description": "Its name, unique among the eval's services.",
+              "type": "string"
+            },
+            "port": {
+              "description": "The port it listens on.",
+              "type": "number"
+            },
+            "ready": {
+              "description": "How reeval decides it's ready.",
+              "$ref": "#/$defs/ServiceReady"
+            },
+            "setup": {
+              "description": "Commands run in the service, in order, once it's ready.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "url": {
+              "description": "Its sandbox address, for an environment's `env`.",
+              "$ref": "#/$defs/ServiceUrl"
+            }
+          },
+          "required": ["image", "kind", "name", "port", "url"]
+        }
+      ]
+    },
+    "ServiceReady": {
+      "description": "How reeval decides a service is ready; with neither field, a TCP connect to its `port`.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "A command run in the service, retried until it exits 0.",
+          "type": "string"
+        },
+        "path": {
+          "description": "An HTTP GET path that must answer 2xx.",
+          "type": "string"
+        },
+        "timeout": {
+          "description": "How long to wait before the trial fails as infrastructure; default 60s.",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": []
+    },
+    "ServiceUrl": {
+      "description": "A service's sandbox address (`svc.url`), filled in when reeval builds the sandbox's env.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "service-url"
+        },
+        "service": {
+          "description": "The `defineService` name of a service the eval declares.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": ["kind", "service"],
       "additionalProperties": false
     },
     "SetupStep": {

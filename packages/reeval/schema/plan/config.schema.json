@@ -1068,13 +1068,16 @@
       "additionalProperties": false
     },
     "EnvValue": {
-      "description": "A variable's value: a literal string, or a host secret.",
+      "description": "A variable's value: a literal string, a host secret, or a service's address.",
       "anyOf": [
         {
           "type": "string"
         },
         {
           "$ref": "#/$defs/Secret"
+        },
+        {
+          "$ref": "#/$defs/ServiceUrl"
         }
       ]
     },
@@ -3084,6 +3087,23 @@
         }
       },
       "required": ["kind", "template"],
+      "additionalProperties": false
+    },
+    "ServiceUrl": {
+      "description": "A service's sandbox address (`svc.url`), filled in when reeval builds the sandbox's env.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "service-url"
+        },
+        "service": {
+          "description": "The `defineService` name of a service the eval declares.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": ["kind", "service"],
       "additionalProperties": false
     },
     "SetupStep": {

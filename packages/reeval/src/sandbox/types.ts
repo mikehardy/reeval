@@ -38,6 +38,8 @@ export interface Sandbox {
    * enforces from now on; `direct` keeps its own network for traffic that ignores the proxy.
    */
   setEgress?(o: { policy: NetworkPolicy; direct: boolean; phase: 'setup' | 'agent' }): Promise<void>
+  /** Joins the trial's internal service `network`, which stays attached through egress phase switches. */
+  joinServiceNetwork?(network: string): Promise<void>
   /** When the sandbox records egress: the hosts contacted and refused so far. */
   traffic?(): EgressTraffic
   /**

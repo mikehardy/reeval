@@ -50,6 +50,7 @@ export type {
   OracleSpec,
   OracleTurnFn,
 } from './oracle/types.ts'
+export { defineService } from './service.ts'
 export type { ShellCommand } from './shell-commands.ts'
 export { shellCommands } from './shell-commands.ts'
 export { defineSuite } from './suite.ts'
@@ -140,6 +141,11 @@ export type {
   SecretRef,
   SecretTemplate,
   ServeHandle,
+  Service,
+  ServiceHandle,
+  ServiceReady,
+  ServiceSpec,
+  ServiceUrl,
   SetupStep,
   SkillSource,
   StatusRange,
