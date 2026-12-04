@@ -79,6 +79,9 @@ import { type CaseWhere, type PickedPairs, pickPairs } from './where.ts'
 /** Lets the trial's own eval timer fire before the engine's backstop, so the message and cleanup are its own. */
 const GRACE_MS = 5_000
 
+/** The sandbox kinds a service can run beside: they have a container engine on the same host. */
+const SERVICE_SANDBOXES: readonly string[] = ['docker', 'fake']
+
 /** One eval as declared: its name, mode, enclosing groups (outermost first) and own options. */
 export type EvalDeclaration = {
   name: string
@@ -144,6 +147,7 @@ function configLevel(config: ResolvedConfig): Cascading {
     trials,
     bestOf,
     minScore: config.minScore,
+    services: [],
     gate: config.gate,
     env: config.env,
     egress: config.egress !== undefined ? { inherited: config.egress } : {},
@@ -423,6 +427,12 @@ function planTests(
   for (const planned of plannedTrials) {
     const why = unenforceable(planned.egress, planned.sandbox, where)
     if (why) throw new UsageError(why)
+    const [service] = resolved.services
+    if (service && !SERVICE_SANDBOXES.includes(planned.sandbox.kind)) {
+      throw new UsageError(
+        `${where} declares the service ${service.name}, which runs beside a docker() or fakeSandbox() sandbox only, not ${planned.sandbox.kind}. Run the eval in one of those.`,
+      )
+    }
     const on = `${where} on ${harnessId(planned.agent)}`
     const mcp = refusedMcp(planned.agent, planned.environment.layers)
     if (mcp) throw new UsageError(`${on}: ${mcp}`)
@@ -580,6 +590,7 @@ function planTests(
             groups,
             timeoutMs: trialTimeoutMs,
             env: resolved.env,
+            services: resolved.services,
             judge: resolved.judge,
             capture: resolved.capture,
             snapshot: resolved.snapshot,

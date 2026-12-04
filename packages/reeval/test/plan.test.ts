@@ -264,6 +264,7 @@ export const cases: PlanCase[] = [
   { dir: 'graders', name: 'defaults', args: [] },
   { dir: 'graders', name: 'profile-defaults', args: ['--suite', 'ci'] },
   { dir: 'revision', name: 'cascade', args: [] },
+  { dir: 'services', name: 'declared', args: [] },
   { dir: 'filters', name: 'dir-named-like-cell', args: ['right'] },
   { dir: 'filters', name: 'dir-path-only', args: ['evals/right'] },
   { dir: 'filters', name: 'id-not-substring', args: ['skill'] },

@@ -23,6 +23,7 @@ export const EVAL_OPTION_SPECS: EvalOptionSpec[] = [
   { key: 'trials.bestOf', featureId: 'runs.best-of', plan: true, refusals: true },
   { key: 'gate', featureId: 'target', plan: true, refusals: true },
   { key: 'minScore', featureId: 'target', refusals: true },
+  { key: 'services', featureId: 'sandbox.services', refusals: true },
   { key: 'env', featureId: 'env.vars', refusals: true },
   { key: 'egress', featureId: 'egress', plan: true, refusals: true },
   { key: 'judge', featureId: 'judge', refusals: true },

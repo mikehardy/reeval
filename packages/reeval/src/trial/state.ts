@@ -19,6 +19,7 @@ import type {
   JudgeOptions,
   ResolvedSnapshot,
   SandboxBase,
+  Service,
   TokenUsage,
   TrialContext,
   Turn,
@@ -36,6 +37,8 @@ export type TrialSpec = PlannedTrial & {
   groups: string[]
   timeoutMs: number
   env: EnvVars
+  /** The services the eval declares, which `c.service` may start. */
+  services: Service[]
   judge: JudgeOptions
   capture: CaptureOptions
   snapshot: ResolvedSnapshot

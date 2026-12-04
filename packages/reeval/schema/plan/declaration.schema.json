@@ -3278,28 +3278,22 @@
           "properties": {
             "command": {
               "description": "The command it runs; default the image's own entrypoint.",
-              "type": "string"
-            },
-            "context": {
-              "description": "The build context; default the Dockerfile's directory.",
-              "type": "string"
-            },
-            "dockerfile": {
-              "description": "A Dockerfile path, relative to the file it's written in.",
-              "type": "string"
+              "type": "string",
+              "pattern": "\\S"
             },
             "env": {
               "description": "Variables the service gets; secrets get their real values.",
               "type": "object",
-              "properties": {},
-              "required": [],
+              "propertyNames": {
+                "type": "string"
+              },
               "additionalProperties": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/Secret"
+                    "type": "string"
                   },
                   {
-                    "type": "string"
+                    "$ref": "#/$defs/Secret"
                   }
                 ]
               }
@@ -3307,29 +3301,38 @@
             "files": {
               "description": "Files copied into the service before it starts, by path in the service.",
               "type": "object",
-              "properties": {},
-              "required": [],
+              "propertyNames": {
+                "type": "string"
+              },
               "additionalProperties": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/HostFile"
+                    "type": "string"
                   },
                   {
-                    "type": "string"
+                    "$ref": "#/$defs/HostFile"
                   }
                 ]
               }
             },
+            "image": {
+              "type": "string",
+              "pattern": "\\S"
+            },
             "kind": {
+              "type": "string",
               "const": "service"
             },
             "name": {
               "description": "Its name, unique among the eval's services.",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
             },
             "port": {
               "description": "The port it listens on.",
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
             },
             "ready": {
               "description": "How reeval decides it's ready.",
@@ -3339,7 +3342,8 @@
               "description": "Commands run in the service, in order, once it's ready.",
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\S"
               }
             },
             "url": {
@@ -3347,27 +3351,40 @@
               "$ref": "#/$defs/ServiceUrl"
             }
           },
-          "required": ["dockerfile", "kind", "name", "port", "url"]
+          "required": ["image", "kind", "name", "port", "url"],
+          "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
             "command": {
               "description": "The command it runs; default the image's own entrypoint.",
-              "type": "string"
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "context": {
+              "description": "The build context; default the Dockerfile's directory.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "dockerfile": {
+              "description": "A Dockerfile path, relative to the file it's written in.",
+              "type": "string",
+              "pattern": "\\S"
             },
             "env": {
               "description": "Variables the service gets; secrets get their real values.",
               "type": "object",
-              "properties": {},
-              "required": [],
+              "propertyNames": {
+                "type": "string"
+              },
               "additionalProperties": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/Secret"
+                    "type": "string"
                   },
                   {
-                    "type": "string"
+                    "$ref": "#/$defs/Secret"
                   }
                 ]
               }
@@ -3375,33 +3392,34 @@
             "files": {
               "description": "Files copied into the service before it starts, by path in the service.",
               "type": "object",
-              "properties": {},
-              "required": [],
+              "propertyNames": {
+                "type": "string"
+              },
               "additionalProperties": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/HostFile"
+                    "type": "string"
                   },
                   {
-                    "type": "string"
+                    "$ref": "#/$defs/HostFile"
                   }
                 ]
               }
             },
-            "image": {
-              "description": "An image reference, such as `postgres:16`.",
-              "type": "string"
-            },
             "kind": {
+              "type": "string",
               "const": "service"
             },
             "name": {
               "description": "Its name, unique among the eval's services.",
-              "type": "string"
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
             },
             "port": {
               "description": "The port it listens on.",
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
             },
             "ready": {
               "description": "How reeval decides it's ready.",
@@ -3411,7 +3429,8 @@
               "description": "Commands run in the service, in order, once it's ready.",
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\S"
               }
             },
             "url": {
@@ -3419,7 +3438,8 @@
               "$ref": "#/$defs/ServiceUrl"
             }
           },
-          "required": ["image", "kind", "name", "port", "url"]
+          "required": ["dockerfile", "kind", "name", "port", "url"],
+          "additionalProperties": false
         }
       ]
     },
@@ -3429,34 +3449,21 @@
       "properties": {
         "command": {
           "description": "A command run in the service, retried until it exits 0.",
-          "type": "string"
+          "type": "string",
+          "pattern": "\\S"
         },
         "path": {
           "description": "An HTTP GET path that must answer 2xx.",
-          "type": "string"
+          "type": "string",
+          "format": "starts_with",
+          "pattern": "^\\/.*"
         },
         "timeout": {
           "description": "How long to wait before the trial fails as infrastructure; default 60s.",
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "string"
-            }
-          ]
+          "$ref": "#/$defs/Duration"
         }
       },
-      "required": []
+      "additionalProperties": false
     },
     "ServiceUrl": {
       "description": "A service's sandbox address (`svc.url`), filled in when reeval builds the sandbox's env.",
