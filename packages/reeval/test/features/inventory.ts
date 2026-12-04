@@ -1076,6 +1076,12 @@ export const inventory: InventoryFeature[] = [
     unit: ['reeval/test/unit.test.ts'],
   },
   {
+    id: 'sandbox.services-isolated',
+    area: 'Sandbox',
+    name: '`c.service` in a trial: the sandbox reaches the service at `svc.url` and nothing else under `deny-all` and after a switch from `allow-all`, task code reaches it at `hostUrl`, an undeclared service is a `UsageError`, and its log lands in `services/` while its container and network are removed',
+    fixtures: ['sandbox/service'],
+  },
+  {
     id: 'sandbox.snapshot-private',
     area: 'Sandbox',
     name: "The diff's snapshot: no pre-seed content the agent can reach, unreadable in Docker",

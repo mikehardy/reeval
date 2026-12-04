@@ -1466,6 +1466,35 @@ export const features: Feature[] = [
     },
   },
   {
+    dir: 'sandbox/service',
+    tiers: ['docker'],
+    env: 'closed',
+    cells: ['closed', 'phased'],
+    canaryCells: ['open'],
+    hostEnv: egressEnv,
+    canary: /^score 0\.75 below 1: isolated scored 0\.00$/,
+    canaryGraded: { isolated: /^internet=\d+ host=0 dns=\d+ 0 socket=1$/ },
+    record: async ({ run, runDir }) => {
+      const logs = filesNamed(runDir, 'payments.log')
+      assert.equal(logs.length, 3, logs.join('\n'))
+      for (const log of logs) assert.match(log, /[/\\]services[/\\]payments\.log$/)
+      const left = () =>
+        [
+          ['ps', '-a', '--filter', `label=${LABEL.service}`, '--format', '{{.Names}}'],
+          ['network', 'ls', '--filter', 'name=reeval-net-', '--format', '{{.Name}}'],
+        ]
+          .map((args) =>
+            execFileSync('docker', [...args, '--filter', `label=${LABEL.run}=${run.runId}`], {
+              encoding: 'utf8',
+            }).trim(),
+          )
+          .filter(Boolean)
+      const until = Date.now() + 20_000
+      while (left().length && Date.now() < until) await new Promise((r) => setTimeout(r, 250))
+      assert.deepEqual(left(), [], 'no service container or network outlives the run')
+    },
+  },
+  {
     dir: 'sandbox/boat-session',
     tiers: ['docker'],
     env: 'vm',
