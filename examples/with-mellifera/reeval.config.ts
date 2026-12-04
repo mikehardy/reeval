@@ -17,10 +17,12 @@ export default defineConfig(({ hostEnv, suite }) => {
     }
   }
 
-  // An mlf1 key carries the core origin and CA pins; known hosts and the requester key land in
-  // the host cache when unset. With no suite, the sandbox is linux-self-hosted, so plain
-  // `reeval doctor --online` probes Mellifera.
-  const kind = suite === 'macos-self-hosted' ? 'macos-self-hosted' : 'linux-self-hosted'
+  // With no suite, linux-self-hosted so plain `reeval doctor --online` probes Mellifera.
+  // Suites name the Mellifera pool kinds (fleet labels): macos and nested-virt are the unlocks.
+  const kind =
+    suite === 'macos-self-hosted' || suite === 'linux-nested-virt-self-hosted'
+      ? suite
+      : 'linux-self-hosted'
 
   return {
     include: ['*.eval.ts'],
@@ -31,6 +33,7 @@ export default defineConfig(({ hostEnv, suite }) => {
     suites: [
       defineSuite('linux-self-hosted', { trials: 1 }),
       defineSuite('macos-self-hosted', { trials: 1 }),
+      defineSuite('linux-nested-virt-self-hosted', { trials: 1 }),
     ],
   }
 })
