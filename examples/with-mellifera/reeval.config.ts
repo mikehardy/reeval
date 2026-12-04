@@ -18,7 +18,8 @@ export default defineConfig(({ hostEnv, suite }) => {
   }
 
   // An mlf1 key carries the core origin and CA pins; known hosts and the requester key land in
-  // the host cache when unset. No suite → linux-self-hosted so plain doctor probes Mellifera.
+  // the host cache when unset. With no suite, the sandbox is linux-self-hosted, so plain
+  // `reeval doctor --online` probes Mellifera.
   const kind = suite === 'macos-self-hosted' ? 'macos-self-hosted' : 'linux-self-hosted'
 
   return {

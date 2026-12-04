@@ -9,8 +9,10 @@ top-level sandbox is `linux-self-hosted` (so plain `reeval doctor --online` prob
 first. A live run needs an `mlf1` service `MELLIFERA_API_KEY` plus `OPENROUTER_API_KEY` in
 `.env.local`, and `ssh` plus `ssh-keygen` on the host. A raw bearer still needs
 `MELLIFERA_BASE_URL`; `MELLIFERA_KNOWN_HOSTS` and `MELLIFERA_REQUESTER_KEY` override the host-cache
-defaults under `~/.cache/reeval/mellifera/` when set. Minted service keys default to a concurrent
-grant cap of 32; the example sets `maxConcurrent: 32` so trials past the cap wait for a free grant.
+defaults under reeval's cache directory (`~/Library/Caches/reeval/mellifera/` on macOS,
+`~/.cache/reeval/mellifera/` on Linux, or `$XDG_CACHE_HOME/reeval/mellifera/`) when set. Minted
+service keys default to a concurrent grant cap of 32; the example sets `maxConcurrent: 32` so
+trials past the cap wait for a free grant.
 
 **Run:**
 
@@ -29,8 +31,8 @@ pnpm reeval run --suite macos-self-hosted --record   # optional
 subpath). Point the project at a built `reeval` from this repo, or wait until the package
 publishes that export.
 
-**What to look at:** the plan names `mellifera` and the pool kind; the record's `served_model` is
-the OpenRouter id; `resources.machine.size` holds that kind string.
+**What to look at:** the plan names `mellifera` (and the suite, named for its pool kind); the
+record's `served_model` is the OpenRouter id; `resources.machine.size` holds that kind string.
 
 | File | What it is |
 |---|---|
