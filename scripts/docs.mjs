@@ -1132,7 +1132,9 @@ for (const tab of config.tabs ?? []) {
   const prefix = tabPrefix(tab.href)
   const owned = hrefsByTab.get(tab.id) ?? []
   if (owned.length === 0) {
-    problems.push(`docs.json tabs ${tab.id} (${tab.href}) has no sidebar group with tab: "${tab.id}"`)
+    problems.push(
+      `docs.json tabs ${tab.id} (${tab.href}) has no sidebar group with tab: "${tab.id}"`,
+    )
     continue
   }
   for (const href of owned) {
