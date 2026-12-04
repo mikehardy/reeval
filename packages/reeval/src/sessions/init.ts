@@ -23,6 +23,8 @@ export const CURSOR_EVENTS = [
   'postToolUseFailure',
   'afterFileEdit',
   'preCompact',
+  'subagentStart',
+  'subagentStop',
   'stop',
   'sessionEnd',
 ] as const

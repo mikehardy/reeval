@@ -27,6 +27,7 @@ import type {
   SessionAgentRecord,
   SessionHarness,
   SessionRecord,
+  SessionSubagentUsage,
 } from './types.ts'
 
 const SLOW_TOOL_CALL_MS = 10_000
@@ -146,8 +147,14 @@ export type SessionReportItem = {
   costUsd: number | null
   bundleHashStart: string | null
   bundleModified: boolean
-  /** Subagents the session spawned; their tokens and tool calls are in the session's totals. */
+  /** Subagents the session spawned; their tool calls are in the session's totals. */
   subagents: number
+  /**
+   * Whether the session's tokens and cost count its subagents. `missing` means they leave some
+   * out (Cursor reports no subagent usage), so the session used more than they say. Absent when
+   * it spawned none.
+   */
+  subagentUsage?: SessionSubagentUsage
   /** Populated when `verbose: true` (`--verbose` / `-v`): each subagent, in start order. */
   agents?: Array<Omit<SessionAgentRecord, 'sessionId'>>
   /** Populated when `verbose: true` (`--verbose` / `-v`). */
@@ -190,6 +197,11 @@ export type SessionsReport = {
   outliers: OutlierSessionStat[]
   sessions: SessionReportItem[]
   spec: SpecEvaluationSummary | null
+  /**
+   * What a reader must know before trusting the totals, such as sessions whose tokens and cost
+   * leave out their subagents' usage. Empty when there's nothing to say.
+   */
+  warnings: string[]
 }
 
 function median(values: readonly number[]): number {
@@ -208,17 +220,44 @@ function pct(part: number, total: number): number {
 
 /** One subagent on a line: type, label, duration, tools, tokens and okf reads, then its state. */
 function formatAgentLine(a: Omit<SessionAgentRecord, 'sessionId'>): string {
+  const tokens =
+    a.inputTokens === null
+      ? ['tokens n/a (not reported)']
+      : [
+          `in ~${formatNum(a.inputTokens + (a.cacheReadTokens ?? 0) + (a.cacheWriteTokens ?? 0))}`,
+          `out ~${formatNum(a.outputTokens ?? 0)}`,
+        ]
   const parts = [
     `${a.agentType ?? 'agent'}${a.description ? `: ${a.description}` : ''}`,
     a.durationMs !== null ? formatDuration(a.durationMs) : 'active',
     `${plural(a.toolCalls, 'tool')}${a.toolErrors > 0 ? ` (${a.toolErrors} err)` : ''}`,
-    `in ~${formatNum(a.inputTokens + a.cacheReadTokens + a.cacheWriteTokens)}`,
-    `out ~${formatNum(a.outputTokens)}`,
+    ...tokens,
     `lazy ~${formatNum(a.lazyTokensRead)}`,
   ]
   if (a.background) parts.push('background')
   if (!a.finished) parts.push('unfinished')
   return parts.join(' · ')
+}
+
+const HARNESS_NAMES: Record<SessionHarness, string> = {
+  'claude-code': 'Claude Code',
+  cursor: 'Cursor',
+}
+
+/** One warning per harness whose sessions' tokens and cost leave out subagent usage. */
+function subagentUsageWarnings(sessions: readonly SessionRecord[]): string[] {
+  const missing = new Map<SessionHarness, { sessions: number; subagents: number }>()
+  for (const s of sessions) {
+    if (s.subagentUsage !== 'missing') continue
+    const entry = missing.get(s.harness) ?? { sessions: 0, subagents: 0 }
+    entry.sessions++
+    entry.subagents += s.subagentCount ?? 0
+    missing.set(s.harness, entry)
+  }
+  return [...missing].map(([harness, n]) => {
+    const name = HARNESS_NAMES[harness]
+    return `Tokens and cost leave out ${plural(n.subagents, `${name} subagent`)} in ${plural(n.sessions, 'session')}: ${name} doesn't report subagent usage, so those sessions used more than recorded. Don't compare their tokens or cost with other harnesses.`
+  })
 }
 
 function formatNum(n: number): string {
@@ -744,6 +783,7 @@ export function buildSessionsReport(options: {
         bundleHashStart: s.bundleHashStart,
         bundleModified: s.bundleModified,
         subagents: s.subagentCount ?? 0,
+        ...(s.subagentUsage ? { subagentUsage: s.subagentUsage } : {}),
       }
       if (options.verbose) {
         item.agents = (agentsBySession.get(s.sessionId) ?? []).map(
@@ -869,6 +909,7 @@ export function buildSessionsReport(options: {
       totalToolErrors,
       toolErrorRatePct: pct(totalToolErrors, totalToolCalls),
       totalCostUsd,
+      warnings: subagentUsageWarnings(sessions),
       toolBreakdown,
       topShellPrograms,
       slowToolCalls,
@@ -962,6 +1003,7 @@ function emptyReport(
     totalToolErrors: 0,
     toolErrorRatePct: 0,
     totalCostUsd: null,
+    warnings: [],
     toolBreakdown: [],
     topShellPrograms: [],
     slowToolCalls: [],
@@ -1194,6 +1236,7 @@ export function formatSessionsReport(r: SessionsReport, options?: { verbose?: bo
     `  Sessions:       ${r.totalSessions}  (claude-code: ${cc.count} [${cc.pct}%], cursor: ${cur.count} [${cur.pct}%])`,
     `  Median turns:   ${r.medianTurns}${r.medianDurationMs !== null ? `  |  Median active duration: ${formatDuration(r.medianDurationMs)}` : ''}`,
     `  Tool calls:     ${formatNum(r.totalToolCalls)}  (${plural(r.totalToolErrors, 'error')}, ${r.toolErrorRatePct}%)${r.totalCostUsd !== null ? `  |  Cost: $${r.totalCostUsd.toFixed(3)}` : ''}`,
+    ...r.warnings.map((w) => `  Warning:        ${w}`),
   )
   if (r.models.length > 0) {
     const modelLine = r.models.map((m) => `${m.model} (${m.sessions})`).join(', ')
@@ -1371,7 +1414,11 @@ export function formatSessionsReport(r: SessionsReport, options?: { verbose?: bo
         `eager ~${formatNum(s.eagerTokens)}`,
         `lazy ~${formatNum(s.lazyTokensRead)}`,
       ]
-      if (s.subagents > 0) meta.push(plural(s.subagents, 'subagent'))
+      if (s.subagents > 0) {
+        meta.push(
+          `${plural(s.subagents, 'subagent')}${s.subagentUsage === 'missing' ? ' (usage not reported)' : ''}`,
+        )
+      }
       if (s.costUsd !== null) meta.push(`$${s.costUsd.toFixed(3)}`)
 
       lines.push('', `  ${s.title}  [${s.sessionId.slice(0, 12)}]`)
@@ -1473,6 +1520,7 @@ export function formatSessionsMarkdown(r: SessionsReport, options?: { verbose?: 
     `- **Sessions:** ${r.totalSessions} (claude-code: ${cc.count} [${cc.pct}%], cursor: ${cur.count} [${cur.pct}%])`,
     `- **Median turns:** ${r.medianTurns}${r.medianDurationMs !== null ? ` · **Median active duration:** ${formatDuration(r.medianDurationMs)}` : ''}`,
     `- **Tool calls:** ${formatNum(r.totalToolCalls)} (${plural(r.totalToolErrors, 'error')}, ${r.toolErrorRatePct}%)${r.totalCostUsd !== null ? ` · **Cost:** $${r.totalCostUsd.toFixed(3)}` : ''}`,
+    ...r.warnings.map((w) => `- **Warning:** ${w}`),
   )
   if (r.models.length > 0) {
     lines.push(`- **Models:** ${r.models.map((m) => `\`${m.model}\` (${m.sessions})`).join(', ')}`)
@@ -1642,7 +1690,11 @@ export function formatSessionsMarkdown(r: SessionsReport, options?: { verbose?: 
         `eager ~${formatNum(s.eagerTokens)}`,
         `lazy ~${formatNum(s.lazyTokensRead)}`,
       ]
-      if (s.subagents > 0) meta.push(plural(s.subagents, 'subagent'))
+      if (s.subagents > 0) {
+        meta.push(
+          `${plural(s.subagents, 'subagent')}${s.subagentUsage === 'missing' ? ' (usage not reported)' : ''}`,
+        )
+      }
       if (s.costUsd !== null) meta.push(`$${s.costUsd.toFixed(3)}`)
 
       lines.push('', `### ${s.title} (\`${s.sessionId.slice(0, 12)}\`)`, '', meta.join(' · '))

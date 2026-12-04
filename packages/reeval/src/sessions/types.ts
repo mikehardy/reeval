@@ -102,14 +102,26 @@ export type SessionAgentRecord = {
   startedAt: string | null
   endedAt: string | null
   durationMs: number | null
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheWriteTokens: number
+  /**
+   * The subagent's tokens, null when its harness didn't report them (a Cursor subagent whose
+   * `subagentStop` sent none), never 0 in their place.
+   */
+  inputTokens: number | null
+  outputTokens: number | null
+  cacheReadTokens: number | null
+  cacheWriteTokens: number | null
   toolCalls: number
   toolErrors: number
   lazyTokensRead: number
 }
+
+/**
+ * Whether a session's tokens and cost count its subagents: `counted`, every one's;
+ * `missing`, some subagent's usage wasn't reported (Cursor reports it nowhere today), so the
+ * totals are a lower bound and the session used more than they say; `unknown`, the harness
+ * doesn't say.
+ */
+export type SessionSubagentUsage = 'counted' | 'missing' | 'unknown'
 
 /** One row in the `sessions` table. */
 export type SessionRecord = {
@@ -144,6 +156,8 @@ export type SessionRecord = {
   preCompacts: number
   /** Subagents the session spawned (see {@link SessionAgentRecord}); 0 when it spawned none. */
   subagentCount?: number
+  /** Whether `inputTokens` … `costUsd` count those subagents; null when it spawned none. */
+  subagentUsage?: SessionSubagentUsage | null
   updatedAt: string
 }
 

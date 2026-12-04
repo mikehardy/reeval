@@ -14,7 +14,7 @@ const MAX_TOOL_DETAIL_CHARS = 256
 
 const toPosix = (p: string) => p.split(sep).join('/')
 
-function safeRealpath(target: string): string {
+export function safeRealpath(target: string): string {
   const resolved = resolve(target)
   try {
     return realpathSync(resolved)

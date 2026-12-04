@@ -15,6 +15,7 @@ import type {
   SessionEventType,
   SessionHarness,
   SessionRecord,
+  SessionSubagentUsage,
 } from './types.ts'
 
 const SESSIONS_DB_SCHEMA_VERSION = '1'
@@ -111,6 +112,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   tool_errors INTEGER NOT NULL DEFAULT 0,
   pre_compacts INTEGER NOT NULL DEFAULT 0,
   subagent_count INTEGER NOT NULL DEFAULT 0,
+  subagent_usage TEXT,
   updated_at TEXT NOT NULL
 );
 
@@ -161,6 +163,8 @@ CREATE TABLE IF NOT EXISTS session_agents (
   tool_calls INTEGER NOT NULL DEFAULT 0,
   tool_errors INTEGER NOT NULL DEFAULT 0,
   lazy_tokens_read INTEGER NOT NULL DEFAULT 0,
+  -- 0 when the harness didn't report the subagent's tokens: its token columns are 0, not counts.
+  tokens_reported INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (session_id, agent_id)
 );
 
@@ -169,35 +173,76 @@ CREATE INDEX IF NOT EXISTS idx_events_session_seq ON events (session_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_repo_type ON events (repo_root, type);
 `
 
+function isSessionsSchemaCurrent(db: DatabaseSync): boolean {
+  try {
+    const meta = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+      | { value?: string }
+      | undefined
+    if (meta?.value !== SESSIONS_DB_SCHEMA_VERSION) return false
+  } catch {
+    return false
+  }
+  const hasAll = (table: string, required: readonly string[]) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>
+    return required.every((name) => cols.some((c) => c.name === name))
+  }
+  return (
+    hasAll('sessions', ['title', 'worktree_path', 'subagent_count', 'subagent_usage']) &&
+    hasAll('session_agents', ['tokens_reported']) &&
+    hasAll('events', ['detail', 'agent_id'])
+  )
+}
+
 /** Opens (and initializes if needed) the global metadata-only SQLite database. */
 export function openSessionsDb(dbPath = sessionsDbPath()): DatabaseSync {
   mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 })
   const { DatabaseSync } = loadSqlite()
   const db = new DatabaseSync(dbPath)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;')
-  db.exec(SCHEMA_SQL)
-  // Additive column migrations for existing sessions.db files.
-  const cols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name?: string }>
-  if (!cols.some((c) => c.name === 'title')) {
-    db.exec('ALTER TABLE sessions ADD COLUMN title TEXT')
+  if (isSessionsSchemaCurrent(db)) return db
+
+  // Run schema creation and additive column migrations under an immediate write lock so
+  // concurrent hooks opening an older database cannot race on duplicate `ALTER TABLE` statements.
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.exec(SCHEMA_SQL)
+    const cols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name?: string }>
+    if (!cols.some((c) => c.name === 'title')) {
+      db.exec('ALTER TABLE sessions ADD COLUMN title TEXT')
+    }
+    if (!cols.some((c) => c.name === 'worktree_path')) {
+      db.exec('ALTER TABLE sessions ADD COLUMN worktree_path TEXT')
+    }
+    if (!cols.some((c) => c.name === 'subagent_count')) {
+      db.exec('ALTER TABLE sessions ADD COLUMN subagent_count INTEGER NOT NULL DEFAULT 0')
+    }
+    if (!cols.some((c) => c.name === 'subagent_usage')) {
+      db.exec('ALTER TABLE sessions ADD COLUMN subagent_usage TEXT')
+    }
+    const agentCols = db.prepare('PRAGMA table_info(session_agents)').all() as Array<{
+      name?: string
+    }>
+    if (!agentCols.some((c) => c.name === 'tokens_reported')) {
+      db.exec('ALTER TABLE session_agents ADD COLUMN tokens_reported INTEGER NOT NULL DEFAULT 1')
+    }
+    const eventCols = db.prepare('PRAGMA table_info(events)').all() as Array<{ name?: string }>
+    if (!eventCols.some((c) => c.name === 'detail')) {
+      db.exec('ALTER TABLE events ADD COLUMN detail TEXT')
+    }
+    if (!eventCols.some((c) => c.name === 'agent_id')) {
+      db.exec('ALTER TABLE events ADD COLUMN agent_id TEXT')
+    }
+    db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(
+      'schema_version',
+      SESSIONS_DB_SCHEMA_VERSION,
+    )
+    db.exec('COMMIT')
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK')
+    } catch {}
+    throw error
   }
-  if (!cols.some((c) => c.name === 'worktree_path')) {
-    db.exec('ALTER TABLE sessions ADD COLUMN worktree_path TEXT')
-  }
-  if (!cols.some((c) => c.name === 'subagent_count')) {
-    db.exec('ALTER TABLE sessions ADD COLUMN subagent_count INTEGER NOT NULL DEFAULT 0')
-  }
-  const eventCols = db.prepare('PRAGMA table_info(events)').all() as Array<{ name?: string }>
-  if (!eventCols.some((c) => c.name === 'detail')) {
-    db.exec('ALTER TABLE events ADD COLUMN detail TEXT')
-  }
-  if (!eventCols.some((c) => c.name === 'agent_id')) {
-    db.exec('ALTER TABLE events ADD COLUMN agent_id TEXT')
-  }
-  db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(
-    'schema_version',
-    SESSIONS_DB_SCHEMA_VERSION,
-  )
   return db
 }
 
@@ -339,6 +384,7 @@ function rowToSession(r: Record<string, unknown>): SessionRecord {
     toolErrors: Number(r.tool_errors ?? 0),
     preCompacts: Number(r.pre_compacts ?? 0),
     subagentCount: Number(r.subagent_count ?? 0),
+    subagentUsage: SUBAGENT_USAGES.find((u) => u === r.subagent_usage) ?? null,
     updatedAt: String(r.updated_at),
   }
 }
@@ -368,7 +414,10 @@ function rowToEvent(r: Record<string, unknown>): NormalizedEvent {
 
 const optionalString = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 
+const SUBAGENT_USAGES: readonly SessionSubagentUsage[] = ['counted', 'missing', 'unknown']
+
 function rowToAgent(r: Record<string, unknown>): SessionAgentRecord {
+  const tokens = (v: unknown) => (Number(r.tokens_reported ?? 1) === 1 ? Number(v ?? 0) : null)
   return {
     sessionId: String(r.session_id),
     agentId: String(r.agent_id),
@@ -383,10 +432,10 @@ function rowToAgent(r: Record<string, unknown>): SessionAgentRecord {
     startedAt: optionalString(r.started_at),
     endedAt: optionalString(r.ended_at),
     durationMs: typeof r.duration_ms === 'number' ? r.duration_ms : null,
-    inputTokens: Number(r.input_tokens ?? 0),
-    outputTokens: Number(r.output_tokens ?? 0),
-    cacheReadTokens: Number(r.cache_read_tokens ?? 0),
-    cacheWriteTokens: Number(r.cache_write_tokens ?? 0),
+    inputTokens: tokens(r.input_tokens),
+    outputTokens: tokens(r.output_tokens),
+    cacheReadTokens: tokens(r.cache_read_tokens),
+    cacheWriteTokens: tokens(r.cache_write_tokens),
     toolCalls: Number(r.tool_calls ?? 0),
     toolErrors: Number(r.tool_errors ?? 0),
     lazyTokensRead: Number(r.lazy_tokens_read ?? 0),
@@ -428,15 +477,26 @@ export function findSessionByIdOrPrefix(
   return { error: `No session matching "${ref}" in ${repoRoot}` }
 }
 
+function deleteSessionsInTx(db: DatabaseSync, sessionIds: readonly string[]): void {
+  if (!sessionIds.length) return
+  const placeholders = sessionIds.map(() => '?').join(', ')
+  for (const table of ['events', 'session_agents', 'sessions']) {
+    db.prepare(`DELETE FROM ${table} WHERE session_id IN (${placeholders})`).run(...sessionIds)
+  }
+}
+
 /**
  * Atomically upserts a session and replaces its normalized events (idempotent on re-parse). With
- * `agents`, the session's subagent rows are replaced too; without, they're left as they are.
+ * `agents`, the session's subagent rows are replaced too; without, they're left as they are. With
+ * `deleteOrphanIds`, any listed orphan session rows (and their events/subagents) are removed in the
+ * same transaction.
  */
 export function upsertSessionWithEvents(
   db: DatabaseSync,
   session: SessionRecord,
   events: readonly NormalizedEvent[],
   agents?: readonly SessionAgentRecord[],
+  deleteOrphanIds?: readonly string[],
 ): void {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -447,14 +507,14 @@ export function upsertSessionWithEvents(
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turn1_input_tokens,
         cost_usd, bundle_hash_start, bundle_hash_end, bundle_modified,
         eager_tokens, lazy_tokens_available, lazy_tokens_read,
-        tool_calls, tool_errors, pre_compacts, subagent_count, updated_at
+        tool_calls, tool_errors, pre_compacts, subagent_count, subagent_usage, updated_at
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?,
-        ?, ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?
       )
       ON CONFLICT(session_id) DO UPDATE SET
         repo_root = excluded.repo_root,
@@ -484,6 +544,7 @@ export function upsertSessionWithEvents(
         tool_errors = excluded.tool_errors,
         pre_compacts = MAX(sessions.pre_compacts, excluded.pre_compacts),
         subagent_count = excluded.subagent_count,
+        subagent_usage = excluded.subagent_usage,
         updated_at = excluded.updated_at`,
     ).run(
       session.sessionId,
@@ -514,6 +575,7 @@ export function upsertSessionWithEvents(
       session.toolErrors,
       session.preCompacts,
       session.subagentCount ?? 0,
+      session.subagentUsage ?? null,
       session.updatedAt,
     )
 
@@ -558,8 +620,8 @@ export function upsertSessionWithEvents(
           session_id, agent_id, repo_root, parent_agent_id, spawn_tool_use_id, agent_type,
           description, model, depth, background, finished, started_at, ended_at, duration_ms,
           input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-          tool_calls, tool_errors, lazy_tokens_read
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          tool_calls, tool_errors, lazy_tokens_read, tokens_reported
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       for (const a of agents) {
         insertAgent.run(
@@ -577,16 +639,36 @@ export function upsertSessionWithEvents(
           a.startedAt,
           a.endedAt,
           a.durationMs,
-          a.inputTokens,
-          a.outputTokens,
-          a.cacheReadTokens,
-          a.cacheWriteTokens,
+          a.inputTokens ?? 0,
+          a.outputTokens ?? 0,
+          a.cacheReadTokens ?? 0,
+          a.cacheWriteTokens ?? 0,
           a.toolCalls,
           a.toolErrors,
           a.lazyTokensRead,
+          a.inputTokens === null ? 0 : 1,
         )
       }
     }
+    if (deleteOrphanIds?.length) {
+      const orphans = deleteOrphanIds.filter((id) => id !== session.sessionId)
+      deleteSessionsInTx(db, orphans)
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK')
+    } catch {}
+    throw error
+  }
+}
+
+/** Atomically removes sessions with their events and subagent rows. */
+export function deleteSessions(db: DatabaseSync, sessionIds: readonly string[]): void {
+  if (!sessionIds.length) return
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    deleteSessionsInTx(db, sessionIds)
     db.exec('COMMIT')
   } catch (error) {
     try {
