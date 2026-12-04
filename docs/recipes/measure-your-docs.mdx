@@ -3,86 +3,111 @@ title: "Measure docs"
 description: "See whether docs helped the agent pass an assertion."
 ---
 
-You run one task on a baseline without the docs and on a variant that has them. The cells share the prompt and the assertions. For a runnable project that measures the same convention as a doc and as a skill, see [`with-two-variants`](https://github.com/reeval-ai/reeval/tree/main/examples/with-two-variants).
+You run one task on a baseline without the docs and on a variant that has them. The cells share the prompt and the assertions. The examples use acme, an example platform with an API and an SDK. For a runnable project that measures the same convention as a doc and as a skill, see [`with-two-variants`](https://github.com/reeval-ai/reeval/tree/main/examples/with-two-variants).
 
 ## Run one task with and without the docs
 
 <Steps>
 <Step title="Define the baseline and variant">
 
-In the `evals/environments.ts` file, define the baseline `plain` and the variant `with-docs`. The `plain` baseline sets no `rules`. The `with-docs` variant sets `rules`.
+In the `evals/sdk-docs/environments.ts` file, define the baseline `plain` and the variants `with-rules` and `with-docs`. The `plain` baseline sets no `rules`. The `with-rules` variant sets `rules` as a string. The `with-docs` variant sets `rules` from a file, the SDK README.
 
-```ts title="evals/environments.ts"
-import { defineEnvironment } from '{{ pkg }}'
+```ts title="evals/sdk-docs/environments.ts"
+import { starter } from '../environments.ts'
 
-export const plain = defineEnvironment('plain', {
-  setup: ['npm install ai'],
-})
+/** The starter project with the listing tests, and no `rules`. */
+export const plain = starter.extend('plain', ({ file }) => ({
+  files: {
+    'package.json': file('./fixtures/package.json'),
+    'test/listing.test.ts': file('./fixtures/listing.test.ts'),
+  },
+}))
 
-export const withDocs = plain.extend('with-docs', {
-  rules: `Call streamText from the Vercel AI SDK.
-Do not buffer the whole response.
+/** `rules` as a string. */
+export const withRules = plain.extend('with-rules', {
+  rules: `# Acme
+Call the Acme API through @acme/sdk.
+Do not call fetch directly.
 `,
 })
+
+/** `rules` from a file: the SDK README, read when the trial starts. */
+export const withDocs = plain.extend('with-docs', ({ file }) => ({
+  rules: file('../fixtures/docs/sdk.md'),
+}))
 ```
 
-Both cells install the `ai` package. The rules text is the only change. The agent harness reads the rules text at the start of every trial.
+`starter` is the starter project from `evals/environments.ts`, with `@acme/sdk` installed. `plain` adds the listing tests from `./fixtures`, next to the `evals/sdk-docs/environments.ts` file, and `with-docs` reads `../fixtures/docs/sdk.md`, the SDK README. All three cells hold the same project. The rules text is the only change. The agent harness reads the rules text at the start of every trial.
 
 </Step>
 <Step title="Add the docs">
 
-Replace the rules string with the docs. For more information about rules files, see [Add project rules](/configuration/environments/rules). For more information about placing a doc in the workspace instead, see [Place files](/configuration/environments/files).
+The `with-docs` variant sets `rules` from a file, so it gives the agent harness the docs in place of a string. For more information about rules files, see [Add project rules](/configuration/environments/rules). For more information about placing a doc in the workspace instead, see [Place files](/configuration/environments/files).
 
 </Step>
 <Step title="Write the task">
 
-In the `evals/stream.eval.ts` file, declare the task:
+In the `evals/sdk-docs.eval.ts` file, declare the task over three `cases`, one helper each:
 
-```ts title="evals/stream.eval.ts"
-import { defineEval } from '{{ pkg }}'
-import { hasFile } from '{{ pkg }}/graders'
-import { plain, withDocs } from './environments.ts'
+```ts title="evals/sdk-docs.eval.ts"
+import { allPass, defineEval } from '{{ pkg }}'
+import { succeeded } from '{{ pkg }}/graders'
+import { plain, withDocs, withRules } from './sdk-docs/environments.ts'
+import { usesSdk } from './sdk-docs/graders.ts'
+
+const helpers = [
+  { key: 'products', ask: 'listProducts(), which returns every product' },
+  { key: 'orders', ask: 'listOrders(), which returns every order' },
+  { key: 'carts', ask: 'createCart(lines), which makes a cart of { productId, quantity } lines' },
+]
 
 export default defineEval({
-  trials: 4, compare: { baseline: plain, variants: [withDocs] },
-  graders: [hasFile('src/chat.ts', /streamText/)],
-  task: async (c) => {
-    await c.send('Stream the chat reply from src/chat.ts.')
+  cases: helpers,
+  compare: { baseline: plain, variants: [withRules, withDocs] },
+  questions: [{ question: 'Which helper handles a failed request more clearly?', pairwise: true }],
+  trials: 4,
+  gate: allPass(),
+  graders: [succeeded('npm test'), usesSdk],
+  task: async (c, { key, ask }) => {
+    await c.send(
+      `Add src/${key}.ts for the shop backend. It exports ${ask}. Check it with npm test.`,
+    )
+    await c.exec('npm test')
   },
 })
 ```
 
-The rules text names `streamText` from the Vercel AI SDK. The prompt does not name `streamText`, so the grader passes only when the docs lead the agent harness to call it.
+The prompt asks for a helper and doesn't name `@acme/sdk`. The `succeeded('npm test')` grader runs the starter project's tests. `usesSdk`, from `evals/sdk-docs/graders.ts`, is a custom grader named `uses-sdk` that passes when `src/<key>.ts` imports `@acme/sdk`, so it passes when the agent harness uses the SDK. The `questions` entry is a report-only question that compares the variants' answers and never gates.
 
 `trials: 4` gives each cell four trials. Below four counted trials a side, the `too-few-trials` remark often says the effect doesn't hold yet.
 
 </Step>
 <Step title="Run the comparison">
 
-Run the task in the `evals/stream.eval.ts` file:
+Run the task in the `evals/sdk-docs.eval.ts` file. A task with `cases` needs the `*` after its name:
 
 ```bash
-npx reeval run stream
+npx reeval run "sdk-docs*"
 ```
 
 </Step>
 <Step title="Read whether the docs helped">
 
-Read the block the run prints for the task. When `with-docs` passes every trial and `plain` passes none, the block reads like this. For more information about the outcomes and the tally, see [Read a run's output](/results/output).
+Read the block the run prints for the task. The task has 3 cases and `trials: 4`, so each of the 3 cells holds 12 trials, 36 in all. When the variants pass every trial and `plain` passes none, the block reads like this. For more information about the outcomes and the tally, see [Read a run's output](/results/output).
 
 ```text
-pass             streams the chat reply
-  arm              pass
-  plain            0 of 4
-  with-docs        4 of 4  helped
-  check            plain   with-docs
-  uses streamText  0 of 4  4 of 4
-    expected src/chat.ts to match /streamText/
+✓ sdk-docs  gate: allPass() passed
+  arm         pass
+  plain       0 of 12
+  with-rules  12 of 12  helped
+  with-docs   12 of 12  helped
+  check     plain    with-rules  with-docs
+  uses-sdk  0 of 12  12 of 12    12 of 12
 ```
 
-The `with-docs` row reads `helped` because the `with-docs` variant passed the `uses streamText` assertion in 4 of 4 trials, and the `plain` cell passed it in 0 of 4. The other effect words are `made it worse` and `same`.
+Each variant row reads `helped` because the variant passed the `uses-sdk` assertion in 12 of 12 trials, and the `plain` cell passed it in 0 of 12. The other effect words are `made it worse` and `same`.
 
-If the `plain` baseline and the `with-docs` variant both pass, the agent harness already calls `streamText`, and this task cannot show what the docs changed. A baseline that already includes the docs measures nothing.
+If the `plain` baseline and a variant both pass, the agent harness already uses `@acme/sdk`, and this task cannot show what the docs changed. A baseline that already includes the docs measures nothing.
 
 </Step>
 </Steps>

@@ -3,24 +3,31 @@ title: "Measure a skill"
 description: "See whether a skill helped an agent harness."
 ---
 
-You measure a skill by running one task on a baseline with no skill and a variant with the skill. The effect reads `helped`, `made it worse`, or `same`. For a runnable project, see [`with-skill-lift`](https://github.com/reeval-ai/reeval/tree/main/examples/with-skill-lift).
+You measure a skill by running one task on a baseline with no skill and a variant with the skill. The effect reads `helped`, `made it worse`, or `same`. The examples use acme, an example platform with an API and an SDK. For a runnable project, see [`with-skill-lift`](https://github.com/reeval-ai/reeval/tree/main/examples/with-skill-lift).
 
 ## Run one task with and without the skill
 
 <Steps>
 <Step title="Define the baseline and variant">
 
-The baseline `math` holds a small package with `src/math.js` and its tests. The variant `changelog` extends it and adds a local skill that says every change adds a line under `## Unreleased` in the `CHANGELOG.md` file. In the `evals/environments.ts` file, define both:
+`starter`, from the `evals/environments.ts` file, is the starter project with `@acme/sdk` installed. The baseline `catalog` extends it with the `fixtures/catalog/*` files: a shop backend with no `GET /api/catalog` route yet, and a failing `test/catalog.test.ts`. The variant `withSkill` extends `catalog` and adds the `acme-sdk` skill, a local skill folder that teaches the acme SDK. In the `evals/sdk-skill/environments.ts` file, define both:
 
-```ts title="evals/environments.ts"
-import { defineEnvironment } from '{{ pkg }}'
+```ts title="evals/sdk-skill/environments.ts"
+import { starter } from '../environments.ts'
 
-export const math = defineEnvironment('math', ({ directory }) => ({
-  files: directory('./project'),
+/** The starter project with a failing `test/catalog.test.ts` and no `GET /api/catalog` yet. */
+export const catalog = starter.extend('catalog', ({ file }) => ({
+  files: {
+    'src/app.ts': file('./fixtures/catalog/app.ts'),
+    'src/catalog.ts': file('./fixtures/catalog/catalog.ts'),
+    'src/checkout.ts': file('./fixtures/catalog/checkout.ts'),
+    'test/catalog.test.ts': file('./fixtures/catalog/catalog.test.ts'),
+  },
 }))
 
-export const withSkill = math.extend('changelog', ({ skill }) => ({
-  skills: [skill.local('./skills/changelog')],
+/** `catalog` plus the `acme-sdk` skill. */
+export const withSkill = catalog.extend('catalog-skill', ({ skill }) => ({
+  skills: [skill.local('../fixtures/skills/acme-sdk')],
 }))
 ```
 
@@ -29,30 +36,35 @@ For more information about other skill sources, see [Give the agent skills](/con
 </Step>
 <Step title="Write the task">
 
-Grade what the skill teaches, so the baseline fails without it. The prompt doesn't mention the changelog, so only an agent harness that follows the skill writes the entry. In the `evals/changelog.eval.ts` file, name the baseline and the variant in `compare`:
+Grade what the skill teaches, so the baseline fails without it. `test/catalog.test.ts` calls `GET /api/catalog` and checks that the response lists every in-stock product. The SDK returns 10 products a page by default, and the catalog holds more, so the test passes only when the handler reads every page. The prompt asks for `GET /api/catalog` and doesn't say that the SDK pages its lists, so only an agent harness that follows the skill reads every page. In the `evals/sdk-skill.eval.ts` file, name the baseline and the variant in `compare`:
 
-```ts title="evals/changelog.eval.ts"
-import { defineEval } from '{{ pkg }}'
-import { hasFile, succeeded } from '{{ pkg }}/graders'
-import { math, withSkill } from './environments.ts'
+```ts title="evals/sdk-skill.eval.ts"
+import { allPass, defineEval, minLift } from '{{ pkg }}'
+import { hasFile, succeeded, usedSkill } from '{{ pkg }}/graders'
+import { catalog, withSkill } from './sdk-skill/environments.ts'
 
 export default defineEval({
-  compare: { baseline: math, variants: [withSkill] },
+  compare: { baseline: catalog, variants: [withSkill] },
   trials: 4,
+  gate: [allPass(), minLift(0.2)],
+  pin: ['compare', 'trials'],
   graders: [
-    succeeded('node --test'),
-    hasFile('CHANGELOG.md', /## Unreleased\s+- feat: /, {
-      name: 'changelog-entry',
-    }),
+    succeeded('npm test'),
+    hasFile('src/catalog.ts', /nextCursor/),
+    // The baseline has no skill to load, so weight: 0 records the grade without scoring it.
+    usedSkill('acme-sdk', { weight: 0 }),
   ],
   task: async (c) => {
-    await c.send('Add a multiply(a, b) function to src/math.js.')
-    await c.exec('node --test')
+    await c.send(
+      'Add GET /api/catalog to the shop backend. It returns every product that is in stock, ' +
+        'as { data: [...] }. Put the handler in src/catalog.ts.',
+    )
+    await c.exec('npm test')
   },
 })
 ```
 
-`trials: 4` gives each cell four trials, the fewest that can read `helped`. The variant passes when one of its 4 trials passes. With no gate, the task only reports that. To also record whether the variant loaded the skill, add `usedSkill('changelog', { weight: 0 })`, which scores nothing, since the baseline has no skill to load ([Give the agent skills](/configuration/environments/skills#check-the-agent-used-the-skill)).
+`trials: 4` gives each cell four trials, the fewest that can read `helped`. The variant passes when `allPass()` holds and its lift over the baseline is at least 0.2 (`minLift(0.2)`). `usedSkill` records whether the variant loaded the skill. It has `weight: 0` and scores nothing, since the baseline has no skill to load ([Give the agent skills](/configuration/environments/skills#check-the-agent-used-the-skill)). `pin` keeps a suite from narrowing `compare` or `trials`. `reeval run --oracle` ignores `compare` and `minLift`.
 
 </Step>
 <Step title="Run the comparison">
@@ -60,7 +72,7 @@ export default defineEval({
 Run the task with the agent harness named in the `reeval.config.ts` file:
 
 ```bash
-npx reeval run changelog
+npx reeval run sdk-skill
 ```
 
 </Step>
@@ -69,14 +81,17 @@ npx reeval run changelog
 The run prints a block like this one:
 
 ```text
-· changelog  report-only
-     arm              pass
-     math             0 of 4
-       error  score 0.50 below 1: changelog-entry scored 0.00 (4 runs)
-     changelog        4 of 4  helped
+✓ sdk-skill  gate: allPass() passed · minLift(0.2) passed
+  arm                      pass
+  catalog                  0 of 4
+  catalog-skill            4 of 4  helped
+  check                    catalog  catalog-skill
+  succeeded:npm test       0 of 4   4 of 4
+  has-file:src/catalog.ts  0 of 4   4 of 4
+    expected src/catalog.ts to match /nextCursor/
 ```
 
-The `changelog-entry` grader scored 0 on the baseline and passed on the variant, so the skill changed what the agent harness did. When it passes on both sides, the agent harness already writes the entry, and this task can't show the skill. For more information about the block, see [Read the result](/results/compare/lift#read-the-result). To fail the variant when its statistical lift may be below a floor, see [Gate on statistical lift](/results/compare/lift#gate-on-statistical-lift).
+The `succeeded:npm test` check scored 0 on the baseline and passed on the variant, so the skill changed what the agent harness did. When it passes on both sides, the agent harness already pages the list, and this task can't show the skill. For more information about the block, see [Read the result](/results/compare/lift#read-the-result). To fail the variant when its statistical lift may be below a floor, see [Gate on statistical lift](/results/compare/lift#gate-on-statistical-lift).
 
 </Step>
 </Steps>
