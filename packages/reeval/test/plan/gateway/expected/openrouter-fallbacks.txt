@@ -28,6 +28,6 @@ image docker · cursor · 2 evals
 image docker · antigravity · 1 evals
   base  reeval-sandbox:antigravity-0.1.18  (reeval's image: pulled or built when missing or when its key changed)
 image docker · fx · 1 evals
-  base  reeval-sandbox:fx-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:fx-0.1.15  (reeval's image: pulled or built when missing or when its key changed)
 image docker · pi · 1 evals
   base  reeval-sandbox:pi-0.2.11  (reeval's image: pulled or built when missing or when its key changed)

@@ -315,7 +315,11 @@ const FORMATS: Record<string, Format> = {
     ],
     values: ['status', 'kind', 'stopReason'],
     lists: [],
-    defined: ACP_DEFINED,
+    defined: {
+      ...ACP_DEFINED,
+      // fx sends `refused` (in addition to ACP's `refusal`) when a prompt is refused or blocked.
+      'prompt-response .stopReason': [...ACP_DEFINED['prompt-response .stopReason'], 'refused'],
+    },
   },
   // Grok Build's ACP `session/update`s, by `sessionUpdate`, and its `session/prompt` response.
   'grok-build': {

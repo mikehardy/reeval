@@ -559,7 +559,7 @@ importers:
         specifier: workspace:0.1.10
         version: link:../harness-cursor-sdk
       '@reeval/harness-fx':
-        specifier: workspace:0.1.14
+        specifier: workspace:0.1.15
         version: link:../harness-fx
       '@reeval/harness-goose':
         specifier: workspace:0.1.18
@@ -894,7 +894,7 @@ importers:
         specifier: workspace:0.1.10
         version: link:../harness-cursor-sdk
       '@reeval/harness-fx':
-        specifier: workspace:0.1.14
+        specifier: workspace:0.1.15
         version: link:../harness-fx
       '@reeval/harness-goose':
         specifier: workspace:0.1.18

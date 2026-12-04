@@ -28,23 +28,75 @@ const contentText = (content: unknown) => {
   return texts.length ? texts.join('') : undefined
 }
 
-/** A `skill` call's part with the skill's `name` from its `location`, input kept as it came. */
-const withSkillName = (part: Part): Part => {
-  const raw = part.input
-  let input: unknown = raw
+const parseInput = (raw: unknown): Record<string, unknown> | undefined => {
   if (typeof raw === 'string') {
     try {
-      input = JSON.parse(raw)
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : undefined
     } catch {
-      return part
+      return undefined
     }
   }
-  const location = record(input).location
-  const name = typeof location === 'string' ? /\/([^/]+)$/.exec(location)?.[1] : undefined
-  if (!name || record(input).name !== undefined) return part
-  const named = { ...record(input), name }
-  return { ...part, input: typeof raw === 'string' ? JSON.stringify(named) : named }
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : undefined
 }
+
+const withInputName = (part: Part, name: string): Part => {
+  const input = parseInput(part.input)
+  if (!input || input.name !== undefined) return part
+  const named = { ...input, name }
+  return { ...part, input: typeof part.input === 'string' ? JSON.stringify(named) : named }
+}
+
+/** A `skill` call's part with the skill's `name` from its `location`, input kept as it came. */
+const withSkillName = (part: Part): Part => {
+  const location = parseInput(part.input)?.location
+  const name = typeof location === 'string' ? /\/([^/]+)$/.exec(location)?.[1] : undefined
+  return name ? withInputName(part, name) : part
+}
+
+/** Extracts the skill name from a `toolbox` `open` target (bare name or path to skill dir / `SKILL.md`). */
+const skillNameFromOpen = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/+SKILL\.md$/i, '')
+  if (!trimmed) return undefined
+  const slash = trimmed.lastIndexOf('/')
+  const name = slash >= 0 ? trimmed.slice(slash + 1) : trimmed
+  if (!name || name === '.' || name === '..' || /^SKILL\.md$/i.test(name)) return undefined
+  return name
+}
+
+const isSkillPath = (open: string) =>
+  /\/+SKILL\.md\/?$/i.test(open) || /(?:^|\/)\.fx\/skills\/.+/.test(open)
+
+/** True when a `toolbox` `rawInput` can open a skill (`open` set, and `kind` is `'skill'` or omitted). */
+const isToolboxSkillCandidate = (input: Record<string, unknown> | undefined) =>
+  Boolean(
+    input &&
+      typeof input.open === 'string' &&
+      input.open.trim().length > 0 &&
+      (input.kind === undefined || input.kind === 'skill'),
+  )
+
+/** Skill name from a `toolbox` input that unambiguously asks for a skill. */
+const toolboxInputSkill = (input: Record<string, unknown> | undefined): string | undefined => {
+  if (!input || (input.kind !== undefined && input.kind !== 'skill')) return undefined
+  if (typeof input.open !== 'string') return undefined
+  if (input.kind === 'skill') return skillNameFromOpen(input.open)
+  const hasResource = typeof input.resource === 'string' && input.resource.trim().length > 0
+  if (!hasResource && !isSkillPath(input.open.trim())) return undefined
+  return skillNameFromOpen(input.open)
+}
+
+/** Skill name from fx's `<skill_content name="...">` envelope at the start of a `toolbox` result. */
+const skillContentName = (text: string | undefined): string | undefined =>
+  text ? /^\s*<skill_content\b[^>]*\bname="([^"]+)"/.exec(text)?.[1] : undefined
 
 /** A turn's cache and reasoning tokens, each unset when nothing counted it. */
 export type FxUsageSplit = {
@@ -147,8 +199,10 @@ export function fxCallsSplit(
  * - MCP calls are renamed from fx's `mcp_<server>_<tool>` to `mcp__<server>__<tool>`, as Claude
  *   Code names them, for the servers the session was given. The longest matching server wins,
  *   since a server's name can itself contain `_`.
- * - A `skill` call names its skill by `location` (`skill:<source>:<n>/<name>`); its input gains
- *   that `name`, which is how reeval reads which skill a load tool loaded.
+ * - A `skill` call names its skill by `location` (`skill:<source>:<n>/<name>`), and a `toolbox`
+ *   call that opens a skill names it via `open` (`kind: 'skill'` / `resource`) or its
+ *   `<skill_content name="...">` result; skill-opening `toolbox` calls are rewritten to `skill`,
+ *   and their input gains `name`, which is how reeval reads which skill a load tool loaded.
  * - fx's prompt response names its usage `reasoningTokens`, `cacheReadTokens` and
  *   `cacheWriteTokens`, where ACP says `thoughtTokens`, `cachedReadTokens` and
  *   `cachedWriteTokens`, so the bridge drops them; the turn's `finish` part's `totalUsage` gets
@@ -158,6 +212,8 @@ export class FxStreamTranslator {
   private readonly prefixes: ReadonlyArray<readonly [string, string]>
   private readonly outputs = new Map<string, string>()
   private readonly exitCodes = new Map<string, number>()
+  private readonly skillNames = new Map<string, string>()
+  private readonly toolboxSkillCandidates = new Set<string>()
   private split: FxUsageSplit = {}
 
   constructor(options: { mcpServers?: readonly string[] } = {}) {
@@ -180,11 +236,20 @@ export class FxStreamTranslator {
     }
     const name = part.toolName
     if (name === 'skill') return withSkillName(part)
+    const id = typeof part.toolCallId === 'string' ? part.toolCallId : ''
+    if (name === 'toolbox') {
+      const skill =
+        (id ? this.skillNames.get(id) : undefined) ?? toolboxInputSkill(parseInput(part.input))
+      if (skill) {
+        if (id) this.skillNames.set(id, skill)
+        return withInputName({ ...part, toolName: 'skill' }, skill)
+      }
+      return part
+    }
     const match = this.prefixes.find(([prefix]) => name.startsWith(prefix))
     const out = match
       ? { ...part, toolName: `mcp__${match[1]}__${name.slice(match[0].length)}` }
       : part
-    const id = typeof part.toolCallId === 'string' ? part.toolCallId : ''
     if (out.type !== 'tool-result' || out.toolName !== 'bash' || !this.outputs.has(id)) return out
     const exitCode = this.exitCodes.get(id)
     return {
@@ -204,10 +269,24 @@ export class FxStreamTranslator {
       }
     }
     const id = update.toolCallId
-    if (typeof id !== 'string' || update.sessionUpdate !== 'tool_call_update') return
+    if (typeof id !== 'string') return
+    if (update.sessionUpdate === 'tool_call') {
+      if (update.name === 'toolbox') {
+        const rawInput = parseInput(update.rawInput)
+        if (isToolboxSkillCandidate(rawInput)) this.toolboxSkillCandidates.add(id)
+        const skill = toolboxInputSkill(rawInput)
+        if (skill) this.skillNames.set(id, skill)
+      }
+      return
+    }
+    if (update.sessionUpdate !== 'tool_call_update') return
+    const content = contentText(update.content)
+    if (this.toolboxSkillCandidates.has(id) && update.status !== 'failed') {
+      const openedSkill = skillContentName(content)
+      if (openedSkill) this.skillNames.set(id, openedSkill)
+    }
     if (update.status === 'in_progress') {
-      const text = contentText(update.content)
-      if (text !== undefined) this.outputs.set(id, (this.outputs.get(id) ?? '') + text)
+      if (content !== undefined) this.outputs.set(id, (this.outputs.get(id) ?? '') + content)
     }
     const exitCode = record(update.command_result).exit_code
     if (typeof exitCode === 'number') {

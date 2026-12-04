@@ -403,7 +403,7 @@ describe("replay: each harness's steps, from its finish-step parts", () => {
       antigravity: 't1 f2 t3 t4',
       codex: 'r1 t1 t1 f1 t1',
       cursor: 'r1 t1 t1 t1 r1 f1 r1 t1',
-      fx: 't1 t1 f2 t3 t4',
+      fx: 't1 t1 t2 t3 f3 t4 t5',
       goose: 'r1 t1 f2 t3 t4',
       'grok-build': 'r1 t1 t1 f2 t3 t4',
       opencode: 't1 f2 t3 t4',
@@ -678,7 +678,15 @@ describe('replay: the fx adapter, from the captured parts', () => {
       const named =
         part.toolName === 'mcp__stamp__house_stamp'
           ? { ...part, toolName: 'mcp_stamp_house_stamp' }
-          : part
+          : part.toolName === 'skill' && 'open' in record(part.input)
+            ? {
+                ...part,
+                toolName: 'toolbox',
+                input: Object.fromEntries(
+                  Object.entries(record(part.input)).filter(([k]) => k !== 'name'),
+                ),
+              }
+            : part
       if (named.type !== 'tool-result') return named
       const { output: _output, ...rest } = named
       return { ...rest, result: clipped }
@@ -713,6 +721,12 @@ describe('replay: the fx adapter, from the captured parts', () => {
   test("twin: without the server, the MCP call keeps fx's name", () => {
     const lines = parse(read('fx', 'mcp.raw.jsonl'))
     assert.ok(!names(replay(lines)).includes('mcp__stamp__house_stamp'))
+  })
+
+  test('skill.raw.jsonl: a skill-opening toolbox call becomes a named skill call', () => {
+    const lines = parse(read('fx', 'skill.raw.jsonl'))
+    const skillCall = replay(lines).find((p) => p.type === 'tool-call' && p.toolName === 'skill')
+    assert.equal(record(skillCall?.input).name, 'contract-probe')
   })
 })
 

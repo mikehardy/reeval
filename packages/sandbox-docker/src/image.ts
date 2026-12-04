@@ -69,7 +69,7 @@ export const HARNESS_PACKAGES: Record<
   },
   fx: {
     name: '@reeval/harness-fx',
-    version: '0.1.14',
+    version: '0.1.15',
   },
   'grok-build': {
     name: '@reeval/harness-grok-build',

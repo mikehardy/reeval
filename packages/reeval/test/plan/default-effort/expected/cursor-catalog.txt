@@ -28,6 +28,6 @@ image docker · pi · 1 evals
 image docker · grok-build · 1 evals
   base  reeval-sandbox:grok-build-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
 image docker · fx · 1 evals
-  base  reeval-sandbox:fx-0.1.14  (reeval's image: pulled or built when missing or when its key changed)
+  base  reeval-sandbox:fx-0.1.15  (reeval's image: pulled or built when missing or when its key changed)
 image docker · cursor · 1 evals
   base  reeval-sandbox:cursor-0.1.10  (reeval's image: pulled or built when missing or when its key changed)

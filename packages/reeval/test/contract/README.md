@@ -76,82 +76,79 @@ that closes fails until its cell says so.
 
 | Signal | Cursor | Claude Code | Codex | Antigravity | OpenCode | Goose | pi | fx | Grok Build |
 |---|---|---|---|---|---|---|---|---|---|
-| Main-call tokens per turn | captured? [1] | captured | captured | captured | captured | captured [2] | captured | partial [3] | captured |
-| Fresh input vs cache read | captured? [1] | captured | captured | captured | captured | captured | captured | **dropped** [4] | captured |
-| Cache write | captured? [1] | captured | captured | n/p | captured [5] | captured | n/p | n/p | n/p |
-| Reasoning tokens | n/p | captured | captured | captured | captured | **dropped** [6] | captured | **dropped** [7] | captured |
-| Reasoning text | captured | captured | captured [8] | captured [9] | captured [10] | captured | captured | n/p | captured |
-| Per-call usage | **dropped** [11] | **dropped** [12] | **dropped** [13] | **dropped** [14] | **dropped** [15] | **dropped** [16] | **dropped** [12] | **dropped** [6] | **dropped** [17] |
-| Side-call usage (titles, search) | **dropped**? [18] | **dropped** [19] | n/p [20] | **dropped** [21] | **dropped** [22] | **dropped** [23] | n/p | n/p | **dropped** [24] |
-| Served model (gateway) | **dropped**? [25] | **dropped** [26] | captured | captured | captured | captured | captured | captured | captured |
-| Provider or CLI cost | n/p | **dropped** [27] | n/p | n/p | **dropped** [28] | **dropped** [29] | n/p | n/p | **dropped** [30] |
-| Usage on an aborted turn | **dropped** [31] | captured | **dropped** [32] | partial [33] | **dropped** [34] | **dropped** | captured | **dropped** | **dropped** [35] |
-| Trajectory of an aborted turn | captured | captured | captured | captured | **dropped** [36] | **dropped** [36] | captured | **dropped** [36] | **dropped** [36] |
-| Large shell output | **dropped** [37] | partial [38] | captured [39] | partial [38] | partial [38] | partial [38] | partial [38] | captured [39] | partial [38] |
-| Large MCP result | **dropped** [40] | partial [41] | captured | **dropped** [42] | partial [43] | captured | partial [38] | partial [44] | partial [45] |
-| Small MCP args and result | captured | captured | captured | captured | partial [46] | partial [47] | partial [48] | partial [49] | captured |
-| Context window used and size | n/p | **dropped** | **dropped** [50] | n/p | **dropped** [51] | **dropped** [51] | n/p | n/p | **dropped** |
-| System prompt and tool count | **dropped** [52] | **dropped** [52] | **dropped** [52] | **dropped** [52] | **dropped** [52] | **dropped** [52] | **dropped** [52] | **dropped** [52] | **dropped** [52] |
-| Retries, 429s, rate-limit headers | **dropped**? [18] | **dropped** [53] | **dropped** [54] | n/p | n/p | n/p | n/p | n/p | n/p |
-| Compaction | n/p? [55] | n/p? [55] | n/p? [56] | n/p? [55] | n/p? [55] | n/p? [57] | n/p? [55] | n/p? [55] | n/p? [55] |
+| Main-call tokens per turn | captured? [1] | captured | captured | captured | captured | captured [2] | captured | captured | captured |
+| Fresh input vs cache read | captured? [1] | captured | captured | captured | captured | captured | captured | captured | captured |
+| Cache write | captured? [1] | captured | captured | n/p | captured [3] | captured | n/p | n/p | n/p |
+| Reasoning tokens | n/p | captured | captured | captured | captured | **dropped** [4] | captured | captured | captured |
+| Reasoning text | captured | captured | captured [5] | captured [6] | captured [7] | captured | captured | n/p | captured |
+| Per-call usage | **dropped** [8] | **dropped** [9] | **dropped** [10] | **dropped** [11] | **dropped** [12] | **dropped** [13] | **dropped** [9] | **dropped** [4] | **dropped** [14] |
+| Side-call usage (titles, search) | **dropped**? [15] | **dropped** [16] | n/p [17] | **dropped** [18] | **dropped** [19] | **dropped** [20] | n/p | n/p | **dropped** [21] |
+| Served model (gateway) | **dropped**? [22] | **dropped** [23] | captured | captured | captured | captured | captured | captured | captured |
+| Provider or CLI cost | n/p | **dropped** [24] | n/p | n/p | **dropped** [25] | **dropped** [26] | n/p | n/p | **dropped** [27] |
+| Usage on an aborted turn | **dropped** [28] | captured | **dropped** [29] | partial [30] | **dropped** [31] | **dropped** | captured | **dropped** | **dropped** [32] |
+| Trajectory of an aborted turn | captured | captured | captured | captured | **dropped** [33] | **dropped** [33] | captured | **dropped** [33] | **dropped** [33] |
+| Large shell output | **dropped** [34] | partial [35] | captured [36] | partial [35] | partial [35] | partial [35] | partial [35] | captured [36] | partial [35] |
+| Large MCP result | **dropped** [37] | partial [38] | captured | **dropped** [39] | partial [40] | captured | partial [35] | partial [41] | partial [42] |
+| Small MCP args and result | captured | captured | captured | captured | partial [43] | partial [44] | partial [45] | partial [46] | captured |
+| Context window used and size | n/p | **dropped** | **dropped** [47] | n/p | **dropped** [48] | **dropped** [48] | n/p | n/p | **dropped** |
+| System prompt and tool count | **dropped** [49] | **dropped** [49] | **dropped** [49] | **dropped** [49] | **dropped** [49] | **dropped** [49] | **dropped** [49] | **dropped** [49] | **dropped** [49] |
+| Retries, 429s, rate-limit headers | **dropped**? [15] | **dropped** [50] | **dropped** [51] | n/p | n/p | n/p | n/p | n/p | n/p |
+| Compaction | n/p? [52] | n/p? [52] | n/p? [53] | n/p? [52] | n/p? [52] | n/p? [54] | n/p? [52] | n/p? [52] | n/p? [52] |
 
 1. From the SDK only.
 2. The sum of the turn's rows in `sessions.db`'s `usage_ledger`.
-3. On Chat Completions, input counts cache reads as fresh.
-4. ACP sends no cache field; the wire's `prompt_tokens_details.cached_tokens`.
-5. On Anthropic; Gemini writes none.
-6. On the wire only.
-7. On Chat Completions, the wire's `completion_tokens_details.reasoning_tokens` only.
-8. The summary `model_reasoning_summary = "auto"` asks for.
-9. From agy's stored conversation, not its stream.
-10. On Gemini; Anthropic returned no visible thinking.
-11. The SDK and `agent-store` keep turn totals only.
-12. In the raw `finish-step` parts.
-13. The rollout JSONL's `token_count` events.
-14. Turn totals only.
-15. `opencode.db`'s `session_message.data.tokens`.
-16. `usage_ledger`, one row per model call.
-17. On the wire, and per turn in `usage.json`.
-18. The wire is protobuf.
-19. `WebSearch` is its own `/v1/messages` call, in `modelUsage` only.
-20. Web search is `POST /v1/alpha/search`, which carries no usage.
-21. The title and web-search calls on Flash Lite: the model's in `servedModels`, its tokens aren't.
-22. The session-title call.
-23. The session-naming call, on the wire only (not in `usage_ledger`).
-24. `session_title` and the server-side `web_search` call, the larger share of a searching trial's cost.
-25. The gateway can't read the protobuf requests; the record has the SDK's turn model.
-26. The gateway doesn't read Anthropic responses; the record has the CLI's turn model.
-27. `result.modelUsage[*].costUSD`.
-28. ACP `usage_update.cost`, and `opencode.db`.
-29. ACP `usage_update.cost`, and `usage_ledger.cost` (estimated).
-30. `usage.cost_in_usd_ticks` on every response, and `usage.json`.
-31. `usage: null`.
-32. `usage: null`; the rollout JSONL has each call's `last_token_usage`.
-33. Kept, without the title call's.
-34. `usage: null`; `opencode.db` has the calls' tokens.
-35. `usage: null`; `sessions/<cwd>/<id>/usage.json` has the turn's.
-36. No parts: harness-acp drops what it buffered when it abandons the turn.
-37. `""`; the full output is in `~/.cursor/projects/*/agent-tools/*.txt`.
-38. The CLI's truncated view, which the model saw; the full output is spilled to disk.
-39. More than the model saw: the trajectory has the full output.
-40. `""`; spilled like the shell output.
-41. A "saved to …" notice, which the model saw; the result is in `tool-results/`.
-42. `""`; the result is in `brain/<id>/.system_generated/steps/<n>/output.txt`.
-43. Cut short with no end marker; the full result is in `tool-output/`.
-44. A pointer the model follows with `read_tool_result`.
-45. Cut short.
-46. The result keeps its `{metadata, output}` wrapper.
-47. The result keeps its ACP `content[]` wrapper.
-48. The result keeps its `{output, details}` wrapper.
-49. The result keeps its `{server, tool, result}` wrapper.
-50. The rollout's `model_context_window`.
-51. ACP `usage_update.used` and `size`.
-52. On the wire; the record keeps no request shape.
-53. `anthropic-ratelimit-*` headers on every call.
-54. `x-ratelimit-*` headers on every call, and the rollout's rate limits.
-55. No contract run compacts context.
-56. No contract run compacts context; the rollout would show it.
-57. No contract run compacts context; `usage_ledger.is_compaction` would show it.
+3. On Anthropic; Gemini writes none.
+4. On the wire only.
+5. The summary `model_reasoning_summary = "auto"` asks for.
+6. From agy's stored conversation, not its stream.
+7. On Gemini; Anthropic returned no visible thinking.
+8. The SDK and `agent-store` keep turn totals only.
+9. In the raw `finish-step` parts.
+10. The rollout JSONL's `token_count` events.
+11. Turn totals only.
+12. `opencode.db`'s `session_message.data.tokens`.
+13. `usage_ledger`, one row per model call.
+14. On the wire, and per turn in `usage.json`.
+15. The wire is protobuf.
+16. `WebSearch` is its own `/v1/messages` call, in `modelUsage` only.
+17. Web search is `POST /v1/alpha/search`, which carries no usage.
+18. The title and web-search calls on Flash Lite: the model's in `servedModels`, its tokens aren't.
+19. The session-title call.
+20. The session-naming call, on the wire only (not in `usage_ledger`).
+21. `session_title` and the server-side `web_search` call, the larger share of a searching trial's cost.
+22. The gateway can't read the protobuf requests; the record has the SDK's turn model.
+23. The gateway doesn't read Anthropic responses; the record has the CLI's turn model.
+24. `result.modelUsage[*].costUSD`.
+25. ACP `usage_update.cost`, and `opencode.db`.
+26. ACP `usage_update.cost`, and `usage_ledger.cost` (estimated).
+27. `usage.cost_in_usd_ticks` on every response, and `usage.json`.
+28. `usage: null`.
+29. `usage: null`; the rollout JSONL has each call's `last_token_usage`.
+30. Kept, without the title call's.
+31. `usage: null`; `opencode.db` has the calls' tokens.
+32. `usage: null`; `sessions/<cwd>/<id>/usage.json` has the turn's.
+33. No parts: harness-acp drops what it buffered when it abandons the turn.
+34. `""`; the full output is in `~/.cursor/projects/*/agent-tools/*.txt`.
+35. The CLI's truncated view, which the model saw; the full output is spilled to disk.
+36. More than the model saw: the trajectory has the full output.
+37. `""`; spilled like the shell output.
+38. A "saved to …" notice, which the model saw; the result is in `tool-results/`.
+39. `""`; the result is in `brain/<id>/.system_generated/steps/<n>/output.txt`.
+40. Cut short with no end marker; the full result is in `tool-output/`.
+41. A pointer the model follows with `read_tool_result`.
+42. Cut short.
+43. The result keeps its `{metadata, output}` wrapper.
+44. The result keeps its ACP `content[]` wrapper.
+45. The result keeps its `{output, details}` wrapper.
+46. The result keeps its `{server, tool, result}` wrapper.
+47. The rollout's `model_context_window`.
+48. ACP `usage_update.used` and `size`.
+49. On the wire; the record keeps no request shape.
+50. `anthropic-ratelimit-*` headers on every call.
+51. `x-ratelimit-*` headers on every call, and the rollout's rate limits.
+52. No contract run compacts context.
+53. No contract run compacts context; the rollout would show it.
+54. No contract run compacts context; `usage_ledger.is_compaction` would show it.
 
 | Signal | What the record holds when captured |
 |---|---|

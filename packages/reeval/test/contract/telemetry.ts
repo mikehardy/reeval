@@ -298,14 +298,10 @@ export const TELEMETRY: Record<AgentKind, Row> = {
     compaction: NOT_COMPACTED,
   },
   fx: {
-    turnTokens: partial('on Chat Completions, input counts cache reads as fresh'),
-    cacheRead: dropped(
-      "ACP sends no cache field; the wire's `prompt_tokens_details.cached_tokens`",
-    ),
+    turnTokens: captured,
+    cacheRead: captured,
     cacheWrite: notProduced,
-    reasoningTokens: dropped(
-      "on Chat Completions, the wire's `completion_tokens_details.reasoning_tokens` only",
-    ),
+    reasoningTokens: captured,
     reasoningText: notProduced,
     perCallUsage: dropped('on the wire only'),
     sideCallUsage: notProduced,

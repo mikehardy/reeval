@@ -9,12 +9,12 @@ import { FX_BUILTIN_TOOLS, type FxBuiltinTools } from './fx-tools.ts'
 
 export const FX_HARNESS_ID = 'fx'
 /** The fx release the bootstrap installs, checked against its published sha256s. */
-export const FX_CLI_VERSION = '0.0.16'
+export const FX_CLI_VERSION = '0.0.18'
 /** Linux's build for each arch, and macOS's for Apple Silicon (a Tart VM). */
 export const FX_CLI_SHA256 = {
-  x86_64: 'f0fb822c7be546c80bcc89d50521bc1454435e0c6f586e8420c4e2b84fa80599',
-  aarch64: 'ca9441b104357e2105039dbfd4c2eaf0d6ee65a84085f23f51e880c95cbf46af',
-  'darwin-aarch64': '2158a8d42e77457a774400d225d9802bb6c0e60a0bb0674a1116bc31252490d6',
+  x86_64: 'e4912040c1fb2a1cda4162fd8f40fc66aa80a1a0a306af6332b5426bdcac99b6',
+  aarch64: '432a343b7d0fb15dce454ab1e100401df1ee4f01fb1e689a64557e6b9a57ece5',
+  'darwin-aarch64': 'f37eea7eaf248f7a75765fc3f71be77bcfbc43eaef5cbe76d721dadb97479cfe',
 } as const
 
 /**
@@ -208,7 +208,7 @@ ${FX_LAUNCH}FX_LAUNCH
 chmod +x "$HOME/.local/bin/fx-acp"`
 
 const relayUrl = `http://127.0.0.1:${FX_RELAY_PORT}`
-/** AI Gateway's language-model path, where fx 0.0.16 sends each model call. */
+/** AI Gateway's language-model path, where fx sends each model call. */
 export const FX_GATEWAY_CHAT_PATH = '/v4/ai/language-model'
 
 export type FxHarnessSettings = {

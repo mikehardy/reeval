@@ -413,7 +413,7 @@ const SKILL_USES: Record<AgentKind, { from?: string; tool: string; input: unknow
   fx: {
     from: 'replay/fx/skill.raw.jsonl',
     tool: 'skill',
-    input: { location: 'skill:61ce5ec8bc2106bf:0/contract-probe', name: 'contract-probe' },
+    input: { open: 'contract-probe', kind: 'skill', name: 'contract-probe' },
   },
   'grok-build': {
     from: 'replay/grok-build/skill.raw.jsonl',

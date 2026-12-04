@@ -8,6 +8,7 @@
   "available_commands_update .sessionUpdate",
   "prompt-response .stopReason",
   "prompt-response .usage",
+  "prompt-response .usage.cacheReadTokens",
   "prompt-response .usage.inputTokens",
   "prompt-response .usage.outputTokens",
   "prompt-response .usage.reasoningTokens",

@@ -10,7 +10,9 @@ type BuiltinTool = HarnessV1BuiltinTool<any, any>
  * matches before the title. Each is keyed by the name reeval's trajectory reads (`bash`, `write`,
  * `edit`, `webFetch`, `webSearch`); fx's file tools take `path`, not the common `file_path`, so
  * only `bash`, `glob`, `grep` and `webSearch` are common tools. The rest keep fx's names
- * (`skill` loads a skill, `subagent` delegates a task, `mcp_select_tool` looks up an MCP tool).
+ * (`toolbox` opens skills, MCP servers and deferred tools; skill-opening `toolbox` calls are
+ * rewritten to `skill` in {@link FxStreamTranslator}; `read_tool_result` reads spilled tool
+ * output; `subagent` delegates a task; `ask_user_question` prompts the user).
  */
 export const FX_BUILTIN_TOOLS = {
   bash: commonTool('bash', {
@@ -64,16 +66,23 @@ export const FX_BUILTIN_TOOLS = {
     toolUseKind: 'readonly',
   },
   skill: {
-    ...tool({ inputSchema: z.looseObject({ location: z.string() }) }),
+    ...tool({ inputSchema: z.looseObject({}) }),
     toolUseKind: 'readonly',
+  },
+  toolbox: {
+    ...tool({ inputSchema: z.looseObject({}) }),
+    toolUseKind: 'readonly',
+  },
+  read_tool_result: {
+    ...tool({ inputSchema: z.looseObject({}) }),
+    toolUseKind: 'readonly',
+  },
+  ask_user_question: {
+    ...tool({ inputSchema: z.looseObject({}) }),
   },
   // Runs a task in a subagent; the subagent's own tool calls aren't in fx's ACP stream.
   subagent: {
-    ...tool({ inputSchema: z.looseObject({ request: z.looseObject({}) }) }),
-  },
-  mcp_select_tool: {
-    ...tool({ inputSchema: z.looseObject({ name: z.string() }) }),
-    toolUseKind: 'readonly',
+    ...tool({ inputSchema: z.looseObject({}) }),
   },
 } as const satisfies Record<string, BuiltinTool>
 
