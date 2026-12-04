@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import picomatch from 'picomatch'
 import { parse as parseYaml } from 'yaml'
 import { sha256 } from '../ids.ts'
-import { readGitHead, resolveRepoRoot, resolveWorktreeRoot } from './paths.ts'
+import { type GitCheckout, readCheckoutHead, resolveCheckout } from './paths.ts'
 import type {
   ContextFileKind,
   ContextFileSnapshot,
@@ -441,14 +441,15 @@ function inspectFile(
 /**
  * Scans `repoRoot` for rules, skills, MCP configs, and any spec-declared lazy doc bundles.
  * Returns a deterministic content-addressed snapshot containing metadata only (never file contents).
+ * `target` is a directory, or a checkout the caller already resolved.
  */
 export function snapshotContext(
-  startDir: string,
+  target: string | GitCheckout,
   specs: readonly SessionSpec[] = [],
 ): ContextSnapshot {
-  const worktreeRoot = resolveWorktreeRoot(startDir)
-  const repoRoot = resolveRepoRoot(startDir)
-  const { sha: gitSha, branch: gitBranch } = readGitHead(worktreeRoot)
+  const checkout = typeof target === 'string' ? resolveCheckout(target) : target
+  const { worktreeRoot, repoRoot } = checkout
+  const { sha: gitSha, branch: gitBranch } = readCheckoutHead(checkout)
 
   const found = new Map<string, ContextFileKind>()
   const add = (rel: string, kind: ContextFileKind) => {

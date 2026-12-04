@@ -51,15 +51,27 @@ function gitRevParseRaw(cwd: string, ...args: string[]): string | null {
   }
 }
 
-type GitCheckout = {
+/** Where a directory sits in git: its checkout, the repository that checkout shares, and their git directories. */
+export type GitCheckout = {
   /** The checkout's top level: the main checkout or a linked worktree. */
   worktreeRoot: string
   /** The main checkout, or the bare repository's directory, that every linked worktree shares. */
   repoRoot: string
-  /** This checkout's own git directory (`HEAD` lives here). */
-  gitDir: string
-  /** The git directory every worktree shares (branch refs and `packed-refs` live here). */
-  commonDir: string
+  /** This checkout's own git directory (`HEAD` lives here); null outside git. */
+  gitDir: string | null
+  /** The git directory every worktree shares (branch refs and `packed-refs` live here); null outside git. */
+  commonDir: string | null
+}
+
+/**
+ * The repository a checkout belongs to. A git directory that is its own common directory (a main
+ * checkout, a submodule, a `--separate-git-dir` checkout) makes the checkout its own repository.
+ * A linked worktree belongs to the checkout that owns the common `.git` directory, or to the bare
+ * repository that is the common directory. Both the disk reader and the `git` fallback use this rule.
+ */
+function repoRootFor(worktreeRoot: string, gitDir: string, commonDir: string): string {
+  if (gitDir === commonDir) return worktreeRoot
+  return basename(commonDir) === '.git' ? dirname(commonDir) : commonDir
 }
 
 /**
@@ -87,12 +99,15 @@ function readCheckoutFromDisk(start: string): GitCheckout | null {
         if (!match?.[1]) return null
         const gitDir = safeRealpath(resolve(current, match[1].trim()))
         const commondirFile = join(gitDir, 'commondir')
-        if (!existsSync(commondirFile)) {
-          return { worktreeRoot: current, repoRoot: current, gitDir, commonDir: gitDir }
+        const commonDir = existsSync(commondirFile)
+          ? safeRealpath(resolve(gitDir, readFileSync(commondirFile, 'utf8').trim()))
+          : gitDir
+        return {
+          worktreeRoot: current,
+          repoRoot: repoRootFor(current, gitDir, commonDir),
+          gitDir,
+          commonDir,
         }
-        const commonDir = safeRealpath(resolve(gitDir, readFileSync(commondirFile, 'utf8').trim()))
-        const repoRoot = basename(commonDir) === '.git' ? dirname(commonDir) : commonDir
-        return { worktreeRoot: current, repoRoot, gitDir, commonDir }
       } catch {
         return null
       }
@@ -104,41 +119,60 @@ function readCheckoutFromDisk(start: string): GitCheckout | null {
 }
 
 /**
- * Resolves the worktree/checkout root containing `startDir` (used for file-path normalization,
- * context scanning, and worktree-local hook files). Reads `.git` from disk, then asks
- * `git rev-parse --show-toplevel`, then returns `safeRealpath(startDir)`.
+ * Asks `git` for the checkout containing `start`, in one process, when the disk reader can't (a
+ * ref or `.git` layout it doesn't know, or a bare repository, which has no `.git` entry).
+ * `--show-cdup` rather than `--show-toplevel`: in a bare repository it prints nothing instead of
+ * failing the whole call, and the bare repository's directory is then the checkout and the repo.
  */
-export function resolveWorktreeRoot(startDir: string): string {
-  const start = safeRealpath(startDir)
-  const disk = readCheckoutFromDisk(start)
-  if (disk) return disk.worktreeRoot
-  const topLevel = gitRevParseRaw(start, '--show-toplevel')
-  if (topLevel) return safeRealpath(resolve(start, topLevel))
-  return start
+export function readCheckoutFromGit(start: string): GitCheckout | null {
+  const out = gitRevParseRaw(
+    start,
+    '--git-dir',
+    '--git-common-dir',
+    '--is-bare-repository',
+    '--show-cdup',
+  )
+  if (!out) return null
+  const [gitDirLine, commonDirLine, bareLine, cdupLine] = out.split('\n')
+  if (!gitDirLine || !commonDirLine) return null
+  const gitDir = safeRealpath(resolve(start, gitDirLine))
+  const commonDir = safeRealpath(resolve(start, commonDirLine))
+  if (bareLine === 'true') {
+    return { worktreeRoot: commonDir, repoRoot: commonDir, gitDir, commonDir }
+  }
+  // A checkout's top level prints an empty `--show-cdup` line, which the trim drops.
+  const worktreeRoot = safeRealpath(resolve(start, cdupLine ?? ''))
+  return { worktreeRoot, repoRoot: repoRootFor(worktreeRoot, gitDir, commonDir), gitDir, commonDir }
 }
 
 /**
- * Resolves the canonical repository root for `startDir`, collapsing linked git worktrees to the
- * main checkout so their sessions share one `repo_root` and spool directory after the worktree is
- * removed. A bare repository's worktrees resolve to the bare repository's directory. Reads `.git`
- * from disk, then asks `git rev-parse --git-common-dir`, then `--show-toplevel`, then returns
- * `safeRealpath(startDir)`.
+ * Resolves where `startDir` sits in git: from the `.git` entries on disk, then from one
+ * `git rev-parse`, then as a plain directory outside git. Linked worktrees resolve `repoRoot` to
+ * the main checkout, so their sessions share one `repo_root` and spool directory after the worktree
+ * is removed. A hook event resolves this once and passes it on, rather than re-reading `.git` for
+ * each root it needs.
  */
-export function resolveRepoRoot(startDir: string): string {
+export function resolveCheckout(startDir: string): GitCheckout {
   const start = safeRealpath(startDir)
-  const disk = readCheckoutFromDisk(start)
-  if (disk) return disk.repoRoot
-  const commonDir = gitRevParseRaw(start, '--git-common-dir')
-  if (commonDir) {
-    const resolvedCommon = safeRealpath(resolve(start, commonDir))
-    if (basename(resolvedCommon) === '.git') {
-      return dirname(resolvedCommon)
+  return (
+    readCheckoutFromDisk(start) ??
+    readCheckoutFromGit(start) ?? {
+      worktreeRoot: start,
+      repoRoot: start,
+      gitDir: null,
+      commonDir: null,
     }
-    return resolvedCommon
-  }
-  const topLevel = gitRevParseRaw(start, '--show-toplevel')
-  if (topLevel) return safeRealpath(resolve(start, topLevel))
-  return start
+  )
+}
+
+/** The checkout root containing `startDir`: the main checkout or a linked worktree. */
+export function resolveWorktreeRoot(startDir: string): string {
+  return resolveCheckout(startDir).worktreeRoot
+}
+
+/** The repository root for `startDir`, with linked worktrees collapsed to the main checkout. */
+export function resolveRepoRoot(startDir: string): string {
+  return resolveCheckout(startDir).repoRoot
 }
 
 /** Finds `ref`'s SHA as a loose ref in `gitDir` or `commonDir`, or in `commonDir`'s `packed-refs`. */
@@ -164,11 +198,19 @@ function readRefFromDisk(gitDir: string, commonDir: string, ref: string): string
  * branch refs live in the shared git directory), falling back to `git`.
  */
 export function readGitHead(worktreeRoot: string): { sha: string | null; branch: string | null } {
-  if (!existsSync(join(worktreeRoot, '.git'))) return { sha: null, branch: null }
+  return readCheckoutHead(resolveCheckout(worktreeRoot))
+}
+
+/** {@link readGitHead} for a checkout already resolved by {@link resolveCheckout}. */
+export function readCheckoutHead(checkout: GitCheckout): {
+  sha: string | null
+  branch: string | null
+} {
+  const { worktreeRoot, gitDir, commonDir } = checkout
+  if (!gitDir || !commonDir || !existsSync(join(worktreeRoot, '.git'))) {
+    return { sha: null, branch: null }
+  }
   try {
-    const checkout = readCheckoutFromDisk(safeRealpath(worktreeRoot))
-    if (!checkout) return { sha: null, branch: null }
-    const { gitDir, commonDir } = checkout
     const head = readFileSync(join(gitDir, 'HEAD'), 'utf8').trim()
     if (head.startsWith('ref:')) {
       const ref = head.slice(4).trim()

@@ -21,9 +21,9 @@ import {
   upsertSessionWithEvents,
 } from './db.ts'
 import {
+  type GitCheckout,
   normalizeSessionPath,
-  resolveRepoRoot,
-  resolveWorktreeRoot,
+  resolveCheckout,
   SESSIONS_SPECS_RELATIVE,
   sanitizeCommand,
   sanitizeSessionTitle,
@@ -483,8 +483,8 @@ export function ingestHookPayload(
     options.now?.() ??
     new Date().toISOString()
   const cwd = resolvePayloadCwd(rawPayload, options.cwd ?? process.cwd(), env)
-  const worktreeRoot = resolveWorktreeRoot(cwd)
-  const repoRoot = resolveRepoRoot(cwd)
+  const checkout = resolveCheckout(cwd)
+  const { worktreeRoot, repoRoot } = checkout
   const dbPath = options.dbPath ?? sessionsDbPath(env)
 
   let effectiveHarness: SessionHarness = harness
@@ -497,9 +497,9 @@ export function ingestHookPayload(
   }
 
   if (effectiveHarness === 'claude-code') {
-    ingestClaudeCode(repoRoot, worktreeRoot, dbPath, sessionId, eventName, rawPayload, ts)
+    ingestClaudeCode(checkout, dbPath, sessionId, eventName, rawPayload, ts)
   } else {
-    ingestCursor(repoRoot, worktreeRoot, dbPath, sessionId, eventName, rawPayload, ts)
+    ingestCursor(checkout, dbPath, sessionId, eventName, rawPayload, ts)
   }
 }
 
@@ -510,14 +510,14 @@ function readSpecsForCheckout(worktreeRoot: string, repoRoot: string): SessionSp
 }
 
 function ingestClaudeCode(
-  repoRoot: string,
-  worktreeRoot: string,
+  checkout: GitCheckout,
   dbPath: string,
   sessionId: string,
   eventName: string,
   payload: Record<string, unknown>,
   ts: string,
 ): void {
+  const { repoRoot, worktreeRoot } = checkout
   const lower = eventName.toLowerCase()
 
   // Fast spool-only path for UserPromptSubmit (captures scrubbed 1-line title + turn marker).
@@ -567,7 +567,7 @@ function ingestClaudeCode(
     if (existing?.harness === 'cursor') return
 
     if (lower === 'sessionstart') {
-      const snap = snapshotContext(worktreeRoot, specs)
+      const snap = snapshotContext(checkout, specs)
       saveContextSnapshot(db, snap, ts)
       const session: SessionRecord = {
         sessionId,
@@ -611,7 +611,7 @@ function ingestClaudeCode(
       let gitBranch = existing?.gitBranch ?? null
 
       if (!startHash) {
-        const snap = snapshotContext(worktreeRoot, specs)
+        const snap = snapshotContext(checkout, specs)
         saveContextSnapshot(db, snap, ts)
         startHash = snap.hash
         eagerTokens = snap.eagerTokensClaude
@@ -623,7 +623,7 @@ function ingestClaudeCode(
       let endHash = existing?.bundleHashEnd ?? null
       let bundleModified = existing?.bundleModified ?? false
       if (lower === 'sessionend') {
-        const endSnap = snapshotContext(worktreeRoot, specs)
+        const endSnap = snapshotContext(checkout, specs)
         saveContextSnapshot(db, endSnap, ts)
         endHash = endSnap.hash
         bundleModified = startHash !== null && endHash !== startHash
@@ -701,14 +701,14 @@ function ingestClaudeCode(
 }
 
 function ingestCursor(
-  repoRoot: string,
-  worktreeRoot: string,
+  checkout: GitCheckout,
   dbPath: string,
   sessionId: string,
   eventName: string,
   payload: Record<string, unknown>,
   ts: string,
 ): void {
+  const { repoRoot, worktreeRoot } = checkout
   const lower = eventName.toLowerCase()
 
   // Fast spool-only paths for mid-turn Cursor hooks (zero SQLite open, <30ms).
@@ -867,7 +867,7 @@ function ingestCursor(
   const db = openSessionsDb(dbPath)
   try {
     if (lower === 'sessionstart') {
-      const snap = snapshotContext(worktreeRoot, specs)
+      const snap = snapshotContext(checkout, specs)
       saveContextSnapshot(db, snap, ts)
       const existing = getSession(db, sessionId)
       const alwaysApplyEvents = simulateCursorRuleLoads(snap.files, [], ts)
@@ -925,6 +925,7 @@ function ingestCursor(
         ts,
         isEnd: lower === 'sessionend',
         payload,
+        checkout,
       })
       if (lower === 'sessionend') deleteSpool(repoRoot, 'cursor', sessionId)
     }
@@ -1004,9 +1005,11 @@ function materializeCursorSession(
     ts: string
     isEnd: boolean
     payload?: Record<string, unknown>
+    /** The hook event's resolved checkout, reused when the snapshot is taken in its worktree. */
+    checkout?: GitCheckout
   },
 ): void {
-  const { specs, ts, isEnd, payload } = options
+  const { specs, ts, isEnd, payload, checkout } = options
   const existing = getSession(db, sessionId)
   const spoolWorktree =
     spool.find(
@@ -1014,6 +1017,7 @@ function materializeCursorSession(
     )?.path ?? null
   const effectiveWorktree = existing?.worktreePath ?? spoolWorktree ?? worktreeRoot
   const snapshotDir = existsSync(effectiveWorktree) ? effectiveWorktree : repoRoot
+  const snapshotTarget = checkout?.worktreeRoot === snapshotDir ? checkout : snapshotDir
 
   let startHash = existing?.bundleHashStart ?? null
   let eagerTokens = 0
@@ -1022,7 +1026,7 @@ function materializeCursorSession(
   let gitBranch = existing?.gitBranch ?? null
 
   if (!startHash) {
-    const snap = snapshotContext(snapshotDir, specs)
+    const snap = snapshotContext(snapshotTarget, specs)
     saveContextSnapshot(db, snap, ts)
     startHash = snap.hash
     eagerTokens = snap.eagerTokensCursor
@@ -1040,7 +1044,7 @@ function materializeCursorSession(
   let endHash = existing?.bundleHashEnd ?? null
   let bundleModified = existing?.bundleModified ?? false
   if (isEnd) {
-    const endSnap = snapshotContext(snapshotDir, specs)
+    const endSnap = snapshotContext(snapshotTarget, specs)
     saveContextSnapshot(db, endSnap, ts)
     endHash = endSnap.hash
     bundleModified = startHash !== null && endHash !== startHash

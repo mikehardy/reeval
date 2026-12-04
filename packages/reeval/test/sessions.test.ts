@@ -30,7 +30,9 @@ import {
 } from '../src/sessions/init.ts'
 import {
   normalizeSessionPath,
+  readCheckoutFromGit,
   readGitHead,
+  resolveCheckout,
   resolveRepoRoot,
   resolveWorktreeRoot,
   sanitizeSessionTitle,
@@ -3834,6 +3836,51 @@ describe('hooks and git layout in linked worktrees', () => {
       assert.equal(resolveRepoRoot(bareWt), realpathSync(bare))
       assert.equal(resolveWorktreeRoot(bareWt), realpathSync(bareWt))
     })
+  })
+
+  test('the disk reader and the git fallback resolve the same checkout in every layout', () => {
+    const mainRepo = makeTempRepo({ 'a.txt': 'a\n' })
+    const wt = addWorktree(mainRepo, 'feat/parity')
+    const base = mkdtempSync(join(tmpdir(), 'reeval-parity-'))
+    dirs.push(base)
+    const separate = join(base, 'separate')
+    execFileSync(
+      'git',
+      ['init', '-b', 'main', '--separate-git-dir', join(base, 'gitdir'), separate],
+      {
+        stdio: 'ignore',
+      },
+    )
+    const bare = join(base, 'bare.git')
+    execFileSync('git', ['clone', '-q', '--bare', mainRepo, bare], { stdio: 'ignore' })
+    const bareWt = join(base, 'bare-wt')
+    git(bare, 'worktree', 'add', bareWt, 'main')
+    const deep = join(wt, 'src', 'deep')
+    mkdirSync(deep, { recursive: true })
+
+    for (const dir of [mainRepo, wt, deep, separate, bareWt]) {
+      const fromDisk = withoutGit(() => resolveCheckout(dir))
+      assert.ok(fromDisk.gitDir, `disk reader found ${dir}`)
+      assert.deepEqual(readCheckoutFromGit(realpathSync(dir)), fromDisk, dir)
+    }
+    const realBare = realpathSync(bare)
+    assert.deepEqual(resolveCheckout(bare), {
+      worktreeRoot: realBare,
+      repoRoot: realBare,
+      gitDir: realBare,
+      commonDir: realBare,
+    })
+  })
+
+  test('snapshotContext uses a resolved checkout as given instead of reading .git again', () => {
+    const repo = makeTempRepo({ 'AGENTS.md': '# Guide\n' })
+    const checkout = resolveCheckout(repo)
+    const elsewhere = mkdtempSync(join(tmpdir(), 'reeval-elsewhere-'))
+    dirs.push(elsewhere)
+    const snap = withoutGit(() => snapshotContext({ ...checkout, repoRoot: elsewhere }))
+    assert.equal(snap.repoRoot, elsewhere)
+    assert.equal(snap.gitSha, git(repo, 'rev-parse', 'HEAD'))
+    assert.equal(snapshotContext(repo).repoRoot, checkout.repoRoot)
   })
 
   test('init lists Claude Code settings in .worktreeinclude once and notes hook files new worktrees would miss', () => {
